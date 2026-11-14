@@ -57,3 +57,14 @@ test('a failed publish goes back to the agent, up to twice, and PR text that nam
  assert.match(s,/const wrong=prTextProblems\(`\$\{title\}\\n\$\{body\}`,\{login:you\.github,name:you\.name,home:homedir\(\)\}\)/);
  assert.doesNotMatch(/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0],/no PR text from the agent[^\n]*fail\(/,'a launch the agent stopped on purpose is not handed back');
 });
+
+test('a launch whose commit hooks cannot run in the sandbox hands Warp Speed a staged change and its message to commit', async ()=>{
+  const {handoffPrompt,commitFileFor}=await import('../lib/launch-handoff.js');
+  assert.equal(commitFileFor('/w/issue-1'),'/w/issue-1.commit.txt');
+  const text=handoffPrompt([{number:1,path:'/w/issue-1',branch:'fix/1',base:'main',prFile:'/w/issue-1.pr.md'}],true);
+  assert.match(text,/commit hooks cannot run in this sandbox[\s\S]*do not skip them and do not stop: stage the whole change[\s\S]*\/w\/issue-1\.commit\.txt/);
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/await git\(h\.path,\['commit','-S','-F',msgFile\],30\*60000\);/,'Warp Speed commits signed, hooks running');
+  assert.doesNotMatch(server,/'commit','-S','-F',msgFile,'--no-verify'/);
+  assert.match(server,/fail\(`The commit hooks rejected the commit for #\$\{h\.number\}/,'a hook rejection goes back to the agent');
+});

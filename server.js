@@ -34,7 +34,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
+import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
@@ -1477,6 +1477,16 @@ async function publishHandoff(run,spec){
   try{
    if(!existsSync(h.prFile)){say(`#${h.number} has no PR text from the agent, so nothing was pushed.`);continue;}
    await git(h.path,['fetch','--quiet','origin',h.base],180000).catch(()=>{});
+   // The agent stages the change and leaves its message when the hooks cannot run in its sandbox; they run here.
+   const msgFile=commitFileFor(h.path);
+   if(existsSync(msgFile)&&await git(h.path,['diff','--cached','--name-only'])){
+    const msg=await readFile(msgFile,'utf8'),wrong=prTextProblems(msg,{login:you.github,name:you.name,home:homedir()});
+    if(wrong.length){fail(`The commit message for #${h.number} cannot be published: ${wrong.join('; ')}.`);continue;}
+    say(`Warp Speed is making the signed commit for #${h.number} with the repository's commit hooks, which the sandbox could not run.`);
+    try{await git(h.path,['commit','-S','-F',msgFile],30*60000);}
+    catch(e){const lines=`${e.stdout||''}\n${e.stderr||e.message||e}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$/.test(l));fail(`The commit hooks rejected the commit for #${h.number}: ${lines.slice(-6).join(' ').slice(0,400)}`,lines.slice(-60).join('\n'));continue;}
+    await rm(msgFile,{force:true});
+   }
    const commits=(await git(h.path,['log','--format=%G?',`origin/${h.base}..HEAD`])).split('\n').filter(Boolean);
    if(!commits.length){say(`#${h.number} has no commits on ${h.branch}, so nothing was pushed.`);continue;}
    if(await git(h.path,['status','--porcelain','--untracked-files=no'])){fail(`${h.branch} has uncommitted changes, so Warp Speed did not push it.`);continue;}
