@@ -114,7 +114,7 @@ test('RFR requires a terminal CodeRabbit receipt on the final head, including pa
  const late=goalDecision({pr:p,entry:{next:'wait-review'},round:2,max:12,rounds:asked,now:Date.parse('2026-10-24T10:31:00Z')});
  assert.equal(late.stop,'blocked');assert.match(late.reason,/asked to review and has not after 30 minutes/);
  const current={...old,commit:{oid:head}};
- assert.equal(goalDecision({pr:{...p,reviews:[current]},entry:{next:'wait-review'},round:1}).stop,'rfr');
+ assert.equal(goalDecision({pr:{...p,reviews:[current],statusCheckRollup:[rabbit,{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'}]},entry:{next:'wait-review'},round:1}).stop,'rfr');
  assert.equal(codeRabbitReceipt({...p,comments:[],statusCheckRollup:[{...rabbit,description:'Reviews paused'}]}).ok,false);
  assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[],reviews:[],readinessFacts:{head,coderabbitConfig:false}})),null);
  assert.equal(codeRabbitReceipt(pr({statusCheckRollup:[],readinessFacts:{head,coderabbitConfig:true}})).ok,false);

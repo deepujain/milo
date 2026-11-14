@@ -21,7 +21,8 @@ test('only CI left: Warp Speed waits instead of resuming the agent',()=>{
 
 test('a just-pushed head with no checks yet waits for CI to start, later it does not',()=>{
  assert.equal(goalDecision({entry:ready,pr:pr(),round:1,settling:true}).wait,true);
- assert.equal(goalDecision({entry:ready,pr:pr(),round:1,settling:false}).stop,'rfr');
+ const later=goalDecision({entry:ready,pr:pr(),round:1,settling:false});
+ assert.equal(later.stop,'blocked');assert.match(later.reason,/No tests have run on abc1234/);
 });
 
 test('all green with no new review activity stops at ready for review',()=>{
@@ -790,4 +791,12 @@ test('a project that settles every CodeRabbit finding gives a minor one a round:
  const once=goalDecision({entry:ready,pr:green,round:2,rounds:[{signature:sig}],openThreads:open,rabbitChallenge:true,rabbitSettle:true});
  assert.equal(once.resume,true,'a second round fixes what the challenge did not settle');assert.match(once.message,/when it did not accept it or has not answered, fix it/);
  assert.equal(goalDecision({entry:ready,pr:green,round:3,rounds:[{signature:sig},{signature:sig}],openThreads:open,rabbitChallenge:true,rabbitSettle:true}).stop,'blocked');
+});
+
+test('a PR no tests ran on is never ready for review', async ()=>{
+  const {untested}=await import('../lib/goal.js');
+  const ok=c=>({__typename:'StatusContext',context:c,state:'SUCCESS'});
+  assert.match(untested({headRefOid:'5644412b',labels:[{name:'needs-ok-to-test'}],statusCheckRollup:[ok('EasyCLA')]}).reason,/No tests have run on 5644412: Prow runs them only after/);
+  assert.match(untested({headRefOid:'5644412b',labels:[],statusCheckRollup:[ok('EasyCLA'),{__typename:'StatusContext',context:'tide',state:'PENDING'}]}).reason,/only EasyCLA, tide reported/);
+  assert.equal(untested({headRefOid:'a87dcb40',labels:[{name:'ok-to-test'}],statusCheckRollup:[ok('EasyCLA'),ok('pull-kubernetes-unit')]}),null);
 });
