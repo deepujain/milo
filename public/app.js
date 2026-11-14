@@ -628,7 +628,10 @@ function render(){
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
  const hadDock=!!app.querySelector('.action-dock'),hadPick=app.querySelector('.pick-menu'),pickScroll=hadPick?.scrollTop||0;
  const term=app.querySelector('.agent-terminal'),termRun=term?.dataset.run,termTop=term?.scrollTop,termPinned=!term||term.scrollHeight-term.scrollTop-term.clientHeight<24;
+ const navOpen=app.querySelector('.bottom-nav')?.matches(':hover,:focus-within');
  app.innerHTML=shell();
+ // A rebuilt rail starts closed and would animate open again under the pointer; it stays open until the pointer leaves.
+ if(navOpen){const n=app.querySelector('.bottom-nav');n?.classList.add('held');n?.addEventListener('mouseleave',()=>n.classList.remove('held'),{once:true});setTimeout(()=>{if(n&&!n.matches(':hover,:focus-within'))n.classList.remove('held');},600);}
  const termNow=app.querySelector('.agent-terminal');if(termNow)termNow.scrollTop=termNow.dataset.run===termRun&&!termPinned?termTop:termNow.scrollHeight;
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}

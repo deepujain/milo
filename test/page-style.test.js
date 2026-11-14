@@ -14,8 +14,8 @@ test('the pages sit in one menu, as in Spark: a bottom bar, a left rail on wide 
   assert.match(css,/^\.action-dock\{[^}]*bottom:84px/m,'the dock floats above the bar');
   const wide=css.match(/@media \(min-width:1024px\)\{\n([\s\S]*?)\n\}/)?.[1]||'';
   assert.match(wide,/\.bottom-nav\{top:63px;right:auto;display:flex;flex-direction:column;[^}]*width:var\(--rail\)/,'a rail on the left, just under the header');
-  assert.match(wide,/\.bottom-nav:is\(:hover,:focus-within\)\{width:var\(--rail-open\)/,'it opens for the pointer and for keyboard focus');
-  assert.match(wide,/\.page:has\(~ \.bottom-nav:is\(:hover,:focus-within\)\)\{padding-left:calc\(var\(--rail-open\) \+ 32px\)/,'the page slides over to make room');
+  assert.match(wide,/\.bottom-nav:is\(:hover,:focus-within,\.held\)\{width:var\(--rail-open\)/,'it opens for the pointer and for keyboard focus');
+  assert.match(wide,/\.page:has\(~ \.bottom-nav:is\(:hover,:focus-within,\.held\)\)\{padding-left:calc\(var\(--rail-open\) \+ 32px\)/,'the page slides over to make room');
 });
 import {batFrames} from '../public/halloween.js';
 import {planeFrames} from 'orbit/crayon';

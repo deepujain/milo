@@ -237,16 +237,16 @@ p{margin:0}
  :root{--rail:68px;--rail-open:236px}
  .bottom-nav{top:63px;right:auto;display:flex;flex-direction:column;gap:4px;width:var(--rail);padding:24px 10px;overflow:hidden auto;scrollbar-width:none;border-top:0;border-right:1px solid var(--line);transition:width .22s ease .35s}
  .bottom-nav::-webkit-scrollbar{display:none}
- .bottom-nav:is(:hover,:focus-within){width:var(--rail-open);transition-delay:0s}
+ .bottom-nav:is(:hover,:focus-within,.held){width:var(--rail-open);transition-delay:0s}
  .bottom-item{display:flex;align-items:center;gap:14px;width:100%;padding:10px 14px;border-radius:12px;font-size:14px;font-weight:550;white-space:nowrap}
  .bottom-item .icon{flex:none;width:20px;height:20px}
  .bottom-item.active{color:var(--ink);background:var(--surface);box-shadow:var(--shadow)}
  .bottom-item.active .icon{color:var(--amethyst)}
  .bottom-item>span{opacity:0;transition:opacity .15s ease .35s}
- .bottom-nav:is(:hover,:focus-within) .bottom-item>span{opacity:1;transition-delay:.06s}
+ .bottom-nav:is(:hover,:focus-within,.held) .bottom-item>span{opacity:1;transition-delay:.06s}
  .bottom-item .nav-live{top:8px;right:auto;left:34px}
  .page{padding:32px 32px 120px calc(var(--rail) + 32px);transition:padding-left .22s ease .35s}
- .page:has(~ .bottom-nav:is(:hover,:focus-within)){padding-left:calc(var(--rail-open) + 32px);transition-delay:0s}
+ .page:has(~ .bottom-nav:is(:hover,:focus-within,.held)){padding-left:calc(var(--rail-open) + 32px);transition-delay:0s}
  .action-dock{bottom:22px;left:calc(50% + var(--rail) / 2)}
  #toast{bottom:24px;left:calc(50% + var(--rail) / 2)}
 }
