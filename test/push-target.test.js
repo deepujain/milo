@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {isRepoRemote,pushTarget,fetchedPrompt} from '../lib/push-target.js';
+import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from '../lib/push-target.js';
 
 test('a fork PR is pushed to the fork in origin\'s URL form, a same-repository PR to origin', ()=>{
   assert.equal(pushTarget('git@github.com:kubernetes/kubernetes.git','kubernetes/kubernetes','deepujain/kubernetes'),'git@github.com:deepujain/kubernetes.git');
@@ -24,6 +24,19 @@ test('Warp Speed fetches each PR\'s base before the agent starts and pushes to t
   assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
   assert.match(server,/remote=pushTarget\(await git\(d,\['remote','get-url','origin'\]\),pr\.repo,headRepo\);if\(!remote\)continue;/);
   assert.match(server,/\['ls-remote',remote,/);
-  assert.match(server,/'push',remote,`HEAD:refs\/heads\/\$\{pr\.headRefName\}`/);
+  assert.match(server,/'push',\.\.\.rebased\?.*?remote,`HEAD:refs\/heads\/\$\{pr\.headRefName\}`/);
   assert.match(server,/spendingLimit\(run,'',\{ahead:true\}\)/,'a Goal stops before a turn that would pass its dollar limit');
+});
+
+test('only a branch on a fork the signed-in account owns may be rebased, and the push is leased on the PR head', async ()=>{
+  assert.equal(ownFork('kubernetes/kubernetes','deepujain/kubernetes','DeepuJain'),true);
+  assert.equal(ownFork('kubernetes/kubernetes','someone/kubernetes','deepujain'),false,'another person\'s fork');
+  assert.equal(ownFork('NVIDIA/NemoClaw','NVIDIA/NemoClaw','NVIDIA'),false,'a branch in the repository itself');
+  assert.equal(ownFork('kubernetes/kubernetes','','deepujain'),false);
+  assert.match(fetchedPrompt([{number:1,base:'master',sha:'a'.repeat(40),own:true}]),/#1 is on a fork the signed-in account owns[\s\S]*git rebase -S/);
+  assert.doesNotMatch(fetchedPrompt([{number:1,base:'master',sha:'a'.repeat(40)}]),/rebase -S/);
+  const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/if\(!own\)throw e;/);
+  assert.match(server,/marks\.some\(m=>m!=='G'\)\)continue;/,'every rebased commit is signed');
+  assert.match(server,/rebased\?\[`--force-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\}`\]:\[\]/);
 });

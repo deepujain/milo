@@ -223,7 +223,7 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  assert.match(server,/\n  await settleLocalClaim\(run,pr\);\n  const waitingOn=/);
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('const dropCheckout='));
  for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
- assert.doesNotMatch(fn,/--no-verify|--force/,'hooks always run and nothing is force-pushed');
+ assert.doesNotMatch(fn,/--no-verify|--force(?!-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\})/,'hooks always run, and the only forced push is a lease on the PR head');
 });
 
 test('testing rebuilds an expired pinned tool from the job that produces it instead of giving up or swapping versions',async()=>{

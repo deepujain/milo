@@ -1,4 +1,4 @@
-import {pushTarget} from '../lib/push-target.js';
+import {pushTarget,ownFork} from '../lib/push-target.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -69,8 +69,8 @@ test('a coverage-only local receipt returns to repair before the production push
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('exec','parseWorktrees','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget',src+'return publishSaved;')(
-  exec,()=>[],{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget);
+ const publish=new Function('exec','parseWorktrees','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','ownFork','githubIdentity',src+'return publishSaved;')(
+  exec,()=>[],{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,ownFork,async()=>'me');
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);

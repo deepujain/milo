@@ -33,7 +33,7 @@ import {localActivity,parseWorktrees} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
-import {isRepoRemote,pushTarget,fetchedPrompt} from './lib/push-target.js';
+import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -1143,7 +1143,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     for(const p of wanted)try{
      if(fetched.some(f=>f.number===p.number)||!isRepoRemote((await exec('git',['-C',d,'remote','get-url','origin'],{timeout:10000})).stdout,p.repo))continue;
      await exec('git',['-C',d,'fetch','--quiet','--no-tags','origin',p.baseRefName],{timeout:180000});
-     fetched.push({number:p.number,base:p.baseRefName,sha:(await exec('git',['-C',d,'rev-parse',`refs/remotes/origin/${p.baseRefName}`],{timeout:10000})).stdout.trim()});
+     let own=false;try{own=ownFork(p.repo,await headRepoOf(p,run.goal||{}),await githubIdentity());}catch{}
+     fetched.push({number:p.number,own,base:p.baseRefName,sha:(await exec('git',['-C',d,'rev-parse',`refs/remotes/origin/${p.baseRefName}`],{timeout:10000})).stdout.trim()});
     }catch{}
     try{const common=(await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim();gitDirs.push(common);if(!spec.readOnly)await ignoreScratch(common);}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
@@ -1511,17 +1512,26 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
   const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
   // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
   // A PR from a fork is pushed to the fork; origin is the repository the PR targets.
-  let headRepo='';try{headRepo=await headRepoOf(pr,run.goal);}catch{}
+  let headRepo='',own=false;try{headRepo=await headRepoOf(pr,run.goal);own=ownFork(pr.repo,headRepo,await githubIdentity());}catch{}
   const trees=[...dirs||[]];
   for(const d of dirs||[])try{trees.push(...parseWorktrees(await git(d,['worktree','list','--porcelain'])).map(w=>w.path));}catch{}
   for(const d of [...new Set(trees)]){
-    let head,remote;
+    let head,remote,rebased=false;
     try{
       remote=pushTarget(await git(d,['remote','get-url','origin']),pr.repo,headRepo);if(!remote)continue;
       head=await git(d,['rev-parse','HEAD']);
       if(head===pr.headRefOid||(run.goal.published?.[head]||0)>=2)continue;
       if(await git(d,['status','--porcelain','--untracked-files=no']))continue;
-      await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']);
+      // A rebase is pushed only to a fork the signed-in account owns, built on the fetched base, with every commit signed.
+      try{await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']);}
+      catch(e){
+       const base=`refs/remotes/origin/${pr.baseRefName||'main'}`;
+       if(!own)throw e;
+       await git(d,['merge-base','--is-ancestor',base,'HEAD']);
+       const marks=(await git(d,['log','--format=%G?',`${base}..HEAD`])).split('\n').filter(Boolean);
+       if(!marks.length||marks.length>100||marks.some(m=>m!=='G'))continue;
+       rebased=true;
+      }
       if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
       if((await git(d,['ls-remote',remote,`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
     }catch{continue;}
@@ -1550,7 +1560,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
      run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Warp Speed is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
      const release=await agentSlot(run,stopped);if(!release)return;
-     let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:pr.headRefOid,commit:head,rules})});}finally{release();}
+     let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:rebased?`origin/${pr.baseRefName||'main'}`:pr.headRefOid,commit:head,rules})});}finally{release();}
      if(stopped())return;
      if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
      if(found?.blocking.length){addProgress(run,'review',`The local review would block ${head.slice(0,7)} on ${found.blocking.length} finding${found.blocking.length>1?'s':''}, so it is not pushed: ${found.blocking.map(f=>`${f.file}${f.line?`:${f.line}`:''}`).join(', ').slice(0,300)}.`);store.save();broadcast();
@@ -1558,8 +1568,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
      addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Warp Speed pushes it and the review gates on GitHub decide.`);
     }
     run.goal.published={...run.goal.published,[head]:(Number(run.goal.published?.[head])||0)+1};
-    addProgress(run,'delivery',rules?`Warp Speed is pushing the agent's signed commit ${head.slice(0,7)} with the repository's hooks.`:`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Warp Speed is pushing it with the repository's hooks.`);store.save();broadcast();
-    try{await exec('git',['-C',d,'push',remote,`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
+    addProgress(run,'delivery',rebased?`Warp Speed is pushing the agent's rebase ${head.slice(0,7)} to ${headRepo}, leased on ${pr.headRefOid.slice(0,7)}, with the repository's hooks.`:rules?`Warp Speed is pushing the agent's signed commit ${head.slice(0,7)} with the repository's hooks.`:`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Warp Speed is pushing it with the repository's hooks.`);store.save();broadcast();
+    try{await exec('git',['-C',d,'push',...rebased?[`--force-with-lease=refs/heads/${pr.headRefName}:${pr.headRefOid}`]:[],remote,`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
     catch(e){
      // The hook that failed says why only above git's last line, so its output goes to the agent that can fix it.
      const output=`${e.stdout||''}\n${e.stderr||e.message||e}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$|^npm warn /.test(l)).slice(-40).join('\n');
@@ -1567,7 +1577,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
      return {pushFailed:{commit:head,output}};
     }
     run.prNext[pr.number]={...entry,outcome:'pushed',reported:entry.outcome};
-    addProgress(run,'delivery',`Warp Speed pushed ${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
+    addProgress(run,'delivery',`Warp Speed pushed ${rebased?'the rebase ':''}${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
     try{Object.assign(pr,await fetchPR(pr));}catch{}
     store.save();broadcast();return;
   }
