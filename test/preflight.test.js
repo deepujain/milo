@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PREFLIGHT_TRIES,couldNotRun,loadChecks,parseChecks,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,titlePlan,titleProblem} from '../lib/preflight.js';
+import {PREFLIGHT_TRIES,bodyProblem,couldNotRun,loadChecks,parseChecks,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,stationCommand,stationFor,stationHints,titlePlan,titleProblem} from '../lib/preflight.js';
+import {execFileSync} from 'node:child_process';
 import {autoFixes} from '../lib/improve.js';
 import {selfApplyPrompt,selfImprovePrompt} from '../lib/run-archive.js';
 import {discoverProjects} from '../lib/projects.js';
@@ -15,6 +16,7 @@ test('checks.json declares preflight commands and a title rule; anything malform
  const c=parseChecks(JSON.stringify({preflight:[{name:'Lint',run:'npx eslint {files}',files:'\\.js$'},{name:'no run'},{name:'Bad',run:'x',files:'('}],title:{pattern:'^fix: ',hint:'h'}}));
  assert.deepEqual(c.preflight.map(x=>x.name),['Lint']);
  assert.deepEqual(c.title,{pattern:'^fix: ',hint:'h'});
+ assert.deepEqual(c.stations,[]);
 });
 
 test('a check runs only when files it watches change, with {files} and {base} filled in and quoted',()=>{
@@ -58,9 +60,9 @@ test('every push Warp Speed makes runs the preflight first: Goal repairs and new
  assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:d,plan,exec,env:\{PR_TITLE:pr\.title\|\|''\}\}\);/);
  assert.match(server,/return tries\+1>=PREFLIGHT_TRIES\?\{preflightStuck:\{commit:head,failed\}\}:\{preflight:\{failed,tries\},commit:head\};/);
  assert.match(server,/if\(local\?\.preflightStuck\)\{[\s\S]{0,300}kind:'blocked'/);
- assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:h\.path,plan,exec,env:\{PR_TITLE:title\}\}\);/);
+ assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:h\.path,plan,exec,env:\{PR_TITLE:title,PR_BODY:body\}\}\);/);
  assert.match(server,/fail\(`The preflight failed for #\$\{h\.number\}, so nothing was pushed/);
- assert.match(server,/if\(!spec\.readOnly\)prompt\+=preflightPrompt\(spec\.scope\);/);
+ assert.match(server,/if\(!spec\.readOnly\)prompt\+=preflightPrompt\(spec\.scope,WS_CHECK\);/);
  const push=server.indexOf("const push=()=>git(h.path,['push'");
  assert.ok(server.indexOf('runPreflight({dir:h.path')<push,'the preflight runs before the push');
 });
@@ -82,4 +84,46 @@ test('Learn turns a mechanical correction into a check before it writes guidance
  assert.deepEqual(autoFixes([{fix:'check',problem:'p',proposal:'add the lint',savesMins:30}]).map(f=>f.fix),['check']);
  assert.match(selfApplyPrompt(pr,'/root',[{fix:'check',problem:'p',proposal:'x'}]),/A check fix adds an entry to the project's checks\.json/);
  assert.match(read('library/playbooks/continuous-learning.md'),/A correction a command can catch becomes\n   a check in the project's `checks\.json`/);
+});
+
+test('stations map each CI check to the command that reproduces it, with the failing tests filled in',()=>{
+ const checks=parseChecks(JSON.stringify({stations:[{check:'cli-test',run:'vitest run {tests}'},{check:'static-checks',run:'npm run validate'},{check:'no run'}]}));
+ assert.equal(checks.stations.length,2);
+ assert.equal(stationFor(checks,'cli-test-shards (3)').check,'cli-test');
+ assert.equal(stationFor(checks,'CLI-TESTS').check,'cli-test');
+ assert.equal(stationFor(checks,'e2e'),null);
+ assert.equal(stationCommand(checks.stations[0],{tests:['a.test.ts']}),"vitest run 'a.test.ts'");
+ assert.equal(stationCommand(checks.stations[0]),'vitest run');
+ const h=stationHints(checks,[{name:'cli-test-shards (1)'},{name:'cli-test-shards (1)'},{name:'static-checks'},{name:'CodeRabbit'}],{tool:'/ws/scripts/ws-check.mjs',project:'p',tests:['b.test.ts']});
+ assert.match(h,/- cli-test-shards \(1\): `vitest run 'b\.test\.ts'`\n- static-checks: `npm run validate`/);
+ assert.ok(!h.includes('CodeRabbit'));
+ assert.match(h,/node \/ws\/scripts\/ws-check\.mjs p station "<check name>"/);
+ assert.equal(stationHints(checks,[{name:'CodeRabbit'}]),'');
+});
+
+test('a PR description rule holds new PRs to the repository\'s DCO line',()=>{
+ const checks=parseChecks(JSON.stringify({body:{pattern:'^Signed-off-by:\\s+.+\\s+<[^<>]+>$',hint:'DCO'}}));
+ assert.equal(bodyProblem(checks,'Summary\r\n\r\nSigned-off-by: A B <a@b.c>\r\n'),'');
+ assert.match(bodyProblem(checks,'Summary'),/description does not match.*DCO/);
+});
+
+test('every Goal round names the local command for each failed check, and the agent gets ws-check',()=>{
+ assert.match(server,/const hints=stationHints\(checks,failedChecks\(pr\),\{tool:WS_CHECK,/);
+ assert.match(server,/message:d\.message\+hints,local:Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\)/);
+ assert.match(server,/preflightPrompt\(spec\.scope,WS_CHECK\)/);
+ assert.match(preflightPrompt([{repo:'o/r',checks:{preflight:[],stations:[{check:'lint',run:'npm run lint'}]}}],'/t.mjs'),/Local commands for its CI checks: lint: `npm run lint`[\s\S]*node \/t\.mjs <project> station/);
+});
+
+test('ws-check lists a project\'s checks and runs one station by CI check name',()=>{
+ const tool=new URL('../scripts/ws-check.mjs',import.meta.url).pathname;
+ const list=execFileSync('node',[tool,'nemoclaw','list'],{encoding:'utf8'});
+ assert.match(list,/station +cli-test: npx vitest run/);
+ assert.match(list,/station +dco-check: /);
+ const run=(body)=>{try{return execFileSync('node',[tool,'nvidia--nemoclaw','station','dco-check','--body-file',body],{encoding:'utf8'});}catch(e){return `exit ${e.status}: ${e.stdout}`;}};
+ const dir=new URL('../artifacts/',import.meta.url).pathname;
+ execFileSync('mkdir',['-p',dir]);
+ execFileSync('sh',['-c',`printf 'x\\n\\nSigned-off-by: A B <a@b.c>\\n' > ${dir}dco-ok.md; printf 'x\\n' > ${dir}dco-bad.md`]);
+ assert.match(run(`${dir}dco-ok.md`),/dco-check: passed/);
+ assert.match(run(`${dir}dco-bad.md`),/^exit 1: [\s\S]*dco-check: failed/);
+ assert.throws(()=>execFileSync('node',[tool,'nope','list'],{stdio:'pipe'}),e=>e.status===2);
 });

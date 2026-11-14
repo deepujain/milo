@@ -14,5 +14,39 @@
     "run": "printf '%s\\n' \"$PR_TITLE\" | npx --no-install commitlint",
     "pattern": "^(feat|fix|docs|chore|build|refactor|test|ci|perf|merge)(\\([\\w./-]+\\))?!?: \\S",
     "hint": "Conventional Commits, type(scope): summary, with type one of feat, fix, docs, chore, build, refactor, test, ci, perf"
-  }
+  },
+  "body": {
+    "pattern": "^Signed-off-by:\\s+.+\\s+<[^<>]+>$",
+    "hint": "the DCO workflow requires a Signed-off-by: Name <email> line in the PR description"
+  },
+  "stations": [
+    {
+      "check": "static-checks",
+      "run": "npm run -s validate:pr -- --pre-push && npm run -s validate:configs && npm run -s source-shape:check && python3 scripts/generate-platform-docs.py --check"
+    },
+    {
+      "check": "build-typecheck",
+      "run": "npm run -s build:cli && npm --prefix nemoclaw run build && npx vitest run --project package-contract && npm run -s typecheck:cli && npm --prefix nemoclaw exec -- tsc --noEmit -p nemoclaw/tsconfig.test.json && npx tsc -p jsconfig.json"
+    },
+    {
+      "check": "cli-test",
+      "run": "npx vitest run --project cli --project integration --project e2e-support --coverage=false {tests}"
+    },
+    {
+      "check": "plugin-tests",
+      "run": "npx vitest run --project plugin --coverage=false {tests}"
+    },
+    {
+      "check": "docs-only-checks",
+      "run": "npm run -s docs"
+    },
+    {
+      "check": "commit-lint",
+      "run": "printf '%s\\n' \"$PR_TITLE\" | npx --no-install commitlint"
+    },
+    {
+      "check": "dco-check",
+      "run": "printf '%s\\n' \"$PR_BODY\" | tr -d '\\r' | grep -qE '^Signed-off-by:[[:space:]]+.+[[:space:]]+<[^<>]+>$'"
+    }
+  ]
 }
