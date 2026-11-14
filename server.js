@@ -34,7 +34,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,fallbackDirection,nudgeOutcome,nudgeFacts,MONITOR_EVERY_MS,NUDGES_PER_TICK} from './lib/monitor.js';
+import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,MONITOR_EVERY_MS,NUDGES_PER_TICK} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -3296,11 +3296,16 @@ async function monitorTick({only=null}={}){
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
-      let d=null;
-      try{d=parseMonitor(await monitorDiagnose(pr,cls,last,e));}finally{delete e.diagnosing;}
+      let d=null,weak='';
+      try{
+        if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
+        const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
+        d=parseMonitor(await monitorDiagnose(pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures});
+        if(weak){d=parseMonitor(await monitorDiagnose(pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures});}
+      }finally{delete e.diagnosing;}
       e.checkedAt=new Date().toISOString();
-      if(!d&&cls.state==='waiting'){store.save();continue;}
-      d||={action:'goal',direction:fallbackDirection(cls),why:cls.reason};
+      if(weak){if(cls.state==='stalled'){e.error=`Nudge could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
+      delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
       if(d.action==='wait'){e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
       if(d.action==='needs-you'){e.escalated={key:cls.key,at:e.checkedAt,why:d.why||d.direction};e.state='needs-you';e.reason=e.escalated.why;monitorLog(m,`#${pr.number} needs you: ${e.reason}`,pr);store.save();continue;}
@@ -3316,11 +3321,11 @@ async function monitorTick({only=null}={}){
     }
   }finally{monitorBusy=false;delete m.checking;store.save();broadcast();}
 }
-async function monitorDiagnose(pr,cls,last,e){
+async function monitorDiagnose(pr,cls,last,e,{failures=[],retry=''}={}){
   const worker=runAgent(last?.agent),dir=join(dataDir,'monitor');
   await mkdir(dir,{recursive:true});
   const run=store.state.monitor.diagnosis||(store.state.monitor.diagnosis={id:'monitor',kind:'monitor',scope:[pr.repo]});run.scope=[pr.repo];
-  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[]})});
+  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry})});
 }
 setInterval(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},MONITOR_EVERY_MS).unref();
 setTimeout(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},90000).unref();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+import {classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
@@ -82,4 +82,19 @@ test('Nudge carries what nudging PRs by hand taught into every diagnosis', ()=>{
   for(const l of LESSONS)assert.ok(p.includes(l));
   assert.ok(LESSONS.some(l=>/\.commit\.txt/.test(l))&&LESSONS.some(l=>/stale/.test(l))&&LESSONS.some(l=>/bot commands/.test(l)));
   assert.doesNotMatch(LESSONS.join(' '),/\u2014/);
+});
+
+test('Nudge starts an agent only on a direction grounded in the failing checks and their logs', ()=>{
+  const failing=pr({statusCheckRollup:[bad('cli-tests')]}),failures=[{name:'cli-tests',cause:'AssertionError: expected 3 sandboxes, got 2',tests:['test/cli/list.test.ts']}];
+  assert.match(weakDirection(null,{pr:failing}),/no fenced/);
+  assert.match(weakDirection({action:'goal',direction:'Fix CI.'},{pr:failing}),/too short/);
+  const vague={action:'goal',direction:'Read the PR again from scratch, look at everything that might be wrong, and push a repair that makes the pull request ready for review soon.'};
+  assert.match(weakDirection(vague,{pr:failing,failures}),/names neither a failing check nor its error/);
+  const grounded={action:'goal',direction:'test/cli/list.test.ts fails with AssertionError: expected 3 sandboxes, got 2 because listSandboxes drops the stopped one; keep stopped sandboxes in the filter and run npx vitest run test/cli/list.test.ts.'};
+  assert.equal(weakDirection(grounded,{pr:failing,failures}),'');
+  assert.equal(weakDirection({action:'wait',direction:'',why:'reviewers'},{pr:failing}),'','a wait needs no direction');
+  const p=monitorPrompt({pr:failing,cls:{state:'stalled',reason:'x'},failures,retry:'the direction was too short'});
+  assert.match(p,/AssertionError: expected 3 sandboxes[\s\S]*test\/cli\/list\.test\.ts/);
+  assert.match(p,/--log-failed[\s\S]*flaky or infrastructure[\s\S]*how to reproduce or verify it locally/);
+  assert.match(p,/Your last answer was not usable: the direction was too short/);
 });
