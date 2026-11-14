@@ -2636,9 +2636,11 @@ const server = http.createServer(async(req,res)=>{
       const data=await body(req),m=monitorState();
       if(typeof data.on==='boolean'){m.on=data.on;monitorLog(m,data.on?'Nudge turned on.':'Nudge turned off.');}
       if(typeof data.repo==='string'&&typeof data.repoOn==='boolean'){m.offRepos||={};if(data.repoOn)delete m.offRepos[data.repo];else m.offRepos[data.repo]=true;for(const e of Object.values(m.prs))if(e.repo===data.repo)e.paused=!data.repoOn;monitorLog(m,`Nudge ${data.repoOn?'on':'off'} for ${data.repo.split('/').pop()}.`);}
+      // Restart: forget every wait, hold and failed read, turn Nudge on, and read every open PR now.
+      if(data.restart===true){m.on=true;for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Nudge restarted: reading every open PR again.');}
       if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Nudge.`);}}
       store.save();broadcast();
-      if(data.check||data.on===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Nudge:',err.message));
+      if(data.check||data.on===true||data.restart===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Nudge:',err.message));
       return json(res,200,{monitor:{on:m.on}});
     }
     if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
@@ -3276,11 +3278,12 @@ setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
    agent's diagnosis and a fresh Goal with that direction, until the PR lands. */
 const monitorState=()=>store.state.monitor||(store.state.monitor={on:true,prs:{},log:[]});
 const monitorLog=(m,text,pr,win=false)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo,...(win?{win}:{})},...(m.log||[])].slice(0,200);};
-let monitorBusy=false;
+let monitorBusy=false,monitorBusyAt=0;
 async function monitorTick({only=null}={}){
   const m=monitorState();
+  if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;
   if(shuttingDown||monitorBusy||(!m.on&&!only))return;
-  monitorBusy=true;m.checking=true;broadcast();
+  monitorBusy=true;monitorBusyAt=Date.now();m.checking=true;broadcast();
   try{
     const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
     m.lastTickAt=new Date(now).toISOString();

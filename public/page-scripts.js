@@ -62,6 +62,13 @@ export const PAGE_SCRIPTS={
   {target:'.timeline',say:'Finished runs keep their report, how long they took, and anything that blocked them. You can stop a running one at any time.'},
   {heading:'Activity',say:'So Activity is the record of every run.'}
  ]},
+ improve:{title:'Warp Speed Self-improvement',steps:[
+  {heading:'Self-improvement',say:'This is Self-improvement. After each landed PR, Warp Speed studies how it carried that PR and finds what it could do better next time.'},
+  {target:'.fx-imp-stats',say:'The totals show how many fixes it applied, how much time they save, and how many wait for you.'},
+  {target:'.fx-imp-cols',say:'Each fix goes where it belongs: the shared skills every agent follows, this project\'s adapter, or Warp Speed\'s own engine.'},
+  {target:'.fx-queue',say:'A weekly pass tries the fixes still open, so every landed PR makes the next one faster.'},
+  {heading:'Self-improvement',say:'So Self-improvement is Warp Speed getting better at your projects, one landed PR at a time.'}
+ ]},
  factory:{title:'Warp Speed Performance',steps:[
   {heading:'Performance',say:'This is the Performance page. It shows how well Warp Speed carries pull requests to ready for review, and gives you the tools to make it better.'},
   {heading:'Ready for review',say:'Ready for review is the share of PRs that got there, every gate green on the latest commit. Reverted counts merged reverts on GitHub.'},
@@ -117,6 +124,7 @@ const OVERVIEW=[
  ['nudge',{heading:'Nudge',say:'Nudge watches all your open PRs and restarts any that stall, until each lands.'}],
  ['factory',{heading:'Performance',say:'Performance measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
  [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
+ ['improve',{heading:'Self-improvement',say:'Self-improvement studies every landed PR and improves the skills, the project adapter and Warp Speed itself.'}],
  ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
  ['guide',{heading:'Guide',say:'The Guide is the map, from picking a project to following the run, with every action explained.'}],
  ['settings',{heading:'Settings',say:'Settings holds your tools, your agents and their models, and how the pages look.'}],

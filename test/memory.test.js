@@ -140,5 +140,5 @@ test('every run prompt carries the memory; archive saves it; the ten-minute chec
  assert.match(server,/cfg\.memory\?\.weekly!==false&&!memoryTidying\.size&&memoryDue\(await readMemory\(memoryFile\(dataDir,project\.id\)\),now\)\)\n\s+try\{if\(await tidyMemory\(project\)\)return;\}/);
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  for(const a of ['memoryForget','memoryDismiss','memoryTidy','memoryApply'])assert.match(app,new RegExp(`\\n ${a}:async`));
- assert.match(app,/\$\{scorers\}\$\{improve\}\$\{memory\}\$\{bench\}/);
+ assert.match(app,/\$\{scorers\}\$\{memory\}\$\{bench\}/);assert.match(app,/case 'improve':return improvePage\(\);/);assert.match(app,/fxImprove\(im\.data,p,/);
 });

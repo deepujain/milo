@@ -562,7 +562,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 
 /* ───────────────────────── Routing ───────────────────────── */
 
-const PAGES=['projects','workspace','prs','activity','nudge','factory','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','nudge','factory','improve','skills','guide','settings'];
 function readRoute(){
  const q=new URLSearchParams(location.search),repo=q.get('project');
  const [name,branch]=String(repo||'').split('@');
@@ -648,7 +648,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Nudge'],['factory','gauge','Performance'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Nudge'],['factory','gauge','Performance'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -684,6 +684,7 @@ function pageBody(){
   case 'activity':return activityPage();
   case 'nudge':return pageHeader('Nudge','')+monitorWorkspace();
   case 'factory':return factoryPage();
+  case 'improve':return improvePage();
   case 'skills':return skillsPage();
   case 'guide':return guidePage();
   case 'settings':return settingsPage();
@@ -3399,10 +3400,20 @@ function nudgeFeed(m){
  const row=x=>{const q=x.pr&&projectOf(x.pr);
   return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${(pt=>pt==null?'':`<span class="nudge-points${pt?' is-earned':''}">+${pt}</span>`)(nudgePoints(x.n))}${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
  const rate=graded.length?Math.round(100*rfr.length/graded.length):null;
- return `<section class="agent-focus tone-green"><header class="agent-focus-head"><span class="timeline-icon tone-green">${icon('shield')}</span><strong>Nudge</strong>${m.on===false?badge('off','muted'):m.checking?badge('checking','purple'):badge('watching','green')}<button class="button ghost small" data-do="nav" data-page="nudge">${icon('shield')}Open Nudge</button></header>
+ return `<section class="agent-focus tone-green"><header class="agent-focus-head"><span class="timeline-icon tone-green">${icon('shield')}</span><strong>Nudge</strong>${m.on===false?badge('off','muted'):m.checking?badge('checking','purple'):badge('watching','green')}<button class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button class="button ghost small" data-do="nav" data-page="nudge">${icon('shield')}Open Nudge</button></header>
   <div class="nudge-score" title="1 point for moving a stalled PR, 3 more for ready for review, 5 more for landing"><div><strong>${points}</strong><small>points</small></div><div><strong>${rfr.length}</strong><small>ready for review${rate==null?'':` · ${rate}%`}</small></div><div><strong>${landed}</strong><small>landed</small></div><div><strong>${all.length}</strong><small>agents started</small></div></div>
   ${by.size?`<div class="nudge-projects">${[...by.values()].sort((a,b)=>b.points-a.points||b.n-a.n).map(v=>`<span class="nudge-chip" title="${v.rfr} of ${v.n} nudges reached ready for review">${v.q?projectLogo(v.q,'sm'):''}${esc(v.name)} <b>${v.points} pt${v.points===1?'':'s'}</b></span>`).join('')}</div>`:''}
   <div class="nudge-list">${all.length||asks.length?[...all.map(x=>({at:x.n.at,html:row(x)})),...asks.map(ask)].sort((a,b)=>String(b.at).localeCompare(String(a.at))).map(x=>x.html).join(''):'<p class="hint">Nudge has not needed to start an agent yet.</p>'}</div></section>`;
+}
+/* Self-improvement on its own page: after each landed PR a read-only run studies how Warp Speed carried it and sorts
+   each fix by where it belongs (the shared skills, this project's adapter, or Warp Speed's own engine); a weekly pass
+   tries the rest. */
+function improvePage(){
+ if(!loaded)return loadingBlock('Loading self-improvement…');
+ const p=project(),head=pageHeader('Self-improvement','After each landed PR, Warp Speed studies the run and improves its skills, the project adapter and its own engine.',projectSelect('factory-project'));
+ if(!p)return head+'<p class="hint pad">Pick a project.</p>';
+ const im=factoryData(`/api/factory/improve?project=${encodeURIComponent(p.id)}`);
+ return head+(im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…'));
 }
 /* ───────────────────────── Factory ───────────────────────── */
 /* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
@@ -3583,7 +3594,7 @@ function monitorWorkspace(){
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
- return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
+ return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
   ${drafts}${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
 </section>`;
 }
@@ -3669,8 +3680,6 @@ function factoryPage(){
   <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent')} run at once, and the rest wait for a slot.</p>
   ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the settings file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
- const im=p?factoryData(`/api/factory/improve?${q}`)?.data:null;
- const improve=im?fxImprove(im,p,panel):'';
  const mem=p?factoryData(`/api/memory/${encodeURIComponent(p.id)}`)?.data:null,memory=mem?fxMemory(mem,p,panel):'';
  const bm=p?factoryData(`/api/factory/benchmark?${q}`)?.data:null,lastBench=bm?.benchmarks?.[0];
  const benchChart=b=>{const pts=b.summary.filter(x=>x.score!=null);if(!pts.length||!money)return '';
@@ -3686,7 +3695,7 @@ function factoryPage(){
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
  return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
- ${scorers}${improve}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
+ ${scorers}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
  const expanded=expandedRuns.has(id)||status==='running',inner=`<span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(label,tone)}`;
@@ -7173,6 +7182,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  schedAdd:async t=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
   const cadence=every==='hours'?{every,hours:Number(ui.schedHours||6)}:{every,at:ui.schedAt||'09:00',...(every==='week'?{day:Number(ui.schedDay??1)}:{})};
   try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
+ monitorRestart:async()=>{try{await api('/api/monitor',{restart:true});toast('Nudge restarted: it is reading every open PR again.');await load();}catch(e){toast(e.message,'error');}render();},
  monitorSet:async t=>{try{await api('/api/monitor',{on:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
  nudgeJourney:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),q=pr&&projectOf(pr);if(q)setProject(q.id);jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();go('workspace');},
