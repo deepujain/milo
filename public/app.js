@@ -568,7 +568,7 @@ function readRoute(){
  ui.projectId=repo?name.toLowerCase().replaceAll('/','--')+(branch?`--${branch.toLowerCase().replace(/[^\w.-]+/g,'-')}`:''):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['assigned','triage','issues','live','review','schedules','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','schedules','monitor','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
  const pr=Number(q.get('pr')),issue=Number(q.get('issue'));ui.focus=pr>0?{pr}:issue>0?{issue}:null;
@@ -959,6 +959,7 @@ function workspaceTabs(prCount,p=null){
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
+ {const m=state.monitor,stuck=Object.values(m?.prs||{}).filter(e=>['stalled','needs-you'].includes(e.state)).length;tabs.push(['monitor','shield','Monitor',m&&m.on===false?'off':stuck||'']);}
  tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
@@ -1302,7 +1303,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='monitor'?monitorWorkspace():ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 function prWorkspace(p){
@@ -3538,6 +3539,23 @@ function fxMemory(mem,p,panel){
 }
 // Scheduled runs for the project: what runs when, what each time did, and a pause switch.
 const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs'],['review','Launch next issue']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MONITOR_STATES={'needs-you':['Needs you','amber'],stalled:['Stalled','red'],working:['Moving','purple'],waiting:['Waiting','muted'],held:['Held','muted'],landed:['Landed','green'],closed:['Closed','muted']};
+function monitorWorkspace(){
+ const m=state.monitor||{on:true,prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5;
+ const rows=Object.entries(m.prs||{}).map(([id,e])=>({id,...e})).filter(e=>!e.done||Date.now()-Date.parse(e.seenAt||0)<week).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
+ const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
+ const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
+ const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
+  return `<tr><td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span><br><small class="muted">${esc(String(e.repo||'').split('/').pop())}</small></td>
+   <td>${e.diagnosing?badge('Diagnosing','purple'):badge(label,tone)}</td>
+   <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
+   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>`:'–'}</td>
+   <td class="mon-act">${e.state==='needs-you'?`<button type="button" class="button ghost small" data-do="monitorRelease" data-id="${esc(e.id)}">Hand back</button>`:''}${['landed','closed'].includes(e.state)?'':`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}">Check now</button>`}</td></tr>`;};
+ const log=(m.log||[]).slice(0,10).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
+ return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Monitor</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
+  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
+  ${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
+}
 function fxSchedules(p,panel){
  const mine=(state.schedules||[]).filter(s=>s.projectId===p.id),f={kind:ui.schedKind||'status',every:ui.schedEvery||'day',at:ui.schedAt||'09:00',day:ui.schedDay??'1',hours:ui.schedHours||'6',publish:ui.schedPublish||'no'};
  const what=h=>[h.pr&&`#${h.pr}`,h.asked&&`asked ${h.asked.join(', ')} to review`,h.triage&&'triaging for the next issue',h.issue&&`started #${h.issue.split('/').pop()}`].filter(Boolean).join(' · ');
@@ -7124,6 +7142,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  schedAdd:async t=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
   const cadence=every==='hours'?{every,hours:Number(ui.schedHours||6)}:{every,at:ui.schedAt||'09:00',...(every==='week'?{day:Number(ui.schedDay??1)}:{})};
   try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
+ monitorSet:async t=>{try{await api('/api/monitor',{on:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
+ monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
+ monitorRelease:async t=>{try{await api('/api/monitor',{release:t.dataset.id,check:t.dataset.id});toast('Handed back to the Monitor.');await load();}catch(e){toast(e.message,'error');}render();},
  schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
   try{await api(`/api/schedules/${encodeURIComponent(t.dataset.id)}/${act}`,{});if(act==='run')toast('Started.');await load();}catch(e){toast(e.message,'error');}render();},
  steerSend:async t=>{const id=t.dataset.run,text=(steerDrafts.get(id)||document.getElementById(`steer-${id}`)?.value||'').trim();if(!text){toast('Write the note first.','error');return;}

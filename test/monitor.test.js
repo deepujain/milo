@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+
+const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
+const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
+const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
+const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
+
+test('a Goal that stopped on its own problem is stalled; one that ended ready for review is waiting on reviewers', ()=>{
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck',reason:'Advisor after CI came back'})]}).state,'stalled');
+  assert.match(classify({pr:pr(),runs:[goal({kind:'stuck',reason:'Advisor after CI came back'})]}).reason,/kept hitting the same problem: Advisor after CI came back/);
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'blocked',owner:'you',reason:'x'})]}).state,'stalled');
+  const w=classify({pr:pr(),runs:[goal({kind:'rfr',reason:'Every check is green'})]});
+  assert.deepEqual([w.state,w.owner],['waiting','reviewers']);
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'blocked',owner:'maintainer',reason:'needs ok-to-test'})]}).state,'waiting');
+  assert.equal(classify({pr:pr(),runs:[]}).state,'stalled','a PR no Goal ever carried is stalled');
+});
+
+test('a PR that was ready for review stalls again when something on it changes', ()=>{
+  const end={kind:'rfr',reason:'green'};
+  assert.match(classify({pr:pr({statusCheckRollup:[bad('cli-tests')]}),runs:[goal(end)]}).reason,/cli-tests now fails on aaaaaaa/);
+  assert.match(classify({pr:pr({mergeable:'CONFLICTING'}),runs:[goal(end)]}).reason,/conflicts with main/);
+  assert.match(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T12:00:00Z'}]}),runs:[goal(end)]}).reason,/cv requested changes/);
+  assert.equal(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T09:00:00Z'}]}),runs:[goal(end)]}).state,'waiting','a change request the Goal already saw');
+  assert.match(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[goal(end)]}).reason,/head moved to bbbbbbb/);
+});
+
+test('working, held and landed PRs are left alone', ()=>{
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'})],busy:true}).state,'working');
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{resumeGoal:true})]}).state,'working');
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'spend',reason:'$31 of $25'})]}).state,'held');
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})]}).state,'held');
+  assert.equal(classify({pr:pr({state:'MERGED'}),runs:[]}).state,'landed');
+  for(const state of ['working','held','landed'])assert.equal(nudgePlan({cls:{state}}).act,'skip');
+});
+
+test('the Monitor nudges a stalled PR, spaces nudges out, caps them per day, and hands an unchanged PR to you', ()=>{
+  const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k',reason:'stuck'},at=m=>new Date(now-m*60000).toISOString();
+  assert.equal(nudgePlan({cls,now}).act,'diagnose');
+  assert.equal(nudgePlan({entry:{nudges:[{at:at(10),key:'old'}]},cls,now}).act,'skip','30 minutes between nudges');
+  assert.equal(nudgePlan({entry:{nudges:[{at:at(120),key:'old'},{at:at(60),key:'other'}]},cls,now}).act,'diagnose');
+  assert.equal(nudgePlan({entry:{nudges:[{at:at(120),key:'k'},{at:at(60),key:'k'}]},cls,now}).act,'escalate','two nudges that changed nothing');
+  assert.equal(nudgePlan({entry:{nudges:Array.from({length:NUDGES_PER_DAY},(_,i)=>({at:at(60*(i+1)),key:String(i)}))},cls,now}).act,'skip');
+  assert.equal(nudgePlan({entry:{escalated:{key:'k'}},cls,now}).act,'skip');
+  const waiting={state:'waiting',owner:'maintainer',key:'k'};
+  assert.equal(nudgePlan({cls:waiting,now}).act,'diagnose');
+  assert.equal(nudgePlan({entry:{checkedAt:new Date(now-RECHECK_WAIT_MS+60000).toISOString()},cls:waiting,now}).act,'skip');
+  assert.equal(nudgePlan({cls:{state:'waiting',owner:'reviewers'},now}).act,'skip','reviewers are not rechecked by an agent');
+});
+
+test('the diagnosis is a fenced decision; anything else falls back to what the Monitor saw', ()=>{
+  assert.deepEqual(parseMonitor('x\n```warpspeed-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
+  assert.equal(parseMonitor('```json\n{"action":"wait","why":"reviewers"}\n```').action,'wait');
+  assert.equal(parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":""}\n```'),null);
+  assert.equal(parseMonitor('no block'),null);
+  assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Monitor found this PR stalled: Its last Goal kept hitting/);
+  const prompt=monitorPrompt({pr:pr({statusCheckRollup:[bad('cli-tests')]}),cls:{state:'stalled',reason:'stuck'},report:'agent said x'});
+  assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```warpspeed-monitor/);
+});
+
+test('the server runs the Monitor on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/setInterval\(\(\)=>\{void monitorTick\(\)/);
+  assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{store\.save\(\);continue;\}/);
+  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'the Monitor never merges');
+});

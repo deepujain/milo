@@ -34,6 +34,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
+import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,fallbackDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -2625,6 +2626,14 @@ const server = http.createServer(async(req,res)=>{
     }
     const enough=/^\/api\/runs\/([\w-]+)\/enough$/.exec(url.pathname);
     if(enough&&req.method==='POST'){const run=store.state.runs.find(r=>r.id===enough[1]);if(!run||run.issueTask!=='discover'||run.status!=='running'||!processes.get(run.id))throw new Error('This triage is not screening right now.');endScreening(run,'user');return json(res,200,{ok:true});}
+    if(url.pathname==='/api/monitor'&&req.method==='POST'){
+      const data=await body(req),m=monitorState();
+      if(typeof data.on==='boolean'){m.on=data.on;monitorLog(m,data.on?'Monitor turned on.':'Monitor turned off.');}
+      if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to the Monitor.`);}}
+      store.save();broadcast();
+      if(data.check||data.on===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Monitor:',err.message));
+      return json(res,200,{monitor:{on:m.on}});
+    }
     if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
     if(url.pathname==='/api/schedules'&&req.method==='POST'){
       const input=await body(req),repo=store.state.projects.find(p=>p.id===input?.projectId)?.repo||'';
@@ -3255,6 +3264,62 @@ setInterval(() => { void carryOnGoals(); }, 120000).unref();
 setTimeout(() => { void carryOnGoals(); }, 20000).unref();
 setInterval(() => { void promoteGreenDrafts(); }, 120000).unref();
 setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
+/* The Monitor: a separate watcher over every open PR of yours that Warp Speed carries. carryOnGoals continues a Goal
+   only for the stops it knows; the Monitor reads every PR from outside its runs, and a stalled one gets a read-only
+   agent's diagnosis and a fresh Goal with that direction, until the PR lands. */
+const monitorState=()=>store.state.monitor||(store.state.monitor={on:true,prs:{},log:[]});
+const monitorLog=(m,text,pr)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo},...(m.log||[])].slice(0,200);};
+let monitorBusy=false;
+async function monitorTick({only=null}={}){
+  const m=monitorState();
+  if(shuttingDown||monitorBusy||(!m.on&&!only))return;
+  monitorBusy=true;m.checking=true;broadcast();
+  try{
+    const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
+    m.lastTickAt=new Date(now).toISOString();
+    const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
+    for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
+      const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
+      const cls=monitorClassify({pr,runs,busy}),e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      if(e.state!==cls.state)e.since=new Date(now).toISOString();
+      Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
+      if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
+      delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
+      if(e.escalated){e.state='needs-you';e.reason=e.escalated.why;continue;}
+      const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
+      if(plan.why)e.hold=plan.why;else delete e.hold;
+      if(plan.act==='escalate'){e.escalated={key:cls.key,at:new Date(now).toISOString(),why:plan.why};e.state='needs-you';e.reason=plan.why;monitorLog(m,`#${pr.number} needs you: ${plan.why}`,pr);continue;}
+      if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
+      const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
+      e.diagnosing=true;store.save();broadcast();
+      let d=null;
+      try{d=parseMonitor(await monitorDiagnose(pr,cls,last,e));}finally{delete e.diagnosing;}
+      e.checkedAt=new Date().toISOString();
+      if(!d&&cls.state==='waiting'){store.save();continue;}
+      d||={action:'goal',direction:fallbackDirection(cls),why:cls.reason};
+      e.diagnosis={...d,at:e.checkedAt};
+      if(d.action==='wait'){e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
+      if(d.action==='needs-you'){e.escalated={key:cls.key,at:e.checkedAt,why:d.why||d.direction};e.state='needs-you';e.reason=e.escalated.why;monitorLog(m,`#${pr.number} needs you: ${e.reason}`,pr);store.save();continue;}
+      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){store.save();continue;}
+      const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
+      try{
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Monitor found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
+        run.monitorNudge=true;run.carriedFrom=last?.id;nudged++;
+        e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,runId:run.id,why:d.why||cls.reason}].slice(-20);e.state='working';e.reason=`Nudged: ${d.why||cls.reason}`;
+        monitorLog(m,`Nudged #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`The Monitor nudged #${pr.number}: ${d.why||cls.reason}`,pr.id);
+      }catch(err){e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);}
+      store.save();broadcast();
+    }
+  }finally{monitorBusy=false;delete m.checking;store.save();broadcast();}
+}
+async function monitorDiagnose(pr,cls,last,e){
+  const worker=runAgent(last?.agent),dir=join(dataDir,'monitor');
+  await mkdir(dir,{recursive:true});
+  const run=store.state.monitor.diagnosis||(store.state.monitor.diagnosis={id:'monitor',kind:'monitor',scope:[pr.repo]});run.scope=[pr.repo];
+  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[]})});
+}
+setInterval(()=>{void monitorTick().catch(err=>console.error('Monitor:',err.message));},MONITOR_EVERY_MS).unref();
+setTimeout(()=>{void monitorTick().catch(err=>console.error('Monitor:',err.message));},90000).unref();
 
 function shutdown() {
   if (shuttingDown) return;
