@@ -34,7 +34,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,MONITOR_EVERY_MS,NUDGES_PER_TICK} from './lib/monitor.js';
+import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -3289,14 +3289,17 @@ async function monitorTick({only=null}={}){
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
       Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
+      if(cls.state==='waiting'&&cls.owner==='reviewers')e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
       for(const n of e.nudges||[]){if(n.outcome)continue;const o=nudgeOutcome({nudge:n,run:store.state.runs.find(r=>r.id===n.runId),pr});if(!o)continue;n.outcome={...o,at:new Date(now).toISOString()};if(o.win){e.wins=(e.wins||0)+1;m.wins=(m.wins||0)+1;monitorLog(m,`Win on #${pr.number}: ${o.text}`,pr,true);}}
       e.paused=Boolean(m.offRepos?.[pr.repo]);
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&e.waitKey!==cls.key)delete e.waitKey;
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
+      if(e.escalated&&now-(Date.parse(e.escalated.at)||0)>=NUDGE_RECHECK_MS)delete e.escalated;
       if(e.escalated){e.state='needs-you';e.reason=e.escalated.why;continue;}
       if(e.paused&&!only){delete e.hold;continue;}
+      if(reviewPing({pr,entry:e,cls,now})){await monitorAskReview(m,pr,e,cls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.act==='escalate'){e.escalated={key:cls.key,at:new Date(now).toISOString(),why:plan.why};e.state='needs-you';e.reason=plan.why;monitorLog(m,`#${pr.number} needs you: ${plan.why}`,pr);continue;}
@@ -3346,6 +3349,20 @@ async function spendRoom(pr,last,runs){
   const size=`a ${b.size} PR (${b.files} files, ${b.lines} lines)`;
   return left>=5?{left,text:`Its last Goal stopped at an older limit; as ${size} it gets $${b.usd}, and its runs spent about $${spent.toFixed(2)}, so it carries on with $${left.toFixed(2)}.`}
    :{left:0,text:`As ${size} it gets $${b.usd}, and its runs already spent about $${spent.toFixed(2)}.`};
+}
+/* Asks for review on GitHub, politely, once a PR has sat ready with no human review, after rereading it live.
+   Projects that do not allow AI-written replies get no comment; the PR keeps waiting on its reviewers. */
+async function monitorAskReview(m,pr,e,cls,now){
+  if(pr.watch)return;
+  const project=repoProject(pr.repo),policy=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
+  if(policy.some(l=>l.id==='ai-no-replies')){if(!e.pingHeld){e.pingHeld=true;monitorLog(m,`#${pr.number} has waited two days for review; this project takes no AI-written comments, so Nudge leaves the asking to you.`,pr);store.save();}return;}
+  const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
+  const ask=reviewPing({pr:live,entry:e,cls,now});if(!ask)return;
+  const body=reviewPingComment({pr:live,...ask});
+  const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',body])).trim().split('\n').pop();
+  (e.pings||=[]).push({at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,url,text:body});
+  monitorLog(m,`Asked for review on #${pr.number}${ask.reviewers.length?` (${ask.reviewers.join(', ')})`:''}: ready for two days with every check passing.`,pr);
+  store.save();broadcast();
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const role=await maintainerRole(pr.repo).catch(()=>'');

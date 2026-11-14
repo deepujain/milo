@@ -42,8 +42,8 @@ export const PAGE_SCRIPTS={
   {target:'.mon-head',say:'Every ten minutes it checks each PR. The button turns it off or on, and the time says when it last looked.'},
   {target:'.mon-table',say:'Each row is one PR and where it stands. Moving means a run is on it, and Waiting means reviewers or CI hold the next move.'},
   {target:'.mon-table',say:'Stalled means nothing is moving it. Nudge reads the PR, finds the next step and starts a fresh Goal for it, at most four a day.'},
-  {target:'.mon-table',say:'If two nudges change nothing, it stops and marks the PR Needs you. Hand back lets it try again, and Check now looks at once.'},
-  {target:'.mon-log',say:'The log lists what it did, newest first.'},
+  {target:'.mon-table',say:'Once a PR is ready and two days pass with no review, it asks the reviewers politely on GitHub. Review comments start a fresh Repair, until the PR lands.'},
+  {target:'.mon-table',say:'Every agent it starts and every review it asks for shows under Nudge in Activity.'},
   {heading:'Nudge',say:'So Nudge is the one watcher that makes sure no PR sits still.'}
  ]},
  prs:{title:'Warp Speed Pull requests',steps:[

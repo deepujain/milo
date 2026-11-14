@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+import {reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
@@ -22,7 +22,7 @@ test('a PR that was ready for review stalls again when something on it changes',
   const end={kind:'rfr',reason:'green'};
   assert.match(classify({pr:pr({statusCheckRollup:[bad('cli-tests')]}),runs:[goal(end)]}).reason,/cli-tests now fails on aaaaaaa/);
   assert.match(classify({pr:pr({mergeable:'CONFLICTING'}),runs:[goal(end)]}).reason,/conflicts with main/);
-  assert.match(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T12:00:00Z'}]}),runs:[goal(end)]}).reason,/cv requested changes/);
+  assert.match(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T12:00:00Z'}]}),runs:[goal(end)]}).reason,/cv reviewed after its last Goal/);
   assert.equal(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T09:00:00Z'}]}),runs:[goal(end)]}).state,'waiting','a change request the Goal already saw');
   assert.match(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[goal(end)]}).reason,/head moved to bbbbbbb/);
 });
@@ -140,4 +140,22 @@ test('a nudge succeeds when its PR reaches ready for review with every check pas
   const running={...green,statusCheckRollup:[{name:'lint',status:'IN_PROGRESS'}]};
   assert.equal(nudgeOutcome({nudge:was,run:{...done,finishedAt:new Date().toISOString()},pr:running}),null);
   assert.equal(nudgeOutcome({nudge:was,run:done,pr:{state:'MERGED'}}).rfr,true);
+});
+
+test('after two quiet days ready for review, Nudge asks reviewers politely, twice at most; a human review starts over', ()=>{
+  const day=864e5,now=Date.parse('2026-11-14T12:00:00Z');
+  const ready=pr({isDraft:false,statusCheckRollup:[ok('unit')],reviewRequests:[{login:'rev1'}],reviews:[]});
+  const cls={state:'waiting',owner:'reviewers'},entry={rfrSince:new Date(now-3*day).toISOString()};
+  assert.deepEqual(reviewPing({pr:ready,entry,cls,now}),{again:false,reviewers:['rev1']});
+  assert.equal(reviewPing({pr:ready,entry:{rfrSince:new Date(now-day).toISOString()},cls,now}),null,'not before two days');
+  assert.equal(reviewPing({pr:{...ready,statusCheckRollup:[bad('unit')]},entry,cls,now}),null,'only with every check passing');
+  const pinged={...entry,pings:[{at:new Date(now-day).toISOString()}]};
+  assert.equal(reviewPing({pr:ready,entry:pinged,cls,now}),null,'five days between asks');
+  assert.equal(reviewPing({pr:ready,entry:pinged,cls,now:now+5*day}).again,true);
+  assert.equal(reviewPing({pr:ready,entry:{...entry,pings:[{at:new Date(now-9*day+day*7).toISOString()},{at:new Date(now-day).toISOString()}]},cls,now:now+6*day}),null,'two asks at most');
+  const reviewed={...ready,reviews:[{state:'APPROVED',author:{login:'rev1'},submittedAt:new Date(now-day).toISOString()}]};
+  assert.equal(reviewPing({pr:reviewed,entry,cls,now}),null,'a human already reviewed');
+  const c=reviewPingComment({pr:ready,reviewers:['rev1']});
+  assert.match(c,/^Hi @rev1, this PR is ready for review/);assert.match(c,/Thank you!$/);assert.doesNotMatch(c,/\u2014|maintainer/i);
+  assert.equal(humanReviewsAfter({...ready,reviews:[{state:'COMMENTED',author:{login:'coderabbitai'},submittedAt:new Date(now).toISOString()}]},0).length,0,'bots are not reviewers');
 });

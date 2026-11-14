@@ -3388,6 +3388,8 @@ function activityPage(){
 const nudgeRfr=n=>Boolean(n.outcome?.rfr||/^(Reached ready for review|Landed)/.test(n.outcome?.text||''));
 function nudgeFeed(m){
  const all=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.nudges||[]).filter(n=>n.runId).map(n=>({n,e,prId,pr:state.prs.find(p=>p.id===prId),run:state.runs.find(r=>r.id===n.runId)}))).sort((a,b)=>String(b.n.at).localeCompare(String(a.n.at)));
+ const asks=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.pings||[]).map(n=>({n,e,pr:state.prs.find(p=>p.id===prId)})));
+ const ask=x=>{const q=x.pr&&projectOf(x.pr);return {at:x.n.at,html:`<a class="nudge-item" href="${esc(x.n.url||x.e.url)}" target="_blank" rel="noopener">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.text||'Asked for review.')}</small></span><span class="nudge-side">${badge('Asked for review','sapphire')}<small class="muted">${esc(relative(x.n.at))}</small></span></a>`};};
  const graded=all.filter(x=>x.n.outcome),rfr=all.filter(x=>nudgeRfr(x.n));
  const by=new Map();for(const x of all){const q=x.pr&&projectOf(x.pr),k=q?.id||x.e.repo,v=by.get(k)||{q,name:q?.name||projectNameByRepo(x.e.repo),n:0,rfr:0};v.n++;if(nudgeRfr(x.n))v.rfr++;by.set(k,v);}
  const result=x=>nudgeRfr(x.n)?badge('Ready for review','green'):x.n.outcome?.win?badge('Moved','sapphire'):x.n.outcome?badge('No move','muted'):x.run?.status==='running'?badge('working','purple'):badge('grading','muted');
@@ -3395,9 +3397,9 @@ function nudgeFeed(m){
   return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
  const rate=graded.length?Math.round(100*rfr.length/graded.length):null;
  return `<section class="agent-focus tone-green"><header class="agent-focus-head"><span class="timeline-icon tone-green">${icon('shield')}</span><strong>Nudge</strong>${m.on===false?badge('off','muted'):m.checking?badge('checking','purple'):badge('watching','green')}<button class="button ghost small" data-do="nav" data-page="nudge">${icon('shield')}Open Nudge</button></header>
-  <div class="nudge-score"><div><strong>${rfr.length}</strong><small>reached ready for review</small></div><div><strong>${all.length}</strong><small>PR agents started</small></div><div><strong>${rate==null?'–':rate+'%'}</strong><small>success of graded</small></div></div>
+  <div class="nudge-score"><div><strong>${rfr.length}</strong><small>reached ready for review</small></div><div><strong>${all.length}</strong><small>PR agents started</small></div><div><strong>${asks.length}</strong><small>review requests</small></div><div><strong>${rate==null?'–':rate+'%'}</strong><small>success of graded</small></div></div>
   ${by.size?`<div class="nudge-projects">${[...by.values()].sort((a,b)=>b.rfr-a.rfr||b.n-a.n).map(v=>`<span class="nudge-chip">${v.q?projectLogo(v.q,'sm'):''}${esc(v.name)} <b>${v.rfr}/${v.n}</b></span>`).join('')}</div>`:''}
-  <div class="nudge-list">${all.length?all.map(row).join(''):'<p class="hint">Nudge has not needed to start an agent yet.</p>'}</div></section>`;
+  <div class="nudge-list">${all.length||asks.length?[...all.map(x=>({at:x.n.at,html:row(x)})),...asks.map(ask)].sort((a,b)=>String(b.at).localeCompare(String(a.at))).map(x=>x.html).join(''):'<p class="hint">Nudge has not needed to start an agent yet.</p>'}</div></section>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
 /* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
@@ -3569,7 +3571,6 @@ function monitorWorkspace(){
  const m=state.monitor||{on:true,prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5,off=m.offRepos||{};
  const projectName=repo=>state.projects?.find(p=>p.repo===repo&&!p.branchOf)?.name||String(repo||'').split('/').pop();
  const rows=Object.entries(m.prs||{}).map(([id,e])=>({id,...e})).filter(e=>!e.done||Date.now()-Date.parse(e.seenAt||0)<week).sort((a,b)=>Boolean(a.paused)-Boolean(b.paused)||order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
- const wins=(m.log||[]).filter(l=>l.win);
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
@@ -3577,13 +3578,10 @@ function monitorWorkspace(){
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
-   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}</td>
-   <td class="mon-act">${e.state==='needs-you'?`<button type="button" class="button ghost small" data-do="monitorRelease" data-id="${esc(e.id)}">Hand back</button>`:''}${['landed','closed'].includes(e.state)?'':`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}">Check now</button>`}</td></tr>`;};
- const log=(m.log||[]).slice(0,10).map(l=>`<li class="${l.win?'mon-win':''}"><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
- const winList=wins.length?`<div class="mon-wins"><h4>${icon('check')} ${m.wins||wins.length} win${(m.wins||wins.length)>1?'s':''} from nudges</h4><ol>${wins.slice(0,8).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('')}</ol></div>`:'';
+   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
-  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
-  ${winList}${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
+  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
+</section>`;
 }
 function fxSchedules(p,panel){
  const mine=(state.schedules||[]).filter(s=>s.projectId===p.id),f={kind:ui.schedKind||'status',every:ui.schedEvery||'day',at:ui.schedAt||'09:00',day:ui.schedDay??'1',hours:ui.schedHours||'6',publish:ui.schedPublish||'no'};
