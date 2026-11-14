@@ -70,11 +70,11 @@ test('the server runs Nudge on its own timer and only starts a Goal when nothing
 test('a nudge is a win only when its Goal moved the PR: landed, ready for review, a conflict cleared, checks fixed or a new head', ()=>{
   const before=pr({mergeable:'CONFLICTING',statusCheckRollup:[bad('unit')]}),nudge={facts:nudgeFacts(before)},done=goal({kind:'stuck'});
   assert.equal(nudgeOutcome({nudge,run:{...done,status:'running'},pr:before}),null,'graded once its Goal finished');
-  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:before}),{win:false,text:'Its Goal kept hitting the same problem; nothing on the PR moved.'});
+  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:before}),{win:false,rfr:false,text:'Its Goal kept hitting the same problem; nothing on the PR moved.'});
   const after=pr({headRefOid:'b'.repeat(40),statusCheckRollup:[ok('unit')]});
-  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:after}),{win:true,text:'Cleared its conflict, fixed unit, pushed bbbbbbb.'});
+  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:after}),{win:true,rfr:true,text:'Reached ready for review, cleared its conflict, fixed unit, pushed bbbbbbb.'});
   assert.match(nudgeOutcome({nudge,run:goal({kind:'rfr'}),pr:after}).text,/^Reached ready for review/);
-  assert.deepEqual(nudgeOutcome({nudge,run:null,pr:pr({state:'MERGED'})}),{win:true,text:'Landed.'});
+  assert.deepEqual(nudgeOutcome({nudge,run:null,pr:pr({state:'MERGED'})}),{win:true,rfr:true,text:'Landed.'});
 });
 
 test('Nudge carries what nudging PRs by hand taught into every diagnosis', ()=>{
@@ -129,4 +129,15 @@ test('Nudge hands you only what the author alone can do; maintainer steps wait a
   assert.equal(weakDirection({action:'needs-you',why:'The project requires a signed CLA before CI runs.',direction:''}),'');
   assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}}),/contributor \(no maintainer rights\)/);
   assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},role:'maintain'}),/maintainer \(maintain access\)/);
+});
+
+test('a nudge succeeds when its PR reaches ready for review with every check passed', ()=>{
+  const done={status:'completed',finishedAt:new Date(0).toISOString(),goal:{end:{kind:'blocked'}}};
+  const was={facts:{head:'a',failed:['lint'],conflict:false,draft:true}};
+  const green={state:'OPEN',isDraft:false,headRefOid:'b',statusCheckRollup:[{name:'lint',status:'COMPLETED',conclusion:'SUCCESS'}]};
+  assert.equal(nudgeOutcome({nudge:was,run:done,pr:green}).rfr,true);
+  assert.equal(nudgeOutcome({nudge:was,run:done,pr:{...green,isDraft:true}}).rfr,false);
+  const running={...green,statusCheckRollup:[{name:'lint',status:'IN_PROGRESS'}]};
+  assert.equal(nudgeOutcome({nudge:was,run:{...done,finishedAt:new Date().toISOString()},pr:running}),null);
+  assert.equal(nudgeOutcome({nudge:was,run:done,pr:{state:'MERGED'}}).rfr,true);
 });

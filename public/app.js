@@ -3360,10 +3360,13 @@ function activityPage(){
  const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
  const working=activeRuns().filter(r=>r.status==='running'),nudge=state.monitor;
  const watched=Object.values(nudge?.prs||{}).filter(e=>!e.done&&!e.paused).length;
- const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Nudge"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Nudge</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
+ const nudgeOn=ui.activityAgent==='nudge';
+ const nudgeRow=nudge?`<button type="button" class="agent-row${nudgeOn?' is-on':''}" data-do="focusRun" data-id="nudge" aria-current="${nudgeOn}" title="What Nudge did"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Nudge</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
  const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
+ if(nudgeOn&&nudge)return `${pageHeader('Activity','Every PR agent Nudge started, and where it took the PR.')}
+ <div class="activity-layout">${rail}${nudgeFeed(nudge)}</div>`;
  const agent=r=>{const q=runProjects(r)[0];
   return `<button type="button" class="agent-row${focus?.id===r.id?' is-on':''}" data-do="focusRun" data-id="${esc(r.id)}" aria-current="${focus?.id===r.id?'true':'false'}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
  const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
@@ -3379,6 +3382,22 @@ function activityPage(){
   ${rail}
   <section class="timeline">${timeline||emptyState('activity','No runs yet','Runs you start from a Workspace appear here with their reports.','<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>')}${entries.length>ui.activityLimit?`<button class="load-more" data-do="moreActivity">Show older · ${ui.activityLimit} of ${entries.length}</button>`:''}</section>
  </div>`;
+}
+/* Nudge as an agent: each nudge that started a PR agent, newest first, with the PR it moved and how that ended.
+   Reaching ready for review is its success metric, counted overall and per project. */
+const nudgeRfr=n=>Boolean(n.outcome?.rfr||/^(Reached ready for review|Landed)/.test(n.outcome?.text||''));
+function nudgeFeed(m){
+ const all=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.nudges||[]).filter(n=>n.runId).map(n=>({n,e,prId,pr:state.prs.find(p=>p.id===prId),run:state.runs.find(r=>r.id===n.runId)}))).sort((a,b)=>String(b.n.at).localeCompare(String(a.n.at)));
+ const graded=all.filter(x=>x.n.outcome),rfr=all.filter(x=>nudgeRfr(x.n));
+ const by=new Map();for(const x of all){const q=x.pr&&projectOf(x.pr),k=q?.id||x.e.repo,v=by.get(k)||{q,name:q?.name||projectNameByRepo(x.e.repo),n:0,rfr:0};v.n++;if(nudgeRfr(x.n))v.rfr++;by.set(k,v);}
+ const result=x=>nudgeRfr(x.n)?badge('Ready for review','green'):x.n.outcome?.win?badge('Moved','sapphire'):x.n.outcome?badge('No move','muted'):x.run?.status==='running'?badge('working','purple'):badge('grading','muted');
+ const row=x=>{const q=x.pr&&projectOf(x.pr);
+  return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
+ const rate=graded.length?Math.round(100*rfr.length/graded.length):null;
+ return `<section class="agent-focus tone-green"><header class="agent-focus-head"><span class="timeline-icon tone-green">${icon('shield')}</span><strong>Nudge</strong>${m.on===false?badge('off','muted'):m.checking?badge('checking','purple'):badge('watching','green')}<button class="button ghost small" data-do="nav" data-page="nudge">${icon('shield')}Open Nudge</button></header>
+  <div class="nudge-score"><div><strong>${rfr.length}</strong><small>reached ready for review</small></div><div><strong>${all.length}</strong><small>PR agents started</small></div><div><strong>${rate==null?'–':rate+'%'}</strong><small>success of graded</small></div></div>
+  ${by.size?`<div class="nudge-projects">${[...by.values()].sort((a,b)=>b.rfr-a.rfr||b.n-a.n).map(v=>`<span class="nudge-chip">${v.q?projectLogo(v.q,'sm'):''}${esc(v.name)} <b>${v.rfr}/${v.n}</b></span>`).join('')}</div>`:''}
+  <div class="nudge-list">${all.length?all.map(row).join(''):'<p class="hint">Nudge has not needed to start an agent yet.</p>'}</div></section>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
 /* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
