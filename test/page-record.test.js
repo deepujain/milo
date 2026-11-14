@@ -39,10 +39,10 @@ test('every page opens with the same two lines about Warp Speed, then one line i
   }
 });
 
-test('the Performance narration takes about two minutes and leaves the costs as it found them',()=>{
+test('the Tokenomics narration takes about two minutes and leaves the costs as it found them',()=>{
   const f=scriptFor('factory'),words=scriptWords(f);
   assert.ok(words>=240&&words<=290,`${words} words read in about two minutes`);
-  assert.equal(f.steps[2].heading,'Performance');assert.equal(f.steps.at(-1).heading,'Performance','it starts and ends at the top');
+  assert.equal(f.steps[2].heading,'Tokenomics');assert.equal(f.steps.at(-1).heading,'Tokenomics','it starts and ends at the top');
   const press=f.steps.filter(s=>s.press);
   assert.deepEqual(press.map(s=>s.heading),['Spend'],'only Show costs is pressed');
   for(const [page,script] of Object.entries(PAGE_SCRIPTS))if(!['factory','journey'].includes(page))assert.ok(script.steps.every(s=>!s.press),`${page} presses nothing`);
@@ -69,9 +69,9 @@ test('PR Journey films one landed PR with the fewest rounds, and plays its stati
   assert.match(body,/document\.querySelector\('#journey-live \.jl-tl\[data-tl-id\]'\)/,'it waits for the timeline before filming');
 });
 
-test('the page is called Performance, keeps its factory URL, and shows the settings as rows, not JSON',()=>{
-  assert.match(APP,/\['factory','gauge','Performance'\]/);
-  assert.match(APP,/pageHeader\('Performance',`How well Warp Speed carries PRs to ready for review/);
+test('the page is called Tokenomics, keeps its factory URL, and shows the settings as rows, not JSON',()=>{
+  assert.match(APP,/\['factory','gauge','Tokenomics'\]/);
+  assert.match(APP,/pageHeader\('Tokenomics',`How well Warp Speed carries PRs to ready for review/);
   assert.match(APP,/<h3>Settings<\/h3>/);
   assert.doesNotMatch(APP,/JSON\.stringify\(cfg\.config/,'no raw settings dump');
   for(const row of ['Round cap','Effort by round','Prices','Compute','Scorers','Self-improvement','Benchmark'])assert.ok(APP.includes(`['${row}',`),`a ${row} row`);
@@ -115,7 +115,7 @@ test('Record is a button beside T that asks what to film: this page or the whole
   assert.ok(SERVER.includes("'/page-scripts.js':'page-scripts.js'"));
 });
 
-test('Performance charts build in on every view: when shown, again after leaving the screen, and when a recording starts',()=>{
+test('Tokenomics charts build in on every view: when shown, again after leaving the screen, and when a recording starts',()=>{
   const mount=APP.slice(APP.indexOf('function factoryMount(){'),APP.indexOf('function tween(){'));
   assert.match(mount,/intersectionRatio>=\.15&&x\.target\.classList\.contains\('fx-wait'\)\)show\(x\.target\)/,'a waiting part plays once it is partly on screen');
   assert.match(mount,/!x\.isIntersecting&&!x\.target\.classList\.contains\('fx-wait'\)\)hide\(x\.target\)/,'a part off the screen waits to play again');

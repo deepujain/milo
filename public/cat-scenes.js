@@ -20,7 +20,7 @@ export function homeScene({doc,win,chipY,onScreen,CAT_W,CAT_H}){
  return {id:'home',firstRow:true,view:grid,box,plats:[...shelves,...cards,ground],floor:entry+CAT_H,bottom:ground.y+CAT_H*2,left:v.left-box.left+CAT_W/2,right:v.right-box.left-CAT_W/2};
 }
 
-/* On the Performance page the metric cards and the panels below them are its ledges, and the rows inside a card
+/* On the Tokenomics page the metric cards and the panels below them are its ledges, and the rows inside a card
    (insight, legend, headline) are the steps it climbs to reach a card's top. Nothing there moves when it lands, so it
    never shoves them. */
 export function factoryScene({doc,win,onScreen,CAT_W,CAT_H}){

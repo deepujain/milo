@@ -252,8 +252,8 @@ p{margin:0}
 }
 @media (min-width:1024px) and (prefers-reduced-motion:reduce){.bottom-nav,.bottom-item>span,.page{transition:none}}
 .page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
-.page-header h1{font-size:28px;font-weight:750;letter-spacing:-.025em}
-.page-header p{color:var(--muted);margin-top:4px}
+.page-header h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15}
+.page-header p{color:var(--muted);margin-top:6px;font-size:15px}
 .page-header-actions{display:flex;gap:8px;align-items:center}
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .section-title{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin:32px 0 14px}
@@ -296,7 +296,7 @@ p{margin:0}
 
 /* ── Projects ─────────────────────────────────────────── */
 .hero{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin-bottom:26px}
-.hero h1{font-size:32px;font-weight:780;letter-spacing:-.03em}
+.hero h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15}
 .hero h1 span{background:linear-gradient(90deg,#a78bfa,#8b5cf6,#34d399);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{color:var(--muted);margin-top:6px;font-size:15px}
 .hero-gems{display:grid;grid-template-columns:repeat(4,minmax(112px,1fr));gap:10px}
@@ -368,8 +368,8 @@ dialog.onboarding-dialog .modal-body{padding:0}
 /* ── Workspace ────────────────────────────────────────── */
 .ws-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px;flex-wrap:wrap}
 .ws-identity{display:flex;align-items:center;gap:16px;min-width:0}
-.ws-identity h1{font-size:26px;font-weight:760;letter-spacing:-.025em}
-.ws-identity p{display:flex;align-items:center;gap:8px;color:var(--muted);margin-top:3px;flex-wrap:wrap}
+.ws-identity h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15}
+.ws-identity p{display:flex;align-items:center;gap:8px;color:var(--muted);margin-top:6px;font-size:15px;flex-wrap:wrap}
 .ws-identity p a{display:inline-flex;align-items:center;gap:5px;color:var(--ink-2);font-weight:550}
 .ws-identity p a .icon{width:13px;height:13px}
 .api-meter{display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 13px 0 7px;border-radius:999px;cursor:help;font-size:12.5px;color:var(--ink-2);
@@ -3223,6 +3223,9 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 [data-orbit="aura"]{--bg:hsl(240 9% 96%);--surface:#fff;--surface-2:hsl(240 6% 97%);--surface-3:hsl(240 5% 94%);--line:hsl(240 6% 90%);--line-strong:hsl(240 6% 84%);--ink:hsl(240 10% 8%);--muted:hsl(240 4% 46%);--accent:var(--aura-violet);--radius:16px;--radius-lg:22px;--shadow:var(--aura-shadow)}
 [data-orbit="aura"][data-theme="dark"]{--bg:hsl(240 6% 7%);--surface:hsl(240 5% 10%);--surface-2:hsl(240 4% 13%);--surface-3:hsl(240 4% 15%);--line:hsl(240 4% 18%);--line-strong:hsl(240 4% 24%);--ink:hsl(240 5% 96%);--muted:hsl(240 5% 66%)}
 [data-orbit="aura"] :is(.panel,.project-card,.timeline-item,.hero,.ws-header,.activity-spaces){--aura-tint:var(--aura-mint);border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:22px;background-color:color-mix(in srgb,var(--surface) 82%,transparent);background-image:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--aura-tint) calc(var(--aura-glow) * 100%),transparent),transparent 52%);box-shadow:var(--aura-shadow);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2)}
+/* Aura draws the hero and the workspace header as glass cards, so their text needs room from the edge. */
+[data-orbit="aura"] :is(.hero,.ws-header){padding:24px 28px}
+[data-orbit="aura"] .page-header{padding:0 4px}
 [data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n+2){--aura-tint:var(--aura-peach)}
 [data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n+3){--aura-tint:var(--aura-lilac)}
 [data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n+4){--aura-tint:var(--aura-rose)}

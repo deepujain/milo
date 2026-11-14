@@ -104,12 +104,12 @@ test('on the Projects page every row of cards are its boxes, the toolbar and sta
   assert.equal(homeScene(ctx({})),null,'no Projects page, no scene');
 });
 
-test('on the Performance page the metric cards and panels are its ledges, and nothing there is shoved',()=>{
+test('on the Tokenomics page the metric cards and panels are its ledges, and nothing there is shoved',()=>{
   const ledges=[box(rect(100,300,300,200)),box(rect(420,300,300,200)),box(rect(100,560,620,300))];
   const grid=box(rect(100,300,620,200));
   const host=box(rect(0,0,1200,1200),{querySelector:q=>q==='.fx-grid'?grid:null,querySelectorAll:q=>q.startsWith('.fx-grid>')?ledges:[]});
   const sc=factoryScene(ctx({'main.page-factory':host}));
-  assert.equal(sc.id,'factory');assert.equal(sc.plats.length,3);assert.ok(sc.plats.every(p=>!p.chip&&!p.perch),'nothing on the Performance page is shoved');
+  assert.equal(sc.id,'factory');assert.equal(sc.plats.length,3);assert.ok(sc.plats.every(p=>!p.chip&&!p.perch),'nothing on the Tokenomics page is shoved');
   assert.equal(factoryScene(ctx({})),null);
 });
 

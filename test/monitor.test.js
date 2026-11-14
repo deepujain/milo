@@ -222,5 +222,5 @@ test('the Nudge page groups PRs into sections led by Ready for review, says who 
   assert.match(app,/\['held','Held','Inside Warp Speed:/);
   assert.match(app,/badge\(`Waiting on \$\{WAIT_ON\[/);
   assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
-  assert.match(app,/case 'nudge':return pageHeader\('Nudge','',projectSelect\('nudge-project'\)\)/);
+  assert.match(app,/case 'nudge':return pageHeader\('Nudge','Babysits every open PR until it lands[^']*',projectSelect\('nudge-project'\)\)/);
 });

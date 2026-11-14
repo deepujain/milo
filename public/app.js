@@ -648,7 +648,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Nudge'],['factory','gauge','Performance'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Nudge'],['factory','gauge','Tokenomics'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -682,7 +682,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
-  case 'nudge':return pageHeader('Nudge','',projectSelect('nudge-project'))+monitorWorkspace();
+  case 'nudge':return pageHeader('Nudge','Babysits every open PR until it lands: ready for review, then human review, then landed.',projectSelect('nudge-project'))+monitorWorkspace();
   case 'factory':return factoryPage();
   case 'improve':return improvePage();
   case 'skills':return skillsPage();
@@ -3416,7 +3416,7 @@ function improvePage(){
  return head+(im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…'));
 }
 /* ───────────────────────── Factory ───────────────────────── */
-/* The Performance page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
+/* The Tokenomics page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
    for review, how often someone had to start a PR again, reverts and spend, plus the settings from the factory file. */
 const factoryCache=new Map();
 function factoryData(path){
@@ -3637,9 +3637,9 @@ function fxSchedules(p,panel){
  return `${panel('schedules')}<header class="panel-head fx-sched-head"><h3>Schedules and rules</h3><small>${(n=>`${plural(mine.length-n,'schedule')}${n?` · ${plural(n,'rule')}`:''}`)(mine.filter(s=>s.kind==='review').length)}</small></header><div class="fx-compute">${rows}${form}</div></section>`;
 }
 function factoryPage(){
- if(!loaded)return loadingBlock('Loading performance…');
+ if(!loaded)return loadingBlock('Loading Tokenomics…');
  const p=project(),money=ui.factoryCosts,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
- const head=pageHeader('Performance',`How well Warp Speed carries PRs to ready for review: speed, rounds, reverts${money?', spend':''}. Then improve it: replay rounds on other models, apply fixes, tune the settings.`,projectSelect('factory-project'));
+ const head=pageHeader('Tokenomics',`How well Warp Speed carries PRs to ready for review: speed, rounds, reverts${money?', spend':''}. Then improve it: replay rounds on other models, apply fixes, tune the settings.`,projectSelect('factory-project'));
  const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}<button type="button" class="button ghost" data-do="factoryCosts" aria-pressed="${money}">${icon(money?'eye-off':'eye')}${money?'Hide costs':'Show costs'}</button></div>`;
  if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
  /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal

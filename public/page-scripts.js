@@ -69,8 +69,8 @@ export const PAGE_SCRIPTS={
   {target:'.fx-queue',say:'A weekly pass tries the fixes still open, so every landed PR makes the next one faster.'},
   {heading:'Self-improvement',say:'So Self-improvement is Warp Speed getting better at your projects, one landed PR at a time.'}
  ]},
- factory:{title:'Warp Speed Performance',steps:[
-  {heading:'Performance',say:'This is the Performance page. It shows how well Warp Speed carries pull requests to ready for review, and gives you the tools to make it better.'},
+ factory:{title:'Warp Speed Tokenomics',steps:[
+  {heading:'Tokenomics',say:'This is the Tokenomics page. It shows how well Warp Speed carries pull requests to ready for review, and gives you the tools to make it better.'},
   {heading:'Ready for review',say:'Ready for review is the share of PRs that got there, every gate green on the latest commit. Reverted counts merged reverts on GitHub.'},
   {heading:'Time to ready',say:'Time to ready is the median time from the first run on a PR to ready, week by week.'},
   {heading:'Repair rounds',say:'A repair round is one agent turn on a PR, labeled by what started it: CI, review, conflict, E2E or local review. Reruns don\'t count.'},
@@ -80,7 +80,7 @@ export const PAGE_SCRIPTS={
   {heading:'Benchmark',say:'Benchmark is an action: Replay reruns past rounds with a known fix on other models, in a checkout that never pushes, and scores each against its cost.'},
   {heading:'PR ledger',say:'The PR ledger lists every PR with its state, time to ready and rounds. Deeper color means more.'},
   {heading:'Settings',say:'Settings are the rules every run follows: the round cap, the effort for each kind of round, prices, and how many agents run at once.'},
-  {heading:'Performance',say:'So this page measures the work, and lets you change how it\'s done.'}
+  {heading:'Tokenomics',say:'So this page measures the work, and lets you change how it\'s done.'}
  ]},
  skills:{title:'Warp Speed Skills',steps:[
   {heading:'Skills',say:'This is Skills: the guidance your agents follow, shared across projects and written for each one.'},
@@ -122,7 +122,7 @@ const OVERVIEW=[
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
  [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
  ['nudge',{heading:'Nudge',say:'Nudge watches all your open PRs and restarts any that stall, until each lands.'}],
- ['factory',{heading:'Performance',say:'Performance measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
+ ['factory',{heading:'Tokenomics',say:'Tokenomics measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
  [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
  ['improve',{heading:'Self-improvement',say:'Self-improvement studies every landed PR and improves the skills, the project adapter and Warp Speed itself.'}],
  ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
