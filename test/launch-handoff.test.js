@@ -67,4 +67,6 @@ test('a launch whose commit hooks cannot run in the sandbox hands Warp Speed a s
   assert.match(server,/await git\(h\.path,\['commit','-S','-F',msgFile\],30\*60000\);/,'Warp Speed commits signed, hooks running');
   assert.doesNotMatch(server,/'commit','-S','-F',msgFile,'--no-verify'/);
   assert.match(server,/fail\(`The commit hooks rejected the commit for #\$\{h\.number\}/,'a hook rejection goes back to the agent');
+  assert.match(server,/fail\(`#\$\{h\.number\} has a staged change but no commit\. Do not commit it in the sandbox/,'a staged change left without a commit goes back to the agent');
+  assert.match(handoffBackPrompt('x'),/stage it and write the commit message file/);
 });

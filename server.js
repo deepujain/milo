@@ -1475,10 +1475,12 @@ async function publishHandoff(run,spec){
  for(const h of run.handoff||[]){
   const say=t=>{addProgress(run,'delivery',t);store.save();broadcast();},fail=(t,detail='')=>{say(t);run.handoffFailure+=`${t}${detail?`\n${detail}`:''}\n`;};
   try{
+   const msgFile=commitFileFor(h.path),staged=await git(h.path,['diff','--cached','--name-only']).catch(()=>'');
+   const missing=[!existsSync(msgFile)&&`the commit message in ${msgFile}`,!existsSync(h.prFile)&&`the PR text in ${h.prFile}`].filter(Boolean);
+   if(staged&&missing.length&&!(await git(h.path,['log','--format=%H',`origin/${h.base}..HEAD`]).catch(()=>''))){fail(`#${h.number} has a staged change but no commit. Do not commit it in the sandbox: write ${missing.join(' and ')}, and Warp Speed makes the signed commit with every hook running, then pushes.`);continue;}
    if(!existsSync(h.prFile)){say(`#${h.number} has no PR text from the agent, so nothing was pushed.`);continue;}
    await git(h.path,['fetch','--quiet','origin',h.base],180000).catch(()=>{});
    // The agent stages the change and leaves its message when the hooks cannot run in its sandbox; they run here.
-   const msgFile=commitFileFor(h.path);
    if(existsSync(msgFile)&&await git(h.path,['diff','--cached','--name-only'])){
     const msg=await readFile(msgFile,'utf8'),wrong=prTextProblems(msg,{login:you.github,name:you.name,home:homedir()});
     if(wrong.length){fail(`The commit message for #${h.number} cannot be published: ${wrong.join('; ')}.`);continue;}
