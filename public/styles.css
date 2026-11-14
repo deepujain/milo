@@ -3215,4 +3215,24 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .mon-switch{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--emerald-ink);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 .mon-switch i{width:22px;height:14px;border-radius:999px;background:var(--emerald);position:relative}.mon-switch i::after{content:'';position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#fff}
 .mon-switch.is-off{color:inherit;opacity:.7}.mon-switch.is-off i{background:var(--line)}.mon-switch.is-off i::after{right:auto;left:2px}
-.mon-pr{text-align:left;font:inherit;color:inherit;padding:0;background:none;border:0;cursor:pointer}.mon-pr b{color:var(--amethyst,#8b5cf6)}.mon-pr:hover .mon-title{text-decoration:underline}
+.mon-pr{display:block;text-align:left;font:inherit;color:inherit;padding:0;background:none;border:0;cursor:pointer}.mon-pr b{color:var(--amethyst,#8b5cf6)}.mon-pr:hover .mon-title{text-decoration:underline}
+
+/* ── Aura (orbit's glass skin) ──────────────────────────
+   orbit/themes/aura.css paints the page glow, the top bar, the menu pills and the title wash; these lines carry its
+   glass, glows and pills onto Warp Speed's own tokens, panels, cards and buttons. */
+[data-orbit="aura"]{--bg:hsl(240 9% 96%);--surface:#fff;--surface-2:hsl(240 6% 97%);--surface-3:hsl(240 5% 94%);--line:hsl(240 6% 90%);--line-strong:hsl(240 6% 84%);--ink:hsl(240 10% 8%);--muted:hsl(240 4% 46%);--accent:var(--aura-violet);--radius:16px;--radius-lg:22px;--shadow:var(--aura-shadow)}
+[data-orbit="aura"][data-theme="dark"]{--bg:hsl(240 6% 7%);--surface:hsl(240 5% 10%);--surface-2:hsl(240 4% 13%);--surface-3:hsl(240 4% 15%);--line:hsl(240 4% 18%);--line-strong:hsl(240 4% 24%);--ink:hsl(240 5% 96%);--muted:hsl(240 5% 66%)}
+[data-orbit="aura"] :is(.panel,.project-card,.timeline-item,.hero,.ws-header,.activity-spaces){--aura-tint:var(--aura-mint);border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:22px;background-color:color-mix(in srgb,var(--surface) 82%,transparent);background-image:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--aura-tint) calc(var(--aura-glow) * 100%),transparent),transparent 52%);box-shadow:var(--aura-shadow);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2)}
+[data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n+2){--aura-tint:var(--aura-peach)}
+[data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n+3){--aura-tint:var(--aura-lilac)}
+[data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n+4){--aura-tint:var(--aura-rose)}
+[data-orbit="aura"] :is(.panel,.project-card,.timeline-item):nth-of-type(5n){--aura-tint:var(--aura-sky)}
+[data-orbit="aura"] :is(.panel,.project-card,.timeline-item) :is(.panel,.project-card,.timeline-item){background-image:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+[data-orbit="aura"] .button{border-radius:999px;font-weight:550;transition:background-color .15s ease,box-shadow .15s ease,transform .12s ease}
+[data-orbit="aura"] .button.primary{box-shadow:0 1px 2px rgb(0 0 0 / .12),0 6px 16px -8px color-mix(in srgb,var(--aura-violet) 55%,transparent)}
+[data-orbit="aura"] .button.primary:hover:not(:disabled){background-image:linear-gradient(100deg,var(--aura-violet),var(--aura-pink));transform:translateY(-1px)}
+[data-orbit="aura"] .button.ghost:hover:not(:disabled){background-color:color-mix(in srgb,var(--aura-violet) 14%,var(--surface));border-color:color-mix(in srgb,var(--aura-violet) 45%,transparent);color:var(--aura-violet)}
+[data-orbit="aura"] .button:active:not(:disabled){transform:scale(.98)}
+[data-orbit="aura"] .tabs button{border-radius:999px}
+[data-orbit="aura"] .bottom-nav{background-color:color-mix(in srgb,var(--surface) 70%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
+.sm-icon.is-aura{background:radial-gradient(circle at 30% 30%,#b6efd0,transparent 60%),radial-gradient(circle at 75% 35%,#ffd0b5,transparent 60%),radial-gradient(circle at 50% 80%,#d4c6ff,transparent 65%),#fff;border:1px solid #e4e4ea}
