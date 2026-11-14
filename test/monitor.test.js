@@ -122,3 +122,11 @@ test("Nudge's own diagnosis does not count as an agent already on the PR", ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/owner=pr&&store\.state\.runs\.find\(r=>r\.kind!=='nudge'&&/);
 });
+
+test('Nudge hands you only what the author alone can do; maintainer steps wait and scope is the Goal\'s', ()=>{
+  for(const why of ['The remaining JIRA workflow changes require authorization that has not been granted.','Progress requires your scope or closure decision.','Waiting for a maintainer to approve and merge.'])
+    assert.match(weakDirection({action:'needs-you',why,direction:''}),/only for what the author alone can do/);
+  assert.equal(weakDirection({action:'needs-you',why:'The project requires a signed CLA before CI runs.',direction:''}),'');
+  assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}}),/contributor \(no maintainer rights\)/);
+  assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},role:'maintain'}),/maintainer \(maintain access\)/);
+});

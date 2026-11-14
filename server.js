@@ -590,7 +590,7 @@ async function syncProject(project) {
     if(!project.defaultBranch)try{project.defaultBranch=(await defaultBranchMemo(project.repo,async()=>(await gh(['api',`repos/${project.repo}`,'--jq','.default_branch'])).trim()))||undefined;}catch{}
     if(store.state.syncStatus&&Date.parse(store.state.syncStatus.retryAt)<=Date.now()){delete store.state.syncStatus;}
     const changed=!project.observedAt||(project.openRead??project.openCount)!==rows.length;
-    project.observedAt=observedAt;project.author=login;project.openCount=rows.length;project.openRead=rows.length;project.incomplete=rows.length>=1000;
+    project.observedAt=observedAt;project.author=login;project.maintainer=await maintainerRole(project.repo).catch(()=>project.maintainer||'');project.openCount=rows.length;project.openRead=rows.length;project.incomplete=rows.length>=1000;
     splitCounts(project);
     if(changed)event('sync',`${project.name}: read ${rows.length} open PRs authored by ${login} from GitHub.`);
   } catch(e) { project.error=store.state.syncStatus?.kind==='rate-limit'?store.state.syncStatus.message:'GitHub could not load this project. Saved data is retained. '+String(e.stderr||e.message).slice(0,250); }
@@ -3318,6 +3318,7 @@ async function monitorTick({only=null}={}){
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Nudge tries again at the next check.`]);
       else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
       else if(d.action==='needs-you')closeDiag([`**Needs you.** ${d.why||d.direction}`]);
+      if(weak)e.ungrounded=cls.key;else delete e.ungrounded;
       if(weak){if(cls.state==='stalled'){e.error=`Nudge could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
@@ -3347,9 +3348,10 @@ async function spendRoom(pr,last,runs){
    :{left:0,text:`As ${size} it gets $${b.usd}, and its runs already spent about $${spent.toFixed(2)}.`};
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
+  const role=await maintainerRole(pr.repo).catch(()=>'');
   const worker=runAgent(last?.agent),dir=join(dataDir,'monitor');
   await mkdir(dir,{recursive:true});
-  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry})});
+  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role})});
 }
 for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
 setInterval(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},MONITOR_EVERY_MS).unref();
