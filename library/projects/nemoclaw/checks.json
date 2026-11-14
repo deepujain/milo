@@ -1,0 +1,18 @@
+{
+  "preflight": [
+    {
+      "name": "Commit hooks and commit messages over the PR",
+      "run": "npm run -s validate:pr -- --pre-push"
+    },
+    {
+      "name": "CLI type check",
+      "run": "npm run -s typecheck:cli",
+      "files": "\\.(cts|mts|ts|tsx)$"
+    }
+  ],
+  "title": {
+    "run": "printf '%s\\n' \"$PR_TITLE\" | npx --no-install commitlint",
+    "pattern": "^(feat|fix|docs|chore|build|refactor|test|ci|perf|merge)(\\([\\w./-]+\\))?!?: \\S",
+    "hint": "Conventional Commits, type(scope): summary, with type one of feat, fix, docs, chore, build, refactor, test, ci, perf"
+  }
+}

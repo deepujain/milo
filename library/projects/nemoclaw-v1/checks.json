@@ -1,0 +1,14 @@
+{
+  "preflight": [
+    {
+      "name": "Rust formatting",
+      "run": "cargo ci fmt",
+      "files": "\\.rs$"
+    },
+    {
+      "name": "Clippy",
+      "run": "cargo ci clippy",
+      "files": "\\.rs$|(^|/)Cargo\\.(toml|lock)$"
+    }
+  ]
+}

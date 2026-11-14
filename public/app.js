@@ -6042,7 +6042,7 @@ function applyOutcome(run){
 const appliedFixes=pr=>{const out=new Map();for(const r of applyRuns(pr).filter(r=>r.status==='completed').reverse())for(const o of applyOutcome(r))if(o.state)out.set(o.problem,o);return out;};
 // Findings the user ticked to apply, by Self-improve run.
 const selfPicks=new Map();
-const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
+const selfFindings=run=>(selfBlock(run)?.findings||[]).map((f,i)=>({...f,i,problem:f.problem||f.cause||'',pickable:['check','library','project','engine'].includes(f.fix)&&Boolean(f.proposal)}));
 /* The findings as a table to pick from: what went wrong, the recommended fix, where it belongs and what it cost. */
 /* What a finding cost and what its fix would save, in the same unit: a bar of the cost with the saved share filled. */
 function selfCost(f,tok,m,top){
@@ -6071,7 +6071,7 @@ function selfFixTable(run,pr){
  </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```warpspeed-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
-const FIX_WORD={library:'Warp Speed library',project:'Project',engine:'Warp Speed engine',none:'Legitimate'};
+const FIX_WORD={check:'Project check',library:'Warp Speed library',project:'Project',engine:'Warp Speed engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Warp Speed before the agent started, and what the agent found costing it. */
 const kTok=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n||0);
 /* Context is measured in tokens, not minutes: what guidance took and what output limits cut, across the PR's runs. */

@@ -91,7 +91,7 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
   assert.match(LOCAL_GATE,/do not push it: report outcome local/);
   assert.ok(resumePrompt({round:2,message:'m',local:true}).includes(LOCAL_GATE));
   assert.ok(!resumePrompt({round:2,message:'m'}).includes(LOCAL_GATE));
-  assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);
+  assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\|\|p\.checks\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);
   assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message,local:Boolean\(\(rules\|\|tests\)&&run\.permissions\?\.publish\)\}\)/);
 });
 
@@ -106,7 +106,7 @@ test('Warp Speed reviews a saved commit before pushing it, at most twice per pus
 });
 
 test('a review-fix turn resumes the same conversation without using a Goal round or the PR budget',()=>{
-  const block=server.slice(server.indexOf('if(local?.findings||local?.tests||local?.pushFailed){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests||local?.pushFailed){')));
+  const block=server.slice(server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){')));
   assert.match(block,/local:true/);
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message,local:true\}\)/);
@@ -144,7 +144,7 @@ test('failed job logs are read with their terminal escapes, so the CI cause is n
 
 test('a push the hooks refuse goes back to the agent with the hook output, and Linux installs stay out of the worktree',()=>{
   assert.match(server,/return \{pushFailed:\{commit:head,output\}\};/);
-  assert.match(server,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\)\{/);
+  assert.match(server,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\)\{/);
   assert.match(server,/A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree/);
   const m=pushFailedMessage({commit:'4c247aa0499',output:'Publication validation....Failed\nError: spawnSync prek ENOEXEC'});
   assert.match(m,/push of your commit 4c247aa failed in the repository's hooks/);assert.match(m,/ENOEXEC/);

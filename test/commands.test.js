@@ -219,7 +219,7 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
  assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Warp Speed pushes it with every hook/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const local=await publishSaved\(run,pr,dirs,\{rules,tests,worker,stopped\}\);/);
+ assert.match(server,/const local=await publishSaved\(run,pr,dirs,\{rules,tests,checks,worker,stopped\}\);/);
  assert.match(server,/\n  await settleLocalClaim\(run,pr\);\n  const waitingOn=/);
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('const dropCheckout='));
  for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);

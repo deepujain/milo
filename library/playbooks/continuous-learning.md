@@ -19,9 +19,11 @@ the user asks Warp Speed to improve a project adapter.
 4. Adopt only durable lessons. Record source, observation, adopted rule, and
    next action in the project learning log. Record rejected candidates only when
    the reason prevents repeated bad inference.
-5. Update the narrowest correct layer: project skill for local facts, shared
-   Warp Speed guidance for cross-project method, or source PR/issue for transient
-   status.
+5. Update the narrowest correct layer. A correction a command can catch becomes
+   a check in the project's `checks.json` (a preflight command or title rule that
+   Warp Speed runs before every push) instead of a sentence of guidance. Otherwise
+   use the project skill for local facts, shared Warp Speed guidance for
+   cross-project method, or the source PR/issue for transient status.
 6. Validate the modified skill collection and verify the new rule against its
    cited source before claiming the system improved.
 
