@@ -22,6 +22,7 @@ test('Warp Speed fetches each PR\'s base before the agent starts and pushes to t
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/await exec\('git',\['-C',d,'fetch','--quiet','--no-tags','origin',p\.baseRefName\]/);
   assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
+  assert.match(server,/'diff','--output=\/dev\/null',p\.headRefOid,`refs\/remotes\/origin\/\$\{p\.baseRefName\}`\]/,'a partial clone gets the contents a rebase needs before the agent starts');
   assert.match(server,/remote=pushTarget\(await git\(d,\['remote','get-url','origin'\]\),pr\.repo,headRepo\);if\(!remote\)continue;/);
   assert.match(server,/\['ls-remote',remote,/);
   assert.match(server,/'push',\.\.\.rebased\?.*?remote,`HEAD:refs\/heads\/\$\{pr\.headRefName\}`/);

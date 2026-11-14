@@ -1143,6 +1143,12 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     for(const p of wanted)try{
      if(fetched.some(f=>f.number===p.number)||!isRepoRemote((await exec('git',['-C',d,'remote','get-url','origin'],{timeout:10000})).stdout,p.repo))continue;
      await exec('git',['-C',d,'fetch','--quiet','--no-tags','origin',p.baseRefName],{timeout:180000});
+     // A partial clone downloads file contents on demand, which the sandbox cannot, so a rebase's contents come now.
+     if((await exec('git',['-C',d,'config','--get','remote.origin.partialclonefilter'],{timeout:10000}).catch(()=>({stdout:''}))).stdout.trim()&&p.headRefOid){
+      await exec('git',['-C',d,'fetch','--quiet','--no-tags','origin',p.headRefOid],{timeout:180000}).catch(()=>{});
+      await exec('git',['-C',d,'diff','--output=/dev/null',p.headRefOid,`refs/remotes/origin/${p.baseRefName}`],{timeout:600000});
+      await exec('git',['-C',d,'log','-p','--output=/dev/null',`refs/remotes/origin/${p.baseRefName}..${p.headRefOid}`],{timeout:600000}).catch(()=>{});
+     }
      let own=false;try{own=ownFork(p.repo,await headRepoOf(p,run.goal||{}),await githubIdentity());}catch{}
      fetched.push({number:p.number,own,base:p.baseRefName,sha:(await exec('git',['-C',d,'rev-parse',`refs/remotes/origin/${p.baseRefName}`],{timeout:10000})).stdout.trim()});
     }catch{}
