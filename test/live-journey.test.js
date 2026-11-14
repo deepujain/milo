@@ -621,3 +621,11 @@ test('a run stopped by its spending limit, a failed status and checks GitHub run
   assert.match(app,/\/\\bfailed\\b\/i\.test\(status\)\?'red':/);
   assert.match(app,/gid==='motion'&&!nx\.running&&nx\.owner==='CI'\?'GitHub':/);
 });
+
+test('a PR report fenced as plain json still counts, and a facts block after it does not replace it', async ()=>{
+  const {parsePrNext}=await import('../public/live-journey.js');
+  const out='Done.\n```json\n[{"number":14467,"outcome":"local","next":"wait-review","owner":"you","reason":"staged"}]\n```\n\n```json\n[{"fact":"x","evidence":"y"}]\n```\n';
+  assert.deepEqual(parsePrNext(out,[14467])[14467],{outcome:'local',next:'wait-review',owner:'you',reason:'staged'});
+  assert.equal(parsePrNext('```json\n[{"fact":"x"}]\n```',[1]),null);
+  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":1,"outcome":"local"}]\n```\n```json\n[{"number":1,"outcome":"blocked"}]\n```',[1])[1].outcome,'local','the warpspeed-prs fence wins');
+});
