@@ -602,3 +602,22 @@ test('the round count does not change when the push history loads: an ended run 
   assert.match(app,/noCodeTurn\(r,a,at\[i\+1\]\?\?until,laps\)/);
   assert.match(app,/\?\.a\?\?runEnd\(s\.run\),laps\)\)s\.cont=true/);
 });
+
+test('a resumed round that has not edited yet is reading the failure, not testing locally', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/turn=ps\.findLastIndex\(p=>\/\^Round \\d\+ of \\d\+: \/\.test\(String\(p\.text\|\|''\)\)\),edited=ps\.slice\(turn\+1\)\.some\(p=>p\.stage==='repair'\)/);
+  assert.match(app,/stage=now==='checks'&&!edited\?'review':/);
+});
+
+test('the station column names the station the status is about: the first that failed', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const st=f\?failedStations\(f\)\[0\]\?\?f\.station:-1,at=f&&JOURNEY_STATIONS\[st\]/);
+  assert.match(app,/station:st,status:status/);
+});
+
+test('a run stopped by its spending limit, a failed status and checks GitHub runs each read as what they are', async ()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/if\(end\.kind==='spend'\)return \['wait','Spend limit'\];/);
+  assert.match(app,/\/\\bfailed\\b\/i\.test\(status\)\?'red':/);
+  assert.match(app,/gid==='motion'&&!nx\.running&&nx\.owner==='CI'\?'GitHub':/);
+});

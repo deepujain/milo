@@ -5034,7 +5034,9 @@ function liveFrame(pr,run,local,worktree=local){
  if(landed(pr)||s.merged)return {...base,station:JS.main,status:'merged',tone:'emerald',caption:`Landed on ${pr.baseRefName||'main'}.`,detail:pr.state==='MERGED'?`Merged ${relative(pr.mergedAt)}. Confirmed by GitHub.`:creditNote(pr),marks:['good'],note:'merged',layers:1,fresh:false};
  if(run?.status==='running'){
   // A Goal round resumed on the head it last pushed is repairing again, not watching that push's checks.
-  const stage=run.progress?.at(-1)?.stage||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr)&&!(run.goal?.state==='working'&&run.goal.rounds?.at(-1)?.head===pr.headRefOid);
+  // Commands the agent runs before its first edit of the round read the failure; they are not local tests of a change.
+  const ps=run.progress||[],turn=ps.findLastIndex(p=>/^Round \d+ of \d+: /.test(String(p.text||''))),edited=ps.slice(turn+1).some(p=>p.stage==='repair');
+  const now=ps.at(-1)?.stage,stage=now==='checks'&&!edited?'review':now||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr)&&!(run.goal?.state==='working'&&run.goal.rounds?.at(-1)?.head===pr.headRefOid);
   const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.push};
   const reading={[JS.push]:'reading the conflict',[JS.ci]:'reading CI failures',[JS.images]:'reading image failures',[JS.rabbit]:'reading CodeRabbit feedback',[JS.review]:'reading review feedback',[JS.e2e]:'reading E2E failures'}[trouble];
   const verbs={prepare:'preparing',review:reading,repair:'repairing',checks:'testing locally',delivery:'pushing'};
@@ -5452,6 +5454,8 @@ const PASSED_END=new Set(['rfr','merged','draft']);
 function goalEndBox(end){
  if(PASSED_END.has(end.kind))return ['pass','Passed'];
  if(end.kind==='closed')return ['wait','Closed'];
+ // The spending limit stopped the run; raising it or a new run carries on, nothing in the PR failed.
+ if(end.kind==='spend')return ['wait','Spend limit'];
  // Outwaiting a gate only a maintainer opens (a Prow tide, a held check) is not the round failing.
  if(end.kind==='blocked'&&/^Waiting for .+ for more than /.test(end.reason||''))return ['wait','Wait timed out'];
  return ['fail','Failed'];
@@ -6057,6 +6061,11 @@ const boxLabel=b=>b.outside?`Outside ${b.text}`:`R${b.no} ${b.text}`;
 function chipStatus(f){
  return f.roundBox?boxLabel(f.roundBox):stationStatus(f);
 }
+// Hosted stations failed on this head, in journey order, by the same rule the status names them.
+function failedStations(f){
+ if(!(f.station>=JS.ci&&f.station<=JS.e2e))return [];
+ return Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&JOURNEY_STATIONS[i]?.[1]&&f.subTones?.[i]==='fail'&&!(Boolean(e2eFailedEarlier(f.islands?.[i]))&&!f.islands[i].some(c=>!c.stale&&c.state==='fail')));
+}
 // What the orb's station is doing, without the round: CI running, PR Advisor failed.
 function stationStatus(f){
  if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
@@ -6107,16 +6116,17 @@ function prColumns(pr,gid,order){
  const end=live||stale?null:run.goal?.end,why=end?.reason||(hs&&hs.verdict.kind!=='pass'?headWhy(hs):'')||(run.status==='failed'?run.error:'');
  const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
  const next=deps?`Next round when ${deps} lands`:why?esc(clipText(why,70)):'';
- const at=f&&JOURNEY_STATIONS[f.station],said=f?stationStatus(f):'',status=at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
+ // The station is the one the status is about: the first that failed, else where the journey stands.
+ const st=f?failedStations(f)[0]??f.station:-1,at=f&&JOURNEY_STATIONS[st],said=f?stationStatus(f):'',status=at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
  const end2=box&&!live?Date.parse(run.finishedAt||run.updatedAt):Date.now(),took=box?end2-Date.parse(last.a):-1;
  const none='<span class="mc-none">–</span>',nx=prNext(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
- return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:f?f.station:-1,status:status||'',time:took,next:order},html:`<div class="motion-cells">
+ return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:status||'',time:took,next:order},html:`<div class="motion-cells">
   <div class="mc mc-no" data-k="Round">${no}</div>
   <div class="mc mc-station" data-k="Station">${at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none}</div>
-  <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),MOTION_TONE[f.tone]||'muted'):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
+  <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),/\bfailed\b/i.test(status)?'red':MOTION_TONE[f.tone]||'muted'):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
   <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
-  <div class="mc mc-next" data-k="Next"><span title="${esc(nx.detail||'')}">${esc(PR_NEXT_COL[gid]||'–')}</span>${nextActs(pr,nx)}</div>
+  <div class="mc mc-next" data-k="Next"><span title="${esc(nx.detail||'')}">${esc(gid==='motion'&&!nx.running&&nx.owner==='CI'?'GitHub':PR_NEXT_COL[gid]||'–')}</span>${nextActs(pr,nx)}</div>
  </div>`};
 }
 function prHead(){
