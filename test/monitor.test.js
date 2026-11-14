@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+import {nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
@@ -166,4 +166,20 @@ test('where AI replies are off, Nudge drafts the review request for you to edit 
   assert.match(src,/data\.nudge===true/);
   assert.match(app,/data-do="nudgePost"/);
   assert.match(app,/commentOnly:true,nudge:true/);
+});
+
+test('Nudge is rewarded for moving a stalled PR, more for ready for review, most for landing, and learns from the score', ()=>{
+  assert.deepEqual(REWARD,{moved:1,rfr:3,landed:5});
+  assert.equal(nudgeReward({}),null,'ungraded');
+  assert.equal(nudgeReward({outcome:{win:false,text:'nothing moved'}}),0);
+  assert.equal(nudgeReward({outcome:{win:true,text:'Pushed abc.'}}),1);
+  assert.equal(nudgeReward({outcome:{win:true,rfr:true,text:'Reached ready for review.'}}),4);
+  assert.equal(nudgeReward({outcome:{win:true,rfr:true,text:'Reached ready for review.'},landed:true}),9);
+  const entries=[{repo:'o/r',number:1,nudges:[{at:'2',direction:'Rerun the flaky e2e',outcome:{win:true,rfr:true,text:'Reached ready for review.'}},{at:'3',why:'Retry the same fix',outcome:{win:false,text:'Nothing moved.'}}]}];
+  const x=nudgeExperience(entries,'o/r');
+  assert.match(x.best[0],/^4 points on o\/r#1: Rerun the flaky e2e/);
+  assert.match(x.none[0],/^0 points on o\/r#1: Retry the same fix/);
+  const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},experience:x});
+  assert.match(p,/Favor what earned points; do not repeat what earned none/);
+  assert.ok(p.includes(x.best[0])&&p.includes(x.none[0]));
 });

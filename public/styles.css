@@ -3256,3 +3256,5 @@ a.nudge-item{text-decoration:none}
 .mon-drafts h4{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}
 .mon-draft{display:grid;gap:6px}
 .mon-draft textarea{width:100%;resize:vertical;font:inherit;font-size:13px}
+.nudge-points{font-weight:700;font-size:12px;color:var(--ink-3)}
+.nudge-points.is-earned{color:var(--green,#16a34a)}
