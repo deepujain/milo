@@ -173,17 +173,17 @@ test('where AI replies are off, Nudge drafts the review request for you to edit 
   assert.match(app,/commentOnly:true,nudge:true/);
 });
 
-test('Nudge is rewarded for moving a stalled PR, more for ready for review, most for landing, and learns from the score', ()=>{
-  assert.deepEqual(REWARD,{moved:1,rfr:3,landed:5});
+test('Nudge is rewarded for moving a stalled PR, more for ready for review, most for landing, is charged for each run, and learns from the score', ()=>{
+  assert.deepEqual(REWARD,{moved:1,rfr:3,landed:5,run:-1});
   assert.equal(nudgeReward({}),null,'ungraded');
-  assert.equal(nudgeReward({outcome:{win:false,text:'nothing moved'}}),0);
-  assert.equal(nudgeReward({outcome:{win:true,text:'Pushed abc.'}}),1);
-  assert.equal(nudgeReward({outcome:{win:true,rfr:true,text:'Reached ready for review.'}}),4);
-  assert.equal(nudgeReward({outcome:{win:true,rfr:true,text:'Reached ready for review.'},landed:true}),9);
+  assert.equal(nudgeReward({outcome:{win:false,text:'nothing moved'}}),-1);
+  assert.equal(nudgeReward({outcome:{win:true,text:'Pushed abc.'}}),0);
+  assert.equal(nudgeReward({outcome:{win:true,rfr:true,text:'Reached ready for review.'}}),3);
+  assert.equal(nudgeReward({outcome:{win:true,rfr:true,text:'Reached ready for review.'},landed:true}),8);
   const entries=[{repo:'o/r',number:1,nudges:[{at:'2',direction:'Rerun the flaky e2e',outcome:{win:true,rfr:true,text:'Reached ready for review.'}},{at:'3',why:'Retry the same fix',outcome:{win:false,text:'Nothing moved.'}}]}];
   const x=nudgeExperience(entries,'o/r');
-  assert.match(x.best[0],/^4 points on o\/r#1: Rerun the flaky e2e/);
-  assert.match(x.none[0],/^0 points on o\/r#1: Retry the same fix/);
+  assert.match(x.best[0],/^3 points on o\/r#1: Rerun the flaky e2e/);
+  assert.match(x.none[0],/^-1 points on o\/r#1: Retry the same fix/);
   const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},experience:x});
   assert.match(p,/Favor what earned points; do not repeat what earned none/);
   assert.ok(p.includes(x.best[0])&&p.includes(x.none[0]));
@@ -194,7 +194,7 @@ test('Nudge\'s charter is set: every open PR, always; ready for review, then hum
    'Nudge is the babysitter of every open PR, across every project, around the clock, every day of the year.',
    'Its goal for each PR, in order: carry it to ready for review (out of draft, every check passing); then push for human review, asking the reviewers politely once it has waited two days; then carry every round of review comments with a fresh Repair until the PR lands.',
    'It has full authority to reach that goal and hands nobody a decision. Nobody has to nudge the nudger.',
-   'Its reward: points when a nudge moves a stalled PR, more when it reaches ready for review, the most when it lands.',
+   'Its reward: points when a nudge moves a stalled PR, more when it reaches ready for review, the most when it lands, less a point for every agent run it starts.',
    'Once a PR lands, Nudge\'s work on that PR is over.'
   ]);
   const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});

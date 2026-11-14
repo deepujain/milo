@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {agentRound,prMetrics,factoryMetrics,revertedFrom} from '../lib/metrics.js';
 
 const now=Date.parse('2026-11-03T12:00:00Z'),at=h=>new Date(now-h*36e5).toISOString();
@@ -51,4 +52,34 @@ test('a merged revert names the reverted PR by its title or number',()=>{
   {title:'Revert "Something"',body:'Reverts Org/Repo#10',repository_url:'https://api.github.com/repos/Org/Repo'},
   {title:'Revert "Fix it"',body:'',repository_url:'https://api.github.com/repos/Org/Elsewhere'}];
  assert.deepEqual([...revertedFrom(items,prs)].sort(),['org/repo#7','org/repo#9']);
+});
+
+test('quality numbers: runs and pushes per ready PR, first push green, changes requested and closed unmerged',()=>{
+ const at=h=>new Date(Date.UTC(2026,9,1,h)).toISOString(),now=Date.parse(at(200));
+ const prs=[
+  {id:'a',repo:'o/r',number:1,state:'MERGED',reviews:[{state:'APPROVED'}]},
+  {id:'b',repo:'o/r',number:2,state:'OPEN',reviewDecision:'CHANGES_REQUESTED'},
+  {id:'c',repo:'o/r',number:3,state:'CLOSED',reviews:[{state:'CHANGES_REQUESTED'}]},
+ ];
+ const run=(id,pr,s,f,goal)=>({id,prIds:[pr],startedAt:at(s),agentStartedAt:at(s),finishedAt:at(f),status:'completed',goal});
+ const runs=[
+  run('1','a',1,2,{end:{kind:'rfr'},rounds:[]}),
+  run('2','b',1,3,{end:{kind:'blocked'},rounds:[{head:'h1',signature:'test-unit',at:at(2)}]}),
+  run('3','b',4,6,{end:{kind:'rfr'},rounds:[{head:'h2',signature:'test-unit',at:at(5)},{head:'h2',signature:'rerun failed jobs on h2',at:at(5)}]}),
+  run('4','c',1,2,{end:{kind:'blocked'},rounds:[{head:'x',signature:'local review of abc',local:true,at:at(1)}]}),
+ ];
+ const m=factoryMetrics({prs,runs,days:30,now});
+ const by=Object.fromEntries(m.prs.map(x=>[x.id,x]));
+ assert.equal(by.a.runsToRfr,1);assert.equal(by.a.pushesToRfr,1);assert.equal(by.a.firstPushGreen,true);
+ assert.equal(by.b.runsToRfr,2);assert.equal(by.b.pushesToRfr,3,'two heads sent back, then the ready one');assert.equal(by.b.firstPushGreen,false);
+ assert.equal(by.c.firstPushGreen,true,'a local review round is not CI sending work back');assert.equal(by.c.runsToRfr,null);
+ assert.deepEqual([by.a.changesRequested,by.b.changesRequested,by.c.changesRequested],[false,true,true]);
+ assert.equal(m.totals.runsPerRfr,2,'4 runs over 2 ready PRs');
+ assert.equal(m.totals.pushesPerRfr,2);
+ assert.equal(m.totals.firstPushGreen,66.7);
+ assert.equal(m.totals.changesRequested,66.7);
+ assert.equal(m.totals.closedUnmerged,50,'one of the two finished PRs closed unmerged');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/\$\{weeksCard\}\$\{qualityCard\}<\/div>/);
+ for(const k of ['runsPerRfr','pushesPerRfr','firstPushGreen','changesRequested','closedUnmerged'])assert.match(app,new RegExp(`t\\.${k},`));
 });

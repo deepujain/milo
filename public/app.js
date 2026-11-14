@@ -3405,8 +3405,9 @@ function activityPage(){
 /* Nudge as an agent: each nudge that started a PR agent, newest first, with the PR it moved and how that ended.
    Reaching ready for review is its success metric, counted overall and per project. */
 const nudgeRfr=n=>Boolean(n.landed||n.outcome?.rfr||/^(Reached ready for review|Landed)/.test(n.outcome?.text||''));
-// Same scoring as lib/monitor.js nudgeReward: 1 for moving a stalled PR, 3 more for ready for review, 5 more for landing.
-const nudgePoints=n=>!n.outcome&&!n.landed?null:(n.outcome?.win||n.landed?1:0)+(nudgeRfr(n)?3:0)+(n.landed?5:0);
+// Same scoring as lib/monitor.js nudgeReward: 1 for moving a stalled PR, 3 more for ready for review, 5 more for landing,
+// less 1 for the agent run each nudge starts.
+const nudgePoints=n=>!n.outcome&&!n.landed?null:-1+(n.outcome?.win||n.landed?1:0)+(nudgeRfr(n)?3:0)+(n.landed?5:0);
 function nudgeFeed(m){
  const all=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.nudges||[]).filter(n=>n.runId).map(n=>({n,e,prId,pr:state.prs.find(p=>p.id===prId),run:state.runs.find(r=>r.id===n.runId)}))).sort((a,b)=>String(b.n.at).localeCompare(String(a.n.at)));
  const asks=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.pings||[]).map(n=>({n,e,pr:state.prs.find(p=>p.id===prId)})));
@@ -3416,10 +3417,10 @@ function nudgeFeed(m){
  const points=all.reduce((a,x)=>a+(nudgePoints(x.n)||0),0),landed=all.filter(x=>x.n.landed).length;
  const result=x=>x.n.landed?badge('Landed','green'):nudgeRfr(x.n)?badge('Ready for review','green'):x.n.outcome?.win?badge('Moved','sapphire'):x.n.outcome?badge('No move','muted'):x.run?.status==='running'?badge('working','purple'):badge('grading','muted');
  const row=x=>{const q=x.pr&&projectOf(x.pr);
-  return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${(pt=>pt==null?'':`<span class="nudge-points${pt?' is-earned':''}">+${pt}</span>`)(nudgePoints(x.n))}${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
+  return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${(pt=>pt==null?'':`<span class="nudge-points${pt>0?' is-earned':pt<0?' is-spent':''}">${pt>0?'+':pt<0?'−':''}${Math.abs(pt)}</span>`)(nudgePoints(x.n))}${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
  const rate=graded.length?Math.round(100*rfr.length/graded.length):null;
  return `<section class="agent-focus tone-green"><header class="agent-focus-head"><span class="timeline-icon tone-green">${icon('shield')}</span><strong>Nudge</strong>${m.on===false?badge('off','muted'):m.checking?badge('checking','purple'):badge('watching','green')}<button class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button class="button ghost small" data-do="nav" data-page="nudge">${icon('shield')}Open Nudge</button></header>
-  <div class="nudge-score" title="1 point for moving a stalled PR, 3 more for ready for review, 5 more for landing"><div><strong>${points}</strong><small>points</small></div><div><strong>${rfr.length}</strong><small>ready for review${rate==null?'':` · ${rate}%`}</small></div><div><strong>${landed}</strong><small>landed</small></div><div><strong>${all.length}</strong><small>agents started</small></div></div>
+  <div class="nudge-score" title="1 point for moving a stalled PR, 3 more for ready for review, 5 more for landing, less 1 for each agent run"><div><strong>${points}</strong><small>points</small></div><div><strong>${rfr.length}</strong><small>ready for review${rate==null?'':` · ${rate}%`}</small></div><div><strong>${landed}</strong><small>landed</small></div><div><strong>${all.length}</strong><small>agents started</small></div></div>
   ${by.size?`<div class="nudge-projects">${[...by.values()].sort((a,b)=>b.points-a.points||b.n-a.n).map(v=>`<span class="nudge-chip" title="${v.rfr} of ${v.n} nudges reached ready for review">${v.q?projectLogo(v.q,'sm'):''}${esc(v.name)} <b>${v.points} pt${v.points===1?'':'s'}</b></span>`).join('')}</div>`:''}
   <div class="nudge-list">${all.length||asks.length?[...all.map(x=>({at:x.n.at,html:row(x)})),...asks.map(ask)].sort((a,b)=>String(b.at).localeCompare(String(a.at))).map(x=>x.html).join(''):'<p class="hint">Nudge has not needed to start an agent yet.</p>'}</div></section>`;
 }
@@ -3697,6 +3698,17 @@ function factoryPage(){
   caption:'Repair rounds per week by what started them · a PR counts in the week Warp Speed first worked on it',
   chart:weeks.length?fxStack(weeks):'<p class="hint">No PRs in this window.</p>',
   insight:weeks.length>1?(()=>{const a=weeks.at(-2),b=weeks.at(-1),per=w=>w.prs?w.rounds/w.prs:0;return `${per(b)<per(a)?'Fewer':'More'} rounds per PR this week than last: ${per(b).toFixed(1)} against ${per(a).toFixed(1)}.`;})():''});
+ const qStat=(label,v,{suf='',dp=0,was,invert=false,points=false,hint=''})=>`<div class="fx-stat" title="${esc(hint)}"><small>${label}</small><strong>${fxNum(v,{suf,dp})}</strong>${fxDelta(v,was,{invert,points})}</div>`;
+ const qualityCard=fxCard({title:'Quality',cls:'is-wide',d:400,
+  caption:'What each ready PR cost to get there, and how often the work came back',
+  chart:`<div class="fx-imp-stats fx-quality">${[
+   qStat('Runs per ready PR',t.runsPerRfr,{dp:1,was:prev?.runsPerRfr,invert:true,hint:'Every run on these PRs, divided by the PRs that reached ready for review'}),
+   qStat('Pushes to ready',t.pushesPerRfr,{dp:1,was:prev?.pushesPerRfr,invert:true,hint:'Heads CI ran on before the one that was ready, plus that one'}),
+   qStat('First push green',t.firstPushGreen,{suf:'%',was:prev?.firstPushGreen,points:true,hint:'PRs whose CI never sent work back to the agent before ready'}),
+   qStat('Changes requested',t.changesRequested,{suf:'%',was:prev?.changesRequested,invert:true,points:true,hint:'PRs a reviewer asked to change'}),
+   qStat('Closed unmerged',t.closedUnmerged,{suf:'%',was:prev?.closedUnmerged,invert:true,points:true,hint:'Finished PRs that closed without merging'}),
+  ].join('')}</div>`,
+  insight:t.firstPushGreen!=null&&t.firstPushGreen<50?`CI sent ${Math.round(100-t.firstPushGreen)}% of PRs back to the agent. Each check moved into the preflight is a round it no longer costs.`:''});
  const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
  const STATE={MERGED:['Merged','green'],CLOSED:['Closed','muted']};
  const prRows=prs.map((x,i)=>{const [label,tone]=STATE[x.state]||(x.rfrAt?['Ready','purple']:['Open','amber']);
@@ -3733,7 +3745,7 @@ function factoryPage(){
  </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
- return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}</div>
+ return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${qualityCard}</div>
  ${scorers}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
