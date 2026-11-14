@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkBudget,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,nextTurnOver,spendLine,spendMeter} from '../lib/budget.js';
+import {checkBudget,prSize,runBudget,SIZE_USD,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,nextTurnOver,spendLine,spendMeter} from '../lib/budget.js';
 import {checkFactory} from '../lib/factory.js';
 
 const prices={'*':{input:1.25,cachedInput:0.125,output:10}};
@@ -64,9 +64,9 @@ function load(names,stubs){
 }
 test('a turn that takes a run over its limit stops the agent and says which limit',async()=>{
  const factory={budget:{run:{tokens:20000}},prices};let killed=0,saves=0;const progress=[];
- const runs=[];const stubs={turnUsage,addUsage,spendLine,spendMeter,daySpend,overBudget,dayStart:()=>0,root:'/r',
+ const runs=[];const stubs={turnUsage,addUsage,spendLine,spendMeter,daySpend,overBudget,runBudget,dayStart:()=>0,root:'/r',
   loadFactory:async()=>({config:factory}),runProjectId:()=>'o--r',store:{state:{runs,projects:[]},save(){saves++;}},broadcast(){},addProgress:(r,s,t)=>progress.push(t)};
- const {countTurn}=load(['spendingLimit','countTurn'],stubs);
+ const {countTurn}=load(['sizedFactory','spendingLimit','countTurn'],stubs);
  const run={id:'r1',scope:['o/r'],startedAt:new Date().toISOString()};runs.push(run);
  const child={kill:()=>killed++};
  countTurn(run,{agent:'codex',model:''},codexTurn,child);await new Promise(r=>setTimeout(r,10));
@@ -114,4 +114,24 @@ test('a run does not start a turn its average turn would take past its dollar li
  assert.match(nextTurnOver(f,{run,prices}).text,/spent about \$20\.00; its turns average \$5\.00, so the next one would pass its limit of \$25\.00/);
  assert.equal(nextTurnOver({},{run,prices}),null,'no budget, no limit');
  assert.equal(nextTurnOver(f,{run:{spend:{tokens:{input:0,cached:0,output:0},turns:0,model:'m'}},prices}),null,'no turn yet, nothing to average');
+});
+
+test('a run on PRs is capped by their size: 25, 50 or 100 dollars from the files and lines they change', ()=>{
+  assert.deepEqual(SIZE_USD,{small:25,medium:50,high:100});
+  assert.equal(prSize({changedFiles:3,additions:40,deletions:10}).size,'small');
+  assert.equal(prSize({changedFiles:6,additions:40,deletions:10}).size,'medium');
+  assert.equal(prSize({changedFiles:2,additions:300,deletions:150}).size,'medium','a short list of rewritten files is not small');
+  assert.equal(prSize({changedFiles:16,additions:10,deletions:0}).size,'high');
+  assert.equal(prSize({changedFiles:4,additions:1400,deletions:200}).size,'high');
+  const f={budget:{run:{usd:25},day:{usd:300}}};
+  assert.deepEqual(runBudget(f,[{changedFiles:20}]).run,{usd:100,size:'high',files:20,lines:0});
+  assert.equal(runBudget(f,[{changedFiles:2},{changedFiles:8}]).run.usd,50,'the largest PR sets the run');
+  assert.equal(runBudget(f,[{changedFiles:20}]).day.usd,300,'the day limit stays');
+  assert.equal(runBudget({budget:{sizes:{high:150}}},[{changedFiles:20}]).run.usd,150,'a project can set its own dollars');
+  assert.equal(runBudget({},[{changedFiles:1}]).run.usd,25,'every project has the sizes');
+  assert.equal(runBudget(f,[]).run.usd,25,'a run without a PR keeps budget.run');
+  assert.equal(runBudget(f,[{changedFiles:20}],{budgetUsd:69}).run.usd,69,'a carried-on run spends what is left');
+  assert.deepEqual(checkFactory({version:1,budget:{sizes:{small:10,medium:30,high:90}}}),[]);
+  assert.match(checkFactory({version:1,budget:{sizes:{huge:1}}}).join(),/budget\.sizes\.huge: unknown key/);
+  assert.match(spendLine({tokens:{input:10,cached:0,output:0},turns:1},null,runBudget(f,[{changedFiles:20}])),/limit \$100\.00 for a high PR \(20 files\)/);
 });

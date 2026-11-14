@@ -30,7 +30,7 @@ import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/wor
 import {diskUsage} from './lib/disk-usage.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
-import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter} from './lib/budget.js';
+import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter,runBudget,prSize,usdOf} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
@@ -1736,8 +1736,12 @@ async function tidyMemory(project,{force=false}={}){
  return run;
 }
 // The first spending limit the run or its project's day has reached, or null; with no run, only the day is checked.
+function sizedFactory(f,run){
+ const prs=(run?.prIds||[]).map(id=>(store.state.prs||[]).find(p=>p.id===id)).filter(Boolean),budget=runBudget(f,prs,run);
+ return budget?{...f,budget}:f;
+}
 async function spendingLimit(run,repo,{ahead=false}={}){
- const f=(await loadFactory(root,run?runProjectId(run):store.state.projects.find(p=>p.repo.toLowerCase()===String(repo).toLowerCase())?.id||'')).config;
+ const f=sizedFactory((await loadFactory(root,run?runProjectId(run):store.state.projects.find(p=>p.repo.toLowerCase()===String(repo).toLowerCase())?.id||'')).config,run);
  if(!f.budget)return null;
  const r=run?.scope?.[0]||repo,day=r?daySpend(store.state.runs,r,dayStart(),f.prices):null;
  return overBudget(f,{run,day,prices:f.prices})||(ahead&&run?nextTurnOver(f,{run,prices:f.prices}):null);
@@ -1752,7 +1756,7 @@ function noteStatus(run,text){
 function countTurn(run,worker,m,child){
  const u=turnUsage(worker.agent,m);if(!u)return;
  addUsage(run,u,run.agentModel||worker.model||'');
- void loadFactory(root,runProjectId(run)).then(async({config:f})=>{
+ void loadFactory(root,runProjectId(run)).then(async({config})=>{const f=sizedFactory(config,run);
   run.spendText=spendLine(run.spend,f.prices,f.budget);
   run.spendMeter=spendMeter(run.spend,f.prices,f.budget,f.budget?.day&&run.scope?.[0]?daySpend(store.state.runs,run.scope[0],dayStart(),f.prices):null);store.save();broadcast();
   const over=await spendingLimit(run);
@@ -3281,7 +3285,8 @@ async function monitorTick({only=null}={}){
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
-      const cls=monitorClassify({pr,runs,busy}),e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      let cls=monitorClassify({pr,runs,busy}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
       Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
       for(const n of e.nudges||[]){if(n.outcome)continue;const o=nudgeOutcome({nudge:n,run:store.state.runs.find(r=>r.id===n.runId),pr});if(!o)continue;n.outcome={...o,at:new Date(now).toISOString()};if(o.win){e.wins=(e.wins||0)+1;m.wins=(m.wins||0)+1;monitorLog(m,`Win on #${pr.number}: ${o.text}`,pr,true);}}
@@ -3320,6 +3325,7 @@ async function monitorTick({only=null}={}){
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
         const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Nudge found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
+        if(room?.left)run.budgetUsd=room.left;
         run.monitorNudge=diag.id;run.carriedFrom=last?.id;nudged++;diag.startedRun=run.id;
         closeDiag([`**Started a Repair agent** with this direction:`,d.direction,`Why: ${d.why||cls.reason}`]);
         e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason}].slice(-20);e.state='working';e.reason=`Nudged: ${d.why||cls.reason}`;
@@ -3328,6 +3334,15 @@ async function monitorTick({only=null}={}){
       store.save();broadcast();
     }
   }finally{monitorBusy=false;delete m.checking;store.save();broadcast();}
+}
+/* A PR held at its spending limit carries on when its size allows more than every run on it has spent, with only what
+   is left; otherwise it stays held and says how much it used of what its size gets. */
+async function spendRoom(pr,last,runs){
+  const f=(await loadFactory(root,runProjectId(last))).config,{run:b}=runBudget(f,[pr]);
+  const spent=runs.reduce((n,r)=>n+(usdOf(r.spend,f.prices)||0),0),left=Math.floor((b.usd-spent)*100)/100;
+  const size=`a ${b.size} PR (${b.files} files, ${b.lines} lines)`;
+  return left>=5?{left,text:`Its last Goal stopped at an older limit; as ${size} it gets $${b.usd}, and its runs spent about $${spent.toFixed(2)}, so it carries on with $${left.toFixed(2)}.`}
+   :{left:0,text:`As ${size} it gets $${b.usd}, and its runs already spent about $${spent.toFixed(2)}.`};
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const worker=runAgent(last?.agent),dir=join(dataDir,'monitor');
