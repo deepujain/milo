@@ -222,7 +222,7 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  assert.match(server,/const local=await publishSaved\(run,pr,dirs,\{rules,tests,worker,stopped\}\);/);
  assert.match(server,/\n  await settleLocalClaim\(run,pr\);\n  const waitingOn=/);
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('const dropCheckout='));
- for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote','origin',`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
+ for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
  assert.doesNotMatch(fn,/--no-verify|--force/,'hooks always run and nothing is force-pushed');
 });
 

@@ -30,9 +30,10 @@ import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/wor
 import {diskUsage} from './lib/disk-usage.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
-import {turnUsage,addUsage,daySpend,overBudget,spendLine,spendMeter} from './lib/budget.js';
+import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
+import {isRepoRemote,pushTarget,fetchedPrompt} from './lib/push-target.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -1136,13 +1137,21 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const saved=[];
    // Applying Self-improve fixes commits in Warp Speed's own checkout, so its git metadata must be writable too.
    if(spec.selfApply)for(const flag of ['--absolute-git-dir','--git-common-dir'])try{gitDirs.push((await exec('git',['-C',root,'rev-parse','--path-format=absolute',flag],{timeout:10000})).stdout.trim());}catch{}
+   // The agent's sandbox has no git network, so Warp Speed fetches each PR's base into the checkouts of its repository.
+   const fetched=[],wanted=!spec.readOnly&&!scratch?spec.prs.map(x=>store.state.prs.find(p=>p.url===x.url)).filter(p=>p?.baseRefName&&p.state==='OPEN'):[];
    for(const d of dirs){
+    for(const p of wanted)try{
+     if(fetched.some(f=>f.number===p.number)||!isRepoRemote((await exec('git',['-C',d,'remote','get-url','origin'],{timeout:10000})).stdout,p.repo))continue;
+     await exec('git',['-C',d,'fetch','--quiet','--no-tags','origin',p.baseRefName],{timeout:180000});
+     fetched.push({number:p.number,base:p.baseRefName,sha:(await exec('git',['-C',d,'rev-parse',`refs/remotes/origin/${p.baseRefName}`],{timeout:10000})).stdout.trim()});
+    }catch{}
     try{const common=(await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim();gitDirs.push(common);if(!spec.readOnly)await ignoreScratch(common);}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
     /* A worktree listed as its own writable root gets its git metadata made read-only by Codex, so one already inside a
        writable checkout is reachable through it, and one outside also gets its git dir listed as writable. */
     try{for(const w of savedWorktrees((await exec('git',['-C',d,'worktree','list','--porcelain'],{timeout:10000})).stdout,branches))if(!saved.includes(w)&&!dirs.some(x=>w===x||w.startsWith(x+'/'))){saved.push(w);try{gitDirs.push((await exec('git',['-C',w,'rev-parse','--absolute-git-dir'],{timeout:10000})).stdout.trim());}catch{}}}catch{}
    }
+   prompt+=fetchedPrompt(fetched);
    const cursorHome=cursorWorkspace([...dirs,...saved,...homes,...outs],dirs.length===1?dirs[0]:root,homedir());
    const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,readDir:w.agent==='cursor'?readDir:''});
    const cmd=command(prompt);
@@ -1354,9 +1363,13 @@ async function goalPoll(pr,run){
  }
 }
 // The PR branch's current commit, read from the branch itself; '' when it cannot be read. The head repo is looked up once.
+async function headRepoOf(pr,goal){
+ if(!goal.headRepo){const v=JSON.parse(await gh(['pr','view',String(pr.number),'--repo',pr.repo,'--json','headRepositoryOwner,headRepository,headRefName']));goal.headRepo=`${v.headRepositoryOwner.login}/${v.headRepository.name}`;goal.headBranch=v.headRefName;}
+ return goal.headRepo;
+}
 async function branchHead(pr,goal){
  try{
-  if(!goal.headRepo){const v=JSON.parse(await gh(['pr','view',String(pr.number),'--repo',pr.repo,'--json','headRepositoryOwner,headRepository,headRefName']));goal.headRepo=`${v.headRepositoryOwner.login}/${v.headRepository.name}`;goal.headBranch=v.headRefName;}
+  await headRepoOf(pr,goal);
   return String(await gh(['api',`repos/${goal.headRepo}/git/ref/heads/${goal.headBranch.split('/').map(encodeURIComponent).join('/')}`,'--jq','.object.sha'])).trim();
  }catch{return '';}
 }
@@ -1497,17 +1510,20 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
   if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
   const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
   // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
+  // A PR from a fork is pushed to the fork; origin is the repository the PR targets.
+  let headRepo='';try{headRepo=await headRepoOf(pr,run.goal);}catch{}
   const trees=[...dirs||[]];
   for(const d of dirs||[])try{trees.push(...parseWorktrees(await git(d,['worktree','list','--porcelain'])).map(w=>w.path));}catch{}
   for(const d of [...new Set(trees)]){
-    let head;
+    let head,remote;
     try{
+      remote=pushTarget(await git(d,['remote','get-url','origin']),pr.repo,headRepo);if(!remote)continue;
       head=await git(d,['rev-parse','HEAD']);
       if(head===pr.headRefOid||(run.goal.published?.[head]||0)>=2)continue;
       if(await git(d,['status','--porcelain','--untracked-files=no']))continue;
       await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']);
       if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
-      if((await git(d,['ls-remote','origin',`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
+      if((await git(d,['ls-remote',remote,`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
     }catch{continue;}
     // A relaunched Goal on the same PR head has already had its local reviews, so it pushes instead of starting over.
     const passes=store.state.runs.reduce((n,r)=>n+(r.goal?.localPasses?.[pr.headRefOid]||0),0);
@@ -1543,7 +1559,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',worker,stopped=()=>fa
     }
     run.goal.published={...run.goal.published,[head]:(Number(run.goal.published?.[head])||0)+1};
     addProgress(run,'delivery',rules?`Warp Speed is pushing the agent's signed commit ${head.slice(0,7)} with the repository's hooks.`:`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Warp Speed is pushing it with the repository's hooks.`);store.save();broadcast();
-    try{await exec('git',['-C',d,'push','origin',`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
+    try{await exec('git',['-C',d,'push',remote,`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
     catch(e){
      // The hook that failed says why only above git's last line, so its output goes to the agent that can fix it.
      const output=`${e.stdout||''}\n${e.stderr||e.message||e}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$|^npm warn /.test(l)).slice(-40).join('\n');
@@ -1678,11 +1694,11 @@ async function tidyMemory(project,{force=false}={}){
  return run;
 }
 // The first spending limit the run or its project's day has reached, or null; with no run, only the day is checked.
-async function spendingLimit(run,repo){
+async function spendingLimit(run,repo,{ahead=false}={}){
  const f=(await loadFactory(root,run?runProjectId(run):store.state.projects.find(p=>p.repo.toLowerCase()===String(repo).toLowerCase())?.id||'')).config;
  if(!f.budget)return null;
  const r=run?.scope?.[0]||repo,day=r?daySpend(store.state.runs,r,dayStart(),f.prices):null;
- return overBudget(f,{run,day,prices:f.prices});
+ return overBudget(f,{run,day,prices:f.prices})||(ahead&&run?nextTurnOver(f,{run,prices:f.prices}):null);
 }
 /* Each agent turn's reported usage is added to the run as it ends; a turn that takes the run or its project's day
    over a limit is stopped there, and the run says which limit. */
@@ -1751,7 +1767,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const stopped=()=>run.status==='stopped'||shuttingDown;
  const nap=async ms=>{for(let t=0;t<ms&&!stopped()&&!pendingNotes(run).length;t+=5000)await new Promise(r=>setTimeout(r,5000));};
  // A Goal that reached a spending limit stops between rounds, or right after the turn that reached it.
- const spent=async()=>{const over=run.spendStop||await spendingLimit(run);if(!over)return false;
+ const spent=async()=>{const over=run.spendStop||await spendingLimit(run,'',{ahead:true});if(!over)return false;
   run.goal.state='done';run.goal.end={kind:'spend',reason:over.text,head:pr.headRefOid};delete run.error;finalizeGoalReport(run,pr);
   addProgress(run,'result',`Stopped at the spending limit. ${over.text}`);store.save();broadcast();return true;};
  for(;;){

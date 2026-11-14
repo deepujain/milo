@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkBudget,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,spendLine,spendMeter} from '../lib/budget.js';
+import {checkBudget,turnUsage,addUsage,tokensOf,usdOf,daySpend,overBudget,nextTurnOver,spendLine,spendMeter} from '../lib/budget.js';
 import {checkFactory} from '../lib/factory.js';
 
 const prices={'*':{input:1.25,cachedInput:0.125,output:10}};
@@ -105,4 +105,13 @@ test('the spend gauge reads the run against its limit, each turn\'s cost and the
  assert.equal((low.match(/<i style="height/g)||[]).length,40);assert.match(low,/Today \$4\.20 of \$25\.00/);
  assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');assert.match(server,/run\.spendMeter=spendMeter\(run\.spend,f\.prices,f\.budget,/);
+});
+
+test('a run does not start a turn its average turn would take past its dollar limit', ()=>{
+ const prices={'*':{input:1,cachedInput:0,output:0}},run={spend:{tokens:{input:20e6,cached:0,output:0},turns:4,model:'m'}};
+ const f={budget:{run:{usd:25}},prices};
+ assert.equal(nextTurnOver({budget:{run:{usd:40}}},{run,prices}),null,'$20 spent at $5 a turn leaves room under $40');
+ assert.match(nextTurnOver(f,{run,prices}).text,/spent about \$20\.00; its turns average \$5\.00, so the next one would pass its limit of \$25\.00/);
+ assert.equal(nextTurnOver({},{run,prices}),null,'no budget, no limit');
+ assert.equal(nextTurnOver(f,{run:{spend:{tokens:{input:0,cached:0,output:0},turns:0,model:'m'}},prices}),null,'no turn yet, nothing to average');
 });
