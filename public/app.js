@@ -3541,20 +3541,24 @@ function fxMemory(mem,p,panel){
 const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs'],['review','Launch next issue']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MONITOR_STATES={'needs-you':['Needs you','amber'],stalled:['Stalled','red'],working:['Moving','purple'],waiting:['Waiting','muted'],held:['Held','muted'],landed:['Landed','green'],closed:['Closed','muted']};
 function monitorWorkspace(){
- const m=state.monitor||{on:true,prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5;
- const rows=Object.entries(m.prs||{}).map(([id,e])=>({id,...e})).filter(e=>!e.done||Date.now()-Date.parse(e.seenAt||0)<week).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
+ const m=state.monitor||{on:true,prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5,off=m.offRepos||{};
+ const projectName=repo=>state.projects?.find(p=>p.repo===repo&&!p.branchOf)?.name||String(repo||'').split('/').pop();
+ const rows=Object.entries(m.prs||{}).map(([id,e])=>({id,...e})).filter(e=>!e.done||Date.now()-Date.parse(e.seenAt||0)<week).sort((a,b)=>Boolean(a.paused)-Boolean(b.paused)||order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
+ const wins=(m.log||[]).filter(l=>l.win);
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
-  return `<tr><td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span><br><small class="muted">${esc(String(e.repo||'').split('/').pop())}</small></td>
-   <td>${e.diagnosing?badge('Diagnosing','purple'):badge(label,tone)}</td>
+  return `<tr><td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></td>
+   <td><button type="button" class="mon-proj ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" title="${off[e.repo]?'Turn the Monitor on for this project':'Turn the Monitor off for this project'}">${esc(projectName(e.repo))}<small>${off[e.repo]?'Off':'On'}</small></button></td>
+   <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
-   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>`:'–'}</td>
+   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}</td>
    <td class="mon-act">${e.state==='needs-you'?`<button type="button" class="button ghost small" data-do="monitorRelease" data-id="${esc(e.id)}">Hand back</button>`:''}${['landed','closed'].includes(e.state)?'':`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}">Check now</button>`}</td></tr>`;};
- const log=(m.log||[]).slice(0,10).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
- return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Monitor</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
-  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
-  ${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
+ const log=(m.log||[]).slice(0,10).map(l=>`<li class="${l.win?'mon-win':''}"><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
+ const winList=wins.length?`<div class="mon-wins"><h4>${icon('check')} ${m.wins||wins.length} win${(m.wins||wins.length)>1?'s':''} from nudges</h4><ol>${wins.slice(0,8).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('')}</ol></div>`:'';
+ return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Monitor</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
+  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Pull request</th><th>Project</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
+  ${winList}${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
 }
 function fxSchedules(p,panel){
  const mine=(state.schedules||[]).filter(s=>s.projectId===p.id),f={kind:ui.schedKind||'status',every:ui.schedEvery||'day',at:ui.schedAt||'09:00',day:ui.schedDay??'1',hours:ui.schedHours||'6',publish:ui.schedPublish||'no'};
@@ -7144,6 +7148,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
  monitorSet:async t=>{try{await api('/api/monitor',{on:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
+ monitorRepo:async t=>{try{await api('/api/monitor',{repo:t.dataset.repo,repoOn:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
  monitorRelease:async t=>{try{await api('/api/monitor',{release:t.dataset.id,check:t.dataset.id});toast('Handed back to the Monitor.');await load();}catch(e){toast(e.message,'error');}render();},
  schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
   try{await api(`/api/schedules/${encodeURIComponent(t.dataset.id)}/${act}`,{});if(act==='run')toast('Started.');await load();}catch(e){toast(e.message,'error');}render();},

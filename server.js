@@ -34,7 +34,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,fallbackDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK} from './lib/monitor.js';
+import {classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,fallbackDirection,nudgeOutcome,nudgeFacts,MONITOR_EVERY_MS,NUDGES_PER_TICK} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -2629,6 +2629,7 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/monitor'&&req.method==='POST'){
       const data=await body(req),m=monitorState();
       if(typeof data.on==='boolean'){m.on=data.on;monitorLog(m,data.on?'Monitor turned on.':'Monitor turned off.');}
+      if(typeof data.repo==='string'&&typeof data.repoOn==='boolean'){m.offRepos||={};if(data.repoOn)delete m.offRepos[data.repo];else m.offRepos[data.repo]=true;for(const e of Object.values(m.prs))if(e.repo===data.repo)e.paused=!data.repoOn;monitorLog(m,`Monitor ${data.repoOn?'on':'off'} for ${data.repo.split('/').pop()}.`);}
       if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to the Monitor.`);}}
       store.save();broadcast();
       if(data.check||data.on===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Monitor:',err.message));
@@ -3268,7 +3269,7 @@ setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
    only for the stops it knows; the Monitor reads every PR from outside its runs, and a stalled one gets a read-only
    agent's diagnosis and a fresh Goal with that direction, until the PR lands. */
 const monitorState=()=>store.state.monitor||(store.state.monitor={on:true,prs:{},log:[]});
-const monitorLog=(m,text,pr)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo},...(m.log||[])].slice(0,200);};
+const monitorLog=(m,text,pr,win=false)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo,...(win?{win}:{})},...(m.log||[])].slice(0,200);};
 let monitorBusy=false;
 async function monitorTick({only=null}={}){
   const m=monitorState();
@@ -3283,9 +3284,12 @@ async function monitorTick({only=null}={}){
       const cls=monitorClassify({pr,runs,busy}),e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
       Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
+      for(const n of e.nudges||[]){if(n.outcome)continue;const o=nudgeOutcome({nudge:n,run:store.state.runs.find(r=>r.id===n.runId),pr});if(!o)continue;n.outcome={...o,at:new Date(now).toISOString()};if(o.win){e.wins=(e.wins||0)+1;m.wins=(m.wins||0)+1;monitorLog(m,`Win on #${pr.number}: ${o.text}`,pr,true);}}
+      e.paused=Boolean(m.offRepos?.[pr.repo]);
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.escalated){e.state='needs-you';e.reason=e.escalated.why;continue;}
+      if(e.paused&&!only){delete e.hold;continue;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.act==='escalate'){e.escalated={key:cls.key,at:new Date(now).toISOString(),why:plan.why};e.state='needs-you';e.reason=plan.why;monitorLog(m,`#${pr.number} needs you: ${plan.why}`,pr);continue;}
@@ -3305,7 +3309,7 @@ async function monitorTick({only=null}={}){
       try{
         const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Monitor found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
         run.monitorNudge=true;run.carriedFrom=last?.id;nudged++;
-        e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,runId:run.id,why:d.why||cls.reason}].slice(-20);e.state='working';e.reason=`Nudged: ${d.why||cls.reason}`;
+        e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason}].slice(-20);e.state='working';e.reason=`Nudged: ${d.why||cls.reason}`;
         monitorLog(m,`Nudged #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`The Monitor nudged #${pr.number}: ${d.why||cls.reason}`,pr.id);
       }catch(err){e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);}
       store.save();broadcast();

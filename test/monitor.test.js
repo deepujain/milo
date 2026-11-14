@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+import {classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
@@ -65,4 +65,21 @@ test('the server runs the Monitor on its own timer and only starts a Goal when n
   assert.match(server,/setInterval\(\(\)=>\{void monitorTick\(\)/);
   assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{store\.save\(\);continue;\}/);
   assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'the Monitor never merges');
+});
+
+test('a nudge is a win only when its Goal moved the PR: landed, ready for review, a conflict cleared, checks fixed or a new head', ()=>{
+  const before=pr({mergeable:'CONFLICTING',statusCheckRollup:[bad('unit')]}),nudge={facts:nudgeFacts(before)},done=goal({kind:'stuck'});
+  assert.equal(nudgeOutcome({nudge,run:{...done,status:'running'},pr:before}),null,'graded once its Goal finished');
+  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:before}),{win:false,text:'Its Goal kept hitting the same problem; nothing on the PR moved.'});
+  const after=pr({headRefOid:'b'.repeat(40),statusCheckRollup:[ok('unit')]});
+  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:after}),{win:true,text:'Cleared its conflict, fixed unit, pushed bbbbbbb.'});
+  assert.match(nudgeOutcome({nudge,run:goal({kind:'rfr'}),pr:after}).text,/^Reached ready for review/);
+  assert.deepEqual(nudgeOutcome({nudge,run:null,pr:pr({state:'MERGED'})}),{win:true,text:'Landed.'});
+});
+
+test('the Monitor carries what nudging PRs by hand taught into every diagnosis', ()=>{
+  const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});
+  for(const l of LESSONS)assert.ok(p.includes(l));
+  assert.ok(LESSONS.some(l=>/\.commit\.txt/.test(l))&&LESSONS.some(l=>/stale/.test(l))&&LESSONS.some(l=>/bot commands/.test(l)));
+  assert.doesNotMatch(LESSONS.join(' '),/\u2014/);
 });
