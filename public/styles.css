@@ -3215,3 +3215,4 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .mon-switch{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--emerald-ink);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 .mon-switch i{width:22px;height:14px;border-radius:999px;background:var(--emerald);position:relative}.mon-switch i::after{content:'';position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#fff}
 .mon-switch.is-off{color:inherit;opacity:.7}.mon-switch.is-off i{background:var(--line)}.mon-switch.is-off i::after{right:auto;left:2px}
+.mon-pr{text-align:left;font:inherit;color:inherit;padding:0;background:none;border:0;cursor:pointer}.mon-pr b{color:var(--amethyst,#8b5cf6)}.mon-pr:hover .mon-title{text-decoration:underline}

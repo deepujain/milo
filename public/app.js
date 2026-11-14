@@ -3552,7 +3552,7 @@ function monitorWorkspace(){
  const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td><td><button type="button" class="mon-switch ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" role="switch" aria-checked="${off[e.repo]?'false':'true'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}"><i aria-hidden="true"></i>${off[e.repo]?'Off':'On'}</button></td>
-   <td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></td>
+   <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}</td>
@@ -7151,6 +7151,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
  monitorSet:async t=>{try{await api('/api/monitor',{on:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
+ nudgeJourney:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),q=pr&&projectOf(pr);if(q)setProject(q.id);jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();go('workspace');},
  monitorRepo:async t=>{try{await api('/api/monitor',{repo:t.dataset.repo,repoOn:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
  monitorRelease:async t=>{try{await api('/api/monitor',{release:t.dataset.id,check:t.dataset.id});toast('Handed back to Nudge.');await load();}catch(e){toast(e.message,'error');}render();},
  schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
