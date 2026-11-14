@@ -3238,6 +3238,24 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 [data-orbit="aura"] .button:active:not(:disabled){transform:scale(.98)}
 [data-orbit="aura"] .tabs button{border-radius:999px}
 [data-orbit="aura"] .bottom-nav{background-color:color-mix(in srgb,var(--surface) 70%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
+/* ── Sketchbook (orbit's ink-and-paper skin) ──────────────
+   orbit/themes/sketchbook.css paints the paper, the top bar, the menu and the type; these lines carry its ink
+   outlines, flat sticker shadows, brush titles and handwriting onto Warp Speed's own tokens, panels, cards and buttons. */
+[data-orbit="sketchbook"]{--bg:var(--sb-paper);--surface:var(--sb-card);--surface-2:color-mix(in srgb,var(--sb-card) 88%,var(--sb-khaki));--surface-3:color-mix(in srgb,var(--sb-card) 78%,var(--sb-khaki));--line:color-mix(in srgb,var(--sb-ink) 22%,transparent);--line-strong:var(--sb-ink);--ink:var(--sb-ink);--ink-2:var(--sb-soft-ink);--muted:var(--sb-soft-ink);--accent:var(--sb-blue);--shadow:none}
+[data-orbit="sketchbook"] :is(.panel,.project-card,.timeline-item,.hero,.ws-header,.activity-spaces){border:2px solid var(--sb-ink);border-radius:var(--sb-wobble);background:var(--sb-card);box-shadow:4px 4px 0 var(--sb-shadow)}
+[data-orbit="sketchbook"] :is(.panel,.project-card,.timeline-item) :is(.panel,.project-card,.timeline-item){box-shadow:none;border-width:1.5px}
+[data-orbit="sketchbook"] :is(.hero,.ws-header){padding:24px 28px}
+[data-orbit="sketchbook"] .page-header{padding:0 4px}
+[data-orbit="sketchbook"] :is(.page-header h1,.hero h1,.ws-identity h1){font-family:var(--sb-script);font-weight:400;font-size:38px;letter-spacing:0;padding-bottom:4px;background:var(--sb-swash) no-repeat left bottom/min(100%,240px) 12px}
+[data-orbit="sketchbook"] .hero h1 span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--sb-blue)}
+[data-orbit="sketchbook"] :is(.page-header p,.hero p,.ws-identity p,.panel-head small,.hint,.mon-section h4){font-family:var(--sb-hand)}
+[data-orbit="sketchbook"] :is(.panel-head h3,.project-card h3,.mon-section h4){font-family:var(--sb-hand);font-weight:700}
+[data-orbit="sketchbook"] .button{font-family:var(--sb-hand);font-weight:700;border:2px solid var(--sb-ink);border-radius:var(--sb-wobble-sm);box-shadow:2px 2px 0 var(--sb-shadow);transition:transform .1s ease,box-shadow .1s ease}
+[data-orbit="sketchbook"] .button.primary{background:var(--sb-yellow);color:#1f1d1a}
+[data-orbit="sketchbook"] .button:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--sb-shadow)}
+[data-orbit="sketchbook"] .button:active:not(:disabled){transform:translate(2px,2px);box-shadow:0 0 0 var(--sb-shadow)}
+[data-orbit="sketchbook"] .badge{font-family:var(--sb-hand);border:1.5px solid var(--sb-ink)}
+.sm-icon.is-sketchbook{font-family:"Caveat Brush","Segoe Print",cursive;font-size:15px;color:#1f1d1a;background:#faf5e8 linear-gradient(transparent 68%,#f2c230 68% 86%,transparent 86%);border:1.5px solid #1f1d1a}
 .sm-icon.is-aura{background:radial-gradient(circle at 30% 30%,#b6efd0,transparent 60%),radial-gradient(circle at 75% 35%,#ffd0b5,transparent 60%),radial-gradient(circle at 50% 80%,#d4c6ff,transparent 65%),#fff;border:1px solid #e4e4ea}
 
 .nudge-score{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}

@@ -10,14 +10,18 @@ Speed carries PRs to ready for review and holds the tools that change it:
 benchmark replays, self-improvement fixes and the project's settings, shown as
 readable rows from the factory file. Skills, Guide, theme, page style and Settings are icon buttons in the
 top bar. The T button opens the page style menu (`public/style-menu.js`):
-Normal (default), Halloween or Crayon. The choice is saved on the device under
+Normal (default), Aura, Crayon, Sketchbook or Whiskers (`game`). Halloween is out of season. The choice is saved on the device under
 `warpspeed-style` (retired `classic` and `varsity` values read as Normal) and applied by
 `public/theme.js` before first paint as `data-style` on the root.
 Halloween's palette, jack-o'-lantern and bat live in `public/halloween.css` and
 `public/halloween.js`. Crayon is orbit's: `theme.js` also sets `data-orbit="crayon"`, the header marks
 its parts (`data-topbar`, `data-brand`, `data-wordmark`, `data-nav`, `data-theme-toggle`) and orbit draws the
 bunting, letters, sun and moon, doodles, snail and paper plane. `public/crayon.css` keeps Warp Speed's paper,
-palettes and its own pages. Record keeps
+palettes and its own pages. Aura and Sketchbook are orbit's too: `theme.js` sets `data-orbit="aura"` or
+`data-orbit="sketchbook"`, `index.html` loads `orbit/themes/aura.css` and `orbit/themes/sketchbook.css`, and the
+bridges at the end of `public/styles.css` carry each skin onto Warp Speed's own panels, cards and buttons.
+Sketchbook's fonts (orbit's `SKETCHBOOK_FONTS`, from Google Fonts) are added by `theme.js` only once Sketchbook is
+chosen. Record keeps
 Normal's look and music and adds a Record button to every page with a narration
 script in `public/page-scripts.js`. A step names a heading on the page and the
 line to say. The recorder is orbit's Record, from the `orbit` package pinned in

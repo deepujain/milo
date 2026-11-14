@@ -99,7 +99,7 @@ test('Record is a button, not a style: a saved Record style reads, and is saved 
 });
 
 test('the menu offers Normal, Aura, Crayon and Game as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','aura','crayon','game'],'Halloween is out of season, and Record is a button');
+  assert.deepEqual(STYLES,['normal','aura','crayon','sketchbook','game'],'Halloween is out of season, and Record is a button');
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
@@ -126,7 +126,7 @@ test('arrow keys, Home and End move focus through the menu and wrap; opening foc
   assert.equal(nextFocus('Enter',1,4),null,'Enter activates the item as a click');
   assert.equal(openFocus('aura'),1);
   assert.equal(openFocus('crayon'),2);
-  assert.equal(openFocus('game'),3);
+  assert.equal(openFocus('game'),4);
   assert.equal(openFocus('halloween'),0,'out of season it opens on Normal');
   assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
@@ -169,7 +169,7 @@ test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws
   for(const mark of ['<header class="topbar" data-topbar>','<a class="brand" data-brand ','<span class="brand-word" data-wordmark>','<nav class="bottom-nav" data-nav ','theme-toggle" data-theme-toggle '])assert.ok(app.includes(mark),mark);
   assert.match(app,/if\(on&&!crayon\)crayon=startCrayon\(/);
   assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
-  assert.match(read('public/theme.js'),/if \(style === 'crayon' \|\| style === 'aura'\) root\.dataset\.orbit = style;\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
+  assert.match(read('public/theme.js'),/if \(style === 'crayon' \|\| style === 'aura' \|\| style === 'sketchbook'\) root\.dataset\.orbit = style;\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
   for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is orbit's`);
   assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Warp Speed accent');
 });
@@ -179,4 +179,16 @@ test('Aura is orbit\'s glass skin, loaded from the package and set before first 
   assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/aura\.css">/);
   assert.equal(STYLE_NAMES.aura,'Aura');assert.match(menuMarkup('normal'),/sm-icon is-aura/);
   assert.match(css,/\[data-orbit="aura"\] :is\(\.panel,\.project-card,\.timeline-item/,'its glass reaches Warp Speed\'s own cards');
+});
+
+test('Sketchbook is orbit\'s skin: data-orbit, its stylesheet, its fonts only when chosen, and a bridge onto Warp Speed\'s cards', async ()=>{
+  const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
+  const theme=read('public/theme.js'),html=read('public/index.html'),css=read('public/styles.css');
+  const {SKETCHBOOK_FONTS}=await import('orbit/sketchbook');
+  assert.ok(theme.includes(`const SKETCHBOOK_FONTS = '${SKETCHBOOK_FONTS}';`),'the same font stylesheet orbit publishes');
+  assert.match(theme,/if \(style === 'sketchbook'\) sketchbookFonts\(\);/,'fetched only for Sketchbook');
+  assert.doesNotMatch(html,/fonts\.googleapis/,'no font request for the other styles');
+  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/sketchbook\.css">/);
+  assert.equal(STYLE_NAMES.sketchbook,'Sketchbook');assert.match(menuMarkup('normal'),/sm-icon is-sketchbook/);
+  assert.match(css,/\[data-orbit="sketchbook"\] :is\(\.panel,\.project-card,\.timeline-item,\.hero,\.ws-header,\.activity-spaces\)\{border:2px solid var\(--sb-ink\)/);
 });
