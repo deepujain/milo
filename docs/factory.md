@@ -22,7 +22,7 @@ needed.
  "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}},
  "compute": {"priority": "low", "maxAgents": 2, "remote": null},
  "scorers": {"rules": ["minor-bot-round", "cost-heavy"], "judge": {"enabled": false}},
- "improve": {"afterLand": true, "weekly": true},
+ "improve": {"afterLand": true, "weekly": true, "prune": true},
  "benchmark": {"configs": [{"name": "high", "effort": "high"}]}
 }
 ```
@@ -43,6 +43,7 @@ needed.
 | `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |
 | `improve.afterLand` | After a Warp Speed PR merges or closes, learn from it and commit the clear fixes locally. |
 | `improve.weekly` | Once a week, look for problems that recur across PRs. |
+| `improve.prune` | Once a week, measure the project adapter against its `checks.json` and the last month of runs, and shrink the sections a check already enforces or that almost no run used. It only removes or shortens guidance. Defaults to `improve.weekly`. |
 | `benchmark.configs` | Model and effort pairs that a benchmark replays stored rounds with. Each needs a `name`. |
 | `done.rubric` | The definition of done: 1 to 20 criteria a Goal's PR must meet before the Goal may stop as ready for review. A separate read-only agent grades the PR head against them using the checks, threads, description and diff Warp Speed fetches. A miss goes back to the working agent as the next round, with the grader's evidence. |
 | `memory.use` | Project memory, on by default: every run's prompt starts with the facts earlier runs recorded about the project, newest first and at most about 6,000 characters, as hints to check. A run may add up to five durable facts in a fenced `warpspeed-memory` block; facts that look like credentials are dropped. The facts are listed on the Performance page, where any can be forgotten. |

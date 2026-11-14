@@ -3462,7 +3462,7 @@ function fxSettings(c,names){
   ['Prices',prices?`${prices}, per million tokens`:'None set, so costs read as unmeasured'],
   ['Compute',`${cp.priority==='normal'?'Normal':cp.priority==='background'?'Background':'Low'} priority · up to ${plural(cp.maxAgents??2,'agent')} at once · ${cp.remote?`remote machine ${esc(cp.remote.host)}`:'this machine'}`],
   ['Scorers',`${rules.length?rules.map(r=>esc(names[r]||r)).join(' · '):'None'} · model judge ${judge.enabled?`on, ${Math.round(100*(judge.sample||0))}% of runs, at most ${judge.maxRuns}`:'off'}`],
-  ['Self-improvement',`After each landed PR ${on(c.improve?.afterLand)} · weekly pass ${on(c.improve?.weekly)}`],
+  ['Self-improvement',`After each landed PR ${on(c.improve?.afterLand)} · weekly pass ${on(c.improve?.weekly)} · adapter pruning ${on(c.improve?.prune??c.improve?.weekly)}`],
   ['Benchmark',(c.benchmark?.configs||[]).map(x=>{const how=[x.model,x.effort].filter(Boolean).join(' ');return `${esc(x.name)}${how&&how!==x.name?` <small>${esc(how)}</small>`:''}`;}).join(' · ')||'No configurations']
  ];
  return `<dl class="fx-settings">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;

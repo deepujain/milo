@@ -8,7 +8,7 @@
   "rules": ["minor-bot-round", "rerun-repeat", "silent-wait", "outside-claim", "ceremony", "round-cap", "cost-heavy"],
   "judge": {"enabled": false, "sample": 0.1, "maxRuns": 5, "effort": "high"}
  },
- "improve": {"afterLand": true, "weekly": true},
+ "improve": {"afterLand": true, "weekly": true, "prune": true},
  "memory": {"use": true, "weekly": true},
  "secrets": {"real": false},
  "benchmark": {"configs": [{"name": "high", "effort": "high"}, {"name": "xhigh", "effort": "xhigh"}]}
