@@ -10,6 +10,7 @@
  },
  "improve": {"afterLand": true, "weekly": true, "prune": true},
  "memory": {"use": true, "weekly": true},
+ "lane": {"own": {"auto": false, "rfrPerDay": 20, "open": 10}, "upstream": {"rfrPerDay": 5}},
  "secrets": {"real": false},
  "benchmark": {"configs": [{"name": "high", "effort": "high"}, {"name": "xhigh", "effort": "xhigh"}]}
 }

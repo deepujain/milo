@@ -3067,6 +3067,12 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .spend-day small{color:var(--muted);font-size:11px;text-align:right}
 .spend-day b{display:block;height:6px;border-radius:99px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
 .spend-day b i{display:block;height:100%;border-radius:inherit;background:var(--tone)}
+.fx-lanes{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.fx-lane{display:grid;grid-template-columns:minmax(90px,180px) 1fr 54px minmax(90px,140px);gap:10px;align-items:center;font-size:13px}
+.fx-lane-bar{height:8px;border-radius:999px;background:var(--muted-soft);overflow:hidden}
+.fx-lane-bar i{display:block;height:100%;background:var(--sapphire)}
+.fx-lane.is-own .fx-lane-bar i{background:var(--emerald)}
+.fx-lane small{color:var(--muted)}
 .fx-quality{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media (max-width:900px){.fx-quality{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .nudge-points.is-spent{color:var(--ruby)}
