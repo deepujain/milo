@@ -986,7 +986,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
  for(const id of data.prIds||[]){
-  const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>['running','queued'].includes(r.status)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
+  const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>r.kind!=='nudge'&&['running','queued'].includes(r.status)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
   if(owner)throw Object.assign(new Error(`#${pr.number} is already being worked on by its running ${owner.issueTask==='implement'?`launch for ${(owner.issueUrls||[]).map(u=>`#${u.split('/').pop()}`).join(', ')}`:'Repair'}. It carries the PR on; no second Repair is needed.`),{busy:true});
  }
  if(batchId===null&&processes.size>=maxAgents())throw busyError(agentLimitMessage());
@@ -3293,6 +3293,8 @@ async function monitorTick({only=null}={}){
       e.paused=Boolean(m.offRepos?.[pr.repo]);
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
+      if(e.waitKey&&e.waitKey!==cls.key)delete e.waitKey;
+      if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
       if(e.escalated){e.state='needs-you';e.reason=e.escalated.why;continue;}
       if(e.paused&&!only){delete e.hold;continue;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
@@ -3310,7 +3312,7 @@ async function monitorTick({only=null}={}){
         d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures});
         if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
-      const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Nudge read #${pr.number} as ${cls.state}: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
+      const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Nudge looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
       if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Nudge tries again at the next check.`]);
@@ -3319,7 +3321,7 @@ async function monitorTick({only=null}={}){
       if(weak){if(cls.state==='stalled'){e.error=`Nudge could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
-      if(d.action==='wait'){e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
+      if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
       if(d.action==='needs-you'){e.escalated={key:cls.key,at:e.checkedAt,why:d.why||d.direction};e.state='needs-you';e.reason=e.escalated.why;monitorLog(m,`#${pr.number} needs you: ${e.reason}`,pr);store.save();continue;}
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Nudge was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;

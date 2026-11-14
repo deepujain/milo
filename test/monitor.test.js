@@ -110,3 +110,15 @@ test('the lessons cover what had to be nudged by hand', ()=>{
   const all=LESSONS.join(' ');
   for(const re of [/leaves draft/,/dispatch those E2E/,/no new round/,/saved locally is pushed/,/invent a permission/,/setup failure/,/fixed in this PR/,/Test before pushing/,/did not run there/])assert.match(all,re);
 });
+
+test('a PR Nudge judged waiting is not diagnosed again until it changes or half a day passes', ()=>{
+  const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k1',reason:'head moved'};
+  assert.equal(nudgePlan({entry:{waitKey:'k1',checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'skip');
+  assert.equal(nudgePlan({entry:{waitKey:'k0',checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'diagnose','the PR changed');
+  assert.equal(nudgePlan({entry:{waitKey:'k1',checkedAt:'2026-11-13T20:00:00Z'},cls,now}).act,'diagnose','rechecked twice a day');
+});
+
+test("Nudge's own diagnosis does not count as an agent already on the PR", ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/owner=pr&&store\.state\.runs\.find\(r=>r\.kind!=='nudge'&&/);
+});

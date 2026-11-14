@@ -3355,14 +3355,16 @@ function activityPage(){
  const tally=q=>{const xs=every.filter(e=>inP(e,q));return {all:xs.length,running:xs.filter(e=>e.status==='running').length,attention:xs.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};};
  const spaces=[...state.projects].map(q=>({q,t:tally(q)})).sort((a,b)=>(b.t.running>0)-(a.t.running>0)||(b.t.all>0)-(a.t.all>0)||a.q.name.localeCompare(b.q.name));
  const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
- const working=activeRuns().filter(r=>r.status==='running');
+ const working=activeRuns().filter(r=>r.status==='running'),nudge=state.monitor;
+ const watched=Object.values(nudge?.prs||{}).filter(e=>!e.done&&!e.paused).length;
+ const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Nudge"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Nudge</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
  const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
  const agent=r=>{const q=runProjects(r)[0];
   return `<button type="button" class="agent-row${focus?.id===r.id?' is-on':''}" data-do="focusRun" data-id="${esc(r.id)}" aria-current="${focus?.id===r.id?'true':'false'}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
  const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
-  <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${working.length?working.map(agent).join(''):'<p class="hint">No agent is working now.</p>'}</section></aside>`;
+  <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${nudgeRow}${working.length?working.map(agent).join(''):nudgeRow?'':'<p class="hint">No agent is working now.</p>'}</section></aside>`;
  if(focus){const [label,tone]=runState(focus);
   return `${pageHeader('Activity',`What ${esc(agentName(focus))} is doing.`)}
  <div class="activity-layout">
@@ -3549,7 +3551,7 @@ function monitorWorkspace(){
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
-  return `<tr><td><button type="button" class="mon-proj ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}">${esc(projectName(e.repo))}<small>${off[e.repo]?'Off':'On'}</small></button></td>
+  return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td><td><button type="button" class="mon-switch ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" role="switch" aria-checked="${off[e.repo]?'false':'true'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}"><i aria-hidden="true"></i>${off[e.repo]?'Off':'On'}</button></td>
    <td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></td>
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
@@ -3558,7 +3560,7 @@ function monitorWorkspace(){
  const log=(m.log||[]).slice(0,10).map(l=>`<li class="${l.win?'mon-win':''}"><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
  const winList=wins.length?`<div class="mon-wins"><h4>${icon('check')} ${m.wins||wins.length} win${(m.wins||wins.length)>1?'s':''} from nudges</h4><ol>${wins.slice(0,8).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('')}</ol></div>`:'';
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
-  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
+  ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
   ${winList}${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
 }
 function fxSchedules(p,panel){
