@@ -3297,36 +3297,44 @@ async function monitorTick({only=null}={}){
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
+      const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(last?.agent).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
+      store.state.runs.unshift(diag);store.save();broadcast();
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
-        d=parseMonitor(await monitorDiagnose(pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures});
-        if(weak){d=parseMonitor(await monitorDiagnose(pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures});}
-      }finally{delete e.diagnosing;}
+        d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures});
+        if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures});}
+      }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
+      const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Nudge read #${pr.number} as ${cls.state}: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
+      if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
+      if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Nudge tries again at the next check.`]);
+      else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
+      else if(d.action==='needs-you')closeDiag([`**Needs you.** ${d.why||d.direction}`]);
       if(weak){if(cls.state==='stalled'){e.error=`Nudge could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
       if(d.action==='wait'){e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
       if(d.action==='needs-you'){e.escalated={key:cls.key,at:e.checkedAt,why:d.why||d.direction};e.state='needs-you';e.reason=e.escalated.why;monitorLog(m,`#${pr.number} needs you: ${e.reason}`,pr);store.save();continue;}
-      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){store.save();continue;}
+      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Nudge was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
         const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Nudge found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
-        run.monitorNudge=true;run.carriedFrom=last?.id;nudged++;
+        run.monitorNudge=diag.id;run.carriedFrom=last?.id;nudged++;diag.startedRun=run.id;
+        closeDiag([`**Started a Repair agent** with this direction:`,d.direction,`Why: ${d.why||cls.reason}`]);
         e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason}].slice(-20);e.state='working';e.reason=`Nudged: ${d.why||cls.reason}`;
         monitorLog(m,`Nudged #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`Nudge nudged #${pr.number}: ${d.why||cls.reason}`,pr.id);
-      }catch(err){e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);}
+      }catch(err){e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
       store.save();broadcast();
     }
   }finally{monitorBusy=false;delete m.checking;store.save();broadcast();}
 }
-async function monitorDiagnose(pr,cls,last,e,{failures=[],retry=''}={}){
+async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const worker=runAgent(last?.agent),dir=join(dataDir,'monitor');
   await mkdir(dir,{recursive:true});
-  const run=store.state.monitor.diagnosis||(store.state.monitor.diagnosis={id:'monitor',kind:'monitor',scope:[pr.repo]});run.scope=[pr.repo];
   return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry})});
 }
+for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
 setInterval(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},MONITOR_EVERY_MS).unref();
 setTimeout(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},90000).unref();
 

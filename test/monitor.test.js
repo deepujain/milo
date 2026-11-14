@@ -63,7 +63,7 @@ test('the diagnosis is a fenced decision; anything else falls back to what Nudge
 test('the server runs Nudge on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/setInterval\(\(\)=>\{void monitorTick\(\)/);
-  assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{store\.save\(\);continue;\}/);
+  assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{closeDiag\(/);
   assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'Nudge never merges');
 });
 
