@@ -3364,7 +3364,7 @@ async function monitorTick({only=null}={}){
 async function spendRoom(pr,last,runs){
   const f=(await loadFactory(root,runProjectId(last))).config,{run:b}=runBudget(f,[pr]);
   const size=`a ${b.size} PR (${b.files} files, ${b.lines} lines)`;
-  const today=runs.filter(r=>r.monitorNudge&&r.goal?.end?.kind==='spend'&&Date.now()-(Date.parse(r.finishedAt||0)||0)<24*3600000).length;
+  const today=runs.filter(r=>r.monitorNudge&&(r.budgetUsd??0)>=b.usd&&r.goal?.end?.kind==='spend'&&Date.now()-(Date.parse(r.finishedAt||0)||0)<24*3600000).length;
   return today?{left:0,text:`A nudged run already used a full $${b.usd} budget today; the next fresh run starts tomorrow.`}
    :{left:b.usd,text:`Its last Goal reached its spending limit. As ${size} each run gets $${b.usd}, so a fresh run carries it on.`};
 }
