@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LANE_DEFAULT,LANE_TRIAGE_MS,laneConfig,laneNext,laneOf,readyToday} from '../lib/lane.js';
+import {LANE_DEFAULT,LANE_TRIAGE_MS,laneCap,laneConfig,laneNext,laneOf,readyToday} from '../lib/lane.js';
 import {checkFactory} from '../lib/factory.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
@@ -31,8 +31,8 @@ test('the own lane launches a ready issue, skips one already taken, closed by a 
  const taken={scope:['me/warpspeed'],issueTask:'implement',status:'completed',issueUrls:[issues[0].url]};
  const prs=[{repo:'me/warpspeed',state:'MERGED',closingIssuesReferences:[{number:2}]}];
  assert.deepEqual(laneNext({...base,prs,runs:[triage(issues),taken],dropped:{[issues[2].url]:{}}}),{launch:issues[4].url});
- assert.deepEqual(laneNext({...base,runs:[triage([issues[3]])]}),{wait:'The last triage found nothing ready; it triages again in two hours'});
- assert.deepEqual(laneNext({...base,runs:[triage([issues[3]],ago(LANE_TRIAGE_MS+1))]}),{triage:true});
+ assert.deepEqual(laneNext({...base,runs:[triage([issues[3]])]}),{wait:'The last triage found no ready issue; it triages again within 2 hours'});
+ assert.deepEqual(laneNext({...base,runs:[triage([issues[3]],ago(LANE_TRIAGE_MS.own+1))]}),{triage:true});
  assert.deepEqual(laneNext({...base,runs:[triage(issues,ago(13*36e5))]}),{triage:true},'a shortlist from yesterday is triaged again');
  assert.deepEqual(laneNext({...base,runs:[]}),{triage:true});
 });
@@ -44,14 +44,16 @@ test('the own lane waits when it is off, paused, busy, full or at the day\'s tar
  assert.match(laneNext({...base,runs,project:{...project,repairOnly:true}}).wait,/Repair only/);
  assert.match(laneNext({...base,runs,free:0}).wait,/kept for repairs/);
  assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'implement',status:'running'}]}).wait,/running/);
- assert.match(laneNext({...base,runs,prs:Array.from({length:10},()=>({repo:'me/warpspeed',state:'OPEN'}))}).wait,/10 open PRs/);
+ assert.match(laneNext({...base,runs,prs:Array.from({length:10},()=>({repo:'me/warpspeed',state:'OPEN'}))}).wait,/10 open PRs, the lane's cap of 10/);
  assert.match(laneNext({...base,runs:[...runs,...Array.from({length:20},(_,i)=>({scope:['me/warpspeed'],prIds:[`p${i}`],goal:{end:{kind:'rfr'}},finishedAt:ago(1000)}))]}).wait,/20 ready for review today/);
 });
 
 test('the factory checks lane settings, and the server ticks the own lane and reports both lanes on Tokenomics',()=>{
  assert.deepEqual(checkFactory(JSON.parse(read('factory/default.json'))),[]);
- assert.deepEqual(checkFactory({version:1,lane:{own:{auto:'yes',open:0,x:1},upstream:{rfrPerDay:9999}}}),['lane.own.x: unknown key','lane.own.auto: true or false','lane.own.open: a whole number from 1 to 100','lane.upstream.rfrPerDay: a whole number from 1 to 500']);
- assert.equal(JSON.parse(read('factory/default.json')).lane.own.auto,true,'on for the repos the account owns or maintains');
+ assert.deepEqual(checkFactory({version:1,lane:{own:{auto:'yes',open:0,x:1},upstream:{rfrPerDay:9999,exclude:'kubernetes'}}}),['lane.own.x: unknown key','lane.own.auto: true or false','lane.own.open: a whole number from 1 to 100','lane.upstream.rfrPerDay: a whole number from 1 to 500','lane.upstream.exclude: a list of owners or owner/repo names']);
+ const shipped=JSON.parse(read('factory/default.json')).lane;
+ assert.equal(shipped.own.auto,true,'on for the repos the account owns or maintains');
+ assert.deepEqual(shipped.upstream,{auto:true,rfrPerDay:5,quickOnly:true,exclude:['kubernetes','kubernetes-sigs']});
  const server=read('server.js'),app=read('public/app.js');
  assert.match(server,/free:maxAgents\(\)-1-processes\.size/);
  assert.match(server,/issueTask:'implement',issueUrls:\[next\.launch\],publish:true,merge:false/);
@@ -59,4 +61,25 @@ test('the factory checks lane settings, and the server ticks the own lane and re
  assert.match(server,/previous:factoryMetrics\(\{\.\.\.args,now:now-days\*864e5\}\)\.totals,lanes\}/);
  assert.match(app,/\$\{qualityCard\}\$\{lanesCard\}<\/div>/);
  assert.match(read('docs/factory.md'),/\| `lane\.own` \|/);
+});
+
+test('the upstream lane launches only quick wins, quickest first, within the project\'s contribution limit, and never on excluded owners',()=>{
+ const up={id:'nc',name:'NemoClaw',repo:'NVIDIA/NemoClaw',contributionLimit:3},ucfg={...LANE_DEFAULT.upstream,auto:true,exclude:['kubernetes']};
+ const u=n=>`https://github.com/NVIDIA/NemoClaw/issues/${n}`;
+ const t={id:'t',scope:['NVIDIA/NemoClaw'],issueTask:'discover',status:'completed',startedAt:ago(36e5),finishedAt:ago(36e5),issueShortlist:{issues:[{url:u(1),status:'ready'},{url:u(2),status:'ready',quick:{rounds:2}},{url:u(3),status:'ready',quick:{rounds:1}}]}};
+ const args={project:up,lane:'upstream',cfg:ucfg,prs:[],now,since,free:1};
+ assert.deepEqual(laneNext({...args,runs:[t]}),{launch:u(3),quick:1});
+ const both=[t,{scope:['NVIDIA/NemoClaw'],issueTask:'implement',status:'completed',issueUrls:[u(3)]},{scope:['NVIDIA/NemoClaw'],issueTask:'implement',status:'completed',issueUrls:[u(2)]}];
+ assert.deepEqual(laneNext({...args,runs:both}),{wait:'The last triage found no quick win; it triages again within 6 hours'},'an issue that is ready but not quick waits');
+ assert.deepEqual(laneNext({...args,runs:both,cfg:{...ucfg,quickOnly:false}}),{launch:u(1)});
+ assert.deepEqual(laneNext({...args,runs:[{...t,startedAt:ago(LANE_TRIAGE_MS.upstream+1),finishedAt:ago(13*36e5)}]}),{triage:true});
+ assert.match(laneNext({...args,runs:[t],prs:Array.from({length:3},()=>({repo:'nvidia/nemoclaw',state:'OPEN'}))}).wait,/the lane's cap of 3/);
+ assert.match(laneNext({...args,project:{...up,repo:'kubernetes/kubernetes'},runs:[]}).wait,/does not take AI-written changes/);
+ assert.match(laneNext({...args,project:{...up,repo:'kubernetes-sigs/gateway-api'},cfg:{...ucfg,exclude:['kubernetes-sigs/gateway-api']},runs:[]}).wait,/AI-written/);
+ assert.equal(laneCap('upstream',ucfg,{contributionLimit:2}),2);assert.equal(laneCap('own',{open:10},{contributionLimit:2}),10);
+ const own=laneNext({...base,runs:[{...t,scope:['me/warpspeed'],issueShortlist:{issues:[{url:'a',status:'ready'},{url:'b',status:'ready',quick:{rounds:1}}]}}]});
+ assert.deepEqual(own,{launch:'b',quick:1},'the own lane takes any ready issue, quick wins first');
+ const server=read('server.js');
+ assert.match(server,/sort\(\(a,b\)=>String\(lane\[a\.id\]\?\.startedAt\|\|''\)\.localeCompare/,'the project that started least recently goes first');
+ assert.match(server,/laneConfig\(\(await loadFactory\(root,project\.id\)\)\.config\)\[kind\]/);
 });

@@ -15,7 +15,7 @@ import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/score
 import {landedForImprove,autoFixes,engineQueue,weeklyFixes,weeklyDue,landedAt} from './lib/improve.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
-import {LANE_EVERY_MS,laneConfig,laneNext,laneOf,readyToday} from './lib/lane.js';
+import {LANE_EVERY_MS,laneCap,laneConfig,laneNext,laneOf,readyToday} from './lib/lane.js';
 import {EVIDENCE_PROMPT,attachEvidence,evidenceFor,keepShots,keptShot,parseEvidence,shotFile} from './lib/evidence.js';
 import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runReplay,benchSummary,readLog} from './lib/benchmark.js';
 import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
@@ -2269,7 +2269,7 @@ const server = http.createServer(async(req,res)=>{
       let login='';try{login=await githubIdentity();}catch{}
       const lanes=[];for(const q of store.state.projects.filter(x=>!x.branchOf&&(!project||x.id===project.id))){
         const kind=laneOf({repo:q.repo,login,role:await maintainerRole(q.repo).catch(()=>'')}),cfg=laneConfig((await loadFactory(root,q.id)).config)[kind];
-        lanes.push({id:q.id,name:q.name,repo:q.repo,lane:kind,ready:readyToday(store.state.runs,q.repo,dayStart()),target:cfg.rfrPerDay,open:store.state.prs.filter(p=>p.state==='OPEN'&&p.repo.toLowerCase()===q.repo.toLowerCase()).length,cap:kind==='own'?cfg.open:q.contributionLimit||1,auto:kind==='own'&&cfg.auto,next:store.state.lane?.[q.id]||null});
+        lanes.push({id:q.id,name:q.name,repo:q.repo,lane:kind,ready:readyToday(store.state.runs,q.repo,dayStart()),target:cfg.rfrPerDay,open:store.state.prs.filter(p=>p.state==='OPEN'&&p.repo.toLowerCase()===q.repo.toLowerCase()).length,cap:laneCap(kind,cfg,q),auto:cfg.auto&&!(kind==='upstream'&&(cfg.exclude||[]).some(o=>[q.repo.split('/')[0],q.repo].some(x=>x.toLowerCase()===o.toLowerCase()))),next:store.state.lane?.[q.id]||null});
       }
       return json(res,200,{...factoryMetrics({...args,now}),previous:factoryMetrics({...args,now:now-days*864e5}).totals,lanes});
     }
@@ -3103,22 +3103,23 @@ function retryGitHub(){
   if(n){store.save();void resumeGoals();}
 }
 resumeCrashed();store.save();
-/* The own lane, every ten minutes: on each repository the account owns or maintains, with its factory's lane.own.auto on,
-   start one triage or launch when an agent slot is free beyond the one kept for repairs. One start per tick, so the
-   lane never takes every slot at once. */
+/* The lanes, every ten minutes: on each project with its lane's auto on, start one triage or launch when an agent slot
+   is free beyond the one kept for repairs. Own repositories launch any ready issue, upstream ones only quick wins. One
+   start per tick, and the project that started least recently goes first, so no project takes every slot. */
 async function laneTick(){
   if(shuttingDown||activeBatch)return;
   let login='';try{login=await githubIdentity();}catch{return;}
   const lane=store.state.lane||={};
-  for(const project of store.state.projects.filter(p=>!p.branchOf&&p.queueTracked!==false)){
-    const role=await maintainerRole(project.repo).catch(()=>'');
-    if(laneOf({repo:project.repo,login,role})!=='own'){delete lane[project.id];continue;}
-    const cfg=laneConfig((await loadFactory(root,project.id)).config).own;
-    const next=laneNext({project,cfg,runs:store.state.runs,prs:store.state.prs,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
-    lane[project.id]={at:new Date().toISOString(),...next};
+  const projects=store.state.projects.filter(p=>!p.branchOf&&p.queueTracked!==false).sort((a,b)=>String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
+  for(const project of projects){
+    const kind=laneOf({repo:project.repo,login,role:await maintainerRole(project.repo).catch(()=>'')});
+    const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
+    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs,prs:store.state.prs,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
+    lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...next};
     if(!next.launch&&!next.triage)continue;
+    lane[project.id].startedAt=new Date().toISOString();
     try{
-      if(next.launch){await startCommand({command:'launch',target:project.id,issueTask:'implement',issueUrls:[next.launch],publish:true,merge:false},null,{projectReport:false});event('launch',`The own lane launched #${next.launch.split('/').pop()} in ${project.name}.`);}
+      if(next.launch){await startCommand({command:'launch',target:project.id,issueTask:'implement',issueUrls:[next.launch],publish:true,merge:false},null,{projectReport:false});event('launch',`The ${kind==='own'?'own':'upstream'} lane launched ${next.quick?'quick win ':''}#${next.launch.split('/').pop()} in ${project.name}.`);}
       else await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[]},null,{projectReport:false});
     }catch(e){lane[project.id].error=e.message;}
     break;

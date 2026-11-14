@@ -3481,7 +3481,7 @@ function fxSettings(c,names){
   ['Prices',prices?`${prices}, per million tokens`:'None set, so costs read as unmeasured'],
   ['Compute',`${cp.priority==='normal'?'Normal':cp.priority==='background'?'Background':'Low'} priority · up to ${plural(cp.maxAgents??2,'agent')} at once · ${cp.remote?`remote machine ${esc(cp.remote.host)}`:'this machine'}`],
   ['Scorers',`${rules.length?rules.map(r=>esc(names[r]||r)).join(' · '):'None'} · model judge ${judge.enabled?`on, ${Math.round(100*(judge.sample||0))}% of runs, at most ${judge.maxRuns}`:'off'}`],
-  ['Lanes',`Own repos: ${c.lane?.own?.auto?'launch continuously':'auto launch off'}, ${c.lane?.own?.rfrPerDay??20} ready a day, at most ${c.lane?.own?.open??10} open · Upstream: ${c.lane?.upstream?.rfrPerDay??5} ready a day`],
+  ['Lanes',`Own repos: ${c.lane?.own?.auto?'launch continuously':'auto launch off'}, ${c.lane?.own?.rfrPerDay??20} ready a day, at most ${c.lane?.own?.open??10} open · Upstream: ${c.lane?.upstream?.auto?(c.lane?.upstream?.quickOnly??true)?'quick wins':'any ready issue':'auto launch off'}, ${c.lane?.upstream?.rfrPerDay??5} ready a day, within each project's limit${c.lane?.upstream?.exclude?.length?`, never ${esc(c.lane.upstream.exclude.join(', '))}`:''}`],
   ['Self-improvement',`After each landed PR ${on(c.improve?.afterLand)} · weekly pass ${on(c.improve?.weekly)} · adapter pruning ${on(c.improve?.prune??c.improve?.weekly)}`],
   ['Benchmark',(c.benchmark?.configs||[]).map(x=>{const how=[x.model,x.effort].filter(Boolean).join(' ');return `${esc(x.name)}${how&&how!==x.name?` <small>${esc(how)}</small>`:''}`;}).join(' · ')||'No configurations']
  ];
@@ -3711,12 +3711,12 @@ function factoryPage(){
   ].join('')}</div>`,
   insight:t.firstPushGreen!=null&&t.firstPushGreen<50?`CI sent ${Math.round(100-t.firstPushGreen)}% of PRs back to the agent. Each check moved into the preflight is a round it no longer costs.`:''});
  const lanes=m.data.lanes||[],laneSum=k=>{const xs=lanes.filter(l=>l.lane===k);return {n:xs.length,ready:xs.reduce((s,l)=>s+l.ready,0),target:xs.reduce((s,l)=>s+l.target,0)};},own=laneSum('own'),up=laneSum('upstream');
- const laneRow=l=>`<li class="fx-lane is-${l.lane}" title="${esc(l.next?.error||l.next?.wait||(l.next?.launch?`Launched ${l.next.launch}`:l.next?.triage?'Triaging':''))}"><span>${esc(l.name)}</span><span class="fx-lane-bar"><i class="fx-grow-x" style="width:${Math.min(100,100*l.ready/Math.max(1,l.target)).toFixed(1)}%"></i></span><b>${l.ready}/${l.target}</b><small>${l.open}/${l.cap} open${l.lane==='own'?l.auto?' · auto':' · auto off':''}</small></li>`;
+ const laneRow=l=>`<li class="fx-lane is-${l.lane}" title="${esc(l.next?.error||l.next?.wait||(l.next?.launch?`Launched ${l.next.launch}`:l.next?.triage?'Triaging':''))}"><span>${esc(l.name)}</span><span class="fx-lane-bar"><i class="fx-grow-x" style="width:${Math.min(100,100*l.ready/Math.max(1,l.target)).toFixed(1)}%"></i></span><b>${l.ready}/${l.target}</b><small>${l.open}/${l.cap} open · ${l.auto?l.lane==='own'?'auto':'quick wins':'auto off'}</small></li>`;
  const lanesCard=lanes.length?fxCard({title:'Lanes',cls:'is-wide',d:480,
   head:`${fxNum(own.ready+up.ready)}<span class="fx-unit">ready for review today of ${own.target+up.target}</span>`,
-  caption:`Own lane: ${plural(own.n,'repo')} you own or maintain, launched continuously · Upstream: ${plural(up.n,'repo')}, paced by their maintainers`,
+  caption:`Own: ${plural(own.n,'repo')} you own or maintain, any ready issue · Upstream: ${plural(up.n,'repo')}, quick wins within each project's limit`,
   chart:`<ul class="fx-lanes">${[...lanes].sort((a,b)=>(a.lane==='own'?0:1)-(b.lane==='own'?0:1)||b.ready-a.ready).map(laneRow).join('')}</ul>`,
-  insight:own.n&&!lanes.some(l=>l.auto)?'Turn on lane.own.auto in the settings file to launch on your own repos continuously.':''}):'';
+  insight:!lanes.some(l=>l.auto)?'Turn on lane.own.auto or lane.upstream.auto in the settings file to launch on their own.':''}):'';
  const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
  const STATE={MERGED:['Merged','green'],CLOSED:['Closed','muted']};
  const prRows=prs.map((x,i)=>{const [label,tone]=STATE[x.state]||(x.rfrAt?['Ready','purple']:['Open','amber']);
