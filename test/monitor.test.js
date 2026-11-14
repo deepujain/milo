@@ -231,3 +231,9 @@ test('a closed PR leaves the Nudge page, and a landed one shows Nudge is done wi
   assert.doesNotMatch(app,/\['closed','Closed',''\]/);
   assert.match(app,/e\.state==='landed'\?'<span class="muted">Done<\/span>'/);
 });
+
+test('the Nudge table has the same Screenshot button as the Pull requests table', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/data-do="nudgeShot" data-shot-hide title="Copy a picture of this table"/);
+  assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-panel'\);if\(panel\)shoot\(t,panel,'Nudge','nudge'\);\}/);
+});
