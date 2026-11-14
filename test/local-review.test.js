@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage,pushFailedMessage} from '../lib/local-review.js';
 import {resumePrompt} from '../lib/goal.js';
+import {evidenceFor} from '../lib/evidence.js';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const nemoclaw=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
@@ -69,8 +70,8 @@ test('a coverage-only local receipt returns to repair before the production push
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('exec','parseWorktrees','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','ownFork','githubIdentity','commitFileFor','existsSync',src+'return publishSaved;')(
-  exec,()=>[],{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false);
+ const publish=new Function('exec','parseWorktrees','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor',src+'return publishSaved;')(
+  exec,()=>[],{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor);
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);

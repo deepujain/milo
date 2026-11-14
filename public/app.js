@@ -1733,9 +1733,27 @@ function doneCard(run,{compact=false}={}){
   <div class="dod-body"><header><strong>Definition of done</strong><span>${esc(word)}</span><small>${when}</small><span class="dod-tries" title="${plural(misses,'miss','misses')} of ${tries} allowed">${dots}<small>${misses?`${misses} of ${tries} tries used`:`${tries} tries`}</small></span></header>
   <ul class="dod-chips">${rubric.map(chip).join('')}</ul>${last&&!last.met&&last.fix&&!checking?`<p class="dod-next"><b>Next</b>${esc(last.fix)}</p>`:''}</div></section>`;
 }
+/* What proves the newest commit: Warp Speed's preflight, test rerun and local review, then the agent's reproduction
+   and screenshots. Older commits of the run sit behind a picker. */
+function evidenceCard(run){
+ const all=Object.entries(run.evidence||{}).sort((a,b)=>Date.parse(b[1].at)-Date.parse(a[1].at));if(!all.length)return '';
+ const pick=evidencePick.get(run.id),[commit,e]=all.find(([c])=>c===pick)||all[0];
+ const row=(tone,label,text)=>`<li class="is-${tone}"><b>${tone==='pass'?'✓':tone==='fail'?'✗':'–'}</b><span>${esc(label)}</span><small>${esc(text)}</small></li>`;
+ const p=e.preflight,t=e.tests,r=e.review,rows=[
+  p&&row(p.failed.length?'fail':p.passed.length?'pass':'skip','Preflight',p.failed.length?`failed: ${p.failed.join(', ')}`:[p.passed.length&&`${p.passed.join(', ')}`,p.skipped.length&&`could not run: ${p.skipped.join(', ')}`].filter(Boolean).join(' · ')),
+  t&&row(t.result==='passed'?'pass':t.result==='failed'?'fail':'skip','Failed tests rerun',`${plural(t.files,'file')} · ${t.result}`),
+  r&&row(!r.ran?'skip':r.findings?'fail':'pass','Local review',!r.ran?'no result':r.findings?plural(r.findings,'blocking finding'):'nothing blocking'),
+  e.repro&&row(e.repro.after?'pass':'skip','Reproduction',`${e.repro.before||'?'} → ${e.repro.after||'?'}`),
+ ].filter(Boolean).join('');
+ const shots=(e.shots||[]).map((s,i)=>{const src=`/api/evidence/shot?run=${encodeURIComponent(run.id)}&commit=${encodeURIComponent(commit)}&n=${i}`;return `<a href="${esc(src)}" target="_blank" rel="noopener" title="${esc(s.label||'Screenshot')}"><img src="${esc(src)}" alt="${esc(s.label||'Screenshot')}" loading="lazy"><small>${esc(s.label||'')}</small></a>`;}).join('');
+ const picker=all.length>1?themedPick({id:`evidence-${run.id}`,change:'evidencePick',label:'Commit',value:commit,small:true,options:all.map(([c,x])=>({value:c,label:`${c.slice(0,7)}${x.pushed?' · pushed':''}`}))}):`<code>${esc(commit.slice(0,7))}</code>`;
+ return `<section class="evidence" aria-label="Evidence for ${esc(commit.slice(0,7))}"><header><strong>Evidence</strong>${picker}<small>${e.pushed?`pushed ${esc(relative(e.pushed))}${e.pr?` to #${esc(e.pr)}`:''}`:'not pushed'}</small></header>${rows?`<ul>${rows}</ul>`:''}${e.repro?.command?`<code class="evidence-cmd" title="Reproduction command">${esc(e.repro.command)}</code>`:''}${shots?`<div class="evidence-shots">${shots}</div>`:''}</section>`;
+}
+const evidencePick=new Map();
+document.addEventListener('error',ev=>{if(ev.target.matches?.('.evidence-shots img'))ev.target.parentNode.remove();},true);
 // Spend, status and the definition of done stay in view above the log instead of scrolling away with it.
 function runInstruments(run){
- const cards=`${spendGauge(run)}${statusPin(run)}${doneCard(run)}`;
+ const cards=`${spendGauge(run)}${statusPin(run)}${doneCard(run)}${evidenceCard(run)}`;
  return cards?`<div class="run-instruments">${cards}</div>`:'';
 }
 function agentTerminal(run){
@@ -7476,6 +7494,7 @@ document.addEventListener('click',async e=>{
 const changes={
  project:t=>{setProject(t.value);writeRoute();render();},
  onboardingRun:t=>{ui.onboardingRunId=t.value;refreshModal();},
+ evidencePick:t=>{evidencePick.set(t.id.slice('evidence-'.length),t.value);render();},
  selectAll:t=>{const p=project();if(!p)return;const rows=[...document.querySelectorAll('[data-change="selectPR"]')].map(x=>x.value);ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,...rows])]:ui.selectedPRs.filter(id=>!rows.includes(id));render();},
  selfPickAll:t=>{const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;selfPicks.set(run.id,new Set(t.checked?selfFindings(run).filter(f=>f.pickable).map(f=>f.i):[]));refreshModal();},
  selfPick:t=>{const set=selfPicks.get(t.dataset.run)||new Set();t.checked?set.add(Number(t.value)):set.delete(Number(t.value));selfPicks.set(t.dataset.run,set);refreshModal();},

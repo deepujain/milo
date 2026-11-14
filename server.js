@@ -15,6 +15,7 @@ import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/score
 import {landedForImprove,autoFixes,engineQueue,weeklyFixes,weeklyDue,landedAt} from './lib/improve.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
+import {EVIDENCE_PROMPT,attachEvidence,evidenceFor,keepShots,keptShot,parseEvidence,shotFile} from './lib/evidence.js';
 import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runReplay,benchSummary,readLog} from './lib/benchmark.js';
 import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
@@ -1110,6 +1111,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    let stall='',prompt=commandPrompt(spec,root,{pool,testingDir:tDir,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced warpspeed-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [WARPSPEED_STAGE:review], [WARPSPEED_STAGE:repair], or [WARPSPEED_STAGE:checks]. For Autopilot or Chain only, use [WARPSPEED_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub client: use the authenticated gh CLI, which Warp Speed verified before this run, for every GitHub read and permitted write. Do not use a built-in GitHub connector, app or MCP tool while gh works (tools for other services, such as Slack, are not covered); they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Warp Speed checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Warp Speed. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Warp Speed agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree: the hooks of the repository run from those on this machine. If a shared git lock is busy, wait briefly and retry.':'');
    prompt+=await memoryText(spec.scope.map(p=>p.id))+STATUS_NOTE+keysNote;
    if(!spec.readOnly)prompt+=preflightPrompt(spec.scope,WS_CHECK);
+   if(spec.publish&&!spec.readOnly&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=EVIDENCE_PROMPT;
    if(!spec.readOnly&&spec.scope.length===1&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=exemplarPrompt(exemplars(store.state.prs,store.state.runs,spec.scope[0].repo,{branch:spec.scope[0].branch||null,others:store.state.projects.filter(p=>p.branchOf===spec.scope[0].id).map(p=>p.branch)}),spec.scope[0].repo);
    if(spec.issueTask==='implement'&&spec.publish)prompt+=LAUNCH_GOAL;
    if(spec.issueTask==='implement'&&worker.agent==='cursor'&&dirs[0])prompt+=handoffPrompt(await prepareLaunch(run,spec,dirs[0],placed),spec.publish);
@@ -1511,6 +1513,7 @@ async function publishHandoff(run,spec){
     if(plan.length){
      say(`Warp Speed is running ${repo}'s preflight on ${h.branch} before pushing it: ${plan.map(c=>c.name).join(', ')}.`);
      const {failed,skipped}=await runPreflight({dir:h.path,plan,exec,env:{PR_TITLE:title,PR_BODY:body}});
+     const sha=await git(h.path,['rev-parse','HEAD']).catch(()=>'');if(sha)evidenceFor(run,sha).preflight=preflightEvidence(plan,failed,skipped);
      if(skipped.length)say(`${skipped.map(c=>c.name).join(', ')} could not run on this machine, so CI decides ${skipped.length>1?'them':'it'}.`);
      if(failed.length){fail(`The preflight failed for #${h.number}, so nothing was pushed: ${failed.map(f=>f.name).join(', ')}.`,failed.map(f=>`${f.name}: ${f.command}\n${f.output}`).join('\n\n'));continue;}
     }
@@ -1530,6 +1533,7 @@ async function publishHandoff(run,spec){
    if(!number){const bodyFile=`${h.prFile}.body`;await writeFile(bodyFile,body+'\n');
     try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,'--draft','--base',h.base,'--head',h.branch,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
    if(!number){say(`GitHub did not return a PR for ${h.branch}.`);continue;}
+   {const sha=await git(h.path,['rev-parse','HEAD']).catch(()=>'');if(sha)Object.assign(evidenceFor(run,sha),{pushed:new Date().toISOString(),pr:number,repo});}
    const issue=(run.issueShortlist?.issues||[]).find(i=>i.url===h.issue);
    if(issue)Object.assign(issue,{status:'ready',reason:'',pr:{number,action:open.length?'continued':'opened'}});
    await rm(h.prFile,{force:true});await rm(scratchFor(h.path),{recursive:true,force:true});published++;
@@ -1542,6 +1546,7 @@ async function publishHandoff(run,spec){
    was killed, is pushed by Warp Speed outside the sandbox with every hook running. An agent that says nothing is left to
    fix while such a commit sits unpushed is covered too. Only a clean checkout whose commit fast-forwards the PR's own
    branch as GitHub has it is pushed, each commit at most twice; a hook that fails there fails as it would for the user. */
+const preflightEvidence=(plan,failed,skipped)=>{const out=new Set([...failed,...skipped].map(c=>c.name));return {passed:plan.filter(c=>!out.has(c.name)).map(c=>c.name),failed:failed.map(c=>c.name),skipped:skipped.map(c=>c.name)};};
 async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,stopped=()=>false}={}){
   const entry=run.prNext?.[pr.number];
   if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
@@ -1592,6 +1597,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       addProgress(run,'checks',`Warp Speed is running ${pr.repo}'s preflight on ${head.slice(0,7)} before pushing it: ${plan.map(c=>c.name).join(', ')}.`);store.save();broadcast();
       const {failed,skipped}=await runPreflight({dir:d,plan,exec,env:{PR_TITLE:pr.title||''}});
       if(stopped())return;
+      evidenceFor(run,head).preflight=preflightEvidence(plan,failed,skipped);
       if(skipped.length)addProgress(run,'checks',`${skipped.map(c=>c.name).join(', ')} could not run on this machine, so CI decides ${skipped.length>1?'them':'it'}.`);
       if(failed.length){
        const key=preflightKey(failed),last=run.goal.preflightFails,tries=last?.key===key?last.count:0;
@@ -1620,6 +1626,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      catch(e){output=`${e.stdout||''}\n${e.stderr||''}`;failed=testsFailed(output);}
      finally{release();if(tree)await dropCheckout(d,tree);}
      if(stopped())return;
+     evidenceFor(run,head).tests={command,files:files.length,result:!output?'passed':failed?'failed':'no test result'};
      if(failed){run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
       return {tests:{command,output},commit:head,pass:passes+1};}
      addProgress(run,'checks',output?`The local test run on ${head.slice(0,7)} did not produce a test result, so CI decides: ${output.trim().split('\n').slice(-2).join(' ').slice(0,200)}`:`The tests CI failed pass on ${head.slice(0,7)}.`);
@@ -1631,6 +1638,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:rebased?`origin/${pr.baseRefName||'main'}`:pr.headRefOid,commit:head,rules})});}finally{release();}
      if(stopped())return;
      if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
+     evidenceFor(run,head).review={ran:Boolean(found),findings:found?.blocking.length||0,specialists:found?.specialists?.length||0};
      if(found?.blocking.length){addProgress(run,'review',`The local review would block ${head.slice(0,7)} on ${found.blocking.length} finding${found.blocking.length>1?'s':''}, so it is not pushed: ${found.blocking.map(f=>`${f.file}${f.line?`:${f.line}`:''}`).join(', ').slice(0,300)}.`);store.save();broadcast();
       return {findings:found.blocking,commit:head,pass:passes+1};}
      addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Warp Speed pushes it and the review gates on GitHub decide.`);
@@ -1645,6 +1653,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      return {pushFailed:{commit:head,output}};
     }
     run.prNext[pr.number]={...entry,outcome:'pushed',reported:entry.outcome};
+    Object.assign(evidenceFor(run,head),{pushed:new Date().toISOString(),pr:pr.number,repo:pr.repo});
     addProgress(run,'delivery',`Warp Speed pushed ${rebased?'the rebase ':''}${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
     try{Object.assign(pr,await fetchPR(pr));}catch{}
     store.save();broadcast();return;
@@ -1786,6 +1795,7 @@ async function spendingLimit(run,repo,{ahead=false}={}){
    over a limit is stopped there, and the run says which limit. */
 // The agent's latest status line is pinned to the run; the last few stay with it.
 function noteStatus(run,text){
+ if(attachEvidence(run,parseEvidence(text)))void keepShots(run,join(dataDir,'evidence',run.id)).then(n=>{if(n){store.save();broadcast();}},()=>{});
  const s=agentStatus(text);if(!s)return;
  run.agentStatus={...s,at:new Date().toISOString()};const log=run.statusLog||=[];log.push(run.agentStatus);if(log.length>30)log.splice(0,log.length-30);
 }
@@ -2199,6 +2209,12 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/herdr'&&req.method==='GET')return json(res,200,{...await herdrStatus(),on:store.state.settings.herdr!==false});
     if(url.pathname==='/api/herdr/open'&&req.method==='POST'){await body(req);return json(res,200,await herdrShow());}
+    if(url.pathname==='/api/evidence/shot'&&req.method==='GET'){
+      const run=store.state.runs.find(r=>r.id===url.searchParams.get('run')),shot=run?.evidence?.[url.searchParams.get('commit')]?.shots?.[Number(url.searchParams.get('n'))];
+      const file=shot&&(await keptShot(join(dataDir,'evidence',run.id),shot)||await shotFile(shot.path));
+      if(!file)return json(res,404,{error:'No such screenshot.'});
+      res.writeHead(200,{'Content-Type':file.type,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(file.body);
+    }
     if(url.pathname==='/api/share/image'&&req.method==='GET'){
       // Logos for the dashboard picture, limited to the hosts the page CSP allows in img-src.
       const target=shareImageURL(url.searchParams.get('url'));if(!target)return json(res,400,{error:'Image host not allowed.'});
@@ -2670,6 +2686,7 @@ const server = http.createServer(async(req,res)=>{
       const gone=store.state.runs.filter(r=>ids.has(r.id)&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt))&&!processes.has(r.id)&&r.status!=='running');
       if(!gone.length)return json(res,400,{error:'Only finished triage, research and launch runs without kept work can be deleted.'});
       const drop=new Set(gone.map(r=>r.id));store.state.runs=store.state.runs.filter(r=>!drop.has(r.id));
+      for(const r of gone)void rm(join(dataDir,'evidence',r.id),{recursive:true,force:true}).catch(()=>{});
       store.save();broadcast();return json(res,200,{deleted:gone.length});
     }
     const enough=/^\/api\/runs\/([\w-]+)\/enough$/.exec(url.pathname);

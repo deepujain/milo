@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {attachEvidence,parseEvidence} from '../lib/evidence.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentStatus,stripStage,STATUS_NOTE,reportTracker,agentProgress} from '../public/run-progress.js';
@@ -35,7 +36,7 @@ test('every command run and every Goal round asks for status lines',()=>{
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 test('the server pins the latest status to the run and keeps the last thirty',()=>{
  const i=server.indexOf('\nfunction noteStatus(')+1,src=server.slice(i,server.indexOf('\n}\n',i)+3);
- const {noteStatus}=new Function('agentStatus',src+'return {noteStatus};')(agentStatus);
+ const {noteStatus}=new Function('agentStatus','attachEvidence','parseEvidence',src+'return {noteStatus};')(agentStatus,attachEvidence,parseEvidence);
  const run={};noteStatus(run,'nothing');assert.equal(run.agentStatus,undefined);
  for(let n=0;n<35;n++)noteStatus(run,line({done:`step ${n}`,next:'more',roundsLeft:2}));
  assert.equal(run.agentStatus.done,'step 34');assert.ok(run.agentStatus.at);
@@ -61,7 +62,7 @@ test('the status is pinned under the agent header and shown on the run and PR li
  assert.doesNotMatch(statusPin({...run,goal:undefined}),/metro-rounds/,'no Goal, no rounds');
  const mini=statusPin(run,{compact:true});
  assert.match(mini,/^<span class="metro-mini" title="Done: Pushed 1a2b3c4\nNext: Wait for &lt;CI>"><small>Next: Wait for &lt;CI><\/small><\/span>$/);
- assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}`;/,'spend, status and done together');assert.match(app,/aria-label=\"Agent terminal\">\$\{runInstruments\(run\)\}<div class=\"row-between\">/,'above the log, not inside it');assert.match(app,/\$\{live\?runInstruments\(live\):''\}/,'in the PR panel while it runs');assert.match(app,/<\/dl>`;/);
+ assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}\$\{evidenceCard\(run\)\}`;/,'spend, status, done and evidence together');assert.match(app,/aria-label=\"Agent terminal\">\$\{runInstruments\(run\)\}<div class=\"row-between\">/,'above the log, not inside it');assert.match(app,/\$\{live\?runInstruments\(live\):''\}/,'in the PR panel while it runs');assert.match(app,/<\/dl>`;/);
  assert.match(app,/Watch live log<\/button>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the PR row');
  assert.match(app,/\$\{contextButton\(run\)\}<\/p>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the live run line');
 });

@@ -3067,6 +3067,20 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .spend-day small{color:var(--muted);font-size:11px;text-align:right}
 .spend-day b{display:block;height:6px;border-radius:99px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
 .spend-day b i{display:block;height:100%;border-radius:inherit;background:var(--tone)}
+.evidence{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.evidence header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.evidence header small{margin-left:auto;color:var(--muted)}
+.evidence ul{display:grid;gap:3px;margin:0;padding:0;list-style:none;font-size:13px}
+.evidence li{display:grid;grid-template-columns:16px 130px 1fr;gap:6px;align-items:baseline}
+.evidence li small{color:var(--muted);overflow-wrap:anywhere}
+.evidence li.is-pass b{color:var(--emerald)}
+.evidence li.is-fail b{color:var(--ruby)}
+.evidence li.is-skip b{color:var(--muted)}
+.evidence-cmd{display:block;margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.evidence-shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.evidence-shots a{display:grid;gap:2px;width:160px;color:inherit;text-decoration:none}
+.evidence-shots img{width:160px;height:100px;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:8px}
+.evidence-shots small{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dod{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .dod.is-done{background:color-mix(in srgb,var(--emerald) 7%,var(--surface));border-color:color-mix(in srgb,var(--emerald) 35%,var(--line))}
 .dod-ring{flex:none;transform:rotate(-90deg);overflow:visible}
