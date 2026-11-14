@@ -2328,6 +2328,8 @@ const server = http.createServer(async(req,res)=>{
         throw e;
       }
       if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
+      const nudged=data.nudge===true&&store.state.monitor?.prs?.[pr.id];
+      if(nudged&&comment){(nudged.pings||=[]).push({at:new Date().toISOString(),head:pr.headRefOid,reviewers:nudged.pingDraft?.reviewers||[],url:pr.url,text:comment,by:'you'});delete nudged.pingDraft;store.save();}
       if(!commentOnly){(store.state.settings.reviewers||={})[pr.repo.toLowerCase()]=reviewers;store.save();}
       event(commentOnly?'handoff-comment':'review-requested',commentOnly?`Posted your handoff comment on #${pr.number}.`:`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
       return json(res,200,await liveReadiness(pr,false,{asked:commentOnly?[]:reviewers}));
@@ -3299,6 +3301,7 @@ async function monitorTick({only=null}={}){
       if(e.escalated&&now-(Date.parse(e.escalated.at)||0)>=NUDGE_RECHECK_MS)delete e.escalated;
       if(e.escalated){e.state='needs-you';e.reason=e.escalated.why;continue;}
       if(e.paused&&!only){delete e.hold;continue;}
+      if(e.pingDraft&&!reviewPing({pr,entry:e,cls,now}))delete e.pingDraft;
       if(reviewPing({pr,entry:e,cls,now})){await monitorAskReview(m,pr,e,cls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       if(plan.why)e.hold=plan.why;else delete e.hold;
@@ -3351,14 +3354,17 @@ async function spendRoom(pr,last,runs){
    :{left:0,text:`As ${size} it gets $${b.usd}, and its runs already spent about $${spent.toFixed(2)}.`};
 }
 /* Asks for review on GitHub, politely, once a PR has sat ready with no human review, after rereading it live.
-   Projects that do not allow AI-written replies get no comment; the PR keeps waiting on its reviewers. */
+   Where a project takes no AI-written replies, the request waits on the Nudge page as a draft you edit and post
+   yourself, so the comment on GitHub is yours. */
 async function monitorAskReview(m,pr,e,cls,now){
   if(pr.watch)return;
   const project=repoProject(pr.repo),policy=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
-  if(policy.some(l=>l.id==='ai-no-replies')){if(!e.pingHeld){e.pingHeld=true;monitorLog(m,`#${pr.number} has waited two days for review; this project takes no AI-written comments, so Nudge leaves the asking to you.`,pr);store.save();}return;}
+  const own=policy.some(l=>l.id==='ai-no-replies');
+  if(own&&e.pingDraft?.head===pr.headRefOid)return;
   const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
   const ask=reviewPing({pr:live,entry:e,cls,now});if(!ask)return;
   const body=reviewPingComment({pr:live,...ask});
+  if(own){e.pingDraft={at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,text:body};monitorLog(m,`#${pr.number} has waited two days for review; your review request is drafted on the Nudge page.`,pr);store.save();broadcast();return;}
   const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',body])).trim().split('\n').pop();
   (e.pings||=[]).push({at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,url,text:body});
   monitorLog(m,`Asked for review on #${pr.number}${ask.reviewers.length?` (${ask.reviewers.join(', ')})`:''}: ready for two days with every check passing.`,pr);

@@ -159,3 +159,11 @@ test('after two quiet days ready for review, Nudge asks reviewers politely, twic
   assert.match(c,/^Hi @rev1, this PR is ready for review/);assert.match(c,/Thank you!$/);assert.doesNotMatch(c,/\u2014|maintainer/i);
   assert.equal(humanReviewsAfter({...ready,reviews:[{state:'COMMENTED',author:{login:'coderabbitai'},submittedAt:new Date(now).toISOString()}]},0).length,0,'bots are not reviewers');
 });
+
+test('where AI replies are off, Nudge drafts the review request for you to edit and post as your own comment', ()=>{
+  const src=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(src,/if\(own\)\{e\.pingDraft=/);
+  assert.match(src,/data\.nudge===true/);
+  assert.match(app,/data-do="nudgePost"/);
+  assert.match(app,/commentOnly:true,nudge:true/);
+});

@@ -3251,3 +3251,8 @@ a.nudge-item{text-decoration:none}
 .nudge-text{display:grid;gap:2px;flex:1;min-width:0}
 .nudge-text .space-name{color:var(--ink);font-weight:600}
 .nudge-side{display:grid;justify-items:end;gap:4px;flex:none}
+
+.mon-drafts{display:grid;gap:10px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.mon-drafts h4{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}
+.mon-draft{display:grid;gap:6px}
+.mon-draft textarea{width:100%;resize:vertical;font:inherit;font-size:13px}
