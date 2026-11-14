@@ -561,7 +561,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 
 /* ───────────────────────── Routing ───────────────────────── */
 
-const PAGES=['projects','workspace','prs','activity','monitor','factory','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','nudge','factory','skills','guide','settings'];
 function readRoute(){
  const q=new URLSearchParams(location.search),repo=q.get('project');
  const [name,branch]=String(repo||'').split('@');
@@ -644,7 +644,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['monitor','shield','Monitor'],['factory','gauge','Performance'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Nudge'],['factory','gauge','Performance'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -678,7 +678,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
-  case 'monitor':return pageHeader('Monitor','')+monitorWorkspace();
+  case 'nudge':return pageHeader('Nudge','')+monitorWorkspace();
   case 'factory':return factoryPage();
   case 'skills':return skillsPage();
   case 'guide':return guidePage();
@@ -3549,14 +3549,14 @@ function monitorWorkspace(){
  const tally=order.map(s=>[s,rows.filter(r=>r.state===s).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
   return `<tr><td><a href="${esc(e.url||'#')}" target="_blank" rel="noreferrer"><b>#${e.number}</b></a> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></td>
-   <td><button type="button" class="mon-proj ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" title="${off[e.repo]?'Turn the Monitor on for this project':'Turn the Monitor off for this project'}">${esc(projectName(e.repo))}<small>${off[e.repo]?'Off':'On'}</small></button></td>
+   <td><button type="button" class="mon-proj ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}">${esc(projectName(e.repo))}<small>${off[e.repo]?'Off':'On'}</small></button></td>
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}</td>
    <td class="mon-act">${e.state==='needs-you'?`<button type="button" class="button ghost small" data-do="monitorRelease" data-id="${esc(e.id)}">Hand back</button>`:''}${['landed','closed'].includes(e.state)?'':`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}">Check now</button>`}</td></tr>`;};
  const log=(m.log||[]).slice(0,10).map(l=>`<li class="${l.win?'mon-win':''}"><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('');
  const winList=wins.length?`<div class="mon-wins"><h4>${icon('check')} ${m.wins||wins.length} win${(m.wins||wins.length)>1?'s':''} from nudges</h4><ol>${wins.slice(0,8).map(l=>`<li><small class="muted">${esc(when(l.at))}</small> ${esc(l.text)}</li>`).join('')}</ol></div>`:'';
- return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Monitor</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
+ return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
   ${rows.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Pull request</th><th>Project</th><th>State</th><th>Why</th><th>Nudges</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
   ${winList}${log?`<ol class="mon-log">${log}</ol>`:''}</section>`;
 }
@@ -7149,7 +7149,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  monitorSet:async t=>{try{await api('/api/monitor',{on:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
  monitorRepo:async t=>{try{await api('/api/monitor',{repo:t.dataset.repo,repoOn:t.dataset.on==='1'});await load();}catch(e){toast(e.message,'error');}render();},
- monitorRelease:async t=>{try{await api('/api/monitor',{release:t.dataset.id,check:t.dataset.id});toast('Handed back to the Monitor.');await load();}catch(e){toast(e.message,'error');}render();},
+ monitorRelease:async t=>{try{await api('/api/monitor',{release:t.dataset.id,check:t.dataset.id});toast('Handed back to Nudge.');await load();}catch(e){toast(e.message,'error');}render();},
  schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
   try{await api(`/api/schedules/${encodeURIComponent(t.dataset.id)}/${act}`,{});if(act==='run')toast('Started.');await load();}catch(e){toast(e.message,'error');}render();},
  steerSend:async t=>{const id=t.dataset.run,text=(steerDrafts.get(id)||document.getElementById(`steer-${id}`)?.value||'').trim();if(!text){toast('Write the note first.','error');return;}

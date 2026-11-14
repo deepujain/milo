@@ -36,7 +36,7 @@ test('working, held and landed PRs are left alone', ()=>{
   for(const state of ['working','held','landed'])assert.equal(nudgePlan({cls:{state}}).act,'skip');
 });
 
-test('the Monitor nudges a stalled PR, spaces nudges out, caps them per day, and hands an unchanged PR to you', ()=>{
+test('Nudge nudges a stalled PR, spaces nudges out, caps them per day, and hands an unchanged PR to you', ()=>{
   const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k',reason:'stuck'},at=m=>new Date(now-m*60000).toISOString();
   assert.equal(nudgePlan({cls,now}).act,'diagnose');
   assert.equal(nudgePlan({entry:{nudges:[{at:at(10),key:'old'}]},cls,now}).act,'skip','30 minutes between nudges');
@@ -50,21 +50,21 @@ test('the Monitor nudges a stalled PR, spaces nudges out, caps them per day, and
   assert.equal(nudgePlan({cls:{state:'waiting',owner:'reviewers'},now}).act,'skip','reviewers are not rechecked by an agent');
 });
 
-test('the diagnosis is a fenced decision; anything else falls back to what the Monitor saw', ()=>{
+test('the diagnosis is a fenced decision; anything else falls back to what Nudge saw', ()=>{
   assert.deepEqual(parseMonitor('x\n```warpspeed-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
   assert.equal(parseMonitor('```json\n{"action":"wait","why":"reviewers"}\n```').action,'wait');
   assert.equal(parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":""}\n```'),null);
   assert.equal(parseMonitor('no block'),null);
-  assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Monitor found this PR stalled: Its last Goal kept hitting/);
+  assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Nudge found this PR stalled: Its last Goal kept hitting/);
   const prompt=monitorPrompt({pr:pr({statusCheckRollup:[bad('cli-tests')]}),cls:{state:'stalled',reason:'stuck'},report:'agent said x'});
   assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```warpspeed-monitor/);
 });
 
-test('the server runs the Monitor on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
+test('the server runs Nudge on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/setInterval\(\(\)=>\{void monitorTick\(\)/);
   assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{store\.save\(\);continue;\}/);
-  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'the Monitor never merges');
+  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'Nudge never merges');
 });
 
 test('a nudge is a win only when its Goal moved the PR: landed, ready for review, a conflict cleared, checks fixed or a new head', ()=>{
@@ -77,7 +77,7 @@ test('a nudge is a win only when its Goal moved the PR: landed, ready for review
   assert.deepEqual(nudgeOutcome({nudge,run:null,pr:pr({state:'MERGED'})}),{win:true,text:'Landed.'});
 });
 
-test('the Monitor carries what nudging PRs by hand taught into every diagnosis', ()=>{
+test('Nudge carries what nudging PRs by hand taught into every diagnosis', ()=>{
   const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});
   for(const l of LESSONS)assert.ok(p.includes(l));
   assert.ok(LESSONS.some(l=>/\.commit\.txt/.test(l))&&LESSONS.some(l=>/stale/.test(l))&&LESSONS.some(l=>/bot commands/.test(l)));
