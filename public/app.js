@@ -682,7 +682,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
-  case 'nudge':return pageHeader('Nudge','Babysits every open PR until it lands: ready for review, then human review, then landed.',projectSelect('nudge-project'))+monitorWorkspace();
+  case 'nudge':return pageHeader('Nudge','Nudges every open PR until it lands.',projectSelect('nudge-project'))+monitorWorkspace();
   case 'factory':return factoryPage();
   case 'improve':return improvePage();
   case 'skills':return skillsPage();
@@ -3597,26 +3597,26 @@ const NUDGE_SECTIONS=[
  ['stalled','Stalled','Nothing is moving it. Nudge diagnoses it and starts an agent.'],
  ['waiting','Waiting on others','Outside Warp Speed: reviewers, maintainers, CI still running, or another PR.'],
  ['held','Held','Inside Warp Speed: you stopped it, or its run budget is used for today.'],
- ['landed','Landed',''],['closed','Closed','']];
+ ['landed','Landed','Nudge\'s work on it is over.']];
 function monitorWorkspace(){
  const m=state.monitor||{on:true,prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5,off=m.offRepos||{};
  const projectName=repo=>state.projects?.find(p=>p.repo===repo&&!p.branchOf)?.name||String(repo||'').split('/').pop();
  const p=project();
  const rows=Object.entries(m.prs||{}).map(([id,e])=>{const pr=state.prs.find(x=>x.id===id),q=pr&&projectOf(pr);return {id,...e,pr,q,ready:!['working','landed','closed'].includes(e.state)&&nudgeReady(pr)};})
-  .filter(e=>(!e.done||Date.now()-Date.parse(e.seenAt||0)<week)&&(!p||(e.q?e.q.id===p.id:e.repo===p.repo))).sort((a,b)=>Boolean(a.paused)-Boolean(b.paused)||order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
+  .filter(e=>e.state!=='closed'&&(!e.done||Date.now()-Date.parse(e.seenAt||0)<week)&&(!p||(e.q?e.q.id===p.id:e.repo===p.repo))).sort((a,b)=>Boolean(a.paused)-Boolean(b.paused)||order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(rows.filter(e=>e.pingDraft&&!e.done));
  const readyN=rows.filter(r=>r.ready).length;
  const tally=(readyN?badge(`${readyN} ready for review`,'green'):'')+order.map(s=>[s,rows.filter(r=>r.state===s&&!r.ready).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
-  return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td><td><button type="button" class="mon-switch ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" role="switch" aria-checked="${off[e.repo]?'false':'true'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}"><i aria-hidden="true"></i>${off[e.repo]?'Off':'On'}</button></td>
+  return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td><td>${e.state==='landed'?'<span class="muted">Done</span>':`<button type="button" class="mon-switch ${off[e.repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(e.repo)}" data-on="${off[e.repo]?'1':'0'}" role="switch" aria-checked="${off[e.repo]?'false':'true'}" title="${off[e.repo]?'Turn Nudge on for this project':'Turn Nudge off for this project'}"><i aria-hidden="true"></i>${off[e.repo]?'Off':'On'}</button>`}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):e.ready?badge('Ready for review','green'):e.state==='waiting'?badge(`Waiting on ${WAIT_ON[e.owner||'']||e.owner}`,'muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
   ${drafts}${rows.length?NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
-   return xs.length?`<section class="mon-section mon-${k}"><h4>${esc(title)} <span class="count">${xs.length}</span>${meaning?` <small class="muted">${esc(meaning)}</small>`:''}</h4><div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div></section>`:'';}).join(''):`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
+   return xs.length?`<section class="mon-section mon-${k}"><h4 title="${esc(meaning)}">${esc(title)} <span class="count">${xs.length}</span></h4><div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div></section>`:'';}).join(''):`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
 </section>`;
 }
 function fxSchedules(p,panel){

@@ -3263,7 +3263,6 @@ a.nudge-item{text-decoration:none}
 .nudge-points.is-earned{color:var(--green,#16a34a)}
 
 .mon-section{display:grid;gap:6px;margin-top:14px}
-.mon-section h4{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 4px;font-size:13px}
-.mon-section h4 small{font-weight:400}
+.mon-section h4{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0;padding:0 16px;font-size:13px}
 .mon-ready h4{color:var(--green,#16a34a)}
 .mon-table th:nth-child(1){width:12%}.mon-table th:nth-child(2){width:9%}.mon-table th:nth-child(3){width:26%}.mon-table th:nth-child(4){width:13%}.mon-table th:nth-child(6){width:12%}

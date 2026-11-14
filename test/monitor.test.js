@@ -222,5 +222,12 @@ test('the Nudge page groups PRs into sections led by Ready for review, says who 
   assert.match(app,/\['held','Held','Inside Warp Speed:/);
   assert.match(app,/badge\(`Waiting on \$\{WAIT_ON\[/);
   assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
-  assert.match(app,/case 'nudge':return pageHeader\('Nudge','Babysits every open PR until it lands[^']*',projectSelect\('nudge-project'\)\)/);
+  assert.match(app,/case 'nudge':return pageHeader\('Nudge','Nudges every open PR until it lands\.',projectSelect\('nudge-project'\)\)/);
+});
+
+test('a closed PR leaves the Nudge page, and a landed one shows Nudge is done with it', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\.filter\(e=>e\.state!=='closed'&&/);
+  assert.doesNotMatch(app,/\['closed','Closed',''\]/);
+  assert.match(app,/e\.state==='landed'\?'<span class="muted">Done<\/span>'/);
 });
