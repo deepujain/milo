@@ -561,14 +561,14 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 
 /* ───────────────────────── Routing ───────────────────────── */
 
-const PAGES=['projects','workspace','prs','activity','factory','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','monitor','factory','skills','guide','settings'];
 function readRoute(){
  const q=new URLSearchParams(location.search),repo=q.get('project');
  const [name,branch]=String(repo||'').split('@');
  ui.projectId=repo?name.toLowerCase().replaceAll('/','--')+(branch?`--${branch.toLowerCase().replace(/[^\w.-]+/g,'-')}`:''):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['assigned','triage','issues','live','review','schedules','monitor','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','schedules','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
  const pr=Number(q.get('pr')),issue=Number(q.get('issue'));ui.focus=pr>0?{pr}:issue>0?{issue}:null;
@@ -644,7 +644,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['factory','gauge','Performance'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['monitor','shield','Monitor'],['factory','gauge','Performance'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -678,6 +678,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
+  case 'monitor':return pageHeader('Monitor','')+monitorWorkspace();
   case 'factory':return factoryPage();
   case 'skills':return skillsPage();
   case 'guide':return guidePage();
@@ -959,7 +960,6 @@ function workspaceTabs(prCount,p=null){
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
- {const m=state.monitor,stuck=Object.values(m?.prs||{}).filter(e=>['stalled','needs-you'].includes(e.state)).length;tabs.push(['monitor','shield','Monitor',m&&m.on===false?'off':stuck||'']);}
  tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
  const apart=p?'review':'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
@@ -1303,7 +1303,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='monitor'?monitorWorkspace():ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
 }
 
 function prWorkspace(p){

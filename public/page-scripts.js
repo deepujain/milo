@@ -37,6 +37,15 @@ export const PAGE_SCRIPTS={
   {target:'#journey-live .fr',say:'Read in order, it shows whether the repairs converge. Fewer failures each round means the agent is getting there.'},
   {target:'#journey-live .jl-picker',say:'So Journey shows how each PR got where it is, round by round, and what still stands in its way.'}
  ]},
+ monitor:{title:'Warp Speed Monitor',steps:[
+  {heading:'Monitor',say:'This is the Monitor. It watches every open PR you authored, across all projects, and keeps each one moving until it lands.'},
+  {target:'.mon-head',say:'Every ten minutes it checks each PR. The button turns it off or on, and the time says when it last looked.'},
+  {target:'.mon-table',say:'Each row is one PR and where it stands. Moving means a run is on it, and Waiting means reviewers or CI hold the next move.'},
+  {target:'.mon-table',say:'Stalled means nothing is moving it. The Monitor reads the PR, finds the next step and starts a fresh Goal for it, at most four a day.'},
+  {target:'.mon-table',say:'If two nudges change nothing, it stops and marks the PR Needs you. Hand back lets it try again, and Check now looks at once.'},
+  {target:'.mon-log',say:'The log lists what it did, newest first.'},
+  {heading:'Monitor',say:'So the Monitor is the one watcher that makes sure no PR sits still.'}
+ ]},
  prs:{title:'Warp Speed Pull requests',steps:[
   {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
   {target:'#main .toolbar',say:'Switch between open, merged and closed. Needs you and Quiet 30+ days pick out the PRs waiting on you or gone silent. Filter by project, or search.'},
@@ -105,6 +114,7 @@ const OVERVIEW=[
  [null,{target:'.pr-table',say:'The next step is written on each row, so you always know what to do.'}],
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
  [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
+ ['monitor',{heading:'Monitor',say:'Monitor watches all your open PRs and restarts any that stall, until each lands.'}],
  ['factory',{heading:'Performance',say:'Performance measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
  [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
  ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
