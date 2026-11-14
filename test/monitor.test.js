@@ -214,3 +214,13 @@ test('Nudge moves what used to park: a maintainer step where you maintain, any w
   assert.equal(weakDirection({action:'review',comment:'x'.repeat(80)},{pr:p}),'');
   for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of|deepujain/);
 });
+
+test('the Nudge page groups PRs into sections led by Ready for review, says who a wait is on, and keeps its project filter in the URL', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\['ready','Ready for review',/);
+  assert.match(app,/\['waiting','Waiting on others','Outside Warp Speed:/);
+  assert.match(app,/\['held','Held','Inside Warp Speed:/);
+  assert.match(app,/badge\(`Waiting on \$\{WAIT_ON\[/);
+  assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
+  assert.match(app,/case 'nudge':return pageHeader\('Nudge','',projectSelect\('nudge-project'\)\)/);
+});
