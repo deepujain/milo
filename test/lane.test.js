@@ -100,6 +100,10 @@ test('a branch project such as NemoClaw v1 runs its own lane on its own runs and
  assert.match(tick,/runs:store\.state\.runs\.filter\(r=>sameLine\(r,project\)\),prs:store\.state\.prs\.filter\(pr=>inProject\(pr,project\)\)/);
 });
 
+test('a branch project counts the whole repository against the per-author limit',()=>{
+ assert.match(laneNext({...base,runs:[],prs:[],repoOpen:10}).wait||'',/10 open PRs/);
+});
+
 test('a failed triage waits a day instead of failing again every pass',()=>{
  const failed={issueTask:'discover',status:'failed',scope:[project.repo],startedAt:new Date(now-36e5).toISOString(),error:'GitHub issues are disabled on the repository'};
  assert.match(laneNext({...base,runs:[failed]}).wait,/last triage failed.*issues are disabled/);

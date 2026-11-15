@@ -3120,7 +3120,7 @@ async function laneTick(){
     if(shuttingDown)break;
     const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
-    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
+    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...next};
     if(!next.launch&&!next.triage)continue;
     lane[project.id].startedAt=new Date().toISOString();
