@@ -25,6 +25,9 @@ const CASES=[
  ['changes requested by a reviewer',pr([ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Changes requested'},{}],
  ['changes requested on an earlier commit, every other gate green',{...pr([ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}]),readiness:{head:'h',state:'handoff',label:'Re-review needed',rereview:['rng1995'],rows:[ROWS.ci,ROWS.cr,{...ROWS.human,state:'failed'}]}},rabbit('passed'),{kind:'wait',text:'Re-review needed'},{}],
  ['open human review threads',pr([ROWS.ci,ROWS.cr,{id:'findings',kind:'review',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Open threads'},{}],
+ ['workflows held for approval wait, they have not failed',pr([{...ROWS.ci,state:'missing'},ROWS.cr,ROWS.human],{checks:[{__typename:'StatusContext',context:'Workflow approval',state:'PENDING'}],state:'blocked',evidence:{head:'h',workflows:[{name:'Tests',conclusion:'action_required'}]}}),rabbit('passed'),{kind:'wait',text:'Approval required'},{ci:'running'}],
+ ['held checks on the rollup are not failures',pr([ROWS.ci,ROWS.cr,ROWS.human],{checks:[check('CodeQL','ACTION_REQUIRED')],state:'blocked',evidence:{head:'h',workflows:[{name:'CodeQL',conclusion:'action_required'}]}}),rabbit('passed'),{kind:'wait',text:'Approval required'},{ci:'running'}],
+ ['a real failure beside a held workflow still fails',pr([ROWS.ci,ROWS.cr,ROWS.human],{checks:[check('build','FAILURE'),check('CodeQL','ACTION_REQUIRED')],state:'blocked',evidence:{head:'h',workflows:[{name:'CodeQL',conclusion:'action_required'}]}}),rabbit('passed'),{kind:'fail',text:'Failed'},{ci:'failed'}],
  ['conflict with base',pr([ROWS.ci,ROWS.cr,{id:'merge',kind:'mergeability',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Conflict with base'},{}],
 ];
 

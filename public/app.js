@@ -3606,9 +3606,11 @@ const WAIT_ON={reviewers:'reviewers',reviewer:'reviewers','':'reviewers',maintai
 // Ready for review as GitHub shows it now: open, out of draft, every check finished and none failed.
 function nudgeReady(pr){
  if(!pr||pr.state!=='OPEN'||pr.isDraft)return false;
- if(prReady(pr))return true;
+ // A readiness read of this head decides; the rollup only stands in when there is none.
+ if(pr.readiness?.head===pr.headRefOid)return prReady(pr);
  const checks=pr.statusCheckRollup||[];
- return checks.length>0&&checks.every(c=>String(c.status||'COMPLETED').toUpperCase()==='COMPLETED'&&!['FAILURE','ERROR','TIMED_OUT','CANCELLED','ACTION_REQUIRED','STARTUP_FAILURE'].includes(String(c.conclusion||c.state||'').toUpperCase()));
+ return checks.length>0&&checks.every(c=>{const s=String(c.conclusion||c.state||'').toUpperCase();
+  return (c.status?String(c.status).toUpperCase()==='COMPLETED':!['','PENDING','EXPECTED'].includes(s))&&!['FAILURE','ERROR','TIMED_OUT','CANCELLED','ACTION_REQUIRED','STARTUP_FAILURE'].includes(s);});
 }
 /* The Nudge page's sections, in the order the work flows: progress first, then what Nudge is acting on, then waits. */
 const NUDGE_SECTIONS=[
@@ -5507,9 +5509,10 @@ function tlZoomTo(view,z,anchorX){
 }
 function tlMount(){for(const v of document.querySelectorAll('.jl-tl-view[data-tl]')){const s=tlView.get(v.dataset.tl);if(s)v.scrollLeft=s.follow?v.scrollWidth:s.left*v.scrollWidth;}
  // The Rounds grid opens on the latest round and stays where it was scrolled back to.
- for(const v of document.querySelectorAll('.jl-rg-scroll[data-rg]')){const left=rgScroll.get(v.dataset.rg);v.scrollLeft=left==null?v.scrollWidth:left;}}
+ // A round added since the view was scrolled back is news: the view moves to it.
+ for(const v of document.querySelectorAll('.jl-rg-scroll[data-rg]')){const s=rgScroll.get(v.dataset.rg),fresh=!s||s.cols!==v.dataset.cols;if(fresh)rgScroll.delete(v.dataset.rg);v.scrollLeft=fresh?v.scrollWidth:s.left;}}
 const rgScroll=new Map();
-document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-rg-scroll[data-rg]'))rgScroll.set(v.dataset.rg,v.scrollLeft+v.clientWidth>=v.scrollWidth-4?null:v.scrollLeft);},true);
+document.addEventListener('scroll',e=>{const v=e.target;if(v instanceof Element&&v.matches('.jl-rg-scroll[data-rg]')){if(v.scrollLeft+v.clientWidth>=v.scrollWidth-4)rgScroll.delete(v.dataset.rg);else rgScroll.set(v.dataset.rg,{left:v.scrollLeft,cols:v.dataset.cols});}},true);
 // The grid moves through time three ways: a wheel or trackpad over it, a drag, and the arrow keys. A wheel that has no
 // further to go in the grid scrolls the page as usual.
 document.addEventListener('wheel',e=>{const v=e.target.closest?.('.jl-rg-scroll[data-rg]');if(!v||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
@@ -5927,7 +5930,7 @@ function jlTimeline(pr,run=null){
    const tip=`At the end of this round, against the round before:\n${fails.map(f=>`${f.name}: ${f.n} failed${r.units?.[f.k]?` ${r.units[f.k]}`:''}, ${f.n-f.d} the round before`).join('\n')}`;
    return `<strong>${r.round?`Repair Round: ${r.round.no}${r.round.cont?', continued':''}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">${r.round.cont?'Checks':'Repair'}: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.advice&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: ${r.advice} minor</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
-  return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
+  return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" data-cols="${rows.length}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
    <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}">${roundHead(r,end)}</div>`;}).join('')}
    ${keys.map(([i,k],j)=>label(i,k,j)+rows.map(r=>cell(r,k,j)).join('')).join('')}
    ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${keys.length%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,keys.length%2)).join('')}`:''}

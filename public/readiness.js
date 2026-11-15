@@ -447,13 +447,16 @@ export function rowStation(x){
 export function headState({pr,rows,rabbit}){
  if(!pr||pr.issue||pr.state!=='OPEN'||!pr.headRefOid||pr.readiness?.head!==pr.headRefOid||!rows)return null;
  const checks=ownChecks(pr),members=dispatchMembers(pr),stations={};
+ // Workflows held for a maintainer's approval have not run: CI waits on the approval, it has not failed.
+ const gated=pr.evidence?.head===pr.headRefOid&&(pr.evidence.workflows||[]).some(w=>w.conclusion==='action_required');
  for(const k of ['ci','images','e2e']){
+  const approval=gated&&k==='ci',held=c=>approval&&String(c.conclusion||c.state||'').toUpperCase()==='ACTION_REQUIRED';
   const own=checks.filter(c=>hostedStation(c)===k),mine=rows.filter(x=>rowStation(x)===k&&x.id!=='dispatch');
-  const runs=k==='e2e'?members:[],failed=own.filter(c=>H_BAD.has(checkState(c))).length+runs.filter(m=>H_BAD.has(m.state)).length;
-  const n=Math.max(failed,mine.some(x=>H_ROW_BAD.has(x.state))?1:0);
-  const busy=own.some(c=>H_BUSY.has(checkState(c)))||runs.some(m=>H_BUSY.has(m.state))||mine.some(x=>x.state==='running');
+  const runs=k==='e2e'?members:[],failed=own.filter(c=>!held(c)&&H_BAD.has(checkState(c))).length+runs.filter(m=>H_BAD.has(m.state)).length;
+  const n=Math.max(failed,!approval&&mine.some(x=>H_ROW_BAD.has(x.state))?1:0);
+  const busy=approval||own.some(c=>H_BUSY.has(checkState(c)))||runs.some(m=>H_BUSY.has(m.state))||mine.some(x=>x.state==='running');
   const ran=own.length||runs.length||mine.some(x=>x.state==='passed');
-  stations[k]={state:n?'failed':busy?'running':ran?'passed':null,n,unit:k==='e2e'&&runs.length&&!own.length?'jobs':'checks'};
+  stations[k]={state:n?'failed':busy?'running':ran?'passed':null,n,unit:k==='e2e'&&runs.length&&!own.length?'jobs':'checks',...(approval&&!n&&{approval:true})};
  }
  const gates=rows.filter(x=>rowStation(x)==='advisor'),bad=gates.filter(x=>H_ROW_BAD.has(x.state));
  stations.advisor={state:bad.length?'failed':gates.some(x=>H_BUSY.has(x.state))?'running':gates.some(x=>x.state==='passed')?'passed':null,n:bad.reduce((s,x)=>s+(Number(x.tally?.blocking)||1),0),unit:'findings'};
@@ -466,6 +469,7 @@ export function headState({pr,rows,rabbit}){
  const blocked=rows.find(x=>!rowStation(x)&&H_ROW_BAD.has(x.state)&&x.state!=='failed');
  const verdict=failedAt.length?{kind:'fail',text:'Failed'}
   :others.length?{kind:'fail',text:others.length===1&&H_ROW_WORD[others[0].id]||'Failed'}
+  :stations.ci.approval?{kind:'wait',text:'Approval required'}
   :stations.rabbit.state==='unreviewed'||stations.rabbit.state==='running'?{kind:'wait',text:'Waiting on CodeRabbit'}
   :HEAD_STATIONS.some(k=>stations[k].state==='running')||pr.readiness.state==='review-running'?{kind:'run',text:'Checks running'}
   :rereview?{kind:'wait',text:rereview.label||'Re-review needed'}
