@@ -22,3 +22,12 @@ test('the Rounds view moves to a round added since it was scrolled back',()=>{
  assert.match(app,/data-rg="\$\{esc\(pr\.id\)\}" data-cols="\$\{rows\.length\}"/);
  assert.match(app,/fresh=!s\|\|s\.cols!==v\.dataset\.cols;if\(fresh\)rgScroll\.delete\(v\.dataset\.rg\);v\.scrollLeft=fresh\?v\.scrollWidth:s\.left;/);
 });
+
+test('each row switches Nudge for its own PR, and each project has one switch above the table',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(app,/data-do="monitorPr" data-id="\$\{esc\(e\.id\)\}"/,'the row switch names its PR');
+ assert.doesNotMatch(/const row=e=>[\s\S]*?<\/tr>`;\};/.exec(app)[0],/monitorRepo/,'no project switch on a row');
+ assert.match(app,/<div class="mon-projects">\$\{repos\.map\(repo=>`<button type="button" class="mon-switch/);
+ assert.match(server,/data\.pr==='string'&&typeof data\.prOn==='boolean'\)\{const e=m\.prs\[data\.pr\];if\(e\)\{if\(data\.prOn\)delete e\.off;else e\.off=true;/);
+ assert.match(server,/e\.paused=Boolean\(m\.offRepos\?\.\[pr\.repo\]\|\|e\.off\);/,'a PR switched off stays off across checks');
+});

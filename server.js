@@ -2700,7 +2700,8 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/monitor'&&req.method==='POST'){
       const data=await body(req),m=monitorState();
       if(typeof data.on==='boolean'){m.on=data.on;monitorLog(m,data.on?'Nudge turned on.':'Nudge turned off.');}
-      if(typeof data.repo==='string'&&typeof data.repoOn==='boolean'){m.offRepos||={};if(data.repoOn)delete m.offRepos[data.repo];else m.offRepos[data.repo]=true;for(const e of Object.values(m.prs))if(e.repo===data.repo)e.paused=!data.repoOn;monitorLog(m,`Nudge ${data.repoOn?'on':'off'} for ${data.repo.split('/').pop()}.`);}
+      if(typeof data.repo==='string'&&typeof data.repoOn==='boolean'){m.offRepos||={};if(data.repoOn)delete m.offRepos[data.repo];else m.offRepos[data.repo]=true;for(const e of Object.values(m.prs))if(e.repo===data.repo){if(data.repoOn)delete e.off;e.paused=!data.repoOn;}monitorLog(m,`Nudge ${data.repoOn?'on':'off'} for ${data.repo.split('/').pop()}.`);}
+      if(typeof data.pr==='string'&&typeof data.prOn==='boolean'){const e=m.prs[data.pr];if(e){if(data.prOn)delete e.off;else e.off=true;e.paused=Boolean(m.offRepos?.[e.repo]||e.off);monitorLog(m,`Nudge ${data.prOn?'on':'off'} for #${e.number}.`);}}
       // Restart: forget every wait, hold and failed read, turn Nudge on, and read every open PR now.
       if(data.restart===true){m.on=true;for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Nudge restarted: reading every open PR again.');}
       if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Nudge.`);}}
@@ -3419,7 +3420,7 @@ async function monitorTick({only=null}={}){
       Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
       for(const n of e.nudges||[]){if(n.outcome)continue;const o=nudgeOutcome({nudge:n,run:store.state.runs.find(r=>r.id===n.runId),pr});if(!o)continue;n.outcome={...o,at:new Date(now).toISOString()};if(o.win){e.wins=(e.wins||0)+1;m.wins=(m.wins||0)+1;monitorLog(m,`Win on #${pr.number}: ${o.text}`,pr,true);}}
       if(pr.state==='MERGED'){const n=(e.nudges||[]).filter(x=>x.runId).at(-1);if(n&&!n.landed){n.landed=true;n.landedAt=new Date(now).toISOString();monitorLog(m,`Landed #${pr.number}: ${n.why?`credit to the nudge "${String(n.why).slice(0,120)}"`:'credit to its last nudge'}.`,pr,true);}}
-      e.paused=Boolean(m.offRepos?.[pr.repo]);
+      e.paused=Boolean(m.offRepos?.[pr.repo]||e.off);
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&e.waitKey!==cls.key)delete e.waitKey;
