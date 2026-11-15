@@ -23,3 +23,11 @@ test('a before and after test or evidence run that needs full access runs on Cod
   assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked\);/);
   assert.match(server,/runAgent\(data\.agent\|\|\(hostRun\(spec\)\?'codex':undefined\)\)/);
 });
+
+test('a PR chip marks a saved test and its hover menu opens the result or the PR on GitHub', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/\$\{pickTest\(e\.pr\)\}<\/button>\$\{pickMenu\(e\.pr\)\}<\/span>`;\}/);
+  assert.match(app,/class="jl-test done" title="Test result saved:/);
+  assert.match(app,/data-do="openTesting" data-id="\$\{esc\(pr\.id\)\}">\$\{icon\('camera'\)\}View test result<\/button>/);
+  assert.match(app,/href="\$\{esc\(pr\.url\)\}" target="_blank" rel="noopener noreferrer">\$\{icon\('github'\)\}Open on GitHub<\/a>/);
+});

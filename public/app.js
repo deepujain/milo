@@ -6280,7 +6280,20 @@ const loopBanner=pr=>{const l=prLoop(pr);if(!l)return '';
  return `<div class="jl-tl-loop" role="status"><span class="jl-tl-loop-icon">${icon('cycle')}</span><p><b>Looping</b>${esc(loopText(l))}. More rounds of the same repair are unlikely to clear it.</p>${l.run?`<button type="button" class="button small danger" data-do="stopRun" data-id="${esc(l.run.id)}" title="Stop the running Repair on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop the loop</button>`:'<small>No Repair is running on it now.</small>'}</div>`;};
 // An outside push's chip takes its status's color, as its timeline header does, not the journey's verdict on the head.
 const BOX_TONE={run:'amethyst',fail:'ruby',pass:'emerald',wait:'topaz'};
-function livePick(e,on,attrs){const s=prReady(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}</button>`;}
+function livePick(e,on,attrs){const s=prReady(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<span class="jl-pick-wrap"><button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span title="${esc(s)}">${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}${pickTest(e.pr)}</button>${pickMenu(e.pr)}</span>`;}
+// The chip's testing mark: running, pictures saved, or a test that saved no pictures.
+function pickTest(pr){
+ if(pr.issue)return '';
+ if(evidenceRun(pr))return `<small class="jl-test run" title="Before and after test running">${icon('camera')}</small>`;
+ const t=testingFor(pr);if(!t)return '';
+ if(t.images?.length)return `<small class="jl-test done" title="Test result saved: ${esc(plural(t.images.length,'picture'))}${t.comment?' and a comment':''}">${icon('camera')}</small>`;
+ return t.problem?`<small class="jl-test none" title="Tested, no pictures: open to see why">${icon('camera')}</small>`:'';
+}
+// Hovering a chip offers its test result and the PR on GitHub.
+function pickMenu(pr){
+ const t=!pr.issue&&testingFor(pr),has=t&&(t.images?.length||t.comment||t.problem);
+ return `<span class="jl-pick-menu" role="menu">${has?`<button type="button" role="menuitem" data-do="openTesting" data-id="${esc(pr.id)}">${icon('camera')}View test result</button>`:''}${pr.url?`<a role="menuitem" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${icon('github')}Open on GitHub</a>`:''}</span>`;
+}
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Warp Speed could not assess

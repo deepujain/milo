@@ -1417,6 +1417,19 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-pick.idle{border-style:dashed;color:var(--muted)}
 .jl-pick.idle .gem-dot{opacity:.55}
 .jl-pick.idle:not(.on) b{font-weight:560}
+.jl-pick-wrap{position:relative;display:inline-flex}
+.jl-test{display:inline-flex;color:var(--muted)}
+.jl-test svg{width:13px;height:13px}
+.jl-test.done{color:var(--emerald,#10b981)}
+.jl-test.none{opacity:.6}
+.jl-test.run{color:var(--tone-ink);animation:jl-test-pulse 1.4s ease-in-out infinite}
+@keyframes jl-test-pulse{50%{opacity:.35}}
+.jl-pick-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:40;display:flex;flex-direction:column;min-width:170px;padding:4px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 8px 24px rgb(0 0 0/.12);opacity:0;visibility:hidden;transform:translateY(-2px);transition:opacity .12s,visibility 0s .12s,transform .12s}
+.jl-pick-menu::before{content:"";position:absolute;inset:-6px 0 auto;height:6px}
+.jl-pick-wrap:hover .jl-pick-menu,.jl-pick-wrap:focus-within .jl-pick-menu{opacity:1;visibility:visible;transform:none;transition-delay:.25s,.25s,.25s}
+.jl-pick-menu>*{display:flex;align-items:center;gap:8px;padding:7px 10px;border:0;border-radius:7px;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer;white-space:nowrap}
+.jl-pick-menu>*:hover{background:var(--surface-3)}
+.jl-pick-menu svg{width:14px;height:14px}
 .jl-pick.idle.on{border-style:solid;background:color-mix(in srgb,var(--tone-soft) 55%,var(--surface))}
 .jl-idle{font-size:11px;color:var(--muted);opacity:.8;white-space:nowrap}
 .jl-watch{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap}
