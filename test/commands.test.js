@@ -125,6 +125,8 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   const p=commandPrompt(spec,'/lib',{testingDir:'/data/archive/a/7/testing'});
   assert.match(p,/save the result in \/data\/archive\/a\/7\/testing/);assert.match(p,/7-before\.png and 7-after\.png/);assert.match(p,/problem\.md/);assert.match(p,/comment\.md/);
   assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
+  assert.match(p,/A documentation change is a user-visible difference[^\n]*build the docs the way the repository does on both sides and screenshot the page section/,'a docs PR gets the rendered page, before and after');
+  assert.doesNotMatch(p,/a pure refactor, docs or CI change/);
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const prReady=pr=>pr\?\.state==='OPEN'&&!pr\.isDraft&&pr\.readiness\?\.head===pr\.headRefOid&&pr\.readiness\?\.state==='handoff'/);
   assert.match(app,/if\(pr\.watch\)return[^\n]*\n[^\n]*\n if\(agentOnPR\(pr\)\)return null;/,'no Request review or Start testing while a launch or Repair is still on the PR');
