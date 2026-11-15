@@ -6289,7 +6289,9 @@ function pickTest(pr){
  if(t.images?.length)return `<small class="jl-test done" title="Test result saved: ${esc(plural(t.images.length,'picture'))}${t.comment?' and a comment':''}">${icon('camera')}</small>`;
  return t.problem?`<small class="jl-test none" title="Tested, no pictures: open to see why">${icon('camera')}</small>`:'';
 }
-// Hovering a chip offers its test result and the PR on GitHub.
+// Hovering a chip offers its test result and the PR on GitHub. The menu is fixed under the chip, so a panel that clips
+// its overflow does not cut it off.
+document.addEventListener('pointerover',e=>{const w=e.target.closest?.('.jl-pick-wrap');if(!w||w.contains(e.relatedTarget))return;const m=w.querySelector('.jl-pick-menu'),r=w.getBoundingClientRect();if(!m)return;m.style.setProperty('--menu-x',`${Math.min(r.left,innerWidth-190)}px`);m.style.setProperty('--menu-y',`${r.bottom+4}px`);});
 function pickMenu(pr){
  const t=!pr.issue&&testingFor(pr),has=t&&(t.images?.length||t.comment||t.problem);
  return `<span class="jl-pick-menu" role="menu">${has?`<button type="button" role="menuitem" data-do="openTesting" data-id="${esc(pr.id)}">${icon('camera')}View test result</button>`:''}${pr.url?`<a role="menuitem" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${icon('github')}Open on GitHub</a>`:''}</span>`;
