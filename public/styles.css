@@ -461,8 +461,15 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .mc-test{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;white-space:nowrap;color:var(--muted)}
 .mc-test svg{width:14px;height:14px}
 .mc-test.done{color:var(--emerald,#10b981);font-weight:600}
-.mc-test.start{color:var(--ink)}
-.mc-test.run{color:var(--tone-ink,var(--ink))}.mc-test.run svg{animation:jl-test-pulse 1.4s ease-in-out infinite}
+.mc-test.start{gap:6px;color:var(--ink)}
+.mc-test.run{position:relative;overflow:hidden;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--amethyst,#8b5cf6) 14%,var(--surface));color:color-mix(in srgb,var(--amethyst,#8b5cf6) 80%,var(--ink));font-weight:600}
+.mc-test.run svg{animation:mc-snap 1.6s ease-in-out infinite}
+.mc-test.run::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255/.55) 50%,transparent 80%);transform:translateX(-100%);animation:mc-shine 1.8s ease-in-out infinite}
+.mc-dots{display:inline-flex;gap:2px;margin-left:-2px}.mc-dots b{width:3px;height:3px;border-radius:50%;background:currentColor;animation:mc-dot 1.2s ease-in-out infinite}.mc-dots b:nth-child(2){animation-delay:.15s}.mc-dots b:nth-child(3){animation-delay:.3s}
+@keyframes mc-shine{to{transform:translateX(100%)}}
+@keyframes mc-snap{0%,70%,100%{transform:none}78%{transform:scale(.82)}86%{transform:scale(1.08)}}
+@keyframes mc-dot{0%,60%,100%{opacity:.25;transform:none}30%{opacity:1;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.mc-test.run::after,.mc-test.run svg,.mc-dots b{animation:none}}
 .motion-cells{display:contents}
 .mc{min-width:0;font-size:12.5px;color:var(--ink-2)}
 .mc-no .round-chip{display:inline-flex;align-items:center;gap:7px}.mc-no b{font-weight:700;color:var(--ink)}

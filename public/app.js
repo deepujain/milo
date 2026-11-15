@@ -6232,11 +6232,11 @@ const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['
 /* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
 function testCell(pr){
  if(pr.issue||pr.state!=='OPEN'||pr.watch||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
- if(evidenceRun(pr))return {rank:3,html:`<span class="mc-test run" title="Before and after test running">${icon('camera')}Testing…</span>`};
+ if(evidenceRun(pr))return {rank:3,html:`<span class="mc-test run" role="status" title="Before and after test running">${icon('camera')}<span>Testing</span><i class="mc-dots" aria-hidden="true"><b></b><b></b><b></b></i></span>`};
  const t=testingFor(pr),n=t?.images?.length||0;
  if(n||t?.comment)return {rank:2,html:`<button type="button" class="link-button mc-test done" data-do="openTesting" data-id="${esc(pr.id)}" title="${esc(`Test result saved${n?`: ${plural(n,'picture')}`:''}${t.comment?' and a comment':''}`)}">${icon('camera')}View</button>`};
  if(t?.problem)return {rank:1,html:`<button type="button" class="link-button mc-test none" data-do="openTesting" data-id="${esc(pr.id)}" title="Tested, no pictures. Open to see why.">${icon('camera')}No pictures</button>`};
- return {rank:0,html:pr.isDraft?'<span class="mc-none">–</span>':`<button type="button" class="link-button mc-test start" data-do="runEvidence" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Run the scenario the PR changes on its base and on its head and save the pictures and a comment. Nothing is posted.">${icon('camera')}Start testing</button>`};
+ return {rank:0,html:pr.isDraft?'<span class="mc-none">–</span>':`<button type="button" class="button small mc-test start" data-do="runEvidence" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Run the scenario the PR changes on its base and on its head and save the pictures and a comment. Nothing is posted.">${icon('camera')}Start testing</button>`};
 }
 /* One set of columns for every open PR. Only one round runs at a time, so it has one status: where its journey stands and
    how that station is doing. The round number carries how the round ended. keys are what each column sorts by. */
