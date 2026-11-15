@@ -33,6 +33,7 @@ test('a failing check holds the commit; one that cannot start here is left to CI
  assert.deepEqual(skipped.map(f=>f.name),['B']);
  assert.ok(couldNotRun({killed:true},''));
  assert.ok(!couldNotRun({code:1},'1 problem'));
+ assert.ok(couldNotRun({code:134},'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory'),'running out of heap is this machine, not the commit');
 });
 
 test('titles meet the repository\'s own rule before a PR opens',()=>{

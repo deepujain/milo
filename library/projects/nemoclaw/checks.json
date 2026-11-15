@@ -6,7 +6,7 @@
     },
     {
       "name": "CLI type check",
-      "run": "npm run -s typecheck:cli",
+      "run": "NODE_OPTIONS=--max-old-space-size=12288 npm run -s typecheck:cli",
       "files": "\\.(cts|mts|ts|tsx)$"
     }
   ],
@@ -26,7 +26,7 @@
     },
     {
       "check": "build-typecheck",
-      "run": "npm run -s build:cli && npm --prefix nemoclaw run build && npx vitest run --project package-contract && npm run -s typecheck:cli && npm --prefix nemoclaw exec -- tsc --noEmit -p nemoclaw/tsconfig.test.json && npx tsc -p jsconfig.json"
+      "run": "export NODE_OPTIONS=--max-old-space-size=12288 && npm run -s build:cli && npm --prefix nemoclaw run build && npx vitest run --project package-contract && npm run -s typecheck:cli && npm --prefix nemoclaw exec -- tsc --noEmit -p nemoclaw/tsconfig.test.json && npx tsc -p jsconfig.json"
     },
     {
       "check": "cli-test",
