@@ -35,6 +35,15 @@ test('an install from before the rename moves to .warpspeed and every git link i
  assert.equal(migrateOldInstall(root),false,'it runs once');
 });
 
+test('a finished move does not rerun because an agent wrote the old name into a later run',()=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-done-'))),now=join(root,'.warpspeed');
+ mkdirSync(now,{recursive:true});
+ writeFileSync(join(now,'state.json'),JSON.stringify({runs:[{output:`Warp Speed was called ${'kokoro'} before`}]}));
+ assert.equal(migrateOldInstall(root),false);
+ writeFileSync(join(now,'state.json'),JSON.stringify({settings:{workspaces:{a:join(root,OLD,'checkouts','a')}}}));
+ assert.equal(migrateOldInstall(root),true,'a saved path into the old folder still resumes the move');
+});
+
 test('the text-to-speech model keeps its own name',()=>{
  assert.equal(currentText('the Kokoro TTS model in kokoro-v1.0.onnx via kokoro_onnx'),'the Kokoro TTS model in kokoro-v1.0.onnx via kokoro_onnx');
 });
