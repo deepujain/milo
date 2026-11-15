@@ -24,7 +24,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {pollSignature,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
@@ -269,9 +269,11 @@ const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1
 let quotaProbe;
 let discovered=null,discovering=null;
 async function readRateLimit(){
-  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){limits.warpspeed={rest:restLedger.count(),top:restLedger.top(),graphql:graphqlLedger.count(),graphqlTop:graphqlLedger.top()};const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
+  try{const limits=parseRateLimit(await rawGh(['api','rate_limit']));if(limits){limits.warpspeed={rest:restLedger.count(),top:restLedger.top(),graphql:graphqlLedger.count(),graphqlTop:graphqlLedger.top(),callers:callerLedger.top(12)};const was=JSON.stringify(store.state.rateLimit?.buckets);store.state.rateLimit=limits;if(was!==JSON.stringify(limits.buckets))broadcast();}return limits;}catch{return null;}
 }
-const restLedger=createRestLedger(),graphqlLedger=createRestLedger({match:graphqlCall,shape:graphqlShape}),restReads=new Map(),PINNED_TTL=24*36e5,pinnedFile=join(dataDir,'rest-pinned.json');
+// Which part of Warp Speed spent each call: the outermost server function on the call's stack.
+const callerOf=()=>{const was=Error.stackTraceLimit;Error.stackTraceLimit=60;const stack=new Error().stack;Error.stackTraceLimit=was;const fns=[...String(stack).matchAll(/at (?:async )?([\w.$]+) \([^)]*\/(?:server|lib\/[\w-]+)\.js:/g)].map(m=>m[1]).filter(f=>!/^(gh|rawGh|Object\.\w+|Array\.\w+|Promise\.\w+)$/.test(f));return fns.at(-1)||'other';};
+const restLedger=createRestLedger(),graphqlLedger=createRestLedger({match:graphqlCall,shape:graphqlShape}),callerLedger=createRestLedger({match:a=>restCall(a)||graphqlCall(a),shape:a=>`${callerOf()} ${restCall(a)?'rest':'graphql'}`}),restReads=new Map(),PINNED_TTL=24*36e5,pinnedFile=join(dataDir,'rest-pinned.json');
 /* What a commit or blob hash names never changes, so those reads outlive a restart; the rest are read again. */
 try{for(const [k,v] of JSON.parse(readFileSync(pinnedFile,'utf8')))if(Date.now()-v.at<PINNED_TTL)restReads.set(k,v);}catch{}
 let pinnedDirty=false;
@@ -284,7 +286,7 @@ async function gh(args) {
   if(Date.parse(pause?.retryAt)>Date.now()&&(graphql||rest&&pause.bucket!=='GraphQL'))throw new Error(pause.message);
   const ttl=readTtl(args),key=ttl&&args.join('\0'),hit=key&&restReads.get(key);
   if(hit&&Date.now()-hit.at<ttl)return hit.value;
-  try{restLedger.note(args);graphqlLedger.note(args);const value=await rawGh(args);
+  try{restLedger.note(args);graphqlLedger.note(args);callerLedger.note(args);const value=await rawGh(args);
     if(key){if(restReads.size>=2000)restReads.delete(restReads.keys().next().value);restReads.set(key,{at:Date.now(),value});if(ttl>=PINNED_TTL)pinnedDirty=true;}
     return value;}catch(error){
     if(/rate limit|rate_limit/i.test(error.stderr||error.message)){
@@ -1371,8 +1373,12 @@ const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['
    the stations read it while the timeline reads the same checks live. */
 /* A read that keeps failing leaves the Goal deciding on the last evidence it got, so the run says so instead of waiting
    on it in silence. The same error is told again only after half an hour. */
+/* A poll re-reads the PR (GraphQL) every time, but its workflow runs and review facts (REST) only when the PR's checks
+   moved since the last full read, or every POLL_FULL_MS for what checks do not show, such as a dispatched E2E. */
+const POLL_FULL_MS=10*60000;
 async function goalPoll(pr,run){
- try{await liveReadiness(pr,false,{only:{evidence:true,facts:true}});if(run?.goal)delete run.goal.pollError;}
+ const sig=pollSignature(pr),g=run?.goal||{},full=g.pollSig!==sig||Date.now()-(g.pollFullAt||0)>=POLL_FULL_MS;
+ try{await liveReadiness(pr,false,{only:{evidence:full,facts:full}});if(run?.goal){delete run.goal.pollError;if(full){run.goal.pollSig=pollSignature(store.state.prs.find(p=>p.id===pr.id)||pr);run.goal.pollFullAt=Date.now();}}}
  catch(error){
   try{Object.assign(pr,await fetchPR(pr));}catch{}
   const msg=String(error?.stderr||error?.message||error).split('\n')[0].slice(0,200),was=run?.goal?.pollError;

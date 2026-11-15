@@ -536,7 +536,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
- assert.match(server,/async function goalPoll\(pr,run\)\{\n try\{await liveReadiness\(pr,false,\{only:\{evidence:true,facts:true\}\}\);/);
+ assert.match(server,/async function goalPoll\(pr,run\)\{\n const sig=pollSignature\(pr\),g=run\?\.goal\|\|\{\},full=g\.pollSig!==sig\|\|Date\.now\(\)-\(g\.pollFullAt\|\|0\)>=POLL_FULL_MS;\n try\{await liveReadiness\(pr,false,\{only:\{evidence:full,facts:full\}\}\);/,'a poll spends REST reads only when the checks moved or ten minutes passed');
  // A failing read and a changed wait reason are told on the run, so a long wait is never silent.
  assert.match(server,/run\.goal\.pollError=\{msg,at:Date\.now\(\)\};addProgress\(run,'checks',`Could not read this PR's checks from GitHub/);
  assert.match(server,/else if\(run\.goal\.waitingFor&&run\.goal\.waitingFor!==d\.reason\)addProgress\(run,'checks',`Now: \$\{d\.reason\}\.`\);/);

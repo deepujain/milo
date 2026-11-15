@@ -621,6 +621,8 @@ let renderFrame=0;
 function renderSoon(){if(!renderFrame)renderFrame=requestAnimationFrame(()=>{renderFrame=0;render();});}
 // A PR that is not open needs its per-PR reads only while it is the one on screen.
 const readsFor=pr=>pr.state==='OPEN'||pr.id===jl.livePr;
+// Agents come first: once half the REST hour is spent, the page shows what it has and stops refreshing on its own.
+const pageReads=()=>{const b=state.rateLimit?.buckets?.find(x=>x.id==='core');return !b||b.remaining>=b.limit/2;};
 function render(){
  if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
  applyFocus();
@@ -5335,7 +5337,7 @@ function tlSyncStations(id,data){
  const pr=state.prs.find(p=>p.id===id),head=pr&&(data?.laps||[]).find(l=>l.oid===pr.headRefOid);if(!head||pr.state!=='OPEN')return;
  const ends=Object.values(head.spans||{}).flat().filter(s=>s?.to).map(s=>Date.parse(s.to)).filter(Number.isFinite),newest=Math.max(0,...ends);
  if(!newest||newest<=(Date.parse(pr.readiness?.at||0)||0))return;
- const key=`${pr.headRefOid}:${newest}`;if(stationSynced.get(id)===key)return;stationSynced.set(id,key);
+ const key=`${pr.headRefOid}:${newest}`;if(stationSynced.get(id)===key||!pageReads())return;stationSynced.set(id,key);
  stationsRefresh(id,['ci','images','review','rabbit','e2e']);
 }
 // The push history is read again when the head moves, a check on it settles or fails, or an agent starts a round, so a
@@ -5349,10 +5351,10 @@ const findingsCache=new Map(),FR_STEP=1400;
 // A CodeRabbit thread opened or resolved on an unchanged head moves no check, so when GitHub's open count differs from the
 // station's, the station is read again once for that count.
 function rabbitResync(pr,data){const now=rabbitNow(pr);if(!now||!Number.isFinite(data?.rabbitOpen)||data.rabbitOpen===now.failed)return;
- const key=`${pr.headRefOid}:rabbit:${data.rabbitOpen}`;if(stationSynced.get(pr.id)===key)return;stationSynced.set(pr.id,key);stationsRefresh(pr.id,['rabbit','review']);}
+ const key=`${pr.headRefOid}:rabbit:${data.rabbitOpen}`;if(stationSynced.get(pr.id)===key||!pageReads())return;stationSynced.set(pr.id,key);stationsRefresh(pr.id,['rabbit','review']);}
 function findingsFor(pr){
  const c=findingsCache.get(pr.id),key=lapsKey(pr);
- if(!c?.loading&&(!c||c.head!==key||Date.now()-c.at>300000)){
+ if(!c?.loading&&(!c||c.head!==key&&pageReads())){
   findingsCache.set(pr.id,{...c,loading:true});
   api(`/api/prs/${pr.id}/findings`).then(data=>{findingsCache.set(pr.id,{data,head:key,at:Date.now()});rabbitResync(pr,data);renderSoon();},()=>findingsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
  }
@@ -5426,7 +5428,7 @@ function frPlay(id){
 }
 function lapsFor(pr){
  const c=lapsCache.get(pr.id),key=lapsKey(pr);
- if(readsFor(pr)&&!c?.loading&&(!c||c.head!==key||Date.now()-c.at>300000)){
+ if(readsFor(pr)&&!c?.loading&&(!c||c.head!==key&&pageReads())){
   lapsCache.set(pr.id,{...c,loading:true});
   api(`/api/prs/${pr.id}/laps`).then(data=>{lapsCache.set(pr.id,{data,head:key,at:Date.now()});renderSoon();tlSyncStations(pr.id,data);},()=>lapsCache.set(pr.id,{...c,loading:false,head:key,at:Date.now()}));
  }
@@ -6206,7 +6208,6 @@ function stationStatus(f){
 const tlHeads=new Map();
 function roundBox(pr){
  const starts=prStarts(pr);if(!starts.length)return null;const no=roundCount(starts)||1;
- if(!pr.issue&&pr.state==='OPEN')lapsFor(pr);
  const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text&&drawn.key===lapsKey(pr))return drawn;
  const run=starts.at(-1).run;
  if(run.status==='running')return {no,kind:'run',text:'Running'};
