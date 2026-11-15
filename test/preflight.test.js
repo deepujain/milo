@@ -36,6 +36,13 @@ test('a failing check holds the commit; one that cannot start here is left to CI
  assert.ok(couldNotRun({code:134},'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory'),'running out of heap is this machine, not the commit');
 });
 
+test('a heap crash whose stack trace runs past the kept output is still skipped, not failed',async()=>{
+ const stack=Array.from({length:200},(_,i)=>`${i}: 0x12614f6ec`).join('\n');
+ const exec=async()=>{throw Object.assign(new Error('exit 134'),{code:134,stdout:'',stderr:`FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n${stack}`});};
+ const {failed,skipped}=await runPreflight({dir:'/x',plan:[{name:'CLI type check',command:'npm run -s typecheck:cli'}],exec});
+ assert.equal(failed.length,0);assert.equal(skipped.length,1);
+});
+
 test('titles meet the repository\'s own rule before a PR opens',()=>{
  const checks={preflight:[],title:{pattern:'^(feat|fix)(\\(.+\\))?: \\S',hint:'Conventional Commits',run:'commitlint'}};
  assert.equal(titleProblem(checks,'fix(cli): stop the crash'),'');
