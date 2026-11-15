@@ -2267,9 +2267,9 @@ const server = http.createServer(async(req,res)=>{
       const reverted=new Set();for(const repo of new Set(inWindow.map(p=>p.repo)))for(const k of await repoReverts(repo,inWindow))reverted.add(k);
       const args={prs:store.state.prs,runs:store.state.runs,repos,days,reverted,spend},now=Date.now();
       let login='';try{login=await githubIdentity();}catch{}
-      const lanes=[];for(const q of store.state.projects.filter(x=>!x.branchOf&&(!project||x.id===project.id))){
+      const lanes=[];for(const q of store.state.projects.filter(x=>x.queueTracked!==false&&(!project||x.id===project.id))){
         const kind=laneOf({repo:q.repo,login,role:await maintainerRole(q.repo).catch(()=>'')}),cfg=laneConfig((await loadFactory(root,q.id)).config)[kind];
-        lanes.push({id:q.id,name:q.name,repo:q.repo,lane:kind,ready:readyToday(store.state.runs,q.repo,dayStart()),target:cfg.rfrPerDay,open:store.state.prs.filter(p=>p.state==='OPEN'&&p.repo.toLowerCase()===q.repo.toLowerCase()).length,cap:laneCap(kind,cfg,q),auto:cfg.auto&&!(kind==='upstream'&&(cfg.exclude||[]).some(o=>[q.repo.split('/')[0],q.repo].some(x=>x.toLowerCase()===o.toLowerCase()))),next:store.state.lane?.[q.id]||null});
+        lanes.push({id:q.id,name:q.name,repo:q.repo,lane:kind,ready:readyToday(store.state.runs.filter(r=>sameLine(r,q)),q.repo,dayStart()),target:cfg.rfrPerDay,open:store.state.prs.filter(p=>p.state==='OPEN'&&inProject(p,q)).length,cap:laneCap(kind,cfg,q),auto:cfg.auto&&!(kind==='upstream'&&(cfg.exclude||[]).some(o=>[q.repo.split('/')[0],q.repo].some(x=>x.toLowerCase()===o.toLowerCase()))),next:store.state.lane?.[q.id]||null});
       }
       return json(res,200,{...factoryMetrics({...args,now}),previous:factoryMetrics({...args,now:now-days*864e5}).totals,lanes});
     }
@@ -3106,12 +3106,13 @@ function retryGitHub(){
 resumeCrashed();store.save();
 /* The lanes, every ten minutes: on each project with its lane's auto on, start one triage or launch when an agent slot
    is free beyond the one kept for repairs. Own repositories launch any ready issue, upstream ones only quick wins. One
-   start per tick, and the project that started least recently goes first, so no project takes every slot. */
+   start per tick, and the project that started least recently goes first, so no project takes every slot. A branch
+   project (NemoClaw v1) is its own line: it sees only its runs and the PRs against its branch. */
 async function laneTick(){
   if(shuttingDown||activeBatch)return;
   let login='';try{login=await githubIdentity();}catch{return;}
   const lane=store.state.lane||={};
-  const projects=store.state.projects.filter(p=>!p.branchOf&&p.queueTracked!==false);
+  const projects=store.state.projects.filter(p=>p.queueTracked!==false&&(!p.branchOf||store.state.projects.some(m=>m.id===p.branchOf)));
   const kinds=new Map();for(const p of projects)kinds.set(p.id,laneOf({repo:p.repo,login,role:await maintainerRole(p.repo).catch(()=>'')}));
   // Every project is read on every pass; the own lane starts first, then the project that started longest ago, while slots last.
   projects.sort((a,b)=>(kinds.get(a.id)==='own'?0:1)-(kinds.get(b.id)==='own'?0:1)||String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
@@ -3119,7 +3120,7 @@ async function laneTick(){
     if(shuttingDown)break;
     const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
-    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs,prs:store.state.prs,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
+    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...next};
     if(!next.launch&&!next.triage)continue;
     lane[project.id].startedAt=new Date().toISOString();

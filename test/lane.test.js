@@ -93,6 +93,13 @@ test('each lane pass reads every project, own lane first, and starts while slots
  assert.match(tick,/free:maxAgents\(\)-1-processes\.size/,'each start is checked against the slots left');
 });
 
+test('a branch project such as NemoClaw v1 runs its own lane on its own runs and PRs',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
+ assert.match(tick,/filter\(p=>p\.queueTracked!==false&&\(!p\.branchOf\|\|/,'branch projects are in the pass');
+ assert.match(tick,/runs:store\.state\.runs\.filter\(r=>sameLine\(r,project\)\),prs:store\.state\.prs\.filter\(pr=>inProject\(pr,project\)\)/);
+});
+
 test('a failed triage waits a day instead of failing again every pass',()=>{
  const failed={issueTask:'discover',status:'failed',scope:[project.repo],startedAt:new Date(now-36e5).toISOString(),error:'GitHub issues are disabled on the repository'};
  assert.match(laneNext({...base,runs:[failed]}).wait,/last triage failed.*issues are disabled/);
