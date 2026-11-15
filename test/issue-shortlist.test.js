@@ -188,7 +188,7 @@ test('a triage stopped early keeps the issues it reported live, the last report 
  assert.equal(liveReady(out,'owner/repo').length,2);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Warp Speed ends a triage that keeps screening past the target');
- assert.match(server,/parseShortlist\(run\.output,spec\.scope\[0\]\.repo\)\|\|\(run\.screenEnough\?liveShortlist/,"the agent's own block wins when it returned one");
+ assert.match(server,/parseShortlist\(run\.output,spec\.scope\[0\]\.repo\)\|\|\(run\.screenEnough\|\|/,"the agent's own block wins when it returned one");
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/data-do="stopScreening"/);assert.match(app,/api\(`\/api\/runs\/\$\{t\.dataset\.id\}\/enough`/);
 });

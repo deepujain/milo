@@ -92,3 +92,11 @@ test('each lane pass reads every project, own lane first, and starts while slots
  assert.doesNotMatch(tick,/break;\n  \}/,'a start does not end the pass');
  assert.match(tick,/free:maxAgents\(\)-1-processes\.size/,'each start is checked against the slots left');
 });
+
+test('a failed triage waits a day instead of failing again every pass',()=>{
+ const failed={issueTask:'discover',status:'failed',scope:[project.repo],startedAt:new Date(now-36e5).toISOString(),error:'GitHub issues are disabled on the repository'};
+ assert.match(laneNext({...base,runs:[failed]}).wait,/last triage failed.*issues are disabled/);
+ assert.deepEqual(laneNext({...base,runs:[{...failed,startedAt:new Date(now-25*36e5).toISOString()}]}),{triage:true},'it tries again after a day');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/run\.screenEnough\|\|\/\\\[WARPSPEED_ISSUE\\\]\\s\*\\\{\/\.test\(run\.output\|\|''\)\?liveShortlist/,'issues the agent reported one by one count when the final list is missing');
+});
