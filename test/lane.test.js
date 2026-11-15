@@ -17,7 +17,7 @@ test('a repository is the own lane when the account owns or maintains it',()=>{
  assert.equal(laneOf({repo:'org/ts-mono',login:'deepujain',role:'admin'}),'own');
  assert.equal(laneOf({repo:'NVIDIA/NemoClaw',login:'deepujain',role:''}),'upstream');
  assert.deepEqual(laneConfig({lane:{own:{auto:true}}}).own,{auto:true,rfrPerDay:20,open:10});
- assert.equal(laneConfig({}).own.auto,false,'auto launch is off until turned on');
+ assert.equal(laneConfig({lane:{own:{auto:false}}}).own.auto,false,'a project file can still turn it off');
 });
 
 test('ready today counts each PR once whose Goal reached ready for review since midnight',()=>{
@@ -53,7 +53,8 @@ test('the factory checks lane settings, and the server ticks the own lane and re
  assert.deepEqual(checkFactory({version:1,lane:{own:{auto:'yes',open:0,x:1},upstream:{rfrPerDay:9999,exclude:'kubernetes'}}}),['lane.own.x: unknown key','lane.own.auto: true or false','lane.own.open: a whole number from 1 to 100','lane.upstream.rfrPerDay: a whole number from 1 to 500','lane.upstream.exclude: a list of owners or owner/repo names']);
  const shipped=JSON.parse(read('factory/default.json')).lane;
  assert.equal(shipped.own.auto,true,'on for the repos the account owns or maintains');
- assert.deepEqual(shipped.upstream,{auto:true,rfrPerDay:5,quickOnly:true,exclude:['kubernetes','kubernetes-sigs']});
+ assert.deepEqual(laneConfig({lane:shipped}).upstream,{auto:true,rfrPerDay:5,quickOnly:true,exclude:['kubernetes','kubernetes-sigs']},'every contributed repository launches quick wins');
+ assert.equal(laneConfig({}).own.auto&&laneConfig({}).upstream.auto,true,'auto launch is on with no settings at all');
  const server=read('server.js'),app=read('public/app.js');
  assert.match(server,/free:maxAgents\(\)-1-processes\.size/);
  assert.match(server,/issueTask:'implement',issueUrls:\[next\.launch\],publish:true,merge:false/);
