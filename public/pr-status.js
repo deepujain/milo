@@ -203,6 +203,8 @@ const READINESS_STEPS={
    if(e2e?.state==='passed'&&(Date.parse(e2e.at||0)||0)>judged)return {owner:'You',label:`Rerun ${who}`,detail:`${r.detail} The E2E dispatched for this head passed after ${who} ran, so ${who} is rerun on this head to judge with it.`,action:null};
    // A Repair on this head already found nothing it can change or run to cover it, so another one would only end the same way.
    const tried=currentAgentNext(pr);
+   const asked=(pr?.reviewRequests||[]).map(q=>q?.login||q?.name||q?.slug).filter(Boolean);
+   if(tried?.next==='wait-maintainer'&&asked.length)return {owner:'Reviewers',label:'Reviewers judge the uncovered E2E',detail:`${r.detail} A Repair on this head found no change or test it can run to cover it: ${tried.reason} ${asked.join(', ')} ${asked.length>1?'are':'is'} asked to review.`,action:null};
    if(tried?.next==='wait-maintainer')return {owner:'You',label:'Ask reviewers about the uncovered E2E',detail:`${r.detail} A Repair on this head found no change or test it can run to cover it: ${tried.reason} Reviewers decide it.`,action:'request-review'};
    return {owner:'You',label:`Clear ${who} E2E coverage`,detail:`${r.detail} Repair what its unresolved recommendations ask of this change.`,action:'repair'};}
   // A head CodeRabbit has not reviewed is Repair's to carry: its Goal asks CodeRabbit, waits for the review, and settles

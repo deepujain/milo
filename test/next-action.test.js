@@ -207,4 +207,8 @@ test('E2E coverage a Repair on this head found it cannot give is a question for 
  pr.agentNext={next:'wait-maintainer',owner:'maintainer',reason:'It needs a live DGX Spark turn this run cannot execute.',head:'h1',key:agentStateKey(pr),runId:'r',at:'2026-01-01'};
  const n=nextAction(pr);
  assert.equal(n.action,'request-review');assert.equal(n.label,'Ask reviewers about the uncovered E2E');assert.match(n.detail,/live DGX Spark turn[\s\S]*Reviewers decide it/);
+ pr.reviewRequests=[{login:'rsliter'},{login:'prekshivyas'}];
+ const asked=nextAction(pr);
+ assert.equal(asked.action,null,'reviewers already asked: nothing for you to press');
+ assert.equal(asked.owner,'Reviewers');assert.match(asked.detail,/rsliter, prekshivyas are asked to review/);
 });
