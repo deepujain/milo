@@ -3384,12 +3384,12 @@ function activityPage(){
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
  const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
- if(nudgeOn&&nudge)return `${pageHeader('Activity','Every PR agent Nudge started, and where it took the PR.')}
- <div class="activity-layout">${rail}${nudgeFeed(nudge)}</div>`;
  const agent=r=>{const q=runProjects(r)[0];
   return `<button type="button" class="agent-row${focus?.id===r.id?' is-on':''}" data-do="focusRun" data-id="${esc(r.id)}" aria-current="${focus?.id===r.id?'true':'false'}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
  const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
   <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${nudgeRow}${working.length?working.map(agent).join(''):nudgeRow?'':'<p class="hint">No agent is working now.</p>'}</section></aside>`;
+ if(nudgeOn&&nudge)return `${pageHeader('Activity','Every PR agent Nudge started, and where it took the PR.')}
+ <div class="activity-layout">${rail}${nudgeFeed(nudge)}</div>`;
  if(focus){const [label,tone]=runState(focus);
   return `${pageHeader('Activity',`What ${esc(agentName(focus))} is doing.`)}
  <div class="activity-layout">

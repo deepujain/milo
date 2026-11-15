@@ -31,3 +31,8 @@ test('each row switches Nudge for its own PR, and each project has one switch ab
  assert.match(server,/data\.pr==='string'&&typeof data\.prOn==='boolean'\)\{const e=m\.prs\[data\.pr\];if\(e\)\{if\(data\.prOn\)delete e\.off;else e\.off=true;/);
  assert.match(server,/e\.paused=Boolean\(m\.offRepos\?\.\[pr\.repo\]\|\|e\.off\);/,'a PR switched off stays off across checks');
 });
+
+test('the Activity page opens Nudge after its side rail exists',()=>{
+ const page=/function activityPage\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ assert.ok(page.indexOf('const rail=')<page.indexOf('${rail}${nudgeFeed(nudge)}'),'Nudge\'s feed reads the rail after it is built');
+});
