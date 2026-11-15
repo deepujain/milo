@@ -17,3 +17,9 @@ test('the page leaves the REST hour to agents: chips read no push history and no
   assert.doesNotMatch(app,/function roundBox\(pr\)\{[^\n]*\n[^\n]*lapsFor\(pr\)/,'a status chip does not pull the push history');
   assert.doesNotMatch(app,/c\.at>300000/,'no five-minute re-read of the timeline or findings');
 });
+
+test('a before and after test or evidence run that needs full access runs on Codex while Cursor keeps Run Everything off', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked\);/);
+  assert.match(server,/runAgent\(data\.agent\|\|\(hostRun\(spec\)\?'codex':undefined\)\)/);
+});
