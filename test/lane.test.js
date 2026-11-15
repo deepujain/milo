@@ -81,6 +81,14 @@ test('the upstream lane launches only quick wins, quickest first, within the pro
  const own=laneNext({...base,runs:[{...t,scope:['me/warpspeed'],issueShortlist:{issues:[{url:'a',status:'ready'},{url:'b',status:'ready',quick:{rounds:1}}]}}]});
  assert.deepEqual(own,{launch:'b',quick:1},'the own lane takes any ready issue, quick wins first');
  const server=read('server.js');
- assert.match(server,/sort\(\(a,b\)=>String\(lane\[a\.id\]\?\.startedAt\|\|''\)\.localeCompare/,'the project that started least recently goes first');
+ assert.match(server,/\|\|String\(lane\[a\.id\]\?\.startedAt\|\|''\)\.localeCompare/,'the project that started least recently goes first');
  assert.match(server,/laneConfig\(\(await loadFactory\(root,project\.id\)\)\.config\)\[kind\]/);
+});
+
+test('each lane pass reads every project, own lane first, and starts while slots last',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
+ assert.match(tick,/projects\.sort\(\(a,b\)=>\(kinds\.get\(a\.id\)==='own'\?0:1\)-\(kinds\.get\(b\.id\)==='own'\?0:1\)\|\|/,'own lane first, then least recently started');
+ assert.doesNotMatch(tick,/break;\n  \}/,'a start does not end the pass');
+ assert.match(tick,/free:maxAgents\(\)-1-processes\.size/,'each start is checked against the slots left');
 });

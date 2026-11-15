@@ -3111,9 +3111,13 @@ async function laneTick(){
   if(shuttingDown||activeBatch)return;
   let login='';try{login=await githubIdentity();}catch{return;}
   const lane=store.state.lane||={};
-  const projects=store.state.projects.filter(p=>!p.branchOf&&p.queueTracked!==false).sort((a,b)=>String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
+  const projects=store.state.projects.filter(p=>!p.branchOf&&p.queueTracked!==false);
+  const kinds=new Map();for(const p of projects)kinds.set(p.id,laneOf({repo:p.repo,login,role:await maintainerRole(p.repo).catch(()=>'')}));
+  // Every project is read on every pass; the own lane starts first, then the project that started longest ago, while slots last.
+  projects.sort((a,b)=>(kinds.get(a.id)==='own'?0:1)-(kinds.get(b.id)==='own'?0:1)||String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
   for(const project of projects){
-    const kind=laneOf({repo:project.repo,login,role:await maintainerRole(project.repo).catch(()=>'')});
+    if(shuttingDown)break;
+    const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
     const next=laneNext({project,lane:kind,cfg,runs:store.state.runs,prs:store.state.prs,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...next};
@@ -3123,7 +3127,6 @@ async function laneTick(){
       if(next.launch){await startCommand({command:'launch',target:project.id,issueTask:'implement',issueUrls:[next.launch],publish:true,merge:false},null,{projectReport:false});event('launch',`The ${kind==='own'?'own':'upstream'} lane launched ${next.quick?'quick win ':''}#${next.launch.split('/').pop()} in ${project.name}.`);}
       else await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[]},null,{projectReport:false});
     }catch(e){lane[project.id].error=e.message;}
-    break;
   }
   store.save();broadcast();
 }
