@@ -1483,7 +1483,7 @@ async function handoffTarget(dir,repo,branch){
  if((await gh(['api',`repos/${repo}`,'--jq','.permissions.push']).catch(()=>'')).trim()==='true')return {remote:'origin',head:branch};
  const login=you.github||await githubIdentity(),name=`${login}/${repo.split('/')[1]}`;
  let parent=(await gh(['api',`repos/${name}`,'--jq','.parent.full_name // ""']).catch(()=>'')).trim();
- if(!parent){await gh(['repo','fork',repo,'--clone=false','--remote=false']);parent=(await gh(['api',`repos/${name}`,'--jq','.parent.full_name // ""']).catch(()=>'')).trim();}
+ if(!parent){await gh(['repo','fork',repo,'--clone=false']);parent=(await gh(['api',`repos/${name}`,'--jq','.parent.full_name // ""']).catch(()=>'')).trim();}
  if(parent.toLowerCase()!==repo.toLowerCase())throw new Error(`${name} is not a fork of ${repo}, so Warp Speed has nowhere to push the branch.`);
  const origin=(await exec('git',['-C',dir,'remote','get-url','origin']).then(r=>r.stdout.trim(),()=>'')),remote=pushTarget(origin,repo,name);
  if(!remote)throw new Error(`origin in ${dir} is not ${repo}, so Warp Speed did not push the branch.`);

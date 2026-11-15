@@ -8,7 +8,7 @@ const publish=/async function publishHandoff\(run,spec\)\{[\s\S]*?\n\}\n/.exec(s
 test('a launch branch goes to the fork when the account cannot push to the repository',()=>{
  const target=/async function handoffTarget\(dir,repo,branch\)\{[\s\S]*?\n\}\n/.exec(server)[0];
  assert.match(target,/\.permissions\.push/,'the repository itself when the account can push');
- assert.match(target,/'repo','fork',repo,'--clone=false','--remote=false'/,'the fork is made on first use');
+ assert.match(target,/'repo','fork',repo,'--clone=false'/,'the fork is made on first use');
  assert.match(target,/head:`\$\{login\}:\$\{branch\}`/,'the PR is opened from owner:branch');
  assert.match(target,/pushTarget\(origin,repo,name\)/,'the fork URL takes the form origin has');
  assert.match(publish,/git\(h\.path,\['push',target\.remote,/);
