@@ -193,6 +193,7 @@ test('Nudge\'s charter is set: every open PR, always; ready for review, then hum
   assert.deepEqual(CHARTER,[
    'Nudge is the babysitter of every open PR, across every project, around the clock, every day of the year.',
    'Its goal for each PR, in order: carry it to ready for review (out of draft, every check passing); then push for human review, asking the reviewers politely once it has waited two days; then carry every round of review comments with a fresh Repair until the PR lands.',
+   'Every check, it audits each PR called ready for review against GitHub itself: every check green, the review gate passed on the current head, no open review thread (a minor one included), no requested change unanswered. A PR that misses any of these is not ready; it is stalled and gets a Repair.',
    'It has full authority to reach that goal and hands nobody a decision. Nobody has to nudge the nudger.',
    'Its reward: points when a nudge moves a stalled PR, more when it reaches ready for review, the most when it lands, less a point for every agent run it starts.',
    'Once a PR lands, Nudge\'s work on that PR is over.'
@@ -236,4 +237,14 @@ test('the Nudge table has the same Screenshot button as the Pull requests table'
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/data-do="nudgeShot" data-shot-hide title="Copy a picture of this table"/);
   assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-panel'\);if\(panel\)shoot\(t,panel,'Nudge','nudge'\);\}/);
+});
+
+test('Nudge audits a PR its Goal called ready: a red review gate or any open thread, a minor one included, is work', ()=>{
+  const h='a'.repeat(40),read=rows=>pr({readiness:{head:h,rows}});
+  const clean=classify({pr:read([{id:'gate:Advisor after CI',state:'passed'},{id:'findings',state:'passed'},{id:'human',state:'pending'}]),runs:[goal({kind:'rfr',reason:'green'})]});
+  assert.equal(clean.state,'waiting');
+  const minor=classify({pr:read([{id:'findings',name:'Open inline threads',state:'advisory',reason:'3 minor CodeRabbit threads still open.'}]),runs:[goal({kind:'rfr',reason:'green'})]});
+  assert.equal(minor.state,'stalled');assert.match(minor.reason,/3 minor CodeRabbit threads/);
+  const gate=classify({pr:read([{id:'gate:Advisor after CI',name:'Advisor after CI',state:'failed',reason:'E2E coverage unresolved'}]),runs:[goal({kind:'rfr',reason:'green'})]});
+  assert.equal(gate.state,'stalled');assert.match(gate.reason,/Advisor after CI: E2E coverage unresolved/);
 });
