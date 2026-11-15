@@ -31,3 +31,8 @@ test('a PR chip marks a saved test and its hover menu opens the result or the PR
   assert.match(app,/data-do="openTesting" data-id="\$\{esc\(pr\.id\)\}">\$\{icon\('camera'\)\}View test result<\/button>/);
   assert.match(app,/href="\$\{esc\(pr\.url\)\}" target="_blank" rel="noopener noreferrer">\$\{icon\('github'\)\}Open on GitHub<\/a>/);
 });
+
+test('a before and after test runs the product with the environment its CI E2E sets, notice acceptance included', ()=>{
+  const src=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
+  assert.match(src,/run it with the environment its own CI E2E jobs set: a non-interactive flag or a notice acceptance those jobs pass/);
+});
