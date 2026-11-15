@@ -1477,6 +1477,18 @@ async function prepareLaunch(run,spec,checkout,placed){
  run.handoff=out;store.save();broadcast();
  return out;
 }
+/* Where a new branch is pushed: the repository itself when the account can push to it, otherwise the account's fork,
+   made on first use, at the same host and URL form as origin. head is the --head gh pr create takes. */
+async function handoffTarget(dir,repo,branch){
+ if((await gh(['api',`repos/${repo}`,'--jq','.permissions.push']).catch(()=>'')).trim()==='true')return {remote:'origin',head:branch};
+ const login=you.github||await githubIdentity(),name=`${login}/${repo.split('/')[1]}`;
+ let parent=(await gh(['api',`repos/${name}`,'--jq','.parent.full_name // ""']).catch(()=>'')).trim();
+ if(!parent){await gh(['repo','fork',repo,'--clone=false','--remote=false']);parent=(await gh(['api',`repos/${name}`,'--jq','.parent.full_name // ""']).catch(()=>'')).trim();}
+ if(parent.toLowerCase()!==repo.toLowerCase())throw new Error(`${name} is not a fork of ${repo}, so Warp Speed has nowhere to push the branch.`);
+ const origin=(await exec('git',['-C',dir,'remote','get-url','origin']).then(r=>r.stdout.trim(),()=>'')),remote=pushTarget(origin,repo,name);
+ if(!remote)throw new Error(`origin in ${dir} is not ${repo}, so Warp Speed did not push the branch.`);
+ return {remote,head:`${login}:${branch}`,fork:name};
+}
 /* Publishes what a Cursor launch left: a clean, signed branch ahead of its base with the PR text written. A PR already
    open for the branch is updated, not duplicated. The issue then names the PR, so the launch carries it on as a Goal. */
 async function publishHandoff(run,spec){
@@ -1519,8 +1531,9 @@ async function publishHandoff(run,spec){
      if(failed.length){fail(`The preflight failed for #${h.number}, so nothing was pushed: ${failed.map(f=>f.name).join(', ')}.`,failed.map(f=>`${f.name}: ${f.command}\n${f.output}`).join('\n\n'));continue;}
     }
    }
-   say(`Warp Speed is pushing ${h.branch} (${commits.length} signed commit${commits.length>1?'s':''}) with the repository's hooks.`);
-   const push=()=>git(h.path,['push','origin',`HEAD:refs/heads/${h.branch}`],45*60000);
+   const target=await handoffTarget(h.path,repo,h.branch);
+   say(`Warp Speed is pushing ${h.branch} (${commits.length} signed commit${commits.length>1?'s':''}) ${target.fork?`to the fork ${target.fork} `:''}with the repository's hooks.`);
+   const push=()=>git(h.path,['push',target.remote,`HEAD:refs/heads/${h.branch}`],45*60000);
    try{await push();}
    catch(e){
     const text=`${e.stdout||''}\n${e.stderr||e.message||e}`,missing=missingModules(text),checkout=h.checkout||await git(h.path,['rev-parse','--path-format=absolute','--git-common-dir']).then(dirname,()=>'');
@@ -1532,7 +1545,7 @@ async function publishHandoff(run,spec){
    const open=JSON.parse(await gh(['pr','list','-R',repo,'--head',h.branch,'--state','open','--json','number']).catch(()=>'[]'));
    let number=open[0]?.number;
    if(!number){const bodyFile=`${h.prFile}.body`;await writeFile(bodyFile,body+'\n');
-    try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,'--draft','--base',h.base,'--head',h.branch,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
+    try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,'--draft','--base',h.base,'--head',target.head,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
    if(!number){say(`GitHub did not return a PR for ${h.branch}.`);continue;}
    {const sha=await git(h.path,['rev-parse','HEAD']).catch(()=>'');if(sha)Object.assign(evidenceFor(run,sha),{pushed:new Date().toISOString(),pr:number,repo});}
    const issue=(run.issueShortlist?.issues||[]).find(i=>i.url===h.issue);
