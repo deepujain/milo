@@ -1418,6 +1418,7 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-pick.idle .gem-dot{opacity:.55}
 .jl-pick.idle:not(.on) b{font-weight:560}
 .jl-pick-wrap{position:relative;display:inline-flex}
+.jl:has(.jl-pick-wrap:hover),.jl:has(.jl-pick-wrap:focus-within){position:relative;z-index:30}
 .jl-test{display:inline-flex;color:var(--muted)}
 .jl-test svg{width:13px;height:13px}
 .jl-test.done{color:var(--emerald,#10b981)}
