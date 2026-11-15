@@ -6228,7 +6228,16 @@ const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').
 const MOTION_TONE={ruby:'red',emerald:'green',amethyst:'purple',topaz:'amber',sapphire:'blue'};
 // Who acts next, one value per group the PRs fall into.
 const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:'Others'};
-const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['status','Status'],['time','Duration'],['next','Next']];
+const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['status','Status'],['time','Duration'],['test','Testing'],['next','Next']];
+/* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
+function testCell(pr){
+ if(pr.issue||pr.state!=='OPEN'||pr.watch||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
+ if(evidenceRun(pr))return {rank:3,html:`<span class="mc-test run" title="Before and after test running">${icon('camera')}Testing…</span>`};
+ const t=testingFor(pr),n=t?.images?.length||0;
+ if(n||t?.comment)return {rank:2,html:`<button type="button" class="link-button mc-test done" data-do="openTesting" data-id="${esc(pr.id)}" title="${esc(`Test result saved${n?`: ${plural(n,'picture')}`:''}${t.comment?' and a comment':''}`)}">${icon('camera')}View</button>`};
+ if(t?.problem)return {rank:1,html:`<button type="button" class="link-button mc-test none" data-do="openTesting" data-id="${esc(pr.id)}" title="Tested, no pictures. Open to see why.">${icon('camera')}No pictures</button>`};
+ return {rank:0,html:pr.isDraft?'<span class="mc-none">–</span>':`<button type="button" class="link-button mc-test start" data-do="runEvidence" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Run the scenario the PR changes on its base and on its head and save the pictures and a comment. Nothing is posted.">${icon('camera')}Start testing</button>`};
+}
 /* One set of columns for every open PR. Only one round runs at a time, so it has one status: where its journey stands and
    how that station is doing. The round number carries how the round ended. keys are what each column sorts by. */
 function prColumns(pr,gid,order){
@@ -6242,13 +6251,14 @@ function prColumns(pr,gid,order){
  // The station is the one the status is about: the first that failed, else where the journey stands.
  const st=f?failedStations(f)[0]??f.station:-1,at=f&&JOURNEY_STATIONS[st],said=f?stationStatus(f):'',status=at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
  const end2=box&&!live?Date.parse(run.finishedAt||run.updatedAt):Date.now(),took=box?end2-Date.parse(last.a):-1;
- const none='<span class="mc-none">–</span>',nx=prNext(pr);
+ const none='<span class="mc-none">–</span>',nx=prNext(pr),tc=testCell(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
- return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:status||'',time:took,next:order},html:`<div class="motion-cells">
+ return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:status||'',time:took,test:tc.rank,next:order},html:`<div class="motion-cells">
   <div class="mc mc-no" data-k="Round">${no}</div>
   <div class="mc mc-station" data-k="Station">${at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none}</div>
   <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),/\bfailed\b/i.test(status)?'red':MOTION_TONE[f.tone]||'muted'):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
   <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
+  <div class="mc mc-test-col" data-k="Testing">${tc.html}</div>
   <div class="mc mc-next" data-k="Next"><span title="${esc(nx.detail||'')}">${esc(gid==='motion'&&!nx.running&&nx.owner==='CI'?'GitHub':PR_NEXT_COL[gid]||'–')}</span>${nextActs(pr,nx)}</div>
  </div>`};
 }
