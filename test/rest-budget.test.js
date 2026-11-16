@@ -36,3 +36,68 @@ test('a before and after test runs the product with the environment its CI E2E s
   const src=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
   assert.match(src,/run it with the environment its own CI E2E jobs set: a non-interactive flag or a notice acceptance those jobs pass/);
 });
+
+test('a PR with no code work left gets its before and after test once per head, two at a time, on its own', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const AUTO_TESTS_AT_ONCE = 2;/);
+  assert.match(server,/if \(pr\.autoTest\?\.head === pr\.headRefOid\) continue;/,'once per head');
+  assert.match(server,/e\?\.state === 'waiting' && \['reviewers', 'maintainer'\]\.includes\(e\.owner\)/,'waiting only on people');
+  assert.match(server,/setInterval\(\(\) => \{ void autoTest\(\); \}, 5 \* 60000\)/);
+});
+
+test('the Testing column marks a PR whose before and after pictures are posted on it', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const testPosted=pr=>/);
+  assert.match(app,/const half=c\.pictures<2/,'one picture is marked as half posted');
+  assert.match(app,/class="mc-posted\$\{half\?' half':''\}"/);
+});
+
+test('a test installs a missing pinned tool and blames its own sandbox, not the machine, for a refused socket', ()=>{
+  const cmd=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(cmd,/Only the operating system, the CPU architecture or a GPU make a machine unable\./);
+  assert.match(cmd,/your own sandbox is blocking it, not the machine/);
+  assert.match(app,/cursorWriteBlocked&&\{agent:'codex'\}/,'Start testing goes to Codex while Cursor is sandboxed');
+});
+
+test('the open-PR sync rereads comments only for PRs GitHub updated since their comments were read', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/export const commentsStale=\(pr,row\)=>!pr\.commentsAt\|\|/);
+  assert.match(server,/talked\.slice\(0,COMMENT_READS_PER_SYNC\)/);
+  assert.match(server,/commentsAt: result\.updatedAt/,'a full reload records when its comments were read');
+});
+
+test('one refused ssh holds Brev tests back for three days, not for good', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/Date\.now\(\)-Date\.parse\(r\.brev\.readyAt\)<SSH_REFUSED_MS/);
+});
+
+test('a Goal commits and pushes only its own PR worktrees and stops after three identical local rounds', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/if\(!await mine\(d\)\)continue;/);
+  assert.match(server,/names=new Set\(\[`pr-\$\{pr\.number\}`,\.\.\.linkedIssues\(pr\)/);
+  assert.match(server,/sameLocalRounds\(run\.goal\.rounds,sig\)>=LOCAL_REPEAT_MAX/);
+});
+
+test('a before and after test never installs git hooks in its worktrees', ()=>{
+  const cmd=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
+  assert.match(cmd,/A worktree shares its checkout's git hooks, so never install hooks there/);
+});
+
+test('a long source build is done once and the other side rebuilds incrementally in the same tree', ()=>{
+  const cmd=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
+  assert.match(cmd,/build only one side in full, never two at once/);
+});
+
+test('a before and after test a restart cuts off resumes in the same agent conversation, keeping what it built', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/if \(run\.intent === 'testing' && run\.threadId && !run\.brev && !run\.gpu\) \{ run\.resumeTest = true;/);
+  assert.match(server,/data\.continueTest\?store\.state\.runs\.find\(r=>r\.id===data\.continueTest&&r\.resumeTest/);
+  assert.match(server,/const continued=data\.continueTest&&run\.threadId\?agentResumeCommand\(/);
+  assert.match(server,/setTimeout\(\(\) => \{ adoptCutTests\(\); void resumeTests\(\); \}, 9000\)/);
+});
+
+test('a test the turn time limit cut off carries on once in its conversation', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/\^\(Local service stopped\|The agent turn ran for\)/);
+  assert.match(server,/setInterval\(\(\) => \{ adoptCutTests\(\); void resumeTests\(\); \}, GOAL_POLL_MS\)/);
+});

@@ -341,6 +341,29 @@ export function answerReply(pr,logins){
  return c?{url:c.url||'',at:c.createdAt}:null;
 }
 const askedOf=pr=>[...new Set((pr.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];
+/* Reviewers are asked only once the PR reached ready for review on its head: open, out of draft, its readiness a
+   handoff on this exact head, and no change request still unanswered. Empty when it may ask; otherwise why not. */
+export function reviewGate(pr){
+ if(pr?.state&&pr.state!=='OPEN')return 'This PR is not open.';
+ if(pr?.isDraft)return 'Still a draft: mark it ready for review first.';
+ const r=pr?.readiness;
+ if(!r||!pr.headRefOid||r.head!==pr.headRefOid)return 'Readiness has not been read on this head yet.';
+ if(r.state!=='handoff')return `Not ready for review yet. ${r.detail||r.label||''}`.trim();
+ if(r.rereview&&!r.replied)return 'Changes were requested on an earlier commit: answer them before asking for review.';
+ return '';
+}
+const LOGIN=/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/,BOT=/\[bot\]$|-bot$/i;
+/* Who to ask on a PR: GitHub's suggestions for it first, then the most active recent approvers, leaving out the author,
+   bots and anyone already asked or who approved, up to two people asked in all (fill false lists every candidate). A
+   configured list counts only when neither source names anyone. */
+export function recommendReviewers({pr,suggested=[],recent=[],configured=[],max=2,fill=true}){
+ const login=r=>String(typeof r==='string'?r:r?.login||'').trim().replace(/^@/,'');
+ const asked=askedOf(pr||{});
+ const skip=new Set([login(pr?.author),...asked,...(pr?.reviews||[]).filter(r=>r?.state==='APPROVED').map(r=>login(r.author))].map(l=>l.toLowerCase()).filter(Boolean));
+ const pick=list=>{const out=[];for(const l of (list||[]).map(login))if(LOGIN.test(l)&&!BOT.test(l)&&!skip.has(l.toLowerCase())&&!out.some(o=>o.toLowerCase()===l.toLowerCase()))out.push(l);return out;};
+ const found=pick([...(suggested||[]),...(recent||[])]);
+ return (found.length?found:pick(configured)).slice(0,fill?Math.max(0,max-asked.length):max);
+}
 function humanRow(pr,facts){
  const d=pr.reviewDecision,asked=(pr.reviewRequests||[]).map(r=>r.login||r.name||r.slug).filter(Boolean);
  const state=d==='APPROVED'?'passed':d==='CHANGES_REQUESTED'?'failed':'pending';
@@ -349,7 +372,7 @@ function humanRow(pr,facts){
  const suggested=state==='pending'&&!asked.length?(fromGitHub.length?fromGitHub:(facts.recentReviewers||[]).filter(r=>r.login!==pr.author?.login)).slice(0,3):[];
  const hint=!suggested.length?'':fromGitHub.length?` GitHub suggests: ${suggested.map(r=>r.login).join(', ')}.`:` Most active approvers on PRs merged in the last 7 days: ${suggested.map(r=>`${r.login} (${r.approvals})`).join(', ')}.`;
  const who=changers(pr);
- return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),suggestedBy:fromGitHub.length?'github':'recent',...(state==='failed'?{changers:who}:{}),
+ return {id:'human',name:'Human review',kind:'human',applicability:'required',draft:'none',after:'merge',state,suggested:suggested.map(r=>r.login),suggestedBy:fromGitHub.length?'github':'recent',recommended:recommendReviewers({pr,suggested:facts.githubSuggested,recent:facts.recentReviewers,max:6,fill:false}),...(state==='failed'?{changers:who}:{}),
   reason:state==='passed'?'Approved.':state==='failed'?`Changes requested${who.length?` by ${who.join(', ')}`:''}.${who.some(l=>asked.includes(l))?' Re-review requested.':''}`:asked.length?`Requested from ${asked.join(', ')}.`:pr.isDraft?`Starts after promotion. Reviewer requests are a separate step.${hint}`:`No reviewer requested yet.${hint}`};
 }
 

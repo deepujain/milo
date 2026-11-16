@@ -77,5 +77,5 @@ test('a Goal commits a repair the agent staged because the hooks cannot run in i
   assert.match(fn,/const msgFile=commitFileFor\(d\);\s*if\(existsSync\(msgFile\)&&await git\(d,\['diff','--cached','--name-only'\]\)/);
   assert.match(fn,/exec\('git',\['-C',d,'commit','-S','-F',msgFile\]/,'signed, every hook running');
   assert.match(fn,/return \{pushFailed:\{commit:before,output\}\};/,'a hook rejection goes back to the agent');
-  assert.ok(fn.indexOf("'commit','-S','-F',msgFile")<fn.indexOf("'merge-base','--is-ancestor',pr.headRefOid,'HEAD'"),'it commits before the push checks read HEAD');
+  assert.ok(fn.indexOf("'commit','-S','-F',msgFile")<fn.lastIndexOf("'merge-base','--is-ancestor',pr.headRefOid,'HEAD'"),'it commits before the push checks read HEAD');
 });

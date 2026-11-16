@@ -32,7 +32,10 @@ test('each row switches Nudge for its own PR, and each project has one switch ab
  assert.match(server,/e\.paused=Boolean\(m\.offRepos\?\.\[pr\.repo\]\|\|e\.off\);/,'a PR switched off stays off across checks');
 });
 
-test('the Activity page opens Nudge after its side rail exists',()=>{
+test('Nudge points live on one board on the Nudge page, and Activity opens it',()=>{
  const page=/function activityPage\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.ok(page.indexOf('const rail=')<page.indexOf('${rail}${nudgeFeed(nudge)}'),'Nudge\'s feed reads the rail after it is built');
+ assert.match(page,/data-do="nav" data-page="nudge" title="Open Nudge and its points"/);
+ assert.doesNotMatch(app,/nudgeFeed/,'no second scoreboard in Activity');
+ assert.match(app,/\$\{nudgeBoard\(m,p\)\}\$\{drafts\}/,'the board heads the Nudge page');
+ assert.doesNotMatch(app,/win\$\{m\.wins>1/,'points are the one reward: no separate win count');
 });

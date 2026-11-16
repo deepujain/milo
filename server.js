@@ -65,9 +65,9 @@ import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,READY_TARGET,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
-import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads } from './lib/readiness-facts.js';
+import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
-import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature } from './public/readiness.js';
+import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature, reviewGate, recommendReviewers } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -181,7 +181,17 @@ const liveCache = { at:0, items:[], pending:null };
 const liveStatus = createLiveStatus({ gh:args=>gh(args), stale:true, onUpdate:items=>applyLiveStatus(items) });
 const mergedReceipts = createMergedReceipts({ gh:args=>gh(args) });
 const evidenceMemo = memo({ ttl:60000 }), connectionMemo = memo({ ttl:60000 }), explainMemo = memo({ ttl:120000 });
-const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 });
+const factsMemo = memo({ ttl:60000 }), workflowMemo = memo({ ttl:1800000 }), reviewerMemo = memo({ ttl:21600000 }), suggestMemo = memo({ ttl:21600000 });
+const suggestedFor = (g,pr) => suggestMemo(`${pr.repo}#${pr.number}@${pr.headRefOid}`, () => githubSuggested(g,pr));
+// The reviewers a repository's review rule lists, else the ones saved for it: asked only when nothing is recommended.
+const configuredReviewers = repo => (store.state.schedules||[]).find(s=>s.kind==='review'&&!s.paused&&String(repoProject(repo)?.id||'')===s.projectId)?.reviewers || store.state.settings?.reviewers?.[String(repo).toLowerCase()] || [];
+/* The reviewers Warp Speed asks on a PR, none before it is ready for review on its head. Throws when GitHub cannot be
+   read, so nobody is asked on a guess. */
+async function recommendFor(pr,configured=configuredReviewers(pr.repo)){
+  if(reviewGate(pr))return [];
+  const [suggested,recent]=await Promise.all([suggestedFor(gh,pr),reviewerMemo(pr.repo,()=>recentReviewers(gh,pr.repo))]);
+  return recommendReviewers({pr,suggested,recent,configured});
+}
 const defaultBranchMemo = memo({ ttl:21600000 }), parentMemo = memo({ ttl:600000 }), lapsMemo = memo({ ttl:300000 }), findingsMemo = memo({ ttl:300000 });
 /* A PR based on another open PR's branch is stacked: it cannot land, and often cannot be published, before its parent.
    Only same-repository branches count, since a fork's branch name says nothing about this repository's PRs. */
@@ -313,7 +323,9 @@ const issueQaCache=new Map();
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
 // carries a changelog entry, and whether it is behind its base.
-async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, refPRs: await refPRs(pr.repo, result), dependsOn: keptDependency(pr, result), summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+const COMMENT_READS_PER_SYNC=10;
+export const commentsStale=(pr,row)=>!pr.commentsAt||(Date.parse(row.updatedAt||0)||0)>(Date.parse(pr.commentsAt)||0);
+async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, commentsAt: result.updatedAt, refPRs: await refPRs(pr.repo, result), dependsOn: keptDependency(pr, result), summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
 // GitHub writes an issue and a pull request the same way, #number, so each one a description names is looked up once.
 const refKinds = new Map();
 async function refPRs(repo, result) {
@@ -560,12 +572,15 @@ async function syncProject(project) {
       try{const full=JSON.parse(await gh(['pr','view',String(r.number),'-R',project.repo,'--json','statusCheckRollup']));if(Array.isArray(full.statusCheckRollup))r.statusCheckRollup=full.statusCheckRollup;}catch{}
     }));
     const observedAt=new Date().toISOString();
-    const seen=new Set();
+    const seen=new Set(),talked=[];
     for(const row of rows){
       const existing=store.state.prs.find(p=>p.url===row.url);seen.add(row.url);
       const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null,maintainer:role||undefined};
       if(existing)Object.assign(existing,pr);else store.state.prs.push(pr);
+      if(commentsStale(existing||pr,row))talked.push(existing||pr);
     }
+    // The list leaves out comments, so a PR GitHub updated since its comments were read rereads only those.
+    for(const pr of talked.slice(0,COMMENT_READS_PER_SYNC)){try{const c=JSON.parse(await gh(['pr','view',String(pr.number),'-R',project.repo,'--json','comments']));if(Array.isArray(c.comments)){pr.comments=c.comments;pr.commentsAt=pr.updatedAt;}}catch{}}
     try{
       const open=store.state.prs.filter(p=>seen.has(p.url));
       const parents=await issueParents(gh,project.repo,open.flatMap(p=>linkedIssues(p).map(i=>i.number)));
@@ -928,7 +943,9 @@ async function brevDelete(name){
  const deleting=exec('brev',['delete',name],{timeout:180000});deleting.child?.stdin?.end();await deleting;
 }
 // An agent whose own approval refused ssh to a ready box is refused the same way next time; no box is started for it again.
-const sshRefused=agent=>agent==='cursor'||store.state.runs.some(r=>r.agent===agent&&r.brev?.readyAt&&Object.values(r.prNext||{}).some(e=>e?.outcome==='tooling'&&/\bssh\b/i.test(e.reason||'')));
+// An agent's approval review judges each command, so one refused ssh holds Brev back for a few days, not for good.
+const SSH_REFUSED_MS=3*864e5;
+const sshRefused=agent=>agent==='cursor'||store.state.runs.some(r=>r.agent===agent&&r.brev?.readyAt&&Date.now()-Date.parse(r.brev.readyAt)<SSH_REFUSED_MS&&Object.values(r.prNext||{}).some(e=>e?.outcome==='tooling'&&/\bssh\b/i.test(e.reason||'')));
 async function brevDown(run){
  if(!run.brev?.name||run.brev.deletedAt)return;
  let last;
@@ -1003,7 +1020,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(batchId===null&&processes.size>=maxAgents())throw busyError(agentLimitMessage());
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  // A Goal that was waiting on GitHub when Warp Speed restarted carries on in the same run.
- const waited=data.continueGoal?store.state.runs.find(r=>r.id===data.continueGoal&&r.resumeGoal):null,waitedNext=waited?.prNext;
+ // A before and after test a restart cut off carries on in the same run and agent conversation, keeping what it built.
+ const waited=data.continueGoal?store.state.runs.find(r=>r.id===data.continueGoal&&r.resumeGoal):data.continueTest?store.state.runs.find(r=>r.id===data.continueTest&&r.resumeTest&&r.intent==='testing'):null,waitedNext=waited?.prNext;
  if(data.resumeRunId){
   const project=store.state.projects.find(p=>p.id===data.target);
   if(!previous||previous.abandonedAt||previous.issueTask!=='implement'||previous.status==='running'||!previous.issueUrls?.length||previous.scope?.length!==1||previous.scope[0]!==project?.repo)throw new Error('Choose a finished contribution run in this project.');
@@ -1048,7 +1066,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw shuttingDown?new Error('Warp Speed is shutting down.'):busyError(agentLimitMessage());
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
- const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined});
+ const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined});
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(data.agent||(hostRun(spec)?'codex':undefined));
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -1248,7 +1266,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const first=spec.command==='goal'&&spec.prs.length===1&&!kept?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
    const direct=first?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
-   const continued=carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')}):cmd;
+   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')}):cmd;
    const code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(run.status==='stopped')return;
    run.exitCode=code;
@@ -1570,6 +1588,8 @@ async function publishHandoff(run,spec){
    fix while such a commit sits unpushed is covered too. Only a clean checkout whose commit fast-forwards the PR's own
    branch as GitHub has it is pushed, each commit at most twice; a hook that fails there fails as it would for the user. */
 const preflightEvidence=(plan,failed,skipped)=>{const out=new Set([...failed,...skipped].map(c=>c.name));return {passed:plan.filter(c=>!out.has(c.name)).map(c=>c.name),failed:failed.map(c=>c.name),skipped:skipped.map(c=>c.name)};};
+const LOCAL_REPEAT_MAX=3;
+const sameLocalRounds=(rounds=[],sig)=>{let n=0;for(let i=rounds.length-1;i>=0&&rounds[i].local&&rounds[i].signature===sig;i--)n++;return n;};
 async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,stopped=()=>false}={}){
   const entry=run.prNext?.[pr.number];
   if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
@@ -1579,8 +1599,12 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   let headRepo='',own=false;try{headRepo=await headRepoOf(pr,run.goal);own=ownFork(pr.repo,headRepo,await githubIdentity());}catch{}
   const trees=[...dirs||[]];
   for(const d of dirs||[])try{trees.push(...parseWorktrees(await git(d,['worktree','list','--porcelain'])).map(w=>w.path));}catch{}
+  // Worktrees of one checkout hold other PRs' repairs too: only this PR's own are committed or pushed.
+  const names=new Set([`pr-${pr.number}`,...linkedIssues(pr).map(i=>`issue-${i.number}`)]);
+  const mine=async d=>names.has(basename(d))||await git(d,['rev-parse','--abbrev-ref','HEAD']).then(b=>b===pr.headRefName,()=>false)||await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']).then(()=>true,()=>false);
   for(const d of [...new Set(trees)]){
     let head,remote,rebased=false;
+    if(!await mine(d))continue;
     // A repair the hooks could not commit in the sandbox waits staged, with its message beside the worktree; it commits here.
     const msgFile=commitFileFor(d);
     if(existsSync(msgFile)&&await git(d,['diff','--cached','--name-only']).catch(()=>'')){
@@ -1906,7 +1930,12 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){
    if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
-   const lw=routedWorker(worker,factory,'local');run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:`local ${local.pushFailed?'push':local.preflight?'preflight':local.tests?'tests':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`,local:true,route:lw.route,at:new Date().toISOString()});
+   const lw=routedWorker(worker,factory,'local'),sig=`local ${local.pushFailed?'push':local.preflight?'preflight':local.tests?'tests':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`;
+   if(sameLocalRounds(run.goal.rounds,sig)>=LOCAL_REPEAT_MAX){
+    run.goal.state='done';run.goal.end={kind:'blocked',reason:`The same local step (${sig}) failed ${LOCAL_REPEAT_MAX} rounds in a row, so the Goal stopped instead of asking the agent again.${local.pushFailed?.output?` Last output: ${String(local.pushFailed.output).split('\n').filter(Boolean).at(-1)?.slice(0,200)||''}`:''}`,head:pr.headRefOid};
+    finalizeGoalReport(run,pr);addProgress(run,'result',run.goal.end.reason);store.save();broadcast();return;
+   }
+   run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:sig,local:true,route:lw.route,at:new Date().toISOString()});
    run.goal.state='working';store.save();broadcast();
    const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.preflight?preflightMessage({commit:local.commit,...local.preflight}):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,max:cap,message,local:true});
    appendRunLog(dataDir,run.id,'prompt',prompt);
@@ -2400,6 +2429,7 @@ const server = http.createServer(async(req,res)=>{
       if(pr.isDraft&&data.commentOnly!==true)return json(res,409,{error:'Mark the PR ready for review before requesting reviewers.'});
       const reviewers=[...new Set((Array.isArray(data.reviewers)?data.reviewers:[]).map(r=>String(r).trim().replace(/^@/,'')))].filter(Boolean);
       const commentOnly=data.commentOnly===true;
+      if(!commentOnly){if(pr.readiness?.head!==pr.headRefOid)await liveReadiness(pr,true).catch(()=>{});const not=reviewGate(pr);if(not)return json(res,409,{error:not});}
       if(!commentOnly&&!reviewers.length)return json(res,400,{error:'Choose at least one reviewer.'});
       if(reviewers.some(r=>!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(r)))return json(res,400,{error:'Reviewer names must be GitHub logins.'});
       if(pr.author?.login&&reviewers.some(r=>r.toLowerCase()===pr.author.login.toLowerCase()))return json(res,400,{error:'The PR author cannot review their own PR.'});
@@ -2416,7 +2446,6 @@ const server = http.createServer(async(req,res)=>{
       if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
       const nudged=data.nudge===true&&store.state.monitor?.prs?.[pr.id];
       if(nudged&&comment){(nudged.pings||=[]).push({at:new Date().toISOString(),head:pr.headRefOid,reviewers:nudged.pingDraft?.reviewers||[],url:pr.url,text:comment,by:'you'});delete nudged.pingDraft;store.save();}
-      if(!commentOnly){(store.state.settings.reviewers||={})[pr.repo.toLowerCase()]=reviewers;store.save();}
       event(commentOnly?'handoff-comment':'review-requested',commentOnly?`Posted your handoff comment on #${pr.number}.`:`Review requested on #${pr.number} from ${reviewers.join(', ')}${comment?', with your handoff comment':''}.`,pr.id);
       return json(res,200,await liveReadiness(pr,false,{asked:commentOnly?[]:reviewers}));
     }
@@ -2930,7 +2959,7 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const defaultBranch=await branch;
   const view={...latest,...fresh,evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));
   const stacked=stackedParent(view).catch(()=>null);
-  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo))});
+  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo)),suggest:suggestedFor});
   const facts=part?(part.moved||only.facts?await loadFacts():await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts)):cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
   const key=agentStateKey(view);
@@ -2982,7 +3011,7 @@ async function peerReadiness(repo,number){
   if(tracked)return (await liveReadiness(tracked,true)).pr;
   return peerMemo(`${repo.toLowerCase()}#${number}`,async()=>{
     const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number});
-    const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r))})]);
+    const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r)),suggest:suggestedFor})]);
     const view={...fresh,evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(view)});
     const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
     return {...view,readiness:{...r.summary,head:r.head,rows,hooks:facts.hooks??null,at:new Date().toISOString()}};
@@ -3156,6 +3185,25 @@ async function laneTick(){
 setInterval(()=>{void laneTick().catch(()=>{});},LANE_EVERY_MS).unref();
 setTimeout(()=>{void laneTick().catch(()=>{});},90000).unref();
 setInterval(retryGitHub,3*60000).unref();
+const TEST_RESUME='Warp Speed restarted while you ran this before and after test, which stopped your last command. Your worktrees, build trees, logs and anything you saved are where you left them. First check what already finished (the build logs and their last step, the scenario output each side saved, the result folder) and continue from there: rerun an interrupted build in its same tree so it picks up where it stopped, and never redo a side that finished. Then complete the test exactly as the original task asked, ending with the same report and warpspeed-prs block.';
+async function resumeTests() {
+  for (const run of store.state.runs.filter(r => r.resumeTest && r.intent === 'testing' && r.status !== 'running')) {
+    if (shuttingDown) return;
+    const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
+    try { await startCommand({ command: 'repair', intent: 'testing', target, prIds: run.prIds, prUrls: '', publish: false, fullAccess: run.permissions?.fullAccess, workspace: '', direction: run.direction, continueTest: run.id }); }
+    catch (e) { if (shuttingDown) return; if (e.busy) continue; run.resumeTest = undefined; run.error = `The test could not carry on after Warp Speed restarted: ${e.message}`; store.save(); broadcast(); }
+  }
+}
+/* A test cut off in the last minutes resumes once in its conversation: by a stop from an older Warp Speed or a crash,
+   which did not mark it, or by the turn time limit, since a long source build outlasts one turn. */
+function adoptCutTests(){
+  const since=Date.now()-15*60000;
+  for(const r of store.state.runs.filter(r=>r.intent==='testing'&&['interrupted','failed'].includes(r.status)&&!r.resumeTest&&!r.resumeTestTried&&r.threadId&&!r.brev&&!r.gpu&&/^(Local service stopped|The agent turn ran for)/.test(String(r.error||''))&&(Date.parse(r.progress?.at(-1)?.at||0)||0)>=since))
+    Object.assign(r,{resumeTest:true,resumeTestTried:true,resumeNote:'Warp Speed restarted during this test. It carries on in the same conversation, keeping what it built.'});
+  store.save();
+}
+setTimeout(() => { adoptCutTests(); void resumeTests(); }, 9000).unref();
+setInterval(() => { adoptCutTests(); void resumeTests(); }, GOAL_POLL_MS).unref();
 async function resumeGoals() {
   for (const run of store.state.runs.filter(r => r.resumeGoal && r.status !== 'running')) {
     // A server already stopping again leaves the Goal for the next one to pick up.
@@ -3219,7 +3267,9 @@ async function reviewTick(rule){
  }
  const {ask,launch}=reviewSteps(rule,{prs:store.state.prs,runs:store.state.runs,repo:project.repo});
  for(const pr of ask){
-  const who=reviewersFor(rule,pr);if(!who.length){markFired(rule,pr.number);reviewNote(rule,{pr:pr.number,error:'The only reviewer listed is the PR author.'});continue;}
+  const not=reviewGate(pr);if(not){reviewNote(rule,{pr:pr.number,error:not,waiting:true});continue;}
+  let who;try{who=await recommendFor(pr,rule.reviewers);}catch(e){reviewNote(rule,{pr:pr.number,error:`Could not read the recommended reviewers: ${String(e.stderr||e.message).split('\n')[0].slice(0,200)}`,waiting:true});continue;}
+  if(!who.length){markFired(rule,pr.number);reviewNote(rule,{pr:pr.number,error:'Nobody to ask: GitHub suggests no one, nobody approved recently, and no listed reviewer is free.'});continue;}
   try{await gh(['pr','edit',String(pr.number),'-R',pr.repo,...who.flatMap(r=>['--add-reviewer',r])]);
    pr.reviewRequests=[...(pr.reviewRequests||[]),...who.map(login=>({__typename:'User',login}))];
    reviewNote(rule,{pr:pr.number,asked:who});event('review-requested',`Review requested on #${pr.number} from ${who.join(', ')}, by the project's review rule.`,pr.id);launch.push(pr);}
@@ -3421,6 +3471,32 @@ async function promoteGreenDrafts() {
 setInterval(() => { void carryOnGoals(); }, 120000).unref();
 setTimeout(() => { void carryOnGoals(); }, 20000).unref();
 setInterval(() => { void promoteGreenDrafts(); }, 120000).unref();
+/* A PR with no code work left (ready for review, or waiting only on maintainers or reviewers) gets its before and after
+   test without being asked, once per head, a few at a time. A test saved in the last day counts for the head it finds. */
+const AUTO_TESTS_AT_ONCE = 2;
+async function autoTest() {
+  if (shuttingDown) return;
+  const me = await githubIdentity().catch(() => ''), m = store.state.monitor?.prs || {}, now = Date.now();
+  const testing = r => r.intent === 'testing';
+  let running = store.state.runs.filter(r => testing(r) && ['running', 'queued'].includes(r.status)).length;
+  for (const pr of store.state.prs) {
+    if (running >= AUTO_TESTS_AT_ONCE) return;
+    if (pr.state !== 'OPEN' || pr.isDraft || pr.watch || pr.issue || !pr.headRefOid || !prProject(pr)) continue;
+    if (me && String(pr.author?.login || '').toLowerCase() !== me.toLowerCase()) continue;
+    if (pr.autoTest?.head === pr.headRefOid) continue;
+    const e = m[pr.id], ready = pr.readiness?.head === pr.headRefOid && pr.readiness?.state === 'handoff';
+    if (!ready && !(e?.state === 'waiting' && ['reviewers', 'maintainer'].includes(e.owner))) continue;
+    const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
+    if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
+    if (runs.some(r => testing(r) && now - Date.parse(r.finishedAt || 0) < 864e5)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), earlier: true }; store.save(); continue; }
+    try {
+      const run = await startCommand({ command: 'repair', intent: 'testing', target: prProject(pr).id, prIds: [pr.id], prUrls: '', publish: false, fullAccess: true, workspace: '' });
+      pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), runId: run.id }; running++; store.save();
+      event('testing', `Warp Speed started the before and after test of #${pr.number}: it has no code work left on ${pr.headRefOid.slice(0, 7)}.`, pr.id);
+    } catch { return; }
+  }
+}
+setInterval(() => { void autoTest(); }, 5 * 60000).unref();
 setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
 /* Nudge: a separate watcher over every open PR of yours that Warp Speed carries. carryOnGoals continues a Goal
    only for the stops it knows; Nudge reads every PR from outside its runs, and a stalled one gets a read-only
@@ -3528,8 +3604,9 @@ async function monitorReviewAction(m,pr,e,cls,d){
   const project=repoProject(pr.repo),quiet=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
   const comment=String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
   if(localReference(comment))throw new Error('Its note mentioned something only on this machine.');
+  const held=reviewGate(pr);if(held){monitorLog(m,`#${pr.number} is not ready for review, so Nudge asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
   const author=String(pr.author?.login||'').toLowerCase(),asked=(pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean);
-  const add=[...new Set((Array.isArray(d.reviewers)?d.reviewers:[]).map(r=>String(r).replace(/^@/,'').trim()))].filter(r=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(r)&&r.toLowerCase()!==author&&!asked.includes(r)).slice(0,3);
+  const add=(reviewGate(pr)?[]:await recommendFor(pr).catch(()=>[])).filter(r=>r.toLowerCase()!==author&&!asked.includes(r));
   if(add.length)await gh(['pr','edit',String(pr.number),'-R',pr.repo,...add.flatMap(r=>['--add-reviewer',r])]).catch(()=>{});
   const reviewers=[...asked,...add],at=new Date().toISOString();
   if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Nudge page.`,pr);}
@@ -3548,6 +3625,8 @@ async function monitorAskReview(m,pr,e,cls,now){
   if(own&&e.pingDraft?.head===pr.headRefOid)return;
   const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
   const ask=reviewPing({pr:live,entry:e,cls,now});if(!ask)return;
+  // Approving fork workflow runs is how CI goes green, so only that ask goes out before the PR is ready.
+  if(ask.kind!=='approval'&&reviewGate(live))return;
   const body=reviewPingComment({pr:live,...ask});
   if(ask.kind==='approval'&&/kubernetes|kubernetes-sigs/i.test(pr.repo))return;
   if(own){e.pingDraft={at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,text:body};monitorLog(m,`#${pr.number} has waited two days for review; your review request is drafted on the Nudge page.`,pr);store.save();broadcast();return;}
@@ -3573,7 +3652,7 @@ function shutdown() {
   shuttingDown = true;
   for (const [id, child] of processes) {
     const run = store.state.runs.find(r => r.id === id);
-    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Warp Speed restarted while Repair waited on GitHub; it carries on when Warp Speed starts.'; }
+    if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu) { run.resumeTest = true; run.resumeNote = 'Warp Speed restarted during this test. It carries on in the same conversation, keeping what it built.'; run.error = 'Warp Speed restarted during this test; it carries on when Warp Speed starts.'; } else if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Warp Speed restarted while Repair waited on GitHub; it carries on when Warp Speed starts.'; }
       // A Goal stopped mid-turn keeps its worktree and history, so it carries on rather than waiting for someone to restart it.
       else if (goalTurn(run)) { const turn = run.goal?.rounds?.at(-1); if (turn && !turn.ended) turn.interrupted = true; run.resumeGoal = true; run.direction = String(run.direction || '').includes('Warp Speed restarted during your last turn.') ? run.direction : `${run.direction ? `${run.direction} ` : ''}Warp Speed restarted during your last turn. Check git status in the PR worktree and the PR head first, keep any uncommitted work, and continue from there.`; run.error = 'Warp Speed restarted during an agent turn; Repair carries on when Warp Speed starts.'; } }
     child?.kill('SIGTERM');

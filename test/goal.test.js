@@ -800,3 +800,8 @@ test('a PR no tests ran on is never ready for review', async ()=>{
   assert.match(untested({headRefOid:'5644412b',labels:[],statusCheckRollup:[ok('EasyCLA'),{__typename:'StatusContext',context:'tide',state:'PENDING'}]}).reason,/only EasyCLA, tide reported/);
   assert.equal(untested({headRefOid:'a87dcb40',labels:[{name:'ok-to-test'}],statusCheckRollup:[ok('EasyCLA'),ok('pull-kubernetes-unit')]}),null);
 });
+
+test('a hand-back waiting for review does not wait on checks of a head that conflicts with its base', ()=>{
+  const src=readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8');
+  assert.match(src,/const busy=pr\?\.mergeable==='CONFLICTING'\?'':busyOn\(\);/);
+});

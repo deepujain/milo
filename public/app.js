@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
+import {reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -75,6 +75,7 @@ const ICONS={
  arrow:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
  send:'<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>',
  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+ trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
  gem:'<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>',
  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
@@ -288,6 +289,7 @@ let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:localStorage.getItem('warpspeed-project-sort')||'merged',
+ nudgePeriod:localStorage.getItem('warpspeed-nudge-period')||'week',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('warpspeed-hidden-projects')||'[]');}catch{return [];}})()),showHidden:false,
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
@@ -3327,8 +3329,8 @@ function decisionPanel(pr,p){
   <details class="report" data-key="dec-${esc(run.id)}" ${isOpen('dec-'+run.id)?'open':''}><summary>Findings</summary>${list('Evidence',d.evidence)}${list('Not blockers',d.notBlockers)}${actions}${who}${d.focus?`<h4>Review focus</h4><p>${esc(d.focus)}</p>`:d.comment&&d.decision!=='close'?`<h4>Handoff comment</h4><pre class="log">${esc(d.comment)}</pre>`:''}</details>
  </section>`;
 }
-// The reviewers the project's "Launch next issue" rule asks, for any line of the same repository.
-// Without a rule, the reviewers last saved or requested through Warp Speed for the repository.
+// The reviewers the project's "Launch next issue" rule lists, for any line of the same repository.
+// Without a rule, the reviewers saved for the repository. Asked only when nothing is recommended for the PR.
 const repoReviewers=repo=>(state.schedules||[]).find(s=>s.kind==='review'&&state.projects.find(p=>p.id===s.projectId)?.repo?.toLowerCase()===String(repo).toLowerCase())?.reviewers||state.settings?.reviewers?.[String(repo).toLowerCase()]||[];
 const projectReviewers=pr=>repoReviewers(pr.repo);
 // Repositories where GitHub refused this user's reviewer request, for this session.
@@ -3336,12 +3338,16 @@ const noReviewRights=new Set();
 function requestReviewDialog(id,prefill=null){
  const pr=state.prs.find(p=>p.id===id),x=readinessCache.get(id);if(!pr||!x?.rows)return;
  const denied=noReviewRights.has(pr.repo.toLowerCase());
- const ruled=prefill?.reviewers?.length?[]:projectReviewers(pr);
- const human=x.rows.find(r=>r.id==='human'),picked=prefill?.reviewers?.length?prefill.reviewers.map(r=>r.login):ruled,suggested=[...new Set([...picked,...(human?.suggested||[])])],asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
+ const human=x.rows.find(r=>r.id==='human'),asked=new Set((pr.reviewRequests||[]).map(r=>r.login).filter(Boolean));
+ // Recommended first (GitHub's suggestions, then recent approvers); the saved list only when nothing is recommended.
+ const rec=human?.recommended||[],ruled=rec.length?[]:projectReviewers(pr).filter(l=>l.toLowerCase()!==String(pr.author?.login||'').toLowerCase());
+ const pool=rec.length?rec:ruled,picked=pool.filter(l=>!asked.has(l)).slice(0,Math.max(0,2-asked.size));
+ const suggested=[...new Set([...pool,...(prefill?.reviewers||[]).map(r=>r.login).filter(Boolean)])];
+ const notReady=reviewGate({...pr,readiness:{...x.summary,head:x.head}});
  openModal(`<form id="request-review-form" class="dialog-form">
   <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Warp Speed requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
   <section class="dialog-section"><h3>Reviewers</h3>
-   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${(picked.length?picked.includes(l):i<2)&&!asked.has(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${(src=>picked.length?`Checked: ${ruled.length?"this project's review rule":'suggested by the decision'}. Others: ${src[0].toLowerCase()}${src.slice(1)}`:src)(human?.suggestedBy==='github'?'Suggested by GitHub for this PR.':'Most active approvers on PRs merged in the last 7 days.')}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
+   ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${picked.includes(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${rec.length?'Recommended for this PR: GitHub\'s suggestions first, then the most active approvers on PRs merged in the last 7 days.':'Nothing is recommended for this PR, so these are the reviewers saved for the project.'}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
    <label class="field-label" for="rr-extra">Other reviewers</label><input class="field" id="rr-extra" name="extra" placeholder="GitHub logins, separated by spaces">
   </section>
   <section class="dialog-section"><h3>Handoff comment</h3>
@@ -3349,8 +3355,9 @@ function requestReviewDialog(id,prefill=null){
    ${(comment=>`<textarea class="field rr-comment" name="comment" rows="14" aria-label="Handoff comment">${esc(comment)}</textarea>
    ${prefill?.focus&&!prefill.aiCommentsAllowed?'<p class="hint">This project does not allow AI-written comments, so the decision\'s focus note is left out. Add it yourself from the Findings if you want it.</p>':''}`)(handoffComment(pr,x,{focus:prefill?.aiCommentsAllowed?prefill.focus:''}))}
   </section>
+  ${notReady?`<p class="hint">Reviewers are requested once the PR is ready for review. ${esc(notReady)}</p>`:''}
   <p class="error-text" role="alert" data-form-error>${denied?'You cannot request reviewers on this repository. Post the comment instead.':''}</p>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button ${denied?'primary':'ghost'}" data-do="confirmRequestReview" data-comment-only="1" data-id="${esc(id)}" ${denied?'':'hidden'}>${icon('message')}Post comment only</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}" ${denied?'disabled':''}>${icon('eye')}Request review</button></footer>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button ${denied?'primary':'ghost'}" data-do="confirmRequestReview" data-comment-only="1" data-id="${esc(id)}" ${denied?'':'hidden'}>${icon('message')}Post comment only</button><button type="button" class="button primary" data-do="confirmRequestReview" data-id="${esc(id)}" ${denied||notReady?'disabled':''} ${notReady?`title="${esc(notReady)}"`:''}>${icon('eye')}Request review</button></footer>
  </form>`,{label:'dialog-title'});
 }
 function markReadyDialog(id){
@@ -3381,8 +3388,7 @@ function activityPage(){
  const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'run')} running">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
  const working=activeRuns().filter(r=>r.status==='running'),nudge=state.monitor;
  const watched=Object.values(nudge?.prs||{}).filter(e=>!e.done&&!e.paused).length;
- const nudgeOn=ui.activityAgent==='nudge';
- const nudgeRow=nudge?`<button type="button" class="agent-row${nudgeOn?' is-on':''}" data-do="focusRun" data-id="nudge" aria-current="${nudgeOn}" title="What Nudge did"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Nudge</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
+ const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Nudge and its points"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Nudge</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
  const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
@@ -3390,8 +3396,6 @@ function activityPage(){
   return `<button type="button" class="agent-row${focus?.id===r.id?' is-on':''}" data-do="focusRun" data-id="${esc(r.id)}" aria-current="${focus?.id===r.id?'true':'false'}" title="${esc(runTitle(r))}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('sparkles')}</span>`}<span class="agent-text"><span class="space-name">${esc(agentName(r))}</span><small><span class="agent-label">${gemDot('amethyst','pulse')}working</span>${esc(ACTIONS[runAction(r)]?.label||'Agent')} · ${esc(elapsed(r.startedAt))}</small></span></button>`;};
  const rail=`<aside class="activity-spaces panel"><nav aria-label="Projects"><h3>Projects</h3>${spaces.map(({q,t})=>space(q.id,projectLogo(q,'sm'),q.name,t,!focus&&p?.id===q.id)).join('')}</nav>
   <section class="activity-agents" aria-label="Agents working"><h3>Agents working${working.length?` <span class="count">${working.length}</span>`:''}</h3>${nudgeRow}${working.length?working.map(agent).join(''):nudgeRow?'':'<p class="hint">No agent is working now.</p>'}</section></aside>`;
- if(nudgeOn&&nudge)return `${pageHeader('Activity','Every PR agent Nudge started, and where it took the PR.')}
- <div class="activity-layout">${rail}${nudgeFeed(nudge)}</div>`;
  if(focus){const [label,tone]=runState(focus);
   return `${pageHeader('Activity',`What ${esc(agentName(focus))} is doing.`)}
  <div class="activity-layout">
@@ -3410,21 +3414,30 @@ const nudgeRfr=n=>Boolean(n.landed||n.outcome?.rfr||/^(Reached ready for review|
 // Same scoring as lib/monitor.js nudgeReward: 1 for moving a stalled PR, 3 more for ready for review, 5 more for landing,
 // less 1 for the agent run each nudge starts.
 const nudgePoints=n=>!n.outcome&&!n.landed?null:-1+(n.outcome?.win||n.landed?1:0)+(nudgeRfr(n)?3:0)+(n.landed?5:0);
-function nudgeFeed(m){
- const all=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.nudges||[]).filter(n=>n.runId).map(n=>({n,e,prId,pr:state.prs.find(p=>p.id===prId),run:state.runs.find(r=>r.id===n.runId)}))).sort((a,b)=>String(b.n.at).localeCompare(String(a.n.at)));
- const asks=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.pings||[]).map(n=>({n,e,pr:state.prs.find(p=>p.id===prId)})));
- const ask=x=>{const q=x.pr&&projectOf(x.pr);return {at:x.n.at,html:`<a class="nudge-item" href="${esc(x.n.url||x.e.url)}" target="_blank" rel="noopener">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.text||'Asked for review.')}</small></span><span class="nudge-side">${badge('Asked for review','sapphire')}<small class="muted">${esc(relative(x.n.at))}</small></span></a>`};};
- const graded=all.filter(x=>x.n.outcome),rfr=all.filter(x=>nudgeRfr(x.n));
+const NUDGE_PERIODS=[['day','Today',864e5],['week','7 days',7*864e5],['all','All time',Infinity]];
+/* Nudge's one reward: points. Each agent Nudge starts costs 1; moving the PR earns 1, ready for review 3 more and
+   landing 5 more. The board on the Nudge page totals them for a period, ranks the projects and lists what scored. */
+function nudgeBoard(m,p){
+ const span=(NUDGE_PERIODS.find(x=>x[0]===ui.nudgePeriod)||NUDGE_PERIODS[1])[2],from=Date.now()-span;
+ const all=Object.entries(m.prs||{}).flatMap(([prId,e])=>(e.nudges||[]).filter(n=>n.runId&&(Date.parse(n.at)||0)>=from).map(n=>({n,e,prId,pr:state.prs.find(x=>x.id===prId),run:state.runs.find(r=>r.id===n.runId)})))
+  .filter(x=>!p||(x.pr?projectOf(x.pr)?.id===p.id:x.e.repo===p.repo)).sort((a,b)=>String(b.n.at).localeCompare(String(a.n.at)));
+ const graded=all.filter(x=>x.n.outcome||x.n.landed),rfr=all.filter(x=>nudgeRfr(x.n)),moved=all.filter(x=>x.n.outcome?.win||x.n.landed),landed=all.filter(x=>x.n.landed);
+ const points=all.reduce((a,x)=>a+(nudgePoints(x.n)||0),0),rate=graded.length?Math.round(100*rfr.length/graded.length):null;
  const by=new Map();for(const x of all){const q=x.pr&&projectOf(x.pr),k=q?.id||x.e.repo,v=by.get(k)||{q,name:q?.name||projectNameByRepo(x.e.repo),n:0,rfr:0,points:0};v.n++;v.points+=nudgePoints(x.n)||0;if(nudgeRfr(x.n))v.rfr++;by.set(k,v);}
- const points=all.reduce((a,x)=>a+(nudgePoints(x.n)||0),0),landed=all.filter(x=>x.n.landed).length;
+ const ranked=[...by.values()].sort((a,b)=>b.points-a.points||b.rfr-a.rfr||b.n-a.n),top=Math.max(1,...ranked.map(v=>Math.abs(v.points)));
+ const pts=v=>`${v>0?'+':v<0?'−':''}${Math.abs(v)}`;
  const result=x=>x.n.landed?badge('Landed','green'):nudgeRfr(x.n)?badge('Ready for review','green'):x.n.outcome?.win?badge('Moved','sapphire'):x.n.outcome?badge('No move','muted'):x.run?.status==='running'?badge('working','purple'):badge('grading','muted');
- const row=x=>{const q=x.pr&&projectOf(x.pr);
-  return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${(pt=>pt==null?'':`<span class="nudge-points${pt>0?' is-earned':pt<0?' is-spent':''}">${pt>0?'+':pt<0?'−':''}${Math.abs(pt)}</span>`)(nudgePoints(x.n))}${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
- const rate=graded.length?Math.round(100*rfr.length/graded.length):null;
- return `<section class="agent-focus tone-green"><header class="agent-focus-head"><span class="timeline-icon tone-green">${icon('shield')}</span><strong>Nudge</strong>${m.on===false?badge('off','muted'):m.checking?badge('checking','purple'):badge('watching','green')}<button class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button class="button ghost small" data-do="nav" data-page="nudge">${icon('shield')}Open Nudge</button></header>
-  <div class="nudge-score" title="1 point for moving a stalled PR, 3 more for ready for review, 5 more for landing, less 1 for each agent run"><div><strong>${points}</strong><small>points</small></div><div><strong>${rfr.length}</strong><small>ready for review${rate==null?'':` · ${rate}%`}</small></div><div><strong>${landed}</strong><small>landed</small></div><div><strong>${all.length}</strong><small>agents started</small></div></div>
-  ${by.size?`<div class="nudge-projects">${[...by.values()].sort((a,b)=>b.points-a.points||b.n-a.n).map(v=>`<span class="nudge-chip" title="${v.rfr} of ${v.n} nudges reached ready for review">${v.q?projectLogo(v.q,'sm'):''}${esc(v.name)} <b>${v.points} pt${v.points===1?'':'s'}</b></span>`).join('')}</div>`:''}
-  <div class="nudge-list">${all.length||asks.length?[...all.map(x=>({at:x.n.at,html:row(x)})),...asks.map(ask)].sort((a,b)=>String(b.at).localeCompare(String(a.at))).map(x=>x.html).join(''):'<p class="hint">Nudge has not needed to start an agent yet.</p>'}</div></section>`;
+ const row=x=>{const q=x.pr&&projectOf(x.pr),pt=nudgePoints(x.n);
+  return `<button type="button" class="nudge-item" ${x.run?`data-do="focusRun" data-id="${esc(x.run.id)}"`:'disabled'} title="${x.run?'Open the agent Nudge started':''}">${q?projectLogo(q,'sm'):`<span class="logo logo-sm space-all">${icon('shield')}</span>`}<span class="nudge-text"><span class="space-name">${esc(q?.name||projectNameByRepo(x.e.repo))} #${esc(x.e.number)}</span><small>${esc(x.n.why||'')}</small>${x.n.outcome?.text?`<small class="muted">${esc(x.n.outcome.text)}</small>`:''}</span><span class="nudge-side">${pt==null?'':`<span class="nudge-points${pt>0?' is-earned':pt<0?' is-spent':''}">${pts(pt)}</span>`}${result(x)}<small class="muted">${esc(relative(x.n.at))}</small></span></button>`;};
+ const stat=(v,label,extra='')=>`<div><strong>${v}</strong><small>${label}${extra}</small></div>`;
+ const shown=all.slice(0,ui.nudgeBoardAll?all.length:8);
+ return `<section class="nb-board" aria-label="Nudge points">
+  <header class="nb-head"><h4>${icon('trophy')}Points</h4>${segmented('nudgePeriod',NUDGE_PERIODS.map(([k,l])=>[k,l]),ui.nudgePeriod||'week')}<small class="nb-rule">−1 per agent run · +1 moved · +3 ready for review · +5 landed</small></header>
+  <div class="nudge-score nb-score"><div class="nb-hero${points>0?' is-up':points<0?' is-down':''}"><strong>${pts(points)}</strong><small>points</small></div>${stat(rfr.length,'ready for review',rate==null?'':` · ${rate}%`)}${stat(landed.length,'landed')}${stat(moved.length,'moved')}${stat(all.length,'agents started')}</div>
+  ${ranked.length?`<ol class="nb-ranks">${ranked.map((v,i)=>`<li><span class="nb-place">${i+1}</span>${v.q?projectLogo(v.q,'sm'):''}<span class="nb-name">${esc(v.name)}</span><span class="nb-bar"><i class="${v.points<0?'is-down':''}" style="width:${(100*Math.abs(v.points)/top).toFixed(1)}%"></i></span><span class="nb-sub">${v.rfr} of ${v.n} ready</span><b class="${v.points>0?'is-up':v.points<0?'is-down':''}">${pts(v.points)}</b></li>`).join('')}</ol>`:''}
+  <div class="nudge-list">${shown.length?shown.map(row).join(''):'<p class="hint">Nudge started no agent in this period.</p>'}</div>
+  ${all.length>shown.length?`<button type="button" class="load-more" data-do="nudgeBoardAll">Show all ${all.length}</button>`:''}
+ </section>`;
 }
 /* Self-improvement on its own page: after each landed PR a read-only run studies how Warp Speed carried it and sorts
    each fix by where it belongs (the shared skills, this project's adapter, or Warp Speed's own engine); a weekly pass
@@ -3636,12 +3649,12 @@ function monitorWorkspace(){
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td><td>${e.state==='landed'?'<span class="muted">Done</span>':`<button type="button" class="mon-switch ${e.paused?'is-off':''}" data-do="monitorPr" data-id="${esc(e.id)}" data-on="${e.paused?'1':'0'}" role="switch" aria-checked="${e.paused?'false':'true'}"${off[e.repo]?` disabled title="Nudge is off for ${esc(projectName(e.repo))}"`:` title="${e.paused?'Turn Nudge on for this PR':'Turn Nudge off for this PR'}"`}><i aria-hidden="true"></i>${e.paused?'Off':'On'}</button>`}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
-   <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):e.ready?badge('Ready for review','green'):e.state==='waiting'?badge(`Waiting on ${WAIT_ON[e.owner||'']||e.owner}`,'muted'):badge(label,tone)}${e.wins?`<br>${badge(`${e.wins} win${e.wins>1?'s':''}`,'green')}`:''}</td>
+   <td>${e.diagnosing?badge('Diagnosing','purple'):e.paused&&!['landed','closed'].includes(e.state)?badge('Paused','muted'):e.ready?badge('Ready for review','green'):e.state==='waiting'?badge(`Waiting on ${WAIT_ON[e.owner||'']||e.owner}`,'muted'):badge(label,tone)}${(pt=>pt?`<br><span class="nudge-points${pt>0?' is-earned':' is-spent'}">${pt>0?'+':'−'}${Math.abs(pt)} pts</span>`:'')((e.nudges||[]).reduce((a,n)=>a+(nudgePoints(n)||0),0))}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
- return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${m.wins?badge(`${m.wins} win${m.wins>1?'s':''}`,'green'):''}${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of this table">${icon('camera')}Screenshot</button><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
+ return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3>${m.on?`<span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>`:''}Nudge</h3><small>${m.on?`On · every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}`:'Off'}</small><span class="toolbar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of this table">${icon('camera')}Screenshot</button><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button><button type="button" class="button ${m.on?'ghost':'primary'} small" data-do="monitorSet" data-on="${m.on?'0':'1'}">${m.on?'Turn off':'Turn on'}</button></span></header>
   ${repos.length?`<div class="mon-projects">${repos.map(repo=>`<button type="button" class="mon-switch ${off[repo]?'is-off':''}" data-do="monitorRepo" data-repo="${esc(repo)}" data-on="${off[repo]?'1':'0'}" role="switch" aria-checked="${off[repo]?'false':'true'}" title="${off[repo]?'Turn Nudge on for every PR in this project':'Turn Nudge off for every PR in this project'}"><i aria-hidden="true"></i>${esc(projectName(repo))}</button>`).join('')}</div>`:''}
-  ${drafts}${rows.length?NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
+  ${nudgeBoard(m,p)}${drafts}${rows.length?NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
    return xs.length?`<section class="mon-section mon-${k}"><h4 title="${esc(meaning)}">${esc(title)} <span class="count">${xs.length}</span></h4><div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Nudge</th><th>Pull request</th><th>State</th><th>Why</th><th>Nudges</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div></section>`:'';}).join(''):`<p class="hint pad">${m.on?'No PRs yet; the first check runs shortly.':'Turn it on to watch your open PRs.'}</p>`}
 </section>`;
 }
@@ -5004,7 +5017,7 @@ const noVisibleChange=(pr,t)=>Boolean(t?.problem&&!t.images?.length&&!t.comment&
 const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleChange(pr,t)))(testingFor(pr));
 const gpuText=g=>`one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${g.price.toFixed(2)}/hr`;
 async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
- try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
+ try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu}),...(state.settings?.cursorWriteBlocked&&{agent:'codex'})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
  if(evidenceRun(pr))return [{...plainLane('q-testing','Testing','camera','run','testing',`Testing #${pr.number} before and after its change. The pictures and comment land here when it is done; nothing is posted.`),info:true}];
@@ -6230,12 +6243,20 @@ const MOTION_TONE={ruby:'red',emerald:'green',amethyst:'purple',topaz:'amber',sa
 const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:'Others'};
 const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['status','Status'],['time','Duration'],['test','Testing'],['next','Next']];
 /* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
+// The author's latest PR comment carrying pictures uploaded to GitHub: two or more is the before and after, one is half of it.
+const PICTURE=/<img\b[^>]*\bsrc="https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\/|!\[[^\]]*\]\(https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\//gi;
+const testPosted=pr=>{const who=String(pr.author?.login||'').toLowerCase();
+ const c=who?(pr.comments||[]).map(c=>({...c,pictures:(String(c.body||'').match(PICTURE)||[]).length})).filter(c=>c.pictures&&String(c.author?.login||'').toLowerCase()===who).at(-1):null;
+ return c||null;};
+const postedMark=c=>{if(!c)return '';const half=c.pictures<2,say=half?`Only one picture posted on the PR ${relative(c.createdAt)}: add the other`:`Before and after posted on the PR ${relative(c.createdAt)}`;
+ return `<a class="mc-posted${half?' half':''}" href="${esc(c.url||'')}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
 function testCell(pr){
  if(pr.issue||pr.state!=='OPEN'||pr.watch||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
  if(evidenceRun(pr))return {rank:3,html:`<span class="mc-test run" role="status" title="Before and after test running">${icon('camera')}<span>Testing</span><i class="mc-dots" aria-hidden="true"><b></b><b></b><b></b></i></span>`};
- const t=testingFor(pr),n=t?.images?.length||0;
- if(n||t?.comment)return {rank:2,html:`<button type="button" class="link-button mc-test done" data-do="openTesting" data-id="${esc(pr.id)}" title="${esc(`Test result saved${n?`: ${plural(n,'picture')}`:''}${t.comment?' and a comment':''}`)}">${icon('camera')}View</button>`};
- if(t?.problem)return {rank:1,html:`<button type="button" class="link-button mc-test none" data-do="openTesting" data-id="${esc(pr.id)}" title="Tested, no pictures. Open to see why.">${icon('camera')}No pictures</button>`};
+ const t=testingFor(pr),n=t?.images?.length||0,posted=testPosted(pr);
+ if(posted&&!n&&!t?.comment)return {rank:2.5,html:postedMark(posted)};
+ if(n||t?.comment)return {rank:posted?2.5:2,html:`${posted?'<span class="mc-test-pair">':''}<button type="button" class="button small mc-test done" data-do="openTesting" data-id="${esc(pr.id)}" title="${esc(`Test result saved${n?`: ${plural(n,'picture')}`:''}${t.comment?' and a comment':''}`)}">${icon('camera')}View</button>${posted?`${postedMark(posted)}</span>`:''}`};
+ if(t?.problem)return {rank:1,html:`<button type="button" class="button small mc-test none" data-do="openTesting" data-id="${esc(pr.id)}" title="Tested, no pictures. Open to see why.">${icon('camera')}No pictures</button>`};
  return {rank:0,html:pr.isDraft?'<span class="mc-none">–</span>':`<button type="button" class="button small mc-test start" data-do="runEvidence" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Run the scenario the PR changes on its base and on its head and save the pictures and a comment. Nothing is posted.">${icon('camera')}Start testing</button>`};
 }
 /* One set of columns for every open PR. Only one round runs at a time, so it has one status: where its journey stands and
@@ -7049,6 +7070,8 @@ const actions={
  mapDisc:t=>{const k=t.dataset.key;ui.mapDisc=ui.mapDisc||new Set();ui.mapDisc.has(k)?ui.mapDisc.delete(k):ui.mapDisc.add(k);render();},
  mapRefresh:()=>{const p=project();if(p){const cm=mapEntry(p);delete cm.sets.open;cm.error='';loadCodemap(p,true);}render();},
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus();},
+ nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('warpspeed-nudge-period',ui.nudgePeriod);render();},
+ nudgeBoardAll:()=>{ui.nudgeBoardAll=true;render();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('warpspeed-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>openOnboarding(),
  onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
