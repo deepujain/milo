@@ -23,13 +23,20 @@ test('the Rounds view moves to a round added since it was scrolled back',()=>{
  assert.match(app,/fresh=!s\|\|s\.cols!==v\.dataset\.cols;if\(fresh\)rgScroll\.delete\(v\.dataset\.rg\);v\.scrollLeft=fresh\?v\.scrollWidth:s\.left;/);
 });
 
-test('each row switches Nudge for its own PR, and each project has one switch above the table',()=>{
+test('Nudge is always on for every open PR: no switch for it, its projects or its PRs',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(app,/data-do="monitorPr" data-id="\$\{esc\(e\.id\)\}"/,'the row switch names its PR');
- assert.doesNotMatch(/const row=e=>[\s\S]*?<\/tr>`;\};/.exec(app)[0],/monitorRepo/,'no project switch on a row');
- assert.match(app,/<div class="mon-projects">\$\{repos\.map\(repo=>`<button type="button" class="mon-switch/);
- assert.match(server,/data\.pr==='string'&&typeof data\.prOn==='boolean'\)\{const e=m\.prs\[data\.pr\];if\(e\)\{if\(data\.prOn\)delete e\.off;else e\.off=true;/);
- assert.match(server,/e\.paused=Boolean\(m\.offRepos\?\.\[pr\.repo\]\|\|e\.off\);/,'a PR switched off stays off across checks');
+ assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects|Turn off/);
+ assert.doesNotMatch(server,/data\.prOn|data\.repoOn|typeof data\.on==='boolean'/);
+ assert.match(server,/if\(shuttingDown\|\|monitorBusy\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
+ assert.match(server,/delete e\.paused;delete e\.off;/);
+});
+
+test('the points board is charts, not lists: points over time, the funnel and points by project',()=>{
+ const board=/function nudgeBoard\(m,p\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ assert.match(board,/const timeline=cols\(slots\.map/);
+ assert.match(board,/const steps=\[\[all\.length,'Agents'\],\[moved\.length,'Moved'\],\[rfr\.length,'Ready for review'\],\[landed\.length,'Landed'\]\]/);
+ assert.match(board,/ranked\.length>1\?`<div class="nb-card nb-wide"><h5>By project<\/h5>\$\{projects\}/);
+ assert.doesNotMatch(board,/<ol|<li|nudge-list|nb-ranks/,'no list on the board');
 });
 
 test('Nudge points live on one board on the Nudge page, and Activity opens it',()=>{
@@ -38,4 +45,9 @@ test('Nudge points live on one board on the Nudge page, and Activity opens it',(
  assert.doesNotMatch(app,/nudgeFeed/,'no second scoreboard in Activity');
  assert.match(app,/\$\{nudgeBoard\(m,p\)\}\$\{drafts\}/,'the board heads the Nudge page');
  assert.doesNotMatch(app,/win\$\{m\.wins>1/,'points are the one reward: no separate win count');
+});
+
+test('a project journey shows only the stations it has: ok-to-test is CI, and CI e2e jobs make no E2E station',()=>{
+ assert.match(app,/r\.kind==='checks'\|\|r\.id==='ok-to-test'\?JS\.ci:/);
+ assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
 });

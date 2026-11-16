@@ -11,7 +11,9 @@ test('triage reads no source outside GitHub, so Warp Speed adds no gap for one',
 });
 test('shortlist preserves blockers and rejects PR or other repository links',()=>{
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].status,'blocked');
- for(const url of ['https://github.com/owner/repo/pull/1','https://github.com/other/repo/issues/1','javascript:alert(1)'])assert.throws(()=>parseShortlist(block([{...issue,url}]),'owner/repo'));
+ for(const url of ['https://github.com/owner/repo/pull/1','https://github.com/other/repo/issues/1','javascript:alert(1)','not a url'])assert.deepEqual(parseShortlist(block([{...issue,url},{...issue,url:'https://github.com/owner/repo/issues/9'}]),'owner/repo').issues.map(i=>i.number),[9],'a bad entry is dropped; the rest of the triage stands');
+ assert.deepEqual(parseShortlist(block([{...issue,url:'https://github.com/New/Name/issues/4'}]),['owner/repo','new/name']).issues.map(i=>i.number),[4],'issues under the name GitHub redirects a renamed repository to count');
+ assert.deepEqual(parseShortlist(block([{...issue,status:'maybe'}]),'owner/repo').issues,[]);
  assert.equal(parseShortlist('No report','owner/repo'),null);
 });
 test('discovery and assessment are read-only; implementation is restricted to selected issues',()=>{
@@ -188,7 +190,7 @@ test('a triage stopped early keeps the issues it reported live, the last report 
  assert.equal(liveReady(out,'owner/repo').length,2);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Warp Speed ends a triage that keeps screening past the target');
- assert.match(server,/parseShortlist\(run\.output,spec\.scope\[0\]\.repo\)\|\|\(run\.screenEnough\|\|/,"the agent's own block wins when it returned one");
+ assert.match(server,/parseShortlist\(run\.output,issueRepo\)\|\|\(run\.screenEnough\|\|/,"the agent's own block wins when it returned one");
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/data-do="stopScreening"/);assert.match(app,/api\(`\/api\/runs\/\$\{t\.dataset\.id\}\/enough`/);
 });
@@ -202,4 +204,11 @@ test('a triage cut off by a restart keeps the issues it reported live',async()=>
  assert.equal(run.status,'completed');assert.equal(run.error,undefined);assert.equal(run.issueShortlist.issues[0].number,1);
  assert.match(run.issueShortlist.summary,/kept the 1 issue checked: 1 ready, 1 of them quick wins/);
  const bare={issueTask:'discover',status:'interrupted',scope:['o/r'],output:'nothing'};keepScreened(bare);assert.equal(bare.status,'interrupted','nothing reported, nothing kept');
+});
+
+test('a final report with a broken string keeps the issues reported while screening', ()=>{
+ const live='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/owner/repo/issues/3',status:'ready',title:'t',reason:'r'});
+ const r=parseShortlist(live+'\n```warpspeed-issues\n{"summary":"cut \n```','owner/repo');
+ assert.deepEqual(r.issues.map(i=>i.number),[3]);
+ assert.throws(()=>parseShortlist('```warpspeed-issues\n{"summary":"cut \n```','owner/repo'),'with nothing reported live the error stands');
 });

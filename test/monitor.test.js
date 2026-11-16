@@ -31,7 +31,9 @@ test('working, held and landed PRs are left alone', ()=>{
   assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'})],busy:true}).state,'working');
   assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{resumeGoal:true})]}).state,'working');
   assert.equal(classify({pr:pr(),runs:[goal({kind:'spend',reason:'$31 of $25'})]}).state,'held');
-  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})]}).state,'held');
+  const stoppedAt=Date.parse('2026-11-14T11:00:00Z');
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})],now:stoppedAt+3600000}).state,'held');
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})],now:stoppedAt+7*3600000}).state,'stalled','a stop holds Nudge for 6 hours, then the PR is work again');
   assert.equal(classify({pr:pr({state:'MERGED'}),runs:[]}).state,'landed');
   for(const state of ['working','held','landed'])assert.equal(nudgePlan({cls:{state}}).act,'skip');
 });
@@ -230,13 +232,13 @@ test('a closed PR leaves the Nudge page, and a landed one shows Nudge is done wi
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\.filter\(e=>e\.state!=='closed'&&/);
   assert.doesNotMatch(app,/\['closed','Closed',''\]/);
-  assert.match(app,/e\.state==='landed'\?'<span class="muted">Done<\/span>'/);
+  assert.match(app,/landed:\['Landed','green'\]/);
 });
 
 test('the Nudge table has the same Screenshot button as the Pull requests table', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/data-do="nudgeShot" data-shot-hide title="Copy a picture of this table"/);
-  assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-panel'\);if\(panel\)shoot\(t,panel,'Nudge','nudge'\);\}/);
+  assert.match(app,/<div class="mon-prs-bar">\$\{tally\}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs"/);
+  assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-prs'\);if\(panel\)shoot\(t,panel,'Nudge','nudge'\);\}/);
 });
 
 test('Nudge audits a PR its Goal called ready: a red review gate or any open thread, a minor one included, is work', ()=>{

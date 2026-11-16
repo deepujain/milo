@@ -18,12 +18,6 @@ test('the page leaves the REST hour to agents: chips read no push history and no
   assert.doesNotMatch(app,/c\.at>300000/,'no five-minute re-read of the timeline or findings');
 });
 
-test('a before and after test or evidence run that needs full access runs on Codex while Cursor keeps Run Everything off', ()=>{
-  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked\);/);
-  assert.match(server,/runAgent\(data\.agent\|\|\(hostRun\(spec\)\?'codex':undefined\)\)/);
-});
-
 test('a PR chip marks a saved test and its hover menu opens the result or the PR on GitHub', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\$\{pickTest\(e\.pr\)\}<\/button>\$\{pickMenu\(e\.pr\)\}<\/span>`;\}/);
@@ -100,4 +94,10 @@ test('a test the turn time limit cut off carries on once in its conversation', (
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/\^\(Local service stopped\|The agent turn ran for\)/);
   assert.match(server,/setInterval\(\(\) => \{ adoptCutTests\(\); void resumeTests\(\); \}, GOAL_POLL_MS\)/);
+});
+
+test('while Cursor cannot write, every run that pushes goes to Codex whatever agent was asked for', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\|\|spec\.publish&&!spec\.readOnly\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked\);/);
+  assert.match(server,/:runAgent\(hostRun\(spec\)\?'codex':data\.agent\);/);
 });
