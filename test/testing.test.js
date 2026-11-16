@@ -49,3 +49,64 @@ test('a PNG header gives the picture size the window lays out with', ()=>{
  assert.deepEqual(pngSize(buf),{width:2200,height:1102});
  assert.equal(pngSize(Buffer.from('not a png at all, really')),null);
 });
+
+test('with no pictures, the testing comment shows the scenarios that ran on the head, not check status or excuses',async()=>{
+ const {testingDraft}=await import('../lib/testing.js');
+ const run=(extra)=>({status:'completed',url:'https://github.com/o/r/actions/runs/7/attempts/1',list:[{name:'generate-matrix',state:'passed',phase:'setup'},{name:'hermes-e2e',state:'passed',phase:'runtime'},{name:'onboard-resume',state:'failed',phase:'runtime'},{name:'gpu',state:'skipped',phase:'runtime'}],...extra});
+ const pr={headRefOid:'1274fd8efb32aa',statusCheckRollup:[{name:'unit',conclusion:'SUCCESS'}],evidence:{head:'1274fd8efb32aa',dispatched:[run(),run({earlier:true,url:'old'})]}};
+ const runs=[{evidence:{'1274fd8efb32aa':{repro:{command:'npm test',before:'2 tests failed',after:'all pass \u2014 green'},preflight:{passed:['CLI type check']}}}}];
+ const d=testingDraft({pr,runs});
+ assert.equal(d.body,'Testing on 1274fd8:\n\nThe E2E dispatched for this change ran 2 scenarios in GitHub Actions; 1 failed ([run](https://github.com/o/r/actions/runs/7/attempts/1)).\n\n**Other**\n- Hermes-e2e\n- Onboard-resume: failed\n\nReproduced locally with `npm test`: before the change, 2 tests failed; after it, all pass, green');
+ assert.doesNotMatch(d.body,/CI on|checks passed|Checks run locally|not possible|screenshots|old/);
+ const noted=testingDraft({pr:{headRefOid:'1274fd8'},runs:[{evidence:{'1274fd8':{repro:{command:'npm test',before:'the description cited old files',after:'all pass'}}}}]});
+ assert.equal(noted.body,'Testing on 1274fd8:\n\nReproduced locally with `npm test`: all pass');
+ assert.equal(testingDraft({pr:{...pr,evidence:{head:'old',dispatched:[run()]}},runs:[]}),null,'a run on another head tests nothing here');
+ assert.equal(testingDraft({pr:{headRefOid:'abc',statusCheckRollup:[{name:'unit',conclusion:'SUCCESS'}]},runs:[]}),null,'passing checks alone are not a testing comment');
+});
+
+test('a passing E2E on the head covers Testing, so no separate test is started',async()=>{
+ const {e2eCovered}=await import('../public/readiness.js');
+ const job=(name,state,phase='runtime')=>({name,state,phase});
+ const pr=list=>({headRefOid:'h',evidence:{head:'h',dispatched:[{status:'completed',url:'u',list}]}});
+ assert.deepEqual(e2eCovered(pr([job('m','passed','setup'),job('hermes','passed'),job('gpu','skipped')])),{url:'u',names:['hermes']});
+ assert.equal(e2eCovered(pr([job('hermes','passed'),job('resume','failed')])),null,'a failed scenario is not coverage');
+ assert.equal(e2eCovered(pr([job('m','passed','setup')])),null,'setup alone tests nothing');
+ assert.equal(e2eCovered({...pr([job('hermes','passed')]),headRefOid:'new'}),null,'another head is not covered');
+ const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if \(testingCovered\(pr\)\) \{ pr\.autoTest = \{[^}]*covered: true \}/);
+});
+
+test('E2E scenarios group by area and merge the same check across runtimes',async()=>{
+ const {e2eScenarios}=await import('../public/readiness.js');
+ const g=e2eScenarios(['Onboarding: repairs a missing sandbox (podman) / no provider credential','Onboarding: repairs a missing sandbox (docker) / no provider credential','Onboarding: Hermes resumes its sandbox (docker) / no provider credential','Portable Hermes finalization (Podman 5.7, NVIDIA GPU)']);
+ assert.deepEqual(g,[{area:'Onboarding',items:[{what:'Repairs a missing sandbox',tags:['podman','docker'],when:['no provider credential'],failed:false},{what:'Hermes resumes its sandbox',tags:['docker'],when:['no provider credential'],failed:false}]},{area:'Other',items:[{what:'Portable Hermes finalization',tags:['Podman 5.7, NVIDIA GPU'],when:[],failed:false}]}]);
+});
+
+test('the testing comment says why the scenarios test the fix, from a turn that names only listed scenarios',async()=>{
+ const {testingDraft,parseExplain,explainPrompt}=await import('../lib/testing.js');
+ const {e2eScenarios}=await import('../public/readiness.js');
+ const groups=e2eScenarios(['Onboarding: repairs a missing sandbox (docker)','Hermes E2E (docker)']);
+ const text='```json\n{"summary":"The fix makes resume recognize the proxy \u2014 so onboarding completes.","scenarios":{"Repairs a missing sandbox":"Runs the resume path the PR changes.","Made up":"x"}}\n```';
+ const why=parseExplain(text,groups);
+ assert.deepEqual(why,{covers:false,summary:'The fix makes resume recognize the proxy, so onboarding completes.',scenarios:{'Repairs a missing sandbox':'Runs the resume path the PR changes.'}});
+ assert.equal(parseExplain('no json',groups),null);
+ assert.match(explainPrompt({pr:{repo:'o/r',number:1,title:'t'},diff:'+x',problem:'p',groups}),/- Repairs a missing sandbox\n- Hermes E2E/);
+ const pr={headRefOid:'h1234567',evidence:{head:'h1234567',dispatched:[{status:'completed',url:'u',list:[{name:'Onboarding: repairs a missing sandbox (docker)',state:'passed',phase:'runtime'},{name:'Hermes E2E (docker)',state:'passed',phase:'runtime'}]}]}};
+ const body=testingDraft({pr,runs:[],explain:{head:'h1234567',...why,covers:true}}).body;
+ assert.match(body,/all passed \(\[run\]\(u\)\)\. The fix makes resume recognize the proxy, so onboarding completes\./);
+ assert.match(body,/- Repairs a missing sandbox \(docker\)\. Runs the resume path the PR changes\./);
+ assert.match(body,/- Hermes E2E \(docker\)$/);
+ assert.doesNotMatch(testingDraft({pr,runs:[],explain:{head:'old',...why,covers:true}}).body,/recognize the proxy/,'an explanation for another head is not used');
+});
+
+test('a passing E2E stands in for Testing only when the check says it reaches the fix',async()=>{
+ const {testingCovered}=await import('../public/readiness.js');
+ const {testingDraft}=await import('../lib/testing.js');
+ const pr={headRefOid:'h1234567',evidence:{head:'h1234567',dispatched:[{status:'completed',url:'u',list:[{name:'Hermes E2E (docker)',state:'passed',phase:'runtime'}]}]}};
+ assert.equal(testingCovered(pr),null,'not checked yet');
+ assert.equal(testingCovered({...pr,testingWhy:{head:'h1234567',covers:false}}),null);
+ assert.ok(testingCovered({...pr,testingWhy:{head:'h1234567',covers:true}}));
+ assert.equal(testingDraft({pr,runs:[],explain:{head:'h1234567',covers:false,summary:'misses it',scenarios:{}}}),null,'scenarios that miss the fix are not posted as its testing');
+ const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if \(testingCovered\(pr\)\) \{ pr\.autoTest/);
+});

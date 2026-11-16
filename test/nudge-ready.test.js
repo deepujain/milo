@@ -51,3 +51,11 @@ test('a project journey shows only the stations it has: ok-to-test is CI, and CI
  assert.match(app,/r\.kind==='checks'\|\|r\.id==='ok-to-test'\?JS\.ci:/);
  assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
 });
+
+test('the home page shows what landed, opened and reached ready for review overnight',()=>{
+ assert.match(app,/ <\/section>\n \$\{overnight\(\)\}\n <div class="toolbar">/);
+ const f=/function overnight\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ assert.match(f,/'Landed',mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\)/);
+ assert.match(f,/'Opened',mine\.filter\(p=>after\(p\.createdAt\)\)/);
+ assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
+});

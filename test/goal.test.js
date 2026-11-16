@@ -805,3 +805,31 @@ test('a hand-back waiting for review does not wait on checks of a head that conf
   const src=readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8');
   assert.match(src,/const busy=pr\?\.mergeable==='CONFLICTING'\?'':busyOn\(\);/);
 });
+
+test('a status a finished workflow left pending is parked: the Goal reads past it to the conflict', async()=>{
+ const {parkStatuses,pendingChecks}=await import('../lib/goal.js');
+ const status=id=>({__typename:'StatusContext',context:`gate ${id}`,state:'PENDING',targetUrl:`https://github.com/o/r/actions/runs/${id}`});
+ const pr={repo:'o/r',headRefOid:'h',statusCheckRollup:[status(1),status(2)]};
+ const gh=async args=>JSON.stringify(args[1].includes('?head_sha=')?{workflow_runs:[]}:{status:args[1].endsWith('/1')?'completed':'in_progress'});
+ assert.deepEqual(pendingChecks(pr),['gate 1','gate 2']);
+ await parkStatuses(pr,gh);
+ assert.deepEqual(pr.parkedRuns,{head:'h',ids:['1'],names:['gate 1'],approval:[]});
+ assert.equal(pendingChecks({...pr,statusCheckRollup:[status(1)]}).length,0,'the finished run is a verdict');
+ assert.equal(pendingChecks({...pr,statusCheckRollup:[status(2)]}).length,1,'a run still going is still pending');
+ assert.equal(pendingChecks({...pr,headRefOid:'new',statusCheckRollup:[status(1)]}).length,1,'a new head is read again');
+});
+
+test('a draft held only by a parked status ends with its owner; a conflict still gets its round first',()=>{
+ const readiness={__typename:'StatusContext',context:'PR readiness',state:'PENDING',targetUrl:'https://github.com/o/r/actions/runs/9'};
+ const parkedRuns={head:'abc1234def',ids:['9'],names:['PR readiness'],approval:['CI']};
+ const d=goalDecision({entry:{next:'wait-review',owner:'you'},pr:pr([run('unit','SUCCESS'),readiness],{isDraft:true,mergeable:'MERGEABLE',parkedRuns}),round:1});
+ assert.equal(d.stop,'draft');assert.equal(d.owner,'you');
+ assert.match(d.reason,/PR readiness stays pending while it is a draft: complete the PR's human declarations and mark it ready/);
+ assert.match(d.reason,/CI then wait for a maintainer to approve running workflows/);
+ assert.ok(goalDecision({entry:{next:'wait-review',owner:'you'},pr:pr([readiness],{isDraft:true,mergeable:'CONFLICTING',parkedRuns}),round:1}).resume,'the conflict round is not blocked by the parked status');
+ const ready=goalDecision({entry:{next:'wait-review',owner:'you'},pr:pr([run('unit','SUCCESS')],{mergeable:'MERGEABLE',parkedRuns:{...parkedRuns,ids:[],names:[]}}),round:1});
+ assert.equal(ready.stop,'blocked');assert.equal(ready.owner,'maintainer');
+ assert.equal(goalDecision({entry:{next:'wait-review',owner:'you'},pr:pr([readiness],{isDraft:true}),round:1}).wait,true,'unchecked statuses still wait');
+ const marked=goalDecision({entry:{next:'wait-review',owner:'you'},pr:pr([run('unit','SUCCESS'),readiness],{mergeable:'MERGEABLE',parkedRuns}),round:1});
+ assert.equal(marked.owner,'you');assert.match(marked.reason,/until its human owner completes the PR's declarations.*CI then wait for a maintainer/);
+});

@@ -506,3 +506,35 @@ export function headState({pr,rows,rabbit}){
 
 // Changes whenever any station on the head changes, so push history read for an older reading is read again.
 export const headSignature=pr=>`${pr?.headRefOid||''}:${(pr?.readiness?.rows||[]).map(x=>`${x.id}=${x.state}${x.tally?.open??''}`).join(',')}:${(pr?.statusCheckRollup||[]).map(c=>c.conclusion||c.state||c.status||'').join('')}`;
+
+/* The live E2E dispatched for the head (the scenarios the review gate asked for) already tests the change in a real
+   runtime, so a separate before and after test adds nothing: Testing counts as covered when the latest such run on
+   this head ran scenarios and none failed. */
+export function e2eCovered(pr){
+ const ev=pr?.evidence;if(!pr?.headRefOid||ev?.head!==pr.headRefOid)return null;
+ const run=(ev.dispatched||[]).find(r=>!r.earlier&&r.status==='completed');if(!run)return null;
+ const ran=(run.list||[]).filter(j=>j.phase==='runtime'&&['passed','failed'].includes(j.state));
+ return ran.length&&ran.every(j=>j.state==='passed')?{url:run.url,names:ran.map(j=>j.name)}:null;
+}
+
+/* E2E job names read "Area: what it checks (runtime) / condition". The same check on docker and podman is one line with
+   both runtimes, grouped by area, so a list of runs reads as the scenarios tested. */
+export function e2eScenarios(jobs){
+ const groups=[];
+ for(const j of jobs){
+  const m=/^(?:([^:()]+):\s*)?(.+?)(?:\s*\(([^)]+)\))?(?:\s*\/\s*(.+))?$/.exec(String(j.name||j).trim());if(!m)continue;
+  const area=m[1]?.trim()||'Other',what=m[2].trim().replace(/^./,c=>c.toUpperCase()),tags=m[3]?[m[3].trim()]:[],when=m[4]?.trim();
+  const g=groups.find(g=>g.area===area)||(groups.push({area,items:[]}),groups.at(-1));
+  const it=g.items.find(i=>i.what===what&&i.failed===(j.state==='failed'))||(g.items.push({what,tags:[],when:[],failed:j.state==='failed'}),g.items.at(-1));
+  for(const t of tags)if(!it.tags.includes(t))it.tags.push(t);
+  if(when&&!it.when.includes(when))it.when.push(when);
+ }
+ return groups.sort((a,b)=>(a.area==='Other')-(b.area==='Other'));
+}
+
+/* Passing E2E stands in for Testing only once a read-only check of the diff says a scenario runs the fixed path; a
+   pass that never reaches the fix still needs its own test. */
+export function testingCovered(pr){
+ const why=pr?.testingWhy;
+ return e2eCovered(pr)&&why?.head===pr.headRefOid&&why.covers===true?e2eCovered(pr):null;
+}

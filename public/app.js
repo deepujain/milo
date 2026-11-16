@@ -4,7 +4,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues} from './pr-status.js';
-import {reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
+import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
@@ -781,6 +781,7 @@ function projectsPage(){
    ${heroGem('amethyst','sparkles',running,running===1?'agent running':'agents running','activity','')}
   </div>
  </section>
+ ${overnight()}
  <div class="toolbar">
   ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z']],ui.projectSort)}
   ${hidden?`<button class="button ghost small" data-do="toggleHidden" aria-pressed="${ui.showHidden}" title="${ui.showHidden?'Stop showing hidden projects':'Show hidden projects, to unhide them'}">${icon(ui.showHidden?'eye':'minus')}${hidden} hidden</button>`:''}
@@ -794,6 +795,19 @@ function projectsPage(){
  ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Take the selected projects off the dashboard. Nothing about them changes.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
 const HOME_BATCH=['repair','learn','topup'];
+/* Overnight on the home page: the PRs that landed, were opened and reached ready for review since the last 6 PM at least
+   eight hours back, so the morning shows last night and the evening still shows it until the next one starts. */
+function overnight(){
+ const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);const from=d.getTime();
+ const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from;
+ const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
+ const groups=[['emerald','merge','Landed',mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt))],['sapphire','pr','Opened',mine.filter(p=>after(p.createdAt))],['amethyst','check','Ready for review',mine.filter(p=>rfrIds.has(p.id))]];
+ const chip=p=>{const q=projectOf(p);return `<a class="on-chip" href="${esc(p.url)}" target="_blank" rel="noreferrer" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></a>`;};
+ return `<section class="overnight" aria-label="Overnight">
+  <header><h3>Overnight</h3><small>since ${esc(dayLabel(from).replace(/^Yesterday$/,'yesterday'))} 6 PM</small></header>
+  <div class="on-grid">${groups.map(([tone,ic,label,prs])=>`<div class="on-card tone-${tone}"><div class="on-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></div><div class="on-chips">${prs.slice(0,12).map(chip).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>
+ </section>`;
+}
 function heroGem(tone,ic,value,label,page,filter){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
 }
@@ -5022,7 +5036,7 @@ function gpuProposal(pr,t){
 }
 // A test that found nothing a user could see (a CI, test or docs change) saves only problem.md saying why; that is a result.
 const noVisibleChange=(pr,t)=>Boolean(t?.problem&&!t.images?.length&&!t.comment&&lastTesting(pr)?.prNext?.[pr.number]?.outcome==='nothing-to-fix');
-const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleChange(pr,t)))(testingFor(pr));
+const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleChange(pr,t)||testingCovered(pr)))(testingFor(pr));
 const gpuText=g=>`one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${g.price.toFixed(2)}/hr`;
 async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
  try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu}),...(state.settings?.cursorWriteBlocked&&{agent:'codex'})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
@@ -5032,13 +5046,17 @@ function testingLane(pr){
  const g=gpuProposal(pr,t);
  if(g)return [{...plainLane('q-testing','Testing','camera','wait','needs a GPU box',`This machine cannot run the scenario${g.why?`: ${g.why}`:''}. Warp Speed tests #${pr.number} on ${gpuText(g)} and deletes it when the test ends; click if it has not started.`),info:true,act:'approveGpu',prId:pr.id}];
  // The lane only reports; the test starts from Start testing in the ready-for-review action bar.
+ const cov=!n&&!t?.comment&&testingCovered(pr),why=pr.testingWhy?.head===pr.headRefOid?pr.testingWhy:null;
+ if(!n&&!t?.comment&&e2eCovered(pr)&&why?.covers===false)return [{...plainLane('q-testing','Testing','camera','warn','E2E misses the fix',`The E2E on ${String(pr.headRefOid).slice(0,7)} passed but none of its scenarios reaches what this PR fixes: ${why.summary}`),info:true,act:'openTesting',prId:pr.id}];
+ if(cov)return [{...plainLane('q-testing','Testing','camera','pass','covered by E2E',`The E2E dispatched for ${String(pr.headRefOid).slice(0,7)} already ran ${plural(cov.names.length,'scenario')} in a real runtime and all passed, so no separate test runs. Open for the testing comment.`),info:true,act:'openTesting',prId:pr.id}];
  if(!n&&!t?.comment&&!t?.problem)return [{...plainLane('q-testing','Testing','camera','wait','none yet',`No before and after pictures or comment saved for #${pr.number} yet. Once it is ready for review, Start testing in the action bar saves them here.`),info:true}];
  const word=[n&&plural(n,'picture'),t.comment&&'comment'].filter(Boolean).join(' · ');
  if(!word&&noVisibleChange(pr,t))return [{...plainLane('q-testing','Testing','camera','skip','no visible change',`Nothing to picture for #${pr.number}: ${t.problem}`),info:true,act:'openTesting',prId:pr.id}];
- if(!word)return [{...plainLane('q-testing','Testing','camera','fail','not saved',`The last before and after test of #${pr.number} saved no pictures or comment: ${t.problem}`),info:true}];
+ if(!word)return [{...plainLane('q-testing','Testing','camera','fail','not saved',`The last before and after test of #${pr.number} saved no pictures. Open it for why, and for the testing comment to post.`),info:true,act:'openTesting',prId:pr.id}];
  return [{...plainLane('q-testing','Testing','camera','pass',word,`Before and after evidence for #${pr.number}, saved ${relative(t.at)}. Open to view, download or copy the comment.`),info:true,act:'openTesting',prId:pr.id}];
 }
 const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing/${encodeURIComponent(f.name)}${download?'?download':''}`;
+const testingTabs=new Map();
 function testingDialog(pr){
  const c=testingCache.get(pr.id);
  if(!c?.data&&!c?.loading){testingCache.set(pr.id,{...c,loading:true});api(`/api/prs/${pr.id}/testing`).then(data=>{testingCache.set(pr.id,{data,at:Date.now()});refreshModal();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));}
@@ -5049,14 +5067,32 @@ function testingDialog(pr){
  for(const f of t.images){let r=rows.find(r=>r.key===key(f)&&f.side&&!r[f.side]);if(!r||!f.side){r={key:f.side?key(f):f.name};rows.push(r);}r[f.side||'before']=f;}
  rows.sort((x,y)=>x.key.replace(/\.\w+$/,'').localeCompare(y.key.replace(/\.\w+$/,''),undefined,{numeric:true}));
  const k=rows.reduce((n,r)=>n+Math.max(ratio(r.before),ratio(r.after)),0).toFixed(4);
- return `<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>
- <div class="testing${t.images.length?'':' no-shots'}">
+ const head=`<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>`;
+ if(!t.images.length){
+  // No pictures: what was tested goes on the PR as a comment, and why there are no pictures has its own tab.
+  const d=t.draft,cov=testingCovered(pr),miss=e2eCovered(pr)&&pr.testingWhy?.head===pr.headRefOid&&pr.testingWhy.covers===false?pr.testingWhy:null,why=cov?'covered':miss?.summary||t.problem;
+  const tabs=[d&&['comment','Comment'],why&&['why',cov?'Covered by E2E':miss?'E2E misses the fix':'Why no pictures']].filter(Boolean);
+  const tab=tabs.some(([k])=>k===testingTabs.get(pr.id))?testingTabs.get(pr.id):tabs[0]?.[0];
+  const bar=tabs.length>1?`<div class="testing-tabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===tab}" class="${k===tab?'active':''}" data-do="testingTab" data-id="${esc(pr.id)}" data-tab="${k}">${l}</button>`).join('')}</div>`:'';
+  const posted=d?.posted;
+  if(d?.explaining&&!c.poll){c.poll=setTimeout(()=>{testingCache.delete(pr.id);refreshModal();},15000);}
+  const comment=d?`<section class="testing-comment">${d.explaining?`<p class="testing-posted">${icon('sparkles')}Writing why these scenarios test the fix…</p>`:''}${posted?`<p class="testing-posted">${icon('check')}Posted ${esc(relative(posted.at))} · <a href="${esc(posted.url)}" target="_blank" rel="noopener noreferrer">view on GitHub</a></p>`:''}<textarea id="testing-draft" spellcheck="true" aria-label="Testing comment">${esc(d.body)}</textarea></section>`
+   :`<p class="hint">${t.quiet?'This project takes no AI-written comments, so Warp Speed drafts none. Write your own on the PR.':`Nothing has tested ${esc(String(pr.headRefOid||'').slice(0,7))} yet, so there is no testing comment to post.`}</p>`;
+  const groups=cov?e2eScenarios(cov.names):[],n=groups.reduce((k,g)=>k+g.items.length,0);
+  const covered=`<section class="testing-problem testing-covered"><h3>Covered by E2E</h3><p>The E2E dispatched for <code>${esc(String(pr.headRefOid).slice(0,7))}</code> ran ${plural(n,'scenario')} in a real runtime and all passed, so a separate before and after test would only repeat it. <a href="${esc(cov?.url||'')}" target="_blank" rel="noopener noreferrer">View the run</a></p>
+   ${groups.map(g=>`<div class="cov-group"><h4>${esc(g.area)}</h4><ul>${g.items.map(i=>`<li><span>${esc(i.what)}</span>${i.tags.map(x=>`<em>${esc(x)}</em>`).join('')}${i.when.length?`<small>${esc(i.when.join(', '))}</small>`:''}</li>`).join('')}</ul></div>`).join('')}</section>`;
+  const body=tab==='why'?(cov?covered:`<section class="testing-problem"><h3>${miss?'The E2E passed but does not test the fix':'Why there are no pictures'}</h3><p>${esc(why)}</p></section>`):comment;
+  return `${head}<div class="testing no-shots"><div class="testing-text">${bar}${body}</div></div>
+ <footer class="dialog-actions">${d&&tab==='comment'?`<button type="button" class="button ghost" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}<span>Copy</span></button><button type="button" class="button primary" data-do="postTesting" data-id="${esc(pr.id)}"${posted?.head===d.head&&posted?' disabled':''}>${icon('send')}${posted?'Posted':'Post to GitHub'}</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
+ }
+ return `${head}
+ <div class="testing">
   <div class="testing-text">
-   ${t.problem?`<section class="testing-problem"><h3>${t.images.length||t.comment?'The problem':'Why there are no pictures'}</h3><p>${esc(t.problem)}</p></section>`:''}
+   ${t.problem?`<section class="testing-problem"><h3>The problem</h3><p>${esc(t.problem)}</p></section>`:''}
    ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}<span>Copy</span></button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
    <p class="hint">Warp Speed posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>
   </div>
-  ${t.images.length?`<div class="testing-shots" style="--rows:${rows.length};--k:${k}"><b class="testing-side">Before <small>merge base</small></b><b class="testing-side">After <small>this PR</small></b>${rows.map(r=>fig(r.before)+fig(r.after)).join('')}</div>`:''}
+  <div class="testing-shots" style="--rows:${rows.length};--k:${k}"><b class="testing-side">Before <small>merge base</small></b><b class="testing-side">After <small>this PR</small></b>${rows.map(r=>fig(r.before)+fig(r.after)).join('')}</div>
  </div>
  <footer class="dialog-actions">${t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
 }
@@ -7134,7 +7170,10 @@ const actions={
    onChange:()=>{if(!journeyRecording()){jl.tlQueued=null;if(jl.tlPlay){const el=tlCard(jl.tlPlay.id);jl.tlPlay=null;if(el)tlFit(el,false);}}jlRecUi();},onError:m=>toast(m,'error')});
  },
  openTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)openModal(testingDialog(pr),{kind:'wide testing-dialog',label:'dialog-title',render:()=>testingDialog(pr)});},
- copyTesting:async t=>{const c=testingCache.get(t.dataset.id)?.data?.comment;if(!c)return;try{await navigator.clipboard.writeText(c);const l=t.querySelector('span');l.textContent='Copied';setTimeout(()=>{if(l.isConnected)l.textContent='Copy';},1800);}catch{toast('Could not copy: select the comment and copy it.');}},
+ testingTab:t=>{testingTabs.set(t.dataset.id,t.dataset.tab);refreshModal();},
+ postTesting:async t=>{const id=t.dataset.id,c=testingCache.get(id),d=c?.data?.draft,text=document.getElementById('testing-draft')?.value.trim();if(!d||!text)return;
+  t.disabled=true;try{const out=await api(`/api/prs/${id}/comment`,{key:d.key,body:text});c.data.draft={...d,body:text,posted:{at:new Date().toISOString(),url:out.url}};toast(`Posted the testing comment on #${out.number}.`);refreshModal();}catch(e){t.disabled=false;toast(e.message,'error');}},
+ copyTesting:async t=>{const c=document.getElementById('testing-draft')?.value||testingCache.get(t.dataset.id)?.data?.comment;if(!c)return;try{await navigator.clipboard.writeText(c);const l=t.querySelector('span');l.textContent='Copied';setTimeout(()=>{if(l.isConnected)l.textContent='Copy';},1800);}catch{toast('Could not copy: select the comment and copy it.');}},
  downloadTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);for(const f of testingCache.get(t.dataset.id)?.data?.images||[]){const a=document.createElement('a');a.href=testingSrc(pr,f,true);a.download=f.name;document.body.append(a);a.click();a.remove();}},
  laneDetail:t=>{const c=laneDetails.get(t.dataset.key);if(!c)return;openModal(laneDetailDialog(c),{kind:'dialog lane-detail-dialog',label:'dialog-title'});},
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},

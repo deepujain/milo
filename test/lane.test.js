@@ -111,3 +111,12 @@ test('a failed triage waits a day instead of failing again every pass',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/run\.screenEnough\|\|\/\\\[WARPSPEED_ISSUE\\\]\\s\*\\\{\/\.test\(run\.output\|\|''\)\?liveShortlist/,'issues the agent reported one by one count when the final list is missing');
 });
+
+test('lines sharing one repository split its cap: a line at its share leaves the next slot to a sibling that wants one',()=>{
+ const open=n=>Array.from({length:n},(_,i)=>({repo:'me/warpspeed',state:'OPEN',number:i+1}));
+ const issues=[{url:'https://github.com/me/warpspeed/issues/1',status:'ready'}],runs=[triage(issues)];
+ assert.deepEqual(laneNext({...base,runs,prs:open(5),repoOpen:6,shared:{share:5,waiting:'NemoClaw v1'}}),{wait:"5 open PRs, this line's share of the 10 it shares; the next free slot goes to NemoClaw v1"});
+ assert.deepEqual(laneNext({...base,runs,prs:open(5),repoOpen:6,shared:{share:5,waiting:''}}),{launch:issues[0].url},'a sibling with nothing to launch leaves the slot to use');
+ assert.deepEqual(laneNext({...base,runs,prs:open(1),repoOpen:9,shared:{share:5,waiting:''}}),{launch:issues[0].url},'the line below its share takes the free slot');
+ assert.match(laneNext({...base,runs,prs:open(1),repoOpen:10,shared:{share:5,waiting:''}}).wait,/10 open PRs, the lane's cap of 10/);
+});

@@ -25,7 +25,7 @@ import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
-import {refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies} from './lib/goal.js';
+import {parkStatuses,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
@@ -52,7 +52,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {readTesting,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
+import {readTesting,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -67,7 +67,7 @@ import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,READY_TARGET,invite
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
-import { readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature, reviewGate, recommendReviewers } from './public/readiness.js';
+import { e2eCovered, e2eScenarios, testingCovered, readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature, reviewGate, recommendReviewers } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
@@ -1731,6 +1731,30 @@ async function reviewLocally({run,worker,dir,prompt,stopped}){
  const last=await readOnlyTurn({run,worker,dir,prompt,stopped});return last==null?null:parseLocalReview(last);
 }
 // One read-only agent turn apart from the run's conversation; its last message, or null when it could not run.
+/* Once per head, a read-only turn writes why the E2E that covered a PR tests its fix. Returns true while it is writing. */
+const explaining=new Set();
+function explainTesting(pr,problem){
+ const cov=e2eCovered(pr);if(!cov||pr.testingWhy?.head===pr.headRefOid&&typeof pr.testingWhy.covers==='boolean')return false;
+ if(explaining.has(pr.id))return true;
+ if(pr.testingWhy?.head===pr.headRefOid&&Date.now()-(Date.parse(pr.testingWhy.at)||0)<3600000)return false;
+ explaining.add(pr.id);
+ const head=pr.headRefOid,groups=e2eScenarios(cov.names);
+ const run={id:crypto.randomUUID(),kind:'nudge',action:'explain',command:`Warp Speed explains the testing of ${pr.url}`,status:'running',startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent().agent,phase:'Tying the E2E scenarios to the change',progress:[]};
+ store.state.runs.unshift(run);store.save();broadcast();
+ void (async()=>{
+  try{
+   const diff=await gh(['pr','diff',String(pr.number),'-R',pr.repo]).catch(()=>'');
+   const dir=join(dataDir,'monitor');await mkdir(dir,{recursive:true});
+   const out=parseExplain(await readOnlyTurn({run,worker:runAgent(),dir,stopped:()=>shuttingDown,prompt:explainPrompt({pr,diff,problem,groups})}),groups);
+   const live=store.state.prs.find(p=>p.id===pr.id)||pr;
+   const safe=out&&![out.summary,...Object.values(out.scenarios)].some(s=>localReference(s));
+   live.testingWhy=safe?{head,at:new Date().toISOString(),...out}:{head,at:new Date().toISOString(),failed:true};
+   run.status=safe?'completed':'failed';if(!safe)run.error='The agent gave no usable explanation.';
+  }catch(e){run.status='failed';run.error=String(e.message||e).slice(0,300);}
+  finally{explaining.delete(pr.id);run.finishedAt=new Date().toISOString();store.save();broadcast();}
+ })();
+ return true;
+}
 async function readOnlyTurn({run,worker,dir,prompt,stopped}){
  try{
   const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true});
@@ -1921,6 +1945,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
   const activity=await goalActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
+  await parkStatuses(pr,gh).catch(()=>{});
   if(!pendingChecks(pr).length)try{await refreshFailures(pr,gh);pr.evidence=await fetchEvidence(pr,gh);}catch{}
   if(pr.readinessFacts?.head!==pr.headRefOid||pr.readinessFacts?.baseHead!==pr.baseRefOid||pr.readinessFacts?.threadsRequired===undefined)pr.readinessFacts={...await readinessFacts(pr,gh),base:pr.baseRefName,baseHead:pr.baseRefOid};
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
@@ -2383,7 +2408,15 @@ const server = http.createServer(async(req,res)=>{
       const pr=store.state.prs.find(p=>p.id===testingMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
       const dir=testingDir(dataDir,pr,store.state.projects),name=testingMatch[2]&&decodeURIComponent(testingMatch[2]);
-      if(!name)return json(res,200,await readTesting(dir));
+      if(!name){
+        const t=await readTesting(dir),project=repoProject(pr.repo);
+        // A project that takes no AI-written comments gets no draft to post, and Kubernetes gets no bot comments at all.
+        const quiet=/^kubernetes(?:-sigs)?\//i.test(pr.repo)||policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+        const explaining=!t.images.length&&!quiet&&!t.comment&&explainTesting(pr,t.problem);
+        const draft=!t.images.length&&!quiet?(t.comment?{head:pr.headRefOid,body:t.comment}:testingDraft({pr,runs:store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id)),explain:pr.testingWhy})):null;
+        const key=draft&&`testing:${String(draft.head).slice(0,12)}`;
+        return json(res,200,{...t,quiet,draft:draft&&{...draft,key,posted:pr.asks?.[key]||null,explaining:Boolean(explaining)}});
+      }
       if(!TESTING_IMAGE.test(name))return json(res,404,{error:'Not a testing image.'});
       let data;try{data=await readFile(join(dir,name));}catch{return json(res,404,{error:'Testing image not found.'});}
       res.writeHead(200,{'content-type':testingType(name),'cache-control':'no-store',...(url.searchParams.has('download')&&{'content-disposition':`attachment; filename="${name}"`})});
@@ -3168,12 +3201,17 @@ async function laneTick(){
   const projects=store.state.projects.filter(p=>p.queueTracked!==false&&(!p.branchOf||store.state.projects.some(m=>m.id===p.branchOf)));
   const kinds=new Map();for(const p of projects)kinds.set(p.id,laneOf({repo:p.repo,login,role:await maintainerRole(p.repo).catch(()=>'')}));
   // Every project is read on every pass; the own lane starts first, then the project that started longest ago, while slots last.
-  projects.sort((a,b)=>(kinds.get(a.id)==='own'?0:1)-(kinds.get(b.id)==='own'?0:1)||String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
+  // Lines that share one repository (NemoClaw and NemoClaw v1) split its cap evenly; the line with fewer open PRs goes first.
+  const lineOpen=p=>store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,p)).length;
+  const siblings=p=>projects.filter(q=>q.id!==p.id&&q.repo.toLowerCase()===p.repo.toLowerCase()&&!q.contributionPaused&&!q.repairOnly);
+  const wantsSlot=q=>{const l=lane[q.id];return Boolean(l&&(l.launch||l.triage||/lane's cap|this line's share|agent slot|triage or launch is running/.test(l.wait||'')));};
+  projects.sort((a,b)=>(kinds.get(a.id)==='own'?0:1)-(kinds.get(b.id)==='own'?0:1)||(siblings(a).length&&siblings(b).length?lineOpen(a)-lineOpen(b):0)||String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
   for(const project of projects){
     if(shuttingDown)break;
     const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
-    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
+    const sibs=siblings(project),share=sibs.length?Math.ceil(laneCap(kind,cfg,project)/(sibs.length+1)):0,behind=sibs.find(q=>lineOpen(q)<share&&wantsSlot(q));
+    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...next};
     if(!next.launch&&!next.triage)continue;
     lane[project.id].startedAt=new Date().toISOString();
@@ -3490,6 +3528,8 @@ async function autoTest() {
     if (!ready && !(e?.state === 'waiting' && ['reviewers', 'maintainer'].includes(e.owner))) continue;
     const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
+    if (e2eCovered(pr) && !(pr.testingWhy?.head === pr.headRefOid && (typeof pr.testingWhy.covers === 'boolean' || pr.testingWhy.failed))) { explainTesting(pr, ''); continue; }
+    if (testingCovered(pr)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), covered: true }; store.save(); continue; }
     if (runs.some(r => testing(r) && now - Date.parse(r.finishedAt || 0) < 864e5)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), earlier: true }; store.save(); continue; }
     try {
       const run = await startCommand({ command: 'repair', intent: 'testing', target: prProject(pr).id, prIds: [pr.id], prUrls: '', publish: false, fullAccess: true, workspace: '' });
@@ -3520,6 +3560,7 @@ async function monitorTick({only=null}={}){
     for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
       const role=await maintainerRole(pr.repo).catch(()=>'');
+      if(!busy&&pr.state==='OPEN'&&pendingChecks(pr).length)await parkStatuses(pr,gh).catch(()=>{});
       let cls=monitorClassify({pr,runs,busy,role}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
