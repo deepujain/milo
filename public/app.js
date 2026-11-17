@@ -783,7 +783,7 @@ function projectsPage(){
  </section>
  ${overnight()}
  <div class="toolbar">
-  ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z']],ui.projectSort)}
+  ${segmented('projectSort',[['merged','Most merged'],['attention','Needs you'],['name','A–Z'],['lanes','Lanes']],ui.projectSort)}
   ${hidden?`<button class="button ghost small" data-do="toggleHidden" aria-pressed="${ui.showHidden}" title="${ui.showHidden?'Stop showing hidden projects':'Show hidden projects, to unhide them'}">${icon(ui.showHidden?'eye':'minus')}${hidden} hidden</button>`:''}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
@@ -791,10 +791,46 @@ function projectsPage(){
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
  ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>${esc(state.syncStatus.message||'GitHub’s rate limit was reached. Saved counts are shown.')} Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
- <div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>
+ ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
  ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Take the selected projects off the dashboard. Nothing about them changes.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
 const HOME_BATCH=['repair','learn','topup'];
+/* Lanes: one swim lane per project, so it shows at a glance where the agents have room to open PRs, which lane is
+   working, and which triaged and found no ready issue. */
+const lanesCache={at:0,data:null,loading:false};
+function laneState(l){
+ const w=String(l.next?.wait||'');
+ if(l.running.includes('implement')||l.next?.launch)return ['run','Opening a PR','sapphire'];
+ if(l.running.includes('discover')||l.next?.triage)return ['run','Triaging','sapphire'];
+ if(!l.auto||/Auto launch is off|Contributions paused|Repair only|does not take AI-written/.test(w))return ['off',w.replace(/^This repository /,'')||'Off','muted'];
+ if(/lane's cap|this line's share/.test(w))return ['full','Full','topaz'];
+ if(/day's target/.test(w))return ['done','Day\u2019s target met','emerald'];
+ if(/found no/.test(w))return ['empty','No ready issues','ruby'];
+ if(/triage failed/.test(w))return ['fail','Triage failed','ruby'];
+ if(/agent slot/.test(w))return ['wait','Waiting for an agent','muted'];
+ return ['wait',w?'Waiting':'Not read yet','muted'];
+}
+function swimLanes(){
+ if(!lanesCache.loading&&Date.now()-lanesCache.at>30000){lanesCache.loading=true;api('/api/lanes').then(d=>{Object.assign(lanesCache,{data:d.lanes,at:Date.now(),loading:false});render();},()=>{lanesCache.loading=false;lanesCache.at=Date.now();});}
+ const all=lanesCache.data;if(!all)return `<div class="swim">${emptyState('layers','Reading the lanes','One moment.')}</div>`;
+ const rows=all.map(l=>({l,st:laneState(l),p:state.projects.find(p=>p.id===l.id)})).filter(x=>x.p&&(ui.showHidden||!ui.hiddenProjects.has(x.p.id)));
+ const used=x=>Math.max(x.l.open,x.l.shares?.length?x.l.repoOpen:0);
+ rows.sort((a,b)=>used(b)-used(a)||b.l.open-a.l.open||a.l.name.localeCompare(b.l.name));
+ const pools=new Map(rows.filter(x=>x.st[0]!=='off').map(x=>[x.l.shares?.length?x.l.repo.toLowerCase():x.l.id,x])),inUse=[...pools.values()].reduce((n,x)=>n+used(x),0),cap=[...pools.values()].reduce((n,x)=>n+x.l.cap,0),empty=rows.filter(x=>x.st[0]==='empty').length;
+ const ago=t=>t?relative(t):'never';
+ const lane=x=>{const {l,st,p}=x,all=used(x),slots=Array.from({length:Math.max(l.cap,all)},(_,i)=>`<i class="${i<l.open?'on':i<all?'sib':''}"></i>`).join('');
+  const t=l.triage,tri=t?`Last triage ${ago(t.at)}${t.status==='running'?' (running)':`: ${plural(t.screened,'issue')} screened, ${t.ready} ready${t.quick?`, ${t.quick} quick`:''}${t.rescreen?' · full re-screen':''}`}`:'Never triaged';
+  return `<div class="swim-row is-${st[0]}" role="button" tabindex="0" data-do="openProject" data-id="${esc(l.id)}" title="Open ${esc(l.name)} pull requests">
+   <div class="swim-name">${projectLogo(p,'sm')}<span><strong>${esc(l.name)}</strong><small>${esc(l.lane==='own'?'Own lane':'Upstream lane')}</small></span></div>
+   <div class="swim-slots" title="${l.shares?.length?`${l.open} from this line, ${all-l.open} from ${l.shares.join(', ')}; one cap of ${l.cap}`:`${l.open} open of ${l.cap}`}">${slots}<b>${all} of ${l.cap} used</b>${l.shares?.length?`<small>shared with ${esc(l.shares.join(', '))}</small>`:''}</div>
+   <div class="swim-state"><span class="swim-chip tone-${st[2]}">${st[0]==='run'?'<span class="live-dot"></span>':''}${esc(st[1])}</span><small>${esc(tri)}</small></div>
+   <div class="swim-why">${esc(l.next?.wait||(st[0]==='run'?'Working now.':''))}</div>
+  </div>`;};
+ return `<section class="swim" aria-label="Lanes">
+  <header class="swim-head"><span><strong>${inUse}</strong> of ${cap} PR slots used</span><span><strong>${rows.filter(x=>x.st[0]==='run').length}</strong> working</span><span class="${empty?'is-empty':''}"><strong>${empty}</strong> found no ready issue</span><small>Read ${ago(new Date(lanesCache.at).toISOString())}</small></header>
+  ${rows.map(lane).join('')}
+ </section>`;
+}
 /* Overnight on the home page: the PRs that landed, were opened and reached ready for review since the last 6 PM at least
    eight hours back, so the morning shows last night and the evening still shows it until the next one starts. */
 function overnight(){

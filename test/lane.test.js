@@ -120,3 +120,12 @@ test('lines sharing one repository split its cap: a line at its share leaves the
  assert.deepEqual(laneNext({...base,runs,prs:open(1),repoOpen:9,shared:{share:5,waiting:''}}),{launch:issues[0].url},'the line below its share takes the free slot');
  assert.match(laneNext({...base,runs,prs:open(1),repoOpen:10,shared:{share:5,waiting:''}}).wait,/10 open PRs, the lane's cap of 10/);
 });
+
+test('a line whose siblings also found nothing re-screens earlier verdicts once a day', async()=>{
+ const {readFileSync}=await import('node:fs');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const earlier=!prior&&spec\.issueTask==='discover'&&!spec\.rescreen\?/);
+ assert.match(server,/sibs\.every\(q=>\/found no ready issue\/\.test\(lane\[q\.id\]\?\.wait\|\|''\)\)&&Date\.now\(\)-\(Date\.parse\(rescreenAt\)\|\|0\)>864e5/);
+ const {commandSpec}=await import('../lib/commands.js');
+ assert.equal(typeof commandSpec,'function');
+});

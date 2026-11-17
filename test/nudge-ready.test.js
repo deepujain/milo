@@ -59,3 +59,11 @@ test('the home page shows what landed, opened and reached ready for review overn
  assert.match(f,/'Opened',mine\.filter\(p=>after\(p\.createdAt\)\)/);
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
 });
+
+test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(app,/\['name','A–Z'\],\['lanes','Lanes'\]/);
+  assert.match(app,/if\(\/found no\/\.test\(w\)\)return \['empty','No ready issues','ruby'\]/);
+  assert.match(app,/found no ready issue<\/span>/);
+  assert.match(server,/url\.pathname==='\/api\/lanes' && req\.method==='GET'/);
+});

@@ -1132,7 +1132,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
    // A fresh triage leaves out what earlier triages of this project screened, unless the issue changed since.
    // Deleting those runs is how to screen everything again.
-   const earlier=!prior&&spec.issueTask==='discover'?store.state.runs.filter(r=>r.id!==run.id&&r.issueTask==='discover'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo&&sameLine(r,spec.scope[0])).flatMap(r=>(r.issueShortlist?.issues||[]).filter(i=>!i.skipped).map(i=>({number:i.number,at:r.finishedAt||r.startedAt}))):[];
+   // A re-screen reads every open issue again, as when a sibling line has nothing to start and old verdicts may be stale.
+   const earlier=!prior&&spec.issueTask==='discover'&&!spec.rescreen?store.state.runs.filter(r=>r.id!==run.id&&r.issueTask==='discover'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo&&sameLine(r,spec.scope[0])).flatMap(r=>(r.issueShortlist?.issues||[]).filter(i=>!i.skipped).map(i=>({number:i.number,at:r.finishedAt||r.startedAt,...(i.gates?.competing==='fail'?{waitsOn:(i.prior||[]).filter(p=>p.state==='open'&&Number.isInteger(p.number)).map(p=>p.number)}:{})}))):[];
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const dropped=spec.issueTask==='discover'&&Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([,d])=>d.number):[];
    const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,[...checkedBefore,...earlier,...dropped],lineQualifiers(spec.scope[0],store.state.projects).issue):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank,skipped:pool.skipped};store.save();}
@@ -1593,8 +1594,10 @@ async function publishHandoff(run,spec){
    fix while such a commit sits unpushed is covered too. Only a clean checkout whose commit fast-forwards the PR's own
    branch as GitHub has it is pushed, each commit at most twice; a hook that fails there fails as it would for the user. */
 const preflightEvidence=(plan,failed,skipped)=>{const out=new Set([...failed,...skipped].map(c=>c.name));return {passed:plan.filter(c=>!out.has(c.name)).map(c=>c.name),failed:failed.map(c=>c.name),skipped:skipped.map(c=>c.name)};};
-const LOCAL_REPEAT_MAX=3;
+const LOCAL_REPEAT_MAX=3,LOCAL_HEAD_MAX=8;
 const sameLocalRounds=(rounds=[],sig)=>{let n=0;for(let i=rounds.length-1;i>=0&&rounds[i].local&&rounds[i].signature===sig;i--)n++;return n;};
+// Local steps that take turns (a push, then a preflight, then the push again) never repeat in a row but still loop on one head.
+const headLocalRounds=(rounds=[],head)=>rounds.filter(r=>r.local&&r.head===head).length;
 async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,stopped=()=>false}={}){
   const entry=run.prNext?.[pr.number];
   if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
@@ -1961,8 +1964,9 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){
    if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
    const lw=routedWorker(worker,factory,'local'),sig=`local ${local.pushFailed?'push':local.preflight?'preflight':local.tests?'tests':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`;
-   if(sameLocalRounds(run.goal.rounds,sig)>=LOCAL_REPEAT_MAX){
-    run.goal.state='done';run.goal.end={kind:'blocked',reason:`The same local step (${sig}) failed ${LOCAL_REPEAT_MAX} rounds in a row, so the Goal stopped instead of asking the agent again.${local.pushFailed?.output?` Last output: ${String(local.pushFailed.output).split('\n').filter(Boolean).at(-1)?.slice(0,200)||''}`:''}`,head:pr.headRefOid};
+   const onHead=headLocalRounds(run.goal.rounds,pr.headRefOid);
+   if(sameLocalRounds(run.goal.rounds,sig)>=LOCAL_REPEAT_MAX||onHead>=LOCAL_HEAD_MAX){
+    run.goal.state='done';run.goal.end={kind:'blocked',reason:`${onHead>=LOCAL_HEAD_MAX?`Local steps failed ${onHead} rounds on ${String(pr.headRefOid).slice(0,7)} without a push (last: ${sig})`:`The same local step (${sig}) failed ${LOCAL_REPEAT_MAX} rounds in a row`}, so the Goal stopped instead of asking the agent again.${local.pushFailed?.output?` Last output: ${String(local.pushFailed.output).split('\n').filter(Boolean).at(-1)?.slice(0,200)||''}`:''}`,head:pr.headRefOid};
     finalizeGoalReport(run,pr);addProgress(run,'result',run.goal.end.reason);store.save();broadcast();return;
    }
    run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:sig,local:true,route:lw.route,at:new Date().toISOString()});
@@ -2353,6 +2357,25 @@ const server = http.createServer(async(req,res)=>{
         lanes.push({id:q.id,name:q.name,repo:q.repo,lane:kind,ready:readyToday(store.state.runs.filter(r=>sameLine(r,q)),q.repo,dayStart()),target:cfg.rfrPerDay,open:store.state.prs.filter(p=>p.state==='OPEN'&&inProject(p,q)).length,cap:laneCap(kind,cfg,q),auto:cfg.auto&&!(kind==='upstream'&&(cfg.exclude||[]).some(o=>[q.repo.split('/')[0],q.repo].some(x=>x.toLowerCase()===o.toLowerCase()))),next:store.state.lane?.[q.id]||null});
       }
       return json(res,200,{...factoryMetrics({...args,now}),previous:factoryMetrics({...args,now:now-days*864e5}).totals,lanes});
+    }
+    // Each project's lane as the home page's Lanes view shows it: room under its cap, what the lane is doing and why,
+    // and what its last triage found.
+    if(url.pathname==='/api/lanes' && req.method==='GET'){
+      let login='';try{login=await githubIdentity();}catch{}
+      const out=[];
+      for(const q of store.state.projects.filter(x=>x.queueTracked!==false)){
+        const kind=laneOf({repo:q.repo,login,role:await maintainerRole(q.repo).catch(()=>'')}),cfg=laneConfig((await loadFactory(root,q.id)).config)[kind];
+        const mine=store.state.runs.filter(r=>sameLine(r,q)),tri=mine.filter(r=>r.issueTask==='discover').sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
+        const sl=tri?.issueShortlist,screened=(sl?.issues||[]).filter(i=>!i.skipped);
+        out.push({id:q.id,name:q.name,repo:q.repo,lane:kind,open:store.state.prs.filter(p=>p.state==='OPEN'&&inProject(p,q)).length,
+          repoOpen:store.state.prs.filter(p=>p.state==='OPEN'&&p.repo.toLowerCase()===q.repo.toLowerCase()&&(!login||String(p.author?.login||'').toLowerCase()===login.toLowerCase())).length,
+          shares:store.state.projects.filter(x=>x.id!==q.id&&x.queueTracked!==false&&x.repo.toLowerCase()===q.repo.toLowerCase()).map(x=>x.name),
+          cap:laneCap(kind,cfg,q),auto:Boolean(cfg.auto),ready:readyToday(mine,q.repo,dayStart()),target:cfg.rfrPerDay,
+          running:mine.filter(r=>r.status==='running'&&['discover','implement'].includes(r.issueTask)).map(r=>r.issueTask),
+          next:store.state.lane?.[q.id]||null,
+          triage:tri?{at:tri.finishedAt||tri.startedAt,status:tri.status,screened:screened.length,ready:screened.filter(i=>i.status==='ready').length,quick:screened.filter(i=>i.quick).length,rescreen:Boolean(tri.rescreen||tri.issuePool&&tri.issuePool.checkedBefore===0)}:null});
+      }
+      return json(res,200,{lanes:out});
     }
     if(url.pathname==='/api/factory/scores' && req.method==='GET'){
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
@@ -3212,12 +3235,15 @@ async function laneTick(){
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
     const sibs=siblings(project),share=sibs.length?Math.ceil(laneCap(kind,cfg,project)/(sibs.length+1)):0,behind=sibs.find(q=>lineOpen(q)<share&&wantsSlot(q));
     const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
-    lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...next};
+    const wasIdle=/found no ready issue/.test(lane[project.id]?.wait||''),rescreenAt=lane[project.id]?.rescreenAt;
+    lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...(rescreenAt?{rescreenAt}:{}),...next};
+    // When this line and every line sharing its repository found nothing ready, its next triage screens old verdicts again, once a day.
+    const rescreen=Boolean(next.triage&&wasIdle&&sibs.length&&sibs.every(q=>/found no ready issue/.test(lane[q.id]?.wait||''))&&Date.now()-(Date.parse(rescreenAt)||0)>864e5);
     if(!next.launch&&!next.triage)continue;
     lane[project.id].startedAt=new Date().toISOString();
     try{
       if(next.launch){await startCommand({command:'launch',target:project.id,issueTask:'implement',issueUrls:[next.launch],publish:true,merge:false},null,{projectReport:false});event('launch',`The ${kind==='own'?'own':'upstream'} lane launched ${next.quick?'quick win ':''}#${next.launch.split('/').pop()} in ${project.name}.`);}
-      else await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[]},null,{projectReport:false});
+      else{if(rescreen)lane[project.id].rescreenAt=new Date().toISOString();await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[],rescreen},null,{projectReport:false});}
     }catch(e){lane[project.id].error=e.message;}
   }
   store.save();broadcast();

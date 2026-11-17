@@ -132,3 +132,18 @@ test('a fresh triage leaves out issues an earlier triage screened, unless they c
  assert.equal(pool.checkedBefore,1);
  assert.deepEqual(issuePool(list,'me','o/r',[1,2]).candidates.map(c=>c.number),[3],'a continued triage never rescreens');
 });
+
+test('an issue screened before comes back once the open PR that blocked it has closed', ()=>{
+  const at='2026-11-16T21:30:00Z',issue=n=>({number:n,title:`#${n}`,body:'A real description of the problem.',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-10T00:00:00Z',assignees:[],labels:[]});
+  const list=[issue(14163),issue(14207),issue(14203)];
+  const checked=[{number:14163,at,waitsOn:[14253]},{number:14207,at,waitsOn:[14218]},{number:14203,at}];
+  const pool=issuePool(list,'me','o/r',checked,[{number:14218,author:{login:'other'},closingIssuesReferences:[]}]);
+  assert.deepEqual(pool.candidates.map(c=>c.number),[14163],'#14253 closed, so #14163 is screened again; #14218 is still open');
+  assert.equal(pool.checkedBefore,2);
+});
+
+test('a dropped issue stays out even when the PR that blocked it has closed', ()=>{
+  const issue={number:14163,title:'x',body:'A real description of the problem.',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-10T00:00:00Z',assignees:[],labels:[]};
+  const pool=issuePool([issue],'me','o/r',[{number:14163,at:'2026-11-16T21:30:00Z',waitsOn:[14253]},14163],[]);
+  assert.deepEqual(pool.candidates,[]);
+});

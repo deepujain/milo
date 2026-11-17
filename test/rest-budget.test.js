@@ -69,7 +69,17 @@ test('a Goal commits and pushes only its own PR worktrees and stops after three 
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/if\(!await mine\(d\)\)continue;/);
   assert.match(server,/names=new Set\(\[`pr-\$\{pr\.number\}`,\.\.\.linkedIssues\(pr\)/);
-  assert.match(server,/sameLocalRounds\(run\.goal\.rounds,sig\)>=LOCAL_REPEAT_MAX/);
+  assert.match(server,/sameLocalRounds\(run\.goal\.rounds,sig\)>=LOCAL_REPEAT_MAX\|\|onHead>=LOCAL_HEAD_MAX/);
+});
+
+test('local steps that take turns on one head stop after a total limit, not only identical repeats', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const src=/const headLocalRounds=[^\n]+/.exec(server)[0].replace(/^const headLocalRounds=/,'');
+  const count=eval(src);
+  const r=(signature,head='h',local=true)=>({signature,head,local});
+  const turns=[r('local push of h'),r('local preflight of h'),r('local push of h'),r('local preflight of h'),r('agent round','h',false),r('local push of x','x')];
+  assert.equal(count(turns,'h'),4);
+  assert.match(server,/LOCAL_HEAD_MAX=8/);
 });
 
 test('a before and after test never installs git hooks in its worktrees', ()=>{
