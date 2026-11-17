@@ -3439,8 +3439,14 @@ a.nudge-item{text-decoration:none}
 .swim-name small{font-size:11.5px;color:var(--muted)}
 .swim-slots{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .swim-slots i{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--line-strong);background:transparent}
-.swim-slots i.on{background:var(--sapphire,#2563eb);border-color:var(--sapphire,#2563eb)}
-.swim-slots i.sib{background:color-mix(in srgb,var(--sapphire,#2563eb) 30%,transparent);border-color:color-mix(in srgb,var(--sapphire,#2563eb) 45%,transparent)}
+.swim-slots i.is-rfr,.swim-key i.is-rfr{background:var(--emerald,#059669);border-color:var(--emerald,#059669)}
+.swim-slots i.is-fix,.swim-key i.is-fix{background:var(--sapphire,#2563eb);border-color:var(--sapphire,#2563eb)}
+.swim-slots i.is-bad,.swim-key i.is-bad{background:var(--ruby,#dc2626);border-color:var(--ruby,#dc2626)}
+.swim-slots i.is-wait,.swim-key i.is-wait{background:var(--line-strong,#c7cbd6);border-color:var(--line-strong,#c7cbd6)}
+.swim-slots i.is-held,.swim-key i.is-held{background:var(--topaz,#d97706);border-color:var(--topaz,#d97706)}
+.swim-slots i.sib{opacity:.35}
+.swim-key{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.swim-key i{width:10px;height:10px;border-radius:3px;border:1.5px solid;margin-left:8px}
 .swim-slots small{flex-basis:100%;font-size:11.5px;color:var(--muted)}
 .swim-slots b{margin-left:8px;font-size:12px;font-weight:650;color:var(--ink-2)}
 .swim-state{display:grid;gap:4px;justify-items:start}

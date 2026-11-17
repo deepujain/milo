@@ -38,7 +38,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,sameKey,lookCap,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -1578,13 +1578,13 @@ async function publishHandoff(run,spec){
    const open=JSON.parse(await gh(['pr','list','-R',repo,'--head',h.branch,'--state','open','--json','number']).catch(()=>'[]'));
    let number=open[0]?.number;
    if(!number){const bodyFile=`${h.prFile}.body`;await writeFile(bodyFile,body+'\n');
-    try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,'--draft','--base',h.base,'--head',target.head,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
+    try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,...(draftDenied(repo)?[]:['--draft']),'--base',h.base,'--head',target.head,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
    if(!number){say(`GitHub did not return a PR for ${h.branch}.`);continue;}
    {const sha=await git(h.path,['rev-parse','HEAD']).catch(()=>'');if(sha)Object.assign(evidenceFor(run,sha),{pushed:new Date().toISOString(),pr:number,repo});}
    const issue=(run.issueShortlist?.issues||[]).find(i=>i.url===h.issue);
    if(issue)Object.assign(issue,{status:'ready',reason:'',pr:{number,action:open.length?'continued':'opened'}});
    await rm(h.prFile,{force:true});await rm(scratchFor(h.path),{recursive:true,force:true});published++;
-   say(`Warp Speed ${open.length?'pushed to':'opened draft'} #${number} for #${h.number}.`);
+   say(`Warp Speed ${open.length?'pushed to':draftDenied(repo)?'opened':'opened draft'} #${number} for #${h.number}.`);
   }catch(e){say(`Warp Speed could not publish #${h.number}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
  }
  return published;
@@ -1996,7 +1996,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
   if(promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
   if(d.promote){
-   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
+   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:noteDraftDenied(pr.repo,e)?`GitHub lets only ${pr.repo}'s members take a PR out of draft, so this one stays a draft; Warp Speed opens new PRs there ready for review.`:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
    if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
@@ -2365,7 +2365,7 @@ const server = http.createServer(async(req,res)=>{
       const out=[];
       for(const q of store.state.projects.filter(x=>x.queueTracked!==false)){
         const kind=laneOf({repo:q.repo,login,role:await maintainerRole(q.repo).catch(()=>'')}),cfg=laneConfig((await loadFactory(root,q.id)).config)[kind];
-        const mine=store.state.runs.filter(r=>sameLine(r,q)),tri=mine.filter(r=>r.issueTask==='discover').sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
+        const mine=store.state.runs.filter(r=>sameLine(r,q)&&(r.scope||[]).some(x=>String(x).toLowerCase()===q.repo.toLowerCase())),tri=mine.filter(r=>r.issueTask==='discover').sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
         const sl=tri?.issueShortlist,screened=(sl?.issues||[]).filter(i=>!i.skipped);
         out.push({id:q.id,name:q.name,repo:q.repo,lane:kind,open:store.state.prs.filter(p=>p.state==='OPEN'&&inProject(p,q)).length,
           repoOpen:store.state.prs.filter(p=>p.state==='OPEN'&&p.repo.toLowerCase()===q.repo.toLowerCase()&&(!login||String(p.author?.login||'').toLowerCase()===login.toLowerCase())).length,
@@ -3509,6 +3509,24 @@ async function carryOnGoals() {
 /* In a project that lets Warp Speed leave draft, a green draft of the user's is Warp Speed's to promote, not a step for the user.
    The gates are read live on GitHub right before promoting, the same check Mark ready for review makes. */
 const DRAFT_RETRY_MS = 15 * 60000;
+/* Some repositories let only their members take a PR out of draft, even the author's own. Once GitHub refuses that on a
+   repository, Warp Speed opens its new PRs there ready for review instead of as drafts. */
+const DRAFT_DENIED = /does not have permission to mark the pull request \S+ ready for review/i;
+function noteDraftDenied(repo, e) {
+  if (!DRAFT_DENIED.test(`${e?.stderr || ''}\n${e?.message || ''}`)) return false;
+  const all = store.state.draftDenied ||= {}, key = String(repo).toLowerCase();
+  if (!all[key]) { all[key] = new Date().toISOString(); store.save(); }
+  return true;
+}
+// An older failure kept only "Command failed"; three PRs on one repository failing the draft exit that way count too.
+function draftDenied(repo) {
+  const key = String(repo).toLowerCase();
+  if (store.state.draftDenied?.[key]) return true;
+  const failed = store.state.prs.filter(p => String(p.repo).toLowerCase() === key && /^Command failed: gh pr ready /.test(p.draftExitTried?.detail || '')).length;
+  if (failed < 3) return false;
+  (store.state.draftDenied ||= {})[key] = new Date().toISOString(); store.save();
+  return true;
+}
 const autoDraftExit = (pr, me) => Boolean(pr.state === 'OPEN' && pr.isDraft && !pr.watch && prProject(pr)?.draftExitOptIn && (!me || String(pr.author?.login || '').toLowerCase() === String(me).toLowerCase()));
 async function promoteGreenDrafts() {
   if (shuttingDown) return;
@@ -3531,7 +3549,7 @@ async function promoteGreenDrafts() {
       if (after.pr.isDraft) { latest.draftExitTried = { head: after.pr.headRefOid, at: new Date().toISOString(), detail: 'GitHub still reports this PR as a draft.' }; store.save(); continue; }
       delete latest.draftExitTried; delete latest.draftExitAuto; store.save();
       event('ready', `Warp Speed took #${pr.number} out of draft: every draft-exit gate passed on ${String(after.pr.headRefOid).slice(0, 7)}. Post-promotion checks are now tracked.`, pr.id);
-    } catch (e) { const latest = store.state.prs.find(p => p.id === pr.id) || pr; latest.draftExitTried = { head: pr.headRefOid, at: new Date().toISOString(), detail: String(e.message || e).split('\n')[0].slice(0, 300) }; store.save(); }
+    } catch (e) { noteDraftDenied(pr.repo, e); const latest = store.state.prs.find(p => p.id === pr.id) || pr; latest.draftExitTried = { head: pr.headRefOid, at: new Date().toISOString(), detail: String(e.message || e).split('\n')[0].slice(0, 300) }; store.save(); }
   }
 }
 setInterval(() => { void carryOnGoals(); }, 120000).unref();
@@ -3596,7 +3614,7 @@ async function monitorTick({only=null}={}){
       delete e.paused;delete e.off;
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
-      if(e.waitKey&&e.waitKey!==cls.key)delete e.waitKey;
+      if(e.waitKey&&!sameKey(e.waitKey,cls.key))delete e.waitKey;
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
       // A wait Nudge decided on is a wait on people, and is asked about like any other.
       const askCls=e.waitKey&&cls.state==='stalled'?{...cls,state:'waiting',owner:e.diagnosis?.owner||''}:cls;
@@ -3607,6 +3625,8 @@ async function monitorTick({only=null}={}){
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
+      if(!only){const cap=lookCap(e,pr.headRefOid,now);if(cap){e.hold=cap;continue;}}
+      e.looks=[...(e.looks||[]),{at:new Date(now).toISOString(),head:pr.headRefOid}].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';

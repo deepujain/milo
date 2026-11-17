@@ -63,7 +63,20 @@ test('the home page shows what landed, opened and reached ready for review overn
 test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(app,/\['name','A–Z'\],\['lanes','Lanes'\]/);
-  assert.match(app,/if\(\/found no\/\.test\(w\)\)return \['empty','No ready issues','ruby'\]/);
+  assert.match(app,/if\(\/found no\/\.test\(w\)\)return \['empty','No ready issues','ruby','','triage'\]/);
+  const fn=app.slice(app.indexOf('function laneState('),app.indexOf('function swimLanes('));
+  const order=['Triaging','Opening a PR','Repairing','Testing','Idle'].map(w=>fn.indexOf(w));
+  assert.ok(order.every(i=>i>0));
+  assert.deepEqual([...order].sort((a,b)=>a-b),order);
+  assert.match(app,/ui\.tab=t\.dataset\.tab\|\|'prs'/);
   assert.match(app,/found no ready issue<\/span>/);
   assert.match(server,/url\.pathname==='\/api\/lanes' && req\.method==='GET'/);
+});
+
+test('a repository that refuses the author\'s draft exit gets its new PRs opened ready for review', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const re=new RegExp(server.match(/const DRAFT_DENIED = \/(.+)\/i;/)[1],'i');
+  assert.ok(re.test('GraphQL: deepujain does not have permission to mark the pull request PR_kwDOA-j9z88AAAABPZ2gPg ready for review. (markPullRequestReadyForReview)'));
+  assert.ok(!re.test('Command failed: gh pr ready 1 -R a/b\nconnection reset'));
+  assert.match(server,/\.\.\.\(draftDenied\(repo\)\?\[\]:\['--draft'\]\)/);
 });

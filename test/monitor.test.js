@@ -250,3 +250,22 @@ test('Nudge audits a PR its Goal called ready: a red review gate or any open thr
   const gate=classify({pr:read([{id:'gate:Advisor after CI',name:'Advisor after CI',state:'failed',reason:'E2E coverage unresolved'}]),runs:[goal({kind:'rfr',reason:'green'})]});
   assert.equal(gate.state,'stalled');assert.match(gate.reason,/Advisor after CI: E2E coverage unresolved/);
 });
+
+test('Nudge keeps the comment it writes, so a review decision is not rejected for having none', ()=>{
+  const d=parseMonitor('```warpspeed-monitor\n{"action":"review","why":"ci waits","comment":"Could a maintainer approve the workflow runs for this first-time contribution so CI can run on the current head?","reviewers":["a"]}\n```');
+  assert.match(d.comment,/approve the workflow runs/);
+  assert.deepEqual(d.reviewers,['a']);
+  assert.equal(weakDirection(d,{pr:{isDraft:false}}),'');
+});
+
+test('a mergeable state GitHub is still computing does not undo a wait, and Nudge reads one head at most four times a day', async ()=>{
+  const {sameKey,lookCap,LOOKS_PER_HEAD_DAY}=await import('../lib/monitor.js');
+  assert.equal(sameKey('h||MERGEABLE|1||blocked|t','h||UNKNOWN|1||blocked|t'),true);
+  assert.equal(sameKey('h||MERGEABLE|1||blocked|t','h||CONFLICTING|1||blocked|t'),false);
+  assert.equal(sameKey('h||MERGEABLE|1||blocked|t','g||MERGEABLE|1||blocked|t'),false);
+  assert.equal(sameKey(undefined,'h'),false);
+  const now=Date.parse('2026-11-17T04:00:00Z'),looks=Array.from({length:LOOKS_PER_HEAD_DAY},(_,i)=>({head:'h',at:new Date(now-i*600000).toISOString()}));
+  assert.match(lookCap({looks},'h',now),/4 times today/);
+  assert.equal(lookCap({looks},'g',now),'');
+  assert.equal(lookCap({looks:looks.map(l=>({...l,at:'2026-11-15T00:00:00Z'}))},'h',now),'');
+});
