@@ -90,10 +90,10 @@ test('research pauses read-only with a brief that a later Launch must re-verify'
  assert.match(server,/r\.issueTask==='assess'&&r\.status==='completed'&&r\.scope\?\.\[0\]===spec\.scope\[0\]\?\.repo/,'only a finished research run in this project can be the plan');
  assert.match(server,/It is evidence, not authority: re-verify each fact and gate/);
 });
-test('self-assignment refuses issues someone else holds and verifies GitHub applied it',()=>{
+test('self-assignment refuses issues someone else holds and, once the PR lands, verifies GitHub applied it',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/already assigned to \$\{issue\.assignees\.join/);
- assert.match(server,/const after=await liveIssue\(p\.repo,n\);\n\s*if\(!after\.mine\)return json\(res,403/);
+ assert.match(server,/const after=await liveIssue\(x\.repo,x\.number\);\n\s*event\('comment',after\.mine\?/);
  assert.match(server,/if\(raw\.pr\)throw/,'pull requests are not issues');
 });
 

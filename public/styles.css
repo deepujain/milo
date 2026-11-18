@@ -299,7 +299,8 @@ p{margin:0}
 .hero h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15}
 .hero h1 span{background:linear-gradient(90deg,#a78bfa,#8b5cf6,#34d399);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{color:var(--muted);margin-top:6px;font-size:15px}
-.hero-gems{display:grid;grid-template-columns:repeat(4,minmax(104px,1fr));gap:10px}
+.hero-gems{display:flex;justify-content:flex-end;gap:10px}
+.hero-gems>.hero-gem{min-width:104px}
 .hero-gem{position:relative;display:grid;gap:2px;text-align:left;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);overflow:hidden;transition:transform .2s var(--ease),border-color .2s}
 .hero-gem::after{content:"";position:absolute;right:-18px;top:-18px;width:62px;height:62px;transform:rotate(45deg);border-radius:12px;background:var(--tone-soft);transition:transform .4s var(--ease)}
 .hero-gem:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--tone) 45%,transparent)}
@@ -3408,6 +3409,34 @@ a.nudge-item{text-decoration:none}
 .on-card.tone-emerald .on-icon{background:var(--emerald-soft);color:var(--emerald-ink)}
 .on-card.tone-sapphire .on-icon{background:color-mix(in srgb,var(--sapphire,#3b82f6) 14%,transparent);color:var(--sapphire,#3b82f6)}
 .on-card.tone-amethyst .on-icon{background:color-mix(in srgb,var(--amethyst,#8b5cf6) 14%,transparent);color:var(--amethyst,#8b5cf6)}
+.on-card.tone-ruby .on-icon{background:color-mix(in srgb,var(--ruby,#e11d48) 14%,transparent);color:var(--ruby,#e11d48)}
+.on-card.tone-ruby{border-color:color-mix(in srgb,var(--ruby,#e11d48) 35%,var(--line))}
+.pr-flow{display:grid;gap:10px;margin:-8px 0 22px}
+.pr-flow header{display:flex;align-items:center;gap:10px}
+.pr-flow header small{color:var(--ink-3);font-size:12px}
+.pr-flow header .select-pill .pick-label{font-size:15px;font-weight:700}
+.pr-flow header .pick-menu{left:0;right:auto;min-width:160px}
+.flow-row{display:grid;grid-template-columns:repeat(var(--flow-cols,5),minmax(0,1fr));gap:12px}
+.mon-panel .pr-flow.shepherd-flow{margin:4px 18px 18px}
+.flow-tile{display:grid;gap:8px;align-content:start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
+.flow-head{display:flex;align-items:center;gap:10px}
+.flow-head strong{font-size:26px;line-height:1;font-weight:700}
+.flow-head small{color:var(--ink-3);font-size:13px}
+.flow-tile em{font-style:normal;font-size:12px;color:var(--ink-2)}
+.flow-tile.tone-emerald .on-icon{background:var(--emerald-soft);color:var(--emerald-ink)}
+.flow-tile.tone-sapphire .on-icon{background:color-mix(in srgb,var(--sapphire,#3b82f6) 14%,transparent);color:var(--sapphire,#3b82f6)}
+.flow-tile.tone-amethyst .on-icon{background:color-mix(in srgb,var(--amethyst,#8b5cf6) 14%,transparent);color:var(--amethyst,#8b5cf6)}
+.flow-tile.tone-ruby .on-icon{background:color-mix(in srgb,var(--ruby,#e11d48) 14%,transparent);color:var(--ruby,#e11d48)}
+.flow-tile.tone-violet .on-icon{background:color-mix(in srgb,#0d9488 14%,transparent);color:#0d9488}
+@media (max-width:900px){.flow-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.on-split{display:grid;gap:6px}
+.on-bar{display:flex;height:8px;border-radius:999px;overflow:hidden;gap:2px;background:var(--surface-2)}
+.on-bar .tone-ruby,.on-legend .tone-ruby i{background:var(--ruby,#e11d48)}
+.on-bar .tone-topaz,.on-legend .tone-topaz i{background:var(--topaz,#f59e0b)}
+.on-bar .tone-muted,.on-legend .tone-muted i{background:#94a3b8}
+.on-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink-2)}
+.on-legend span{display:inline-flex;align-items:center;gap:5px}
+.on-legend i{width:8px;height:8px;border-radius:3px}
 .on-chips{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}
 .on-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 3px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:var(--surface-2)}
 .on-chip:hover{border-color:color-mix(in srgb,var(--amethyst,#8b5cf6) 50%,var(--line))}

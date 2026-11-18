@@ -24,7 +24,7 @@ test('Repair answers an unanswered comment before calling the PR ready, and stop
  assert.equal(goalDecision({entry:ready,pr:pr([]),round:2}).stop,'rfr');
 });
 
-test('Nudge does not accept a ready ending while a person waits for a reply',()=>{
+test('Shepherd does not accept a ready ending while a person waits for a reply',()=>{
  const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'rfr',head,reason:'green'}}};
  const c=classify({pr:pr(),runs:[run]});
  assert.equal(c.state,'stalled');assert.match(c.reason,/wujingyue commented and has no reply yet/);
@@ -35,6 +35,20 @@ test('a Goal that hands off to maintainers or reviewers does not leave a person 
  const c=classify({pr:pr(),runs:[run]});
  assert.equal(c.state,'stalled');assert.match(c.key,/\|unanswered$/);assert.equal(c.open[0].login,'wujingyue');
  assert.equal(classify({pr:pr([]),runs:[run]}).state,'waiting');
+});
+
+test('on a project that takes no AI-written replies, an unanswered comment waits on you instead of looping Repairs',()=>{
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'blocked',owner:'maintainer',head,reason:'workflows wait for approval'}}};
+ const c=classify({pr:pr(),runs:[run],quiet:true});
+ assert.equal(c.state,'waiting');assert.equal(c.owner,'you');assert.match(c.reason,/the reply is yours/);assert.equal(c.open,undefined);
+});
+
+test('a ready ending beside workflow runs held for approval waits on maintainers, not reviewers',()=>{
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'rfr',head,reason:'green'}}};
+ const p={...pr([]),parkedRuns:{head,ids:[],names:[],approval:['Lint','pull']}};
+ const c=classify({pr:p,runs:[run]});
+ assert.equal(c.state,'waiting');assert.equal(c.owner,'maintainer');assert.match(c.reason,/wait for a maintainer to approve/);
+ assert.equal(classify({pr:pr([]),runs:[run]}).owner,'reviewers');
 });
 
 test('the answer direction quotes the comment and keeps replies plain and internal-free',()=>{

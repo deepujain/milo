@@ -25,7 +25,7 @@ test('a screenshot or link counts the PRs the agent names in its answer', () => 
 });
 
 test('skips chats that Warp Speed started with an agent prompt', () => {
-  assert.deepEqual(humanMessages([ask('Your charter: - Nudge is the babysitter of every open PR'), ask('#156008')].join('\n')), []);
+  assert.deepEqual(humanMessages([ask('Your charter: - Shepherd is the babysitter of every open PR'), ask('#156008')].join('\n')), []);
   assert.deepEqual(humanMessages(ask('x'.repeat(700))), []);
 });
 

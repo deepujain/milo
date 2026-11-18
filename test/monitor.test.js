@@ -33,12 +33,12 @@ test('working, held and landed PRs are left alone', ()=>{
   assert.equal(classify({pr:pr(),runs:[goal({kind:'spend',reason:'$31 of $25'})]}).state,'held');
   const stoppedAt=Date.parse('2026-11-14T11:00:00Z');
   assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})],now:stoppedAt+3600000}).state,'held');
-  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})],now:stoppedAt+7*3600000}).state,'stalled','a stop holds Nudge for 6 hours, then the PR is work again');
+  assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck'},{status:'stopped'})],now:stoppedAt+7*3600000}).state,'stalled','a stop holds Shepherd for 6 hours, then the PR is work again');
   assert.equal(classify({pr:pr({state:'MERGED'}),runs:[]}).state,'landed');
   for(const state of ['working','held','landed'])assert.equal(nudgePlan({cls:{state}}).act,'skip');
 });
 
-test('Nudge nudges a stalled PR, spaces nudges out, caps them per day, and tries a different approach on an unchanged PR', ()=>{
+test('Shepherd nudges a stalled PR, spaces nudges out, caps them per day, and tries a different approach on an unchanged PR', ()=>{
   const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k',reason:'stuck'},at=m=>new Date(now-m*60000).toISOString();
   assert.equal(nudgePlan({cls,now}).act,'diagnose');
   assert.equal(nudgePlan({entry:{nudges:[{at:at(10),key:'old'}]},cls,now}).act,'skip','30 minutes between nudges');
@@ -52,21 +52,21 @@ test('Nudge nudges a stalled PR, spaces nudges out, caps them per day, and tries
   assert.equal(nudgePlan({cls:{state:'waiting',owner:'reviewers'},now}).act,'skip','reviewers are not rechecked by an agent');
 });
 
-test('the diagnosis is a fenced decision; anything else falls back to what Nudge saw', ()=>{
+test('the diagnosis is a fenced decision; anything else falls back to what Shepherd saw', ()=>{
   assert.deepEqual(parseMonitor('x\n```warpspeed-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
   assert.equal(parseMonitor('```json\n{"action":"wait","why":"reviewers"}\n```').action,'wait');
   assert.equal(parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":""}\n```'),null);
   assert.equal(parseMonitor('no block'),null);
-  assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Nudge found this PR stalled: Its last Goal kept hitting/);
+  assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Shepherd found this PR stalled: Its last Goal kept hitting/);
   const prompt=monitorPrompt({pr:pr({statusCheckRollup:[bad('cli-tests')]}),cls:{state:'stalled',reason:'stuck'},report:'agent said x'});
   assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```warpspeed-monitor/);
 });
 
-test('the server runs Nudge on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
+test('the server runs Shepherd on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/setInterval\(\(\)=>\{void monitorTick\(\)/);
   assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{closeDiag\(/);
-  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'Nudge never merges');
+  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'Shepherd never merges');
 });
 
 test('a nudge is a win only when its Goal moved the PR: landed, ready for review, a conflict cleared, checks fixed or a new head', ()=>{
@@ -79,14 +79,14 @@ test('a nudge is a win only when its Goal moved the PR: landed, ready for review
   assert.deepEqual(nudgeOutcome({nudge,run:null,pr:pr({state:'MERGED'})}),{win:true,rfr:true,text:'Landed.'});
 });
 
-test('Nudge carries what nudging PRs by hand taught into every diagnosis', ()=>{
+test('Shepherd carries what nudging PRs by hand taught into every diagnosis', ()=>{
   const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});
   for(const l of LESSONS)assert.ok(p.includes(l));
   assert.ok(LESSONS.some(l=>/\.commit\.txt/.test(l))&&LESSONS.some(l=>/stale/.test(l))&&LESSONS.some(l=>/bot commands/.test(l)));
   assert.doesNotMatch(LESSONS.join(' '),/\u2014/);
 });
 
-test('Nudge starts an agent only on a direction grounded in the failing checks and their logs', ()=>{
+test('Shepherd starts an agent only on a direction grounded in the failing checks and their logs', ()=>{
   const failing=pr({statusCheckRollup:[bad('cli-tests')]}),failures=[{name:'cli-tests',cause:'AssertionError: expected 3 sandboxes, got 2',tests:['test/cli/list.test.ts']}];
   assert.match(weakDirection(null,{pr:failing}),/no fenced/);
   assert.match(weakDirection({action:'goal',direction:'Fix CI.'},{pr:failing}),/too short/);
@@ -113,19 +113,19 @@ test('the lessons cover what had to be nudged by hand', ()=>{
   for(const re of [/leaves draft/,/dispatch those E2E/,/no new round/,/saved locally is pushed/,/invent a permission/,/setup failure/,/fixed in this PR/,/Test before pushing/,/did not run there/])assert.match(all,re);
 });
 
-test('a PR Nudge judged waiting is not diagnosed again until it changes or half a day passes', ()=>{
+test('a PR Shepherd judged waiting is not diagnosed again until it changes or half a day passes', ()=>{
   const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k1',reason:'head moved'};
   assert.equal(nudgePlan({entry:{waitKey:'k1',checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'skip');
   assert.equal(nudgePlan({entry:{waitKey:'k0',checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'diagnose','the PR changed');
   assert.equal(nudgePlan({entry:{waitKey:'k1',checkedAt:'2026-11-13T20:00:00Z'},cls,now}).act,'diagnose','rechecked twice a day');
 });
 
-test("Nudge's own diagnosis does not count as an agent already on the PR", ()=>{
+test("Shepherd's own diagnosis does not count as an agent already on the PR", ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/owner=pr&&store\.state\.runs\.find\(r=>r\.kind!=='nudge'&&/);
 });
 
-test('Nudge has full authority: it hands nobody a decision, owns maintainer steps where you maintain, and closes only with evidence', ()=>{
+test('Shepherd has full authority: it hands nobody a decision, owns maintainer steps where you maintain, and closes only with evidence', ()=>{
   for(const why of ['The remaining JIRA workflow changes require authorization that has not been granted.','The project requires a signed CLA before CI runs.'])
     assert.match(weakDirection({action:'needs-you',why,direction:''}),/full authority/);
   assert.match(weakDirection({action:'close',why:'It is obsolete.',direction:''}),/names no merged PR/);
@@ -149,7 +149,7 @@ test('a nudge succeeds when its PR reaches ready for review with every check pas
   assert.equal(nudgeOutcome({nudge:was,run:done,pr:{state:'MERGED'}}).rfr,true);
 });
 
-test('after two quiet days ready for review, Nudge asks reviewers politely, twice at most; a human review starts over', ()=>{
+test('after two quiet days ready for review, Shepherd asks reviewers politely, twice at most; a human review starts over', ()=>{
   const day=864e5,now=Date.parse('2026-11-14T12:00:00Z');
   const ready=pr({isDraft:false,statusCheckRollup:[ok('unit')],reviewRequests:[{login:'rev1'}],reviews:[]});
   const cls={state:'waiting',owner:'reviewers'},entry={rfrSince:new Date(now-3*day).toISOString()};
@@ -167,7 +167,7 @@ test('after two quiet days ready for review, Nudge asks reviewers politely, twic
   assert.equal(humanReviewsAfter({...ready,reviews:[{state:'COMMENTED',author:{login:'coderabbitai'},submittedAt:new Date(now).toISOString()}]},0).length,0,'bots are not reviewers');
 });
 
-test('where AI replies are off, Nudge drafts the review request for you to edit and post as your own comment', ()=>{
+test('where AI replies are off, Shepherd drafts the review request for you to edit and post as your own comment', ()=>{
   const src=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(src,/if\(own\)\{e\.pingDraft=/);
   assert.match(src,/data\.nudge===true/);
@@ -175,7 +175,7 @@ test('where AI replies are off, Nudge drafts the review request for you to edit 
   assert.match(app,/commentOnly:true,nudge:true/);
 });
 
-test('Nudge is rewarded for moving a stalled PR, more for ready for review, most for landing, is charged for each run, and learns from the score', ()=>{
+test('Shepherd is rewarded for moving a stalled PR, more for ready for review, most for landing, is charged for each run, and learns from the score', ()=>{
   assert.deepEqual(REWARD,{moved:1,rfr:3,landed:5,run:-1});
   assert.equal(nudgeReward({}),null,'ungraded');
   assert.equal(nudgeReward({outcome:{win:false,text:'nothing moved'}}),-1);
@@ -191,24 +191,24 @@ test('Nudge is rewarded for moving a stalled PR, more for ready for review, most
   assert.ok(p.includes(x.best[0])&&p.includes(x.none[0]));
 });
 
-test('Nudge\'s charter is set: every open PR, always; ready for review, then human review, then landed; full authority; done once landed', ()=>{
+test('Shepherd\'s charter is set: every open PR, always; ready for review, then human review, then landed; full authority; done once landed', ()=>{
   assert.deepEqual(CHARTER,[
-   'Nudge is the babysitter of every open PR, across every project, around the clock, every day of the year.',
+   'Shepherd is the babysitter of every open PR, across every project, around the clock, every day of the year.',
    'Its goal for each PR, in order: carry it to ready for review (out of draft, every check passing); then push for human review, asking the reviewers politely once it has waited two days; then carry every round of review comments with a fresh Repair until the PR lands.',
    'Every check, it audits each PR called ready for review against GitHub itself: every check green, the review gate passed on the current head, no open review thread (a minor one included), no requested change unanswered. A PR that misses any of these is not ready; it is stalled and gets a Repair.',
    'It has full authority to reach that goal and hands nobody a decision. Nobody has to nudge the nudger.',
    'Its reward: points when a nudge moves a stalled PR, more when it reaches ready for review, the most when it lands, less a point for every agent run it starts.',
-   'Once a PR lands, Nudge\'s work on that PR is over.'
+   'Once a PR lands, Shepherd\'s work on that PR is over.'
   ]);
   const p=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'}});
   assert.ok(p.startsWith('Your charter:'));for(const l of CHARTER)assert.ok(p.includes(l));
 });
 
-test('Nudge moves what used to park: a maintainer step where you maintain, any wait on people, and a spent-out PR', ()=>{
+test('Shepherd moves what used to park: a maintainer step where you maintain, any wait on people, and a spent-out PR', ()=>{
   const blocked={action:'goal',status:'completed',finishedAt:new Date(0).toISOString(),goal:{end:{kind:'blocked',owner:'maintainer',reason:'Needs a maintainer to waive it.'}}};
   const p=pr({statusCheckRollup:[ok('unit')]});
   assert.equal(classify({pr:p,runs:[blocked]}).state,'waiting','a contributor waits on maintainers');
-  assert.equal(classify({pr:p,runs:[blocked],role:'maintain'}).state,'stalled','where you maintain, Nudge takes the step');
+  assert.equal(classify({pr:p,runs:[blocked],role:'maintain'}).state,'stalled','where you maintain, Shepherd takes the step');
   assert.ok(askable({state:'waiting',owner:'maintainer'})&&askable({state:'waiting',owner:''})&&!askable({state:'waiting',owner:'ci'})&&!askable({state:'waiting',owner:'upstream'}));
   assert.match(pingText({pr:p,kind:'approval'}),/waiting for workflow approval/);
   assert.match(pingText({pr:p,kind:'rereview',reviewers:['a']}),/^Hi @a, the requested changes are addressed/);
@@ -218,30 +218,30 @@ test('Nudge moves what used to park: a maintainer step where you maintain, any w
   for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of|deepujain/);
 });
 
-test('the Nudge page groups PRs into sections led by Ready for review, says who a wait is on, and keeps its project filter in the URL', ()=>{
+test('the Shepherd page groups PRs into sections led by Ready for review, says who a wait is on, and keeps its project filter in the URL', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\['ready','Ready for review',/);
   assert.match(app,/\['waiting','Waiting on others','Outside Warp Speed:/);
   assert.match(app,/\['held','Held','Inside Warp Speed:/);
   assert.match(app,/badge\(`Waiting on \$\{WAIT_ON\[/);
   assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
-  assert.match(app,/case 'nudge':return pageHeader\('Nudge','Nudges every open PR until it lands\.',projectSelect\('nudge-project'\)\)/);
+  assert.match(app,/case 'nudge':return pageHeader\('Shepherd','Shepherds every open PR until it lands\.',projectSelect\('nudge-project'\)\)/);
 });
 
-test('a closed PR leaves the Nudge page, and a landed one shows Nudge is done with it', ()=>{
+test('a closed PR leaves the Shepherd page, and a landed one shows Shepherd is done with it', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\.filter\(e=>e\.state!=='closed'&&/);
   assert.doesNotMatch(app,/\['closed','Closed',''\]/);
   assert.match(app,/landed:\['Landed','green'\]/);
 });
 
-test('the Nudge table has the same Screenshot button as the Pull requests table', ()=>{
+test('the Shepherd table has the same Screenshot button as the Pull requests table', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/<div class="mon-prs-bar">\$\{tally\}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs"/);
-  assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-prs'\);if\(panel\)shoot\(t,panel,'Nudge','nudge'\);\}/);
+  assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-prs'\);if\(panel\)shoot\(t,panel,'Shepherd','nudge'\);\}/);
 });
 
-test('Nudge audits a PR its Goal called ready: a red review gate or any open thread, a minor one included, is work', ()=>{
+test('Shepherd audits a PR its Goal called ready: a red review gate or any open thread, a minor one included, is work', ()=>{
   const h='a'.repeat(40),read=rows=>pr({readiness:{head:h,rows}});
   const clean=classify({pr:read([{id:'gate:Advisor after CI',state:'passed'},{id:'findings',state:'passed'},{id:'human',state:'pending'}]),runs:[goal({kind:'rfr',reason:'green'})]});
   assert.equal(clean.state,'waiting');
@@ -251,14 +251,14 @@ test('Nudge audits a PR its Goal called ready: a red review gate or any open thr
   assert.equal(gate.state,'stalled');assert.match(gate.reason,/Advisor after CI: E2E coverage unresolved/);
 });
 
-test('Nudge keeps the comment it writes, so a review decision is not rejected for having none', ()=>{
+test('Shepherd keeps the comment it writes, so a review decision is not rejected for having none', ()=>{
   const d=parseMonitor('```warpspeed-monitor\n{"action":"review","why":"ci waits","comment":"Could a maintainer approve the workflow runs for this first-time contribution so CI can run on the current head?","reviewers":["a"]}\n```');
   assert.match(d.comment,/approve the workflow runs/);
   assert.deepEqual(d.reviewers,['a']);
   assert.equal(weakDirection(d,{pr:{isDraft:false}}),'');
 });
 
-test('a mergeable state GitHub is still computing does not undo a wait, and Nudge reads one head at most four times a day', async ()=>{
+test('a mergeable state GitHub is still computing does not undo a wait, and Shepherd reads one head at most four times a day', async ()=>{
   const {sameKey,lookCap,LOOKS_PER_HEAD_DAY}=await import('../lib/monitor.js');
   assert.equal(sameKey('h||MERGEABLE|1||blocked|t','h||UNKNOWN|1||blocked|t'),true);
   assert.equal(sameKey('h||MERGEABLE|1||blocked|t','h||CONFLICTING|1||blocked|t'),false);

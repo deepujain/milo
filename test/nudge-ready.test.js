@@ -7,7 +7,7 @@ const src=/const prReady=pr=>[^\n]*/.exec(app)[0]+'\n'+/function nudgeReady\(pr\
 const nudgeReady=new Function(`${src};return nudgeReady;`)();
 const pr=(over={})=>({state:'OPEN',isDraft:false,headRefOid:'h',statusCheckRollup:[{status:'COMPLETED',conclusion:'SUCCESS'}],...over});
 
-test('Nudge files a PR under ready for review only when its gates passed',()=>{
+test('Shepherd files a PR under ready for review only when its gates passed',()=>{
  assert.equal(nudgeReady(pr()),true,'green rollup, no readiness read yet');
  assert.equal(nudgeReady(pr({statusCheckRollup:[{context:'Workflow approval',state:'PENDING'},{status:'COMPLETED',conclusion:'SUCCESS'}]})),false,'a pending status context has not finished');
  assert.equal(nudgeReady(pr({statusCheckRollup:[{context:'ci',state:'EXPECTED'}]})),false);
@@ -23,7 +23,7 @@ test('the Rounds view moves to a round added since it was scrolled back',()=>{
  assert.match(app,/fresh=!s\|\|s\.cols!==v\.dataset\.cols;if\(fresh\)rgScroll\.delete\(v\.dataset\.rg\);v\.scrollLeft=fresh\?v\.scrollWidth:s\.left;/);
 });
 
-test('Nudge is always on for every open PR: no switch for it, its projects or its PRs',()=>{
+test('Shepherd is always on for every open PR: no switch for it, its projects or its PRs',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects|Turn off/);
  assert.doesNotMatch(server,/data\.prOn|data\.repoOn|typeof data\.on==='boolean'/);
@@ -31,19 +31,19 @@ test('Nudge is always on for every open PR: no switch for it, its projects or it
  assert.match(server,/delete e\.paused;delete e\.off;/);
 });
 
-test('the points board is charts, not lists: points over time, the funnel and points by project',()=>{
+test('the points board is charts, not lists: points over time and the funnel',()=>{
  const board=/function nudgeBoard\(m,p\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(board,/const timeline=cols\(slots\.map/);
  assert.match(board,/const steps=\[\[all\.length,'Agents'\],\[moved\.length,'Moved'\],\[rfr\.length,'Ready for review'\],\[landed\.length,'Landed'\]\]/);
- assert.match(board,/ranked\.length>1\?`<div class="nb-card nb-wide"><h5>By project<\/h5>\$\{projects\}/);
+ assert.doesNotMatch(board,/By project/);
  assert.doesNotMatch(board,/<ol|<li|nudge-list|nb-ranks/,'no list on the board');
 });
 
-test('Nudge points live on one board on the Nudge page, and Activity opens it',()=>{
+test('Shepherd points live on one board on the Shepherd page, and Activity opens it',()=>{
  const page=/function activityPage\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.match(page,/data-do="nav" data-page="nudge" title="Open Nudge and its points"/);
+ assert.match(page,/data-do="nav" data-page="nudge" title="Open Shepherd and its points"/);
  assert.doesNotMatch(app,/nudgeFeed/,'no second scoreboard in Activity');
- assert.match(app,/\$\{nudgeBoard\(m,p\)\}\$\{drafts\}/,'the board heads the Nudge page');
+ assert.match(app,/\$\{nudgeBoard\(m,p\)\}\$\{drafts\}/,'the board heads the Shepherd page');
  assert.doesNotMatch(app,/win\$\{m\.wins>1/,'points are the one reward: no separate win count');
 });
 
@@ -52,12 +52,23 @@ test('a project journey shows only the stations it has: ok-to-test is CI, and CI
  assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
 });
 
-test('the home page shows what landed, opened and reached ready for review overnight',()=>{
- assert.match(app,/ <\/section>\n \$\{overnight\(\)\}\n <div class="toolbar">/);
- const f=/function overnight\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.match(f,/'Landed',mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\)/);
- assert.match(f,/'PR opened',mine\.filter\(p=>after\(p\.createdAt\)\)/);
+test('the home page shows the range: PRs opened, then each PR in one state: under repair, ready for review, landed or stuck',()=>{
+ assert.match(app,/ <\/section>\n \$\{prFlow\(\)\}\n <div class="toolbar">/);
+ const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)\);/);
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
+ assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
+ assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),stuck=touched\.filter\(p=>stuckNow\.includes\(p\)\)/,'each open PR is in exactly one state');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed[\s\S]*\['stuck','ruby','alert','Stuck',stuck/);
+ assert.match(f,/\$\{flowRow\(tiles\)\}/);
+ assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
+});
+
+test('the Shepherd page heads with what it watches, took to ready for review, landed, and what is stuck now',()=>{
+ const f=/function shepherdTiles\(p\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ assert.match(f,/const by=state\.runs\.filter\(r=>r\.monitorNudge\)/,'only agents Shepherd started count as its work');
+ assert.match(f,/'Under monitoring',watched[\s\S]*'Shepherded to ready for review',toReady[\s\S]*'Landed',landed[\s\S]*'Stuck now',stuck/);
+ assert.match(app,/\$\{shepherdTiles\(p\)\}\$\{nudgeBoard\(m,p\)\}/);
 });
 
 test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{
@@ -117,7 +128,7 @@ test('the Overnight section picks its range: overnight by default, 1 week or 1 m
   assert.match(app,/themedPick\(\{id:'overnight-range',change:'overnightRange',/);
 });
 
-test('Nudge closes a PR without a closing comment', ()=>{
+test('Shepherd closes a PR without a closing comment', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/await gh\(\['pr','close',String\(pr\.number\),'-R',pr\.repo\]\);/);
   assert.doesNotMatch(server,/Closing this PR:/);

@@ -27,7 +27,7 @@ test('runs held for approval are not called a repository setup failure', () => {
   assert.match(src, /Waiting for a maintainer to approve \$\{a\.join\(', '\)\} on this head\./);
 });
 
-test('Nudge finding the PR waits on others after a run supersedes that run\'s old block', () => {
+test('Shepherd finding the PR waits on others after a run supersedes that run\'s old block', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /nudged\?\.state==='waiting'&&Date\.parse\(nudged\.checkedAt\|\|nudged\.seenAt\|\|0\)>ended/);
 });

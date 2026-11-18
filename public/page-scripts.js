@@ -37,14 +37,14 @@ export const PAGE_SCRIPTS={
   {target:'#journey-live .fr',say:'Read in order, it shows whether the repairs converge. Fewer failures each round means the agent is getting there.'},
   {target:'#journey-live .jl-picker',say:'So Journey shows how each PR got where it is, round by round, and what still stands in its way.'}
  ]},
- nudge:{title:'Warp Speed Nudge',steps:[
-  {heading:'Nudge',say:'This is Nudge. It watches every open PR you authored, across all projects, and keeps each one moving until it lands.'},
+ nudge:{title:'Warp Speed Shepherd',steps:[
+  {heading:'Shepherd',say:'This is Shepherd. It watches every open PR you authored, across all projects, and keeps each one moving until it lands.'},
   {target:'.mon-head',say:'Every ten minutes it checks each PR. The button turns it off or on, and the time says when it last looked.'},
   {target:'.mon-table',say:'Each row is one PR and where it stands. Moving means a run is on it, and Waiting means reviewers or CI hold the next move.'},
-  {target:'.mon-table',say:'Stalled means nothing is moving it. Nudge reads the PR, finds the next step and starts a fresh Goal for it, at most four a day.'},
+  {target:'.mon-table',say:'Stalled means nothing is moving it. Shepherd reads the PR, finds the next step and starts a fresh Goal for it, at most four a day.'},
   {target:'.mon-table',say:'Once a PR is ready and two days pass with no review, it asks the reviewers politely on GitHub. Review comments start a fresh Repair, until the PR lands.'},
-  {target:'.mon-table',say:'Every agent it starts and every review it asks for shows under Nudge in Activity.'},
-  {heading:'Nudge',say:'So Nudge is the one watcher that makes sure no PR sits still.'}
+  {target:'.mon-table',say:'Every agent it starts and every review it asks for shows under Shepherd in Activity.'},
+  {heading:'Shepherd',say:'So Shepherd is the one watcher that makes sure no PR sits still.'}
  ]},
  prs:{title:'Warp Speed Pull requests',steps:[
   {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
@@ -121,7 +121,7 @@ const OVERVIEW=[
  [null,{target:'.pr-table',say:'The next step is written on each row, so you always know what to do.'}],
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
  [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
- ['nudge',{heading:'Nudge',say:'Nudge watches all your open PRs and restarts any that stall, until each lands.'}],
+ ['nudge',{heading:'Shepherd',say:'Shepherd watches all your open PRs and restarts any that stall, until each lands.'}],
  ['factory',{heading:'Tokenomics',say:'Tokenomics measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
  [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
  ['improve',{heading:'Self-improvement',say:'Self-improvement studies every landed PR and improves the skills, the project adapter and Warp Speed itself.'}],

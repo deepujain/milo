@@ -29,18 +29,18 @@ test('reviewers are asked only once the PR reached ready for review on its head'
 
 test('every reviewer request goes through the gate and the one recommendation helper',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.equal((server.match(/--add-reviewer/g)||[]).length,3,'the dialog endpoint, the review rule and Nudge');
+ assert.equal((server.match(/--add-reviewer/g)||[]).length,3,'the dialog endpoint, the review rule and Shepherd');
  assert.match(server,/const not=reviewGate\(pr\);if\(not\)return json\(res,409,\{error:not\}\);/,'the request-review endpoint refuses a PR not ready for review');
  assert.match(server,/async function reviewTick[\s\S]*?const not=reviewGate\(pr\);[\s\S]*?who=await recommendFor\(pr,rule\.reviewers\)/,'the review rule');
- assert.match(server,/async function monitorReviewAction[\s\S]*?const add=\(approval\|\|reviewGate\(pr\)\?\[\]:await recommendFor\(pr\)/,'Nudge asks only recommended reviewers, and only when ready');
- assert.doesNotMatch(server,/d\.reviewers\)\?d\.reviewers/,'Nudge no longer requests the reviewers its diagnosis named');
+ assert.match(server,/async function monitorReviewAction[\s\S]*?const add=\(approval\|\|reviewGate\(pr\)\?\[\]:await recommendFor\(pr\)/,'Shepherd asks only recommended reviewers, and only when ready');
+ assert.doesNotMatch(server,/d\.reviewers\)\?d\.reviewers/,'Shepherd no longer requests the reviewers its diagnosis named');
  assert.match(server,/suggestMemo\(`\$\{pr\.repo\}#\$\{pr\.number\}@\$\{pr\.headRefOid\}`/,'GitHub suggestions are cached per PR head');
  assert.equal((server.match(/suggest:suggestedFor/g)||[]).length,2,'readiness reads share that cache');
  assert.match(app,/const notReady=reviewGate\(/);
  assert.match(app,/\$\{denied\|\|notReady\?'disabled':''\}/,'the dialog keeps Request review disabled until the PR is ready');
 });
 
-test('Nudge asks reviewers only on a ready PR, while a workflow approval ask still goes out', ()=>{
+test('Shepherd asks reviewers only on a ready PR, while a workflow approval ask still goes out', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const held=approval\?'':reviewGate\(pr\);if\(held\)\{monitorLog/);
   assert.match(server,/const comment=approval\?reviewPingComment\(\{pr,kind:'approval'\}\)/,'an approval ask uses the fixed note, not free text');
@@ -48,7 +48,7 @@ test('Nudge asks reviewers only on a ready PR, while a workflow approval ask sti
   assert.match(server,/if\(ask\.kind!=='approval'&&reviewGate\(live\)\)return;/);
 });
 
-test('Nudge reads held workflow runs on a head that shows no checks at all, once per head', ()=>{
+test('Shepherd reads held workflow runs once per head, beside whatever checks the head shows', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/\(pendingChecks\(pr\)\.length\|\|!\(pr\.statusCheckRollup\|\|\[\]\)\.length&&pr\.parkedRuns\?\.head!==pr\.headRefOid\)\)await parkStatuses\(pr,gh\)/);
+  assert.match(server,/\(pendingChecks\(pr\)\.length\|\|pr\.parkedRuns\?\.head!==pr\.headRefOid\)\)await parkStatuses\(pr,gh\)/);
 });

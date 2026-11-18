@@ -226,7 +226,7 @@ function applyLiveStatus(items){
     const old=store.state.prs[i],next={...old,...patch};next.summary=summarizePR(next);
     if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
     next.observedAt=new Date().toISOString();store.state.prs[i]=next;changed=true;
-    if(canCelebrate(old,next)&&!store.state.celebrations.some(c=>c.prId===id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:id,title:next.title,at:next.mergedAt});store.event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,id);}
+    if(canCelebrate(old,next)&&!store.state.celebrations.some(c=>c.prId===id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:id,title:next.title,at:next.mergedAt});store.event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,id);void assignLanded(next).catch(()=>{});}
     else if(old.headRefOid&&next.headRefOid!==old.headRefOid)store.event('push',`New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`,id);
   }
   if(changed){store.save();broadcast();}
@@ -398,7 +398,7 @@ async function refresh() {
         store.state.prs[store.state.prs.findIndex(p=>p.id===old.id)] = next;
         if (canCelebrate(old, next) && !store.state.celebrations.some(c=>c.prId===old.id)) {
           store.state.celebrations.push({ id: crypto.randomUUID(), prId: old.id, title: next.title, at: next.mergedAt });
-          event('merged', `#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`, old.id);
+          event('merged', `#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`, old.id); void assignLanded({...old,...next}).catch(()=>{});
         } else if (next.headRefOid !== old.headRefOid) event('push', `New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`, old.id);
       } catch { old.error = 'GitHub could not be refreshed. Showing the last observed state.'; }
     }
@@ -416,6 +416,26 @@ function issueNumber(value,repo){
 }
 // Hard-gate labels stop a contribution until a maintainer clears them; the agent rechecks every gate before coding.
 const ISSUE_GATE=/^needs[:/ ]\s*(triage|design|unblock)/i;
+/* An issue is assigned to you once the PR that fixes it lands, never before: a request to assign waits in assignOnLand
+   until a merged PR of yours closes the issue or was launched from it. */
+function deferAssign(repo,n,me){
+ const q=(store.state.assignOnLand||=[]);
+ if(!q.some(x=>x.repo.toLowerCase()===repo.toLowerCase()&&x.number===n))q.push({repo,number:n,me,at:new Date().toISOString()});
+}
+async function assignLanded(pr){
+ const q=store.state.assignOnLand||[];if(!q.length||!pr?.repo)return;
+ const refs=new Set((pr.closingIssuesReferences||[]).map(i=>Number(i.number)));
+ for(const r of store.state.runs)if(r.prIds?.includes(pr.id))for(const u of r.issueUrls||[]){const m=/\/issues\/(\d+)/.exec(u);if(m)refs.add(Number(m[1]));}
+ for(const x of q.filter(x=>x.repo.toLowerCase()===pr.repo.toLowerCase()&&refs.has(x.number))){
+  store.state.assignOnLand=(store.state.assignOnLand||[]).filter(y=>y!==x);
+  try{await rawGh(['api','-X','POST',`repos/${x.repo}/issues/${x.number}/assignees`,'-f',`assignees[]=${x.me}`]);
+   // GitHub answers success but skips assignees who lack triage access to the repository.
+   const after=await liveIssue(x.repo,x.number);
+   event('comment',after.mine?`Assigned #${x.number} in ${x.repo} to ${x.me}: #${pr.number} landed.`:`#${pr.number} landed, but GitHub did not assign #${x.number} to ${x.me}: assigning needs triage access to ${x.repo}.`,pr.id);}
+  catch(e){event('comment',`#${pr.number} landed, but GitHub did not assign #${x.number} to ${x.me}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`,pr.id);}
+ }
+ store.save();
+}
 async function liveIssue(repo,n){
  const raw=JSON.parse(await gh(['api',`repos/${repo}/issues/${n}`,'--jq','{number,title,state,url:.html_url,pr:(.pull_request!=null),assignees:[.assignees[].login],labels:[.labels[].name]}']));
  if(raw.pr)throw Object.assign(new Error(`#${n} is a pull request, not an issue.`),{status:400});
@@ -593,7 +613,7 @@ async function syncProject(project) {
     // Missing from the open queue is not proof of a merge. Refresh those PRs explicitly.
     for(const previous of store.state.prs.filter(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.state==='OPEN'&&!seen.has(p.url))) {
       try{const was={...previous},next=Object.assign(previous,await fetchPR(previous));
-        if(canCelebrate(was,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);}
+        if(canCelebrate(was,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);void assignLanded(next).catch(()=>{});}
       }catch{previous.error='Could not verify whether this PR closed. Showing its last observed state.';}
     }
     // A PR that closed since the last credit scan is checked for upstream credit once, so a maintainer-landed close
@@ -1623,7 +1643,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   const names=new Set([`pr-${pr.number}`,...linkedIssues(pr).map(i=>`issue-${i.number}`)]);
   const mine=async d=>names.has(basename(d))||await git(d,['rev-parse','--abbrev-ref','HEAD']).then(b=>b===pr.headRefName,()=>false)||await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']).then(()=>true,()=>false);
   for(const d of [...new Set(trees)]){
-    let head,remote,rebased=false;
+    let head,remote,rebased=false,dirty=false;
     if(!await mine(d))continue;
     // A repair the hooks could not commit in the sandbox waits staged, with its message beside the worktree; it commits here.
     const msgFile=commitFileFor(d);
@@ -1642,7 +1662,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       remote=pushTarget(await git(d,['remote','get-url','origin']),pr.repo,headRepo);if(!remote)continue;
       head=await git(d,['rev-parse','HEAD']);
       if(head===pr.headRefOid||(run.goal.published?.[head]||0)>=2)continue;
-      if(await git(d,['status','--porcelain','--untracked-files=no']))continue;
+      dirty=Boolean(await git(d,['status','--porcelain','--untracked-files=no']));
       // A rebase is pushed only to a fork the signed-in account owns, built on the fetched base, with every commit signed.
       try{await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']);}
       catch(e){
@@ -1656,13 +1676,17 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       if(await git(d,['log','-1','--format=%G?'])!=='G')continue;
       if((await git(d,['ls-remote',remote,`refs/heads/${pr.headRefName}`])).split(/\s/)[0]!==pr.headRefOid)continue;
     }catch{continue;}
+    // Stray uncommitted edits in the agent's worktree are not part of its signed commit, which is what is checked and pushed.
+    const work=dirty?await cleanCheckout(d,head).catch(()=>null):d;if(!work)continue;
+    if(dirty){addProgress(run,'delivery',`The agent's worktree has uncommitted changes outside its commit, so Warp Speed checks and pushes ${head.slice(0,7)} from a clean checkout of it.`);store.save();broadcast();}
+    try{
     // Preflight failures are deterministic, so unlike the local review they hold the push however often they recur.
     if(checks&&!run.goal.published?.[head]){
      const base=pr.baseRefName||'main',plan=preflightPlan(checks,(await git(d,['diff','--name-only','--diff-filter=d',`origin/${base}...HEAD`]).catch(()=>'')).split('\n').filter(Boolean),{base});
      if(plan.length){
       run.phase='Running the project\'s preflight checks';
       addProgress(run,'checks',`Warp Speed is running ${pr.repo}'s preflight on ${head.slice(0,7)} before pushing it: ${plan.map(c=>c.name).join(', ')}.`);store.save();broadcast();
-      const {failed,skipped}=await runPreflight({dir:d,plan,exec,env:{PR_TITLE:pr.title||''}});
+      const {failed,skipped}=await runPreflight({dir:work,plan,exec,env:{PR_TITLE:pr.title||''}});
       if(stopped())return;
       evidenceFor(run,head).preflight=preflightEvidence(plan,failed,skipped);
       if(skipped.length)addProgress(run,'checks',`${skipped.map(c=>c.name).join(', ')} could not run on this machine, so CI decides ${skipped.length>1?'them':'it'}.`);
@@ -1702,7 +1726,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Warp Speed is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
      const release=await agentSlot(run,stopped);if(!release)return;
-     let found;try{found=await reviewLocally({run,worker,dir:d,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:rebased?`origin/${pr.baseRefName||'main'}`:pr.headRefOid,commit:head,rules})});}finally{release();}
+     let found;try{found=await reviewLocally({run,worker,dir:work,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:pr.baseRefName||'main',remote:rebased?`origin/${pr.baseRefName||'main'}`:pr.headRefOid,commit:head,rules})});}finally{release();}
      if(stopped())return;
      if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
      evidenceFor(run,head).review={ran:Boolean(found),findings:found?.blocking.length||0,specialists:found?.specialists?.length||0};
@@ -1712,7 +1736,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     }
     run.goal.published={...run.goal.published,[head]:(Number(run.goal.published?.[head])||0)+1};
     addProgress(run,'delivery',rebased?`Warp Speed is pushing the agent's rebase ${head.slice(0,7)} to ${headRepo}, leased on ${pr.headRefOid.slice(0,7)}, with the repository's hooks.`:rules?`Warp Speed is pushing the agent's signed commit ${head.slice(0,7)} with the repository's hooks.`:`The agent's signed commit ${head.slice(0,7)} was not pushed from its sandbox, so Warp Speed is pushing it with the repository's hooks.`);store.save();broadcast();
-    try{await exec('git',['-C',d,'push',...rebased?[`--force-with-lease=refs/heads/${pr.headRefName}:${pr.headRefOid}`]:[],remote,`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
+    try{await exec('git',['-C',work,'push',...rebased?[`--force-with-lease=refs/heads/${pr.headRefName}:${pr.headRefOid}`]:[],remote,`HEAD:refs/heads/${pr.headRefName}`],{timeout:45*60000,maxBuffer:32*1024*1024});}
     catch(e){
      // The hook that failed says why only above git's last line, so its output goes to the agent that can fix it.
      const output=`${e.stdout||''}\n${e.stderr||e.message||e}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$|^npm warn /.test(l)).slice(-40).join('\n');
@@ -1724,12 +1748,22 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     addProgress(run,'delivery',`Warp Speed pushed ${rebased?'the rebase ':''}${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
     try{Object.assign(pr,await fetchPR(pr));}catch{}
     store.save();broadcast();return;
+    }finally{if(work!==d)await dropCheckout(d,work);}
   }
 }
 /* CI tests a PR merged with its base, so a test run on the branch alone can pass while CI fails. This builds that merge
    in a throwaway checkout, without committing it (a commit would run the repository's hooks), and lends it the repair
    worktree's installed dependencies. Null when the merge conflicts. */
 const dropCheckout=(d,tree)=>exec('git',['-C',d,'worktree','remove','--force',tree],{timeout:60000}).catch(()=>{});
+const lendDeps=async(d,tree)=>{
+ for(const rel of ['node_modules',...(await readdir(d,{withFileTypes:true}).catch(()=>[])).filter(e=>e.isDirectory()&&!e.name.startsWith('.')&&e.name!=='node_modules').map(e=>join(e.name,'node_modules'))])
+  if(existsSync(join(d,rel))&&!existsSync(join(tree,rel)))await symlink(join(d,rel),join(tree,rel)).catch(()=>{});
+};
+async function cleanCheckout(d,head){
+ const tree=join(tmpdir(),`warpspeed-push-${head.slice(0,12)}-${Date.now()}`);
+ await exec('git',['-C',d,'worktree','add','--quiet','--detach',tree,head],{timeout:120000,maxBuffer:8*1024*1024});
+ await lendDeps(d,tree);return tree;
+}
 async function mergedCheckout(d,head,base){
  const git=(cwd,args,timeout=60000)=>exec('git',['-C',cwd,...args],{timeout,maxBuffer:8*1024*1024});
  await git(d,['fetch','--quiet','origin',base],120000).catch(()=>{});
@@ -1737,9 +1771,7 @@ async function mergedCheckout(d,head,base){
  await git(d,['worktree','add','--quiet','--detach',tree,head]);
  try{await git(tree,['-c','user.name=warpspeed','-c','user.email=warpspeed@localhost','merge','--quiet','--no-commit','--no-ff',`origin/${base}`],120000);}
  catch{if((await git(tree,['diff','--name-only','--diff-filter=U']).then(r=>r.stdout.trim(),()=>'x'))){await dropCheckout(d,tree);return null;}}
- for(const rel of ['node_modules',...(await readdir(d,{withFileTypes:true}).catch(()=>[])).filter(e=>e.isDirectory()&&!e.name.startsWith('.')&&e.name!=='node_modules').map(e=>join(e.name,'node_modules'))])
-  if(existsSync(join(d,rel))&&!existsSync(join(tree,rel)))await symlink(join(d,rel),join(tree,rel)).catch(()=>{});
- return tree;
+ await lendDeps(d,tree);return tree;
 }
 // A separate read-only agent turn in the repair worktree; the findings it reports, or null when it gave none.
 async function reviewLocally({run,worker,dir,prompt,stopped}){
@@ -2790,12 +2822,8 @@ const server = http.createServer(async(req,res)=>{
       if(issue.state!=='open')return json(res,409,{error:`#${n} is closed.`});
       if(issue.mine)return json(res,200,issue);
       if(issue.assignees.length)return json(res,409,{error:`#${n} is already assigned to ${issue.assignees.join(', ')}. Warp Speed does not take over someone else's issue.`});
-      try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/assignees`,'-f',`assignees[]=${issue.me}`]);}
-      catch(e){return json(res,502,{error:`GitHub did not accept the assignment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
-      const after=await liveIssue(p.repo,n);
-      if(!after.mine)return json(res,403,{error:`GitHub did not assign #${n} to ${issue.me}. Assigning needs triage access to ${p.repo}.`});
-      event('comment',`Assigned #${n} in ${p.repo} to ${issue.me}.`);store.save();
-      return json(res,200,after);
+      deferAssign(p.repo,n,issue.me);event('comment',`#${n} in ${p.repo} is assigned to ${issue.me} once its PR lands.`);store.save();
+      return json(res,200,{...issue,assignOnLand:true});
     }
     if(url.pathname==='/api/text/tidy'&&req.method==='POST'){
       const text=String((await body(req)).text||'').trim();
@@ -2815,20 +2843,13 @@ const server = http.createServer(async(req,res)=>{
       const others=issue.assignees.filter(a=>a.toLowerCase()!==issue.me.toLowerCase());
       if(others.length)return json(res,409,{error:`#${n} is already assigned to ${others.join(', ')}. Warp Speed does not claim someone else's issue.`});
       const done=[];
-      if(assign&&!issue.assignees.some(a=>a.toLowerCase()===issue.me.toLowerCase())){
-        try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/assignees`,'-f',`assignees[]=${issue.me}`]);}
-        catch(e){return json(res,502,{error:`GitHub did not assign #${n} to you. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
-        // GitHub answers success but skips assignees who lack triage access to the repository.
-        if(!(await liveIssue(p.repo,n)).assignees.some(a=>a.toLowerCase()===issue.me.toLowerCase()))
-          return json(res,409,{error:`GitHub did not assign #${n} to you: assigning needs triage access to ${p.repo}. Use a claim comment instead.`});
-        done.push('assigned');
-      }
+      if(assign&&!issue.assignees.some(a=>a.toLowerCase()===issue.me.toLowerCase())){deferAssign(p.repo,n,issue.me);done.push('assign-on-land');}
       if(comment){
         try{await rawGh(['api','-X','POST',`repos/${p.repo}/issues/${n}/comments`,'-f',`body=${text}`]);}
-        catch(e){return json(res,502,{error:`${done.length?`#${n} is assigned to you, but `:''}GitHub did not accept the claim comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
+        catch(e){return json(res,502,{error:`GitHub did not accept the claim comment. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
         done.push('commented');
       }
-      event('comment',`Claimed #${n} in ${p.repo}${done.includes('assigned')?' by assigning yourself':''}${done.length>1?' and':''}${done.includes('commented')?' with a comment':''}.`);store.save();
+      event('comment',`Claimed #${n} in ${p.repo}${done.includes('commented')?' with a comment':''}${done.includes('assign-on-land')?`${done.includes('commented')?';':','} assigned to you once its PR lands`:''}.`);store.save();
       return json(res,200,{...await liveIssue(p.repo,n),done});
     }
     const match=/^\/api\/prs\/([\w-]+)\/run$/.exec(url.pathname);
@@ -2849,10 +2870,10 @@ const server = http.createServer(async(req,res)=>{
       const data=await body(req),m=monitorState();
       if(fromPage(req))for(const id of [data.check,data.release].filter(Boolean))humanTouch(String(id),data.release?'nudge-release':'nudge-check');
       // Restart: forget every wait, hold and failed read, and read every open PR now.
-      if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Nudge restarted: reading every open PR again.');}
-      if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Nudge.`);}}
+      if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Shepherd restarted: reading every open PR again.');}
+      if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Shepherd.`);}}
       store.save();broadcast();
-      if(data.check||data.restart===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Nudge:',err.message));
+      if(data.check||data.restart===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Shepherd:',err.message));
       return json(res,200,{monitor:{on:true}});
     }
     if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
@@ -3649,8 +3670,8 @@ async function autoTest() {
 }
 setInterval(() => { void autoTest(); }, 5 * 60000).unref();
 setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
-/* Nudge: a separate watcher over every open PR of yours that Warp Speed carries. carryOnGoals continues a Goal
-   only for the stops it knows; Nudge reads every PR from outside its runs, and a stalled one gets a read-only
+/* Shepherd: a separate watcher over every open PR of yours that Warp Speed carries. carryOnGoals continues a Goal
+   only for the stops it knows; Shepherd reads every PR from outside its runs, and a stalled one gets a read-only
    agent's diagnosis and a fresh Goal with that direction, until the PR lands. */
 const monitorState=()=>store.state.monitor||(store.state.monitor={on:true,prs:{},log:[]});
 const monitorLog=(m,text,pr,win=false)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo,...(win?{win}:{})},...(m.log||[])].slice(0,200);};
@@ -3659,7 +3680,7 @@ async function monitorTick({only=null}={}){
   const m=monitorState();
   if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;
   if(shuttingDown||monitorBusy)return;
-  // Nudge is always on for every open PR; switches an older Warp Speed saved are dropped.
+  // Shepherd is always on for every open PR; switches an older Warp Speed saved are dropped.
   m.on=true;delete m.offRepos;
   monitorBusy=true;monitorBusyAt=Date.now();m.checking=true;broadcast();
   try{
@@ -3668,10 +3689,11 @@ async function monitorTick({only=null}={}){
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
-      const role=await maintainerRole(pr.repo).catch(()=>'');
-      // A head with no checks at all may be one whose every workflow waits for approval, which never shows as a check.
-      if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||!(pr.statusCheckRollup||[]).length&&pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
-      let cls=monitorClassify({pr,runs,busy,role}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
+      const quiet=/^kubernetes(?:-sigs)?\//i.test(pr.repo)||policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+      // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
+      if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
+      let cls=monitorClassify({pr,runs,busy,role,quiet}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
       Object.assign(e,{number:pr.number,repo:pr.repo,url:pr.url,title:pr.title,state:cls.state,reason:cls.reason,owner:cls.owner||'',key:cls.key,seenAt:new Date(now).toISOString()});
@@ -3682,7 +3704,7 @@ async function monitorTick({only=null}={}){
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&!sameKey(e.waitKey,cls.key))delete e.waitKey;
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
-      // A wait Nudge decided on is a wait on people, and is asked about like any other.
+      // A wait Shepherd decided on is a wait on people, and is asked about like any other.
       const askCls=e.waitKey&&cls.state==='stalled'?{...cls,state:'waiting',owner:e.diagnosis?.owner||''}:cls;
       if(askable(askCls))e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
       if(e.pingDraft&&!reviewPing({pr,entry:e,cls:askCls,now}))delete e.pingDraft;
@@ -3706,13 +3728,13 @@ async function monitorTick({only=null}={}){
         const fall=groundedFallback(d,{cls,entry:e,weak});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
       if(cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
-      const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Nudge looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
+      const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Shepherd looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
       if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
-      if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Nudge tries again at the next check.`]);
+      if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Shepherd tries again at the next check.`]);
       else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
       if(weak)e.ungrounded=cls.key;else delete e.ungrounded;
-      if(weak){if(cls.state==='stalled'){e.error=`Nudge could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
+      if(weak){if(cls.state==='stalled'){e.error=`Shepherd could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
       if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
@@ -3725,18 +3747,18 @@ async function monitorTick({only=null}={}){
           if(pr.watch)throw new Error('Warp Speed only watches this PR.');
           const why=String(d.why||d.direction).replace(/\u2014/g,', ').trim();
           await gh(['pr','close',String(pr.number),'-R',pr.repo]);
-          closeDiag([`**Closed the PR.** ${why}`]);e.state='closed';e.reason=why;monitorLog(m,`Closed #${pr.number}: ${why}`,pr);event('goal',`Nudge closed #${pr.number}: ${why}`,pr.id);
+          closeDiag([`**Closed the PR.** ${why}`]);e.state='closed';e.reason=why;monitorLog(m,`Closed #${pr.number}: ${why}`,pr);event('goal',`Shepherd closed #${pr.number}: ${why}`,pr.id);
         }catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not close the PR:** ${e.error}`],'failed');}
         store.save();continue;}
-      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Nudge was diagnosing it.`]);continue;}
+      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Nudge found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Shepherd found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
         if(room?.left)run.budgetUsd=room.left;
         run.monitorNudge=diag.id;run.carriedFrom=last?.id;nudged++;diag.startedRun=run.id;
         closeDiag([`**Started a Repair agent** with this direction:`,d.direction,`Why: ${d.why||cls.reason}`]);
-        e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason,direction:String(d.direction||'').slice(0,600)}].slice(-20);e.state='working';e.reason=`Nudged: ${d.why||cls.reason}`;
-        monitorLog(m,`Nudged #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`Nudge nudged #${pr.number}: ${d.why||cls.reason}`,pr.id);
+        e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason,direction:String(d.direction||'').slice(0,600)}].slice(-20);e.state='working';e.reason=`Restarted: ${d.why||cls.reason}`;
+        monitorLog(m,`Restarted #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`Shepherd restarted #${pr.number}: ${d.why||cls.reason}`,pr.id);
       }catch(err){e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
       store.save();broadcast();
     }
@@ -3753,7 +3775,7 @@ async function spendRoom(pr,last,runs){
   return today?{left:0,text:`A nudged run already used a full $${b.usd} budget today; the next fresh run starts tomorrow.`}
    :{left:b.usd,text:`Its last Goal reached its spending limit. As ${size} each run gets $${b.usd}, so a fresh run carries it on.`};
 }
-/* Nudge's review step: requests the reviewers it named and posts its note, or drafts the note where the project takes
+/* Shepherd's review step: requests the reviewers it named and posts its note, or drafts the note where the project takes
    no AI-written replies. The PR then waits on those reviewers, and the two-day ask follows if they stay quiet. */
 async function monitorReviewAction(m,pr,e,cls,d){
   if(pr.watch)throw new Error('Warp Speed only watches this PR.');
@@ -3764,19 +3786,19 @@ async function monitorReviewAction(m,pr,e,cls,d){
   if(approval&&(e.pings||[]).some(p=>p.head===pr.headRefOid&&p.kind==='approval')){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting for the workflow runs to be approved.';return;}
   const comment=approval?reviewPingComment({pr,kind:'approval'}):String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
   if(localReference(comment))throw new Error('Its note mentioned something only on this machine.');
-  const held=approval?'':reviewGate(pr);if(held){monitorLog(m,`#${pr.number} is not ready for review, so Nudge asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
+  const held=approval?'':reviewGate(pr);if(held){monitorLog(m,`#${pr.number} is not ready for review, so Shepherd asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
   const author=String(pr.author?.login||'').toLowerCase(),asked=(pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean);
   const add=(approval||reviewGate(pr)?[]:await recommendFor(pr).catch(()=>[])).filter(r=>r.toLowerCase()!==author&&!asked.includes(r));
   if(add.length)await gh(['pr','edit',String(pr.number),'-R',pr.repo,...add.flatMap(r=>['--add-reviewer',r])]).catch(()=>{});
   const reviewers=[...asked,...add],at=new Date().toISOString();
-  if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Nudge page.`,pr);}
+  if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Shepherd page.`,pr);}
   else{const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment])).trim().split('\n').pop();
    (e.pings||=[]).push({at,head:pr.headRefOid,reviewers,url,text:comment,kind:approval?'approval':'review'});
-   monitorLog(m,`Asked the reviewers on #${pr.number}${reviewers.length?` (${reviewers.join(', ')})`:''}: ${d.why||''}`,pr);event('goal',`Nudge asked the reviewers on #${pr.number}.`,pr.id);}
+   monitorLog(m,`Asked the reviewers on #${pr.number}${reviewers.length?` (${reviewers.join(', ')})`:''}: ${d.why||''}`,pr);event('goal',`Shepherd asked the reviewers on #${pr.number}.`,pr.id);}
   e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting on its reviewers.';e.diagnosis={...d,owner:'reviewers',at};
 }
 /* Asks for review on GitHub, politely, once a PR has sat ready with no human review, after rereading it live.
-   Where a project takes no AI-written replies, the request waits on the Nudge page as a draft you edit and post
+   Where a project takes no AI-written replies, the request waits on the Shepherd page as a draft you edit and post
    yourself, so the comment on GitHub is yours. */
 async function monitorAskReview(m,pr,e,cls,now){
   if(pr.watch)return;
@@ -3789,7 +3811,7 @@ async function monitorAskReview(m,pr,e,cls,now){
   if(ask.kind!=='approval'&&reviewGate(live))return;
   const body=reviewPingComment({pr:live,...ask});
   if(ask.kind==='approval'&&/kubernetes|kubernetes-sigs/i.test(pr.repo))return;
-  if(own){e.pingDraft={at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,text:body};monitorLog(m,`#${pr.number} has waited two days for review; your review request is drafted on the Nudge page.`,pr);store.save();broadcast();return;}
+  if(own){e.pingDraft={at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,text:body};monitorLog(m,`#${pr.number} has waited two days for review; your review request is drafted on the Shepherd page.`,pr);store.save();broadcast();return;}
   const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',body])).trim().split('\n').pop();
   (e.pings||=[]).push({at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,url,text:body});
   monitorLog(m,`Asked for review on #${pr.number}${ask.reviewers.length?` (${ask.reviewers.join(', ')})`:''}: ready for two days with every check passing.`,pr);
@@ -3801,11 +3823,11 @@ async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   await mkdir(dir,{recursive:true});
   return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})});
 }
-// Nudge no longer hands PRs to you: lift old escalations and the waits read before it knew your role, so each is read again.
+// Shepherd no longer hands PRs to you: lift old escalations and the waits read before it knew your role, so each is read again.
 {const m=store.state.monitor;if(m&&!m.authority){for(const e of Object.values(m.prs||{})){delete e.escalated;delete e.waitKey;if(e.state==='needs-you')e.state='stalled';}m.authority=true;store.save();}}
 for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
-setInterval(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},MONITOR_EVERY_MS).unref();
-setTimeout(()=>{void monitorTick().catch(err=>console.error('Nudge:',err.message));},90000).unref();
+setInterval(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},MONITOR_EVERY_MS).unref();
+setTimeout(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},90000).unref();
 
 function shutdown() {
   if (shuttingDown) return;

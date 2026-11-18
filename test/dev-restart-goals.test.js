@@ -11,4 +11,4 @@ test('a running Goal turn does not hold a dev restart, because it carries on aft
  assert.match(shutdown,/else if \(goalTurn\(run\)\)[^\n]*run\.resumeGoal = true/,'shutdown marks the turn to resume');
 });
 
-test('Nudge keeps carrying a PR through a day of rounds',()=>{assert.ok(NUDGES_PER_DAY>=12);});
+test('Shepherd keeps carrying a PR through a day of rounds',()=>{assert.ok(NUDGES_PER_DAY>=12);});

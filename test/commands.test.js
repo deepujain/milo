@@ -227,6 +227,8 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('const dropCheckout='));
  for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
  assert.doesNotMatch(fn,/--no-verify|--force(?!-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\})/,'hooks always run, and the only forced push is a lease on the PR head');
+ assert.match(fn,/const work=dirty\?await cleanCheckout\(d,head\)/,'stray edits in the worktree do not strand a signed commit');
+ for(const use of [/runPreflight\(\{dir:work,/,/reviewLocally\(\{run,worker,dir:work,/,/'-C',work,'push'/,/finally\{if\(work!==d\)await dropCheckout\(d,work\);\}/])assert.match(fn,use);
 });
 
 test('testing rebuilds an expired pinned tool from the job that produces it instead of giving up or swapping versions',async()=>{
