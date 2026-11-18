@@ -81,14 +81,15 @@ dashboard visibility and read-only tracking alone do not resume them.
 
 ## Cold vault: repair only
 
-OpenClaw and ts-mono are in the cold vault by user decision (2026-09-25).
-Include their existing active PRs in `repair all` and explicit project Repair.
-Exclude both projects from `train all`, `launch all`, and their aliases. An
+ts-mono is in the cold vault by user decision (2026-09-25). OpenClaw left it
+on 2026-11-17 and takes new contributions again.
+Include ts-mono's existing active PRs in `repair all` and explicit project Repair.
+Exclude it from `train all`, `launch all`, and their aliases. An
 explicit project Train or Launch request does not lift this restriction; only
 an explicit user decision to re-enable new contributions does.
 
 Do not discover new issues, replenish slots, create new or replacement PRs,
-or publish parked candidates for either project. Repair concrete CI, review,
+or publish parked candidates for ts-mono. Repair concrete CI, review,
 or conflict defects on existing PRs, record external blockers, then stop.
 Report active PR counts and repair state, not missing Launch slots. Once no
 active PRs remain, no contribution work remains. Do not close existing PRs

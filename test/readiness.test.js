@@ -72,6 +72,15 @@ test('draft exit can pass while post-promotion work stays pending',()=>{
  assert.equal(row(readiness(basePR(),facts({readyWorkflows:[{name:'Assign',file:'a.yml',pushes:false}]})),'promotion').state,'pending','a draft still waits for it');
 });
 
+test('a promotion run GitHub could not start is held by the repository unless the PR changes workflows',()=>{
+ const f=facts({readyWorkflows:[{name:'PR readiness',file:'.github/workflows/pr-readiness.yml'}]});
+ const pr=files=>basePR({isDraft:false,files,changedFiles:files.length,evidence:{head:H,linked:[],workflows:[{name:'PR readiness',status:'completed',conclusion:'startup_failure'}]}});
+ const held=row(readiness(pr(['src/a.ts']),f),'promotion');
+ assert.equal(held.state,'blocked');assert.match(held.reason,/GitHub could not start PR readiness, and this PR does not change its workflows/);
+ assert.equal(row(readiness(pr(['.github/workflows/pr-readiness.yml']),f),'promotion').state,'failed','a PR that edits the workflow broke it');
+ assert.equal(row(readiness(basePR({isDraft:false,evidence:{head:H,linked:[],workflows:[{name:'PR readiness',status:'completed',conclusion:'failure'}]}}),f),'promotion').state,'failed','a run that started and failed is a failure');
+});
+
 test('out of draft, promotion skips workflows whose path filters or GitHub never started them',async()=>{
  const {prPathFilters}=await import('../lib/readiness-facts.js');
  const yml=`name: Docs Testing\non:\n  pull_request:\n    paths:\n      - "docs/**"\n      - "superset/db_engine_specs/**" # engines\n    types: [synchronize, opened, reopened, ready_for_review]\n  push:\n    paths:\n      - "other/**"\njobs:\n`;

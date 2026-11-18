@@ -1,40 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {unanswered,humanReplies,QUIET_DAYS} from '../public/pr-status.js';
+import {goalDecision} from '../lib/goal.js';
+import {classify,answerDirection} from '../lib/monitor.js';
+import {unansweredPeople} from '../public/pr-status.js';
 
-const now=Date.parse('2026-10-11T12:00:00Z'),ago=d=>new Date(now-d*864e5).toISOString();
-const pr=(extra={})=>({state:'OPEN',author:{login:'me'},createdAt:ago(60),comments:[],reviews:[],...extra});
-const said=(login,days)=>({author:{login},createdAt:ago(days)});
-const reviewed=(login,days)=>({author:{login},submittedAt:ago(days)});
+const head='223dc6774636258a2f85e3b0be1c7d717e67cfb3';
+const green={__typename:'CheckRun',name:'unit',status:'COMPLETED',conclusion:'SUCCESS'};
+const offer={author:{login:'wujingyue'},createdAt:'2026-11-18T00:57:00Z',url:'https://github.com/o/r/pull/1#issuecomment-1',body:'Do you need help to get this reviewed?'};
+const pr=(comments=[offer])=>({state:'OPEN',number:1,repo:'o/r',headRefOid:head,isDraft:false,author:{login:'me'},statusCheckRollup:[green],comments,reviews:[]});
+const ready={next:'wait-review',owner:'reviewer',reason:'done'};
 
-test('a PR is quiet once it is 30 days old with nothing from anyone else in the last 30 days',()=>{
-  assert.equal(QUIET_DAYS,30);
-  assert.equal(unanswered(pr(),now),true);
-  assert.equal(unanswered(pr({createdAt:ago(10)}),now),false,'too new to call quiet');
-  assert.equal(unanswered(pr({comments:[said('me',2),said('Maintainer',45)],reviews:[reviewed('coderabbitai',59)]}),now),true,'only your own activity is recent');
-  assert.equal(unanswered(pr({comments:[said('Maintainer',5)]}),now),false,'a person in the last 30 days');
-  assert.equal(unanswered(pr({reviews:[reviewed('coderabbitai',3)]}),now),false,'a bot review in the last 30 days counts too');
-  assert.equal(unanswered(pr({comments:[{author:{login:'x'}}]}),now),false,'undated activity is treated as recent');
-  assert.equal(unanswered(pr({comments:[said('ME',1)]}),now),true,'the author is matched without case');
-  assert.equal(unanswered(pr({reviewDecision:'APPROVED'}),now),false);
-  assert.equal(unanswered(pr({state:'CLOSED'}),now),false);
-  assert.equal(unanswered({state:'OPEN',author:{login:'me'},createdAt:ago(60)},now),false,'unknown until comments and reviews are loaded');
+test('a person\'s comment the author has not answered is found; bots and answered ones are not',()=>{
+ assert.deepEqual(unansweredPeople(pr()).map(c=>c.login),['wujingyue']);
+ assert.deepEqual(unansweredPeople(pr([offer,{author:{login:'me'},createdAt:'2026-11-18T01:00:00Z',body:'Yes please'}])),[]);
+ assert.deepEqual(unansweredPeople(pr([{author:{login:'kubernetes-prow'},createdAt:'2026-11-18T01:00:00Z',body:'hi'},{author:{login:'copy-pr-bot'},createdAt:'2026-11-18T01:00:00Z',body:'hi'}])),[]);
 });
 
-test('without an opening date the earliest comment or review stands in, and with none it is never quiet',()=>{
-  assert.equal(unanswered(pr({createdAt:undefined,comments:[said('copy-pr-bot',50)]}),now),true);
-  assert.equal(unanswered(pr({createdAt:undefined,comments:[said('me',12)]}),now),false);
-  assert.equal(unanswered(pr({createdAt:undefined}),now),false);
+test('Repair answers an unanswered comment before calling the PR ready, and stops on you if it still has no reply',()=>{
+ const d=goalDecision({entry:ready,pr:pr(),round:2});
+ assert.equal(d.resume,true);assert.match(d.message,/wujingyue/);assert.match(d.message,/Name nothing internal/);
+ const again=goalDecision({entry:ready,pr:pr(),round:3,rounds:[{signature:d.signature}]});
+ assert.equal(again.stop,'blocked');assert.equal(again.owner,'you');
+ assert.equal(goalDecision({entry:ready,pr:pr([]),round:2}).stop,'rfr');
 });
 
-test('human replies leave out the author and bots',()=>{
-  assert.deepEqual(humanReplies(pr({comments:[said('a',1),said('dependabot',1),said('hadoop-yetus',1),said('svcnvidia-nemo-ci',1),said('me',1)]})).map(x=>x.author.login),['a']);
+test('Nudge does not accept a ready ending while a person waits for a reply',()=>{
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'rfr',head,reason:'green'}}};
+ const c=classify({pr:pr(),runs:[run]});
+ assert.equal(c.state,'stalled');assert.match(c.reason,/wujingyue commented and has no reply yet/);
 });
 
-test('the effort line states only what GitHub reports',async()=>{
-  const {effortSummary}=await import('../public/pr-status.js');
-  const full=pr({createdAt:'2026-03-12T04:00:00Z',comments:[{author:{login:'me'},body:'Rebased on master.',createdAt:ago(40)},{author:{login:'me'},body:'Rebased again.',createdAt:ago(35)},{author:{login:'me'},body:'Ready for review.',createdAt:ago(31)}],recentCommits:{total:2},additions:11,deletions:1,changedFiles:3,closingIssuesReferences:[{number:9}]});
-  assert.equal(effortSummary(full),'Effort: open since Mar 12, 2026, rebased 2 times, 3 updates posted, 2 commits, +11 −1 across 3 files, fixes #9.');
-  assert.equal(effortSummary(pr({createdAt:undefined,comments:[said('bot-x',50)]})),`Effort: active since ${new Date(ago(50)).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}.`,'without an opening date it says active since, not open since');
-  assert.equal(effortSummary({state:'OPEN',author:{login:'me'}}),'','nothing known, nothing said');
+test('a Goal that hands off to maintainers or reviewers does not leave a person unanswered either',()=>{
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'blocked',owner:'maintainer',head,reason:'workflows wait for approval'}}};
+ const c=classify({pr:pr(),runs:[run]});
+ assert.equal(c.state,'stalled');assert.match(c.key,/\|unanswered$/);assert.equal(c.open[0].login,'wujingyue');
+ assert.equal(classify({pr:pr([]),runs:[run]}).state,'waiting');
+});
+
+test('the answer direction quotes the comment and keeps replies plain and internal-free',()=>{
+ const d=answerDirection(unansweredPeople(pr()));
+ assert.match(d,/@wujingyue/);assert.match(d,/Do you need help/);assert.match(d,/Name nothing internal/);
 });

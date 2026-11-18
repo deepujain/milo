@@ -3,9 +3,18 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks} from './pr-status.js';
+import {latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,APPROVAL_BOT} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
+/* NVIDIA's copy-pr-bot runs no workflow from an outside author until a vetter comments "/ok to test <sha>" naming the
+   commit; each new head needs its own. */
+function vettingWait(pr){
+ const head=String(pr.headRefOid||'').toLowerCase(),said=(pr.comments||[]).map(c=>({who:c.author?.login||'',at:c.createdAt||'',body:String(c.body||'')}));
+ const asked=said.filter(c=>c.who==='copy-pr-bot'&&/requires additional validation before any workflows can run/i.test(c.body)).at(-1);
+ if(!asked||!head)return false;
+ const vetted=said.filter(c=>c.who!==pr.author?.login).flatMap(c=>[...c.body.matchAll(/^\/ok to test\s+([0-9a-f]{7,40})\b/gim)].map(m=>m[1].toLowerCase()));
+ return !vetted.some(sha=>head.startsWith(sha));
+}
 const CATEGORIES=[
  ['governance','Governance and DCO',/\bdco\b|sign-?off|\b(?:easy-?)?cla\b|governance|licen[cs]e|commit-?lint|pr title|\blabels?\b|growth|policy|maintainer edits/i],
  ['automation','Automation and routing',/^automation\b|dispatch|(^|\s)changes$|paths?-filter/i],
@@ -51,9 +60,9 @@ const short=s=>String(s||'').slice(0,7);
 // Every logical check on the head once, with earlier attempts of the same check kept as history.
 function checkMembers(pr,required){
  // Prow's merge pool is read by the review and branch protection rows, not as a test.
- const all=(pr.statusCheckRollup||[]).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)&&!prowTide(c));
+ const all=(pr.statusCheckRollup||[]).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)&&!prowTide(c)&&!(APPROVAL_BOT.test(c.name||c.context||'')&&pr.reviewDecision!=='APPROVED'));
  const key=c=>`${c.workflowName||''}\u0000${c.name||c.context||''}`;
- return latestChecks(all).map(c=>({
+ return heldGates(pr,latestChecks(all)).map(c=>({
   name:c.name||c.context||'check',workflow:c.workflowName||'',state:checkState(c),url:c.detailsUrl||c.targetUrl||'',at:c.completedAt||c.startedAt||'',
   required:required?required.has(c.name||c.context):null,category:category(c),
   history:all.filter(o=>key(o)===key(c)&&!(o.startedAt===c.startedAt&&checkState(o)===checkState(c))).map(o=>({state:checkState(o),url:o.detailsUrl||o.targetUrl||'',at:realDate(o.completedAt)||o.startedAt||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),
@@ -94,6 +103,8 @@ function checkRows(pr,facts){
 
 // Prow starts no tests on a PR from outside the org until a member comments /ok-to-test, so none report.
 function okToTestRow(pr){
+ if(vettingWait(pr))return {id:'ok-to-test',name:'Test authorization',kind:'authorization',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'Maintainer',command:'/ok to test',
+  reason:'No CI has started on this head. NVIDIA\'s runners run it only after a vetter comments /ok to test with this commit.',at:pr.observedAt||''};
  if(!okToTest(pr))return null;
  return {id:'ok-to-test',name:'Test authorization',kind:'authorization',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'Maintainer',
   reason:'No tests have started. Prow runs them only after a project member comments /ok-to-test.',at:pr.observedAt||''};
@@ -225,11 +236,13 @@ function promotionRow(pr,facts){
  wf=wf.filter(w=>!once.includes(w)&&!offPath.includes(w)&&!unstarted.includes(w));
  const skipped=[offPath.length?`Path filters skip these files: ${offPath.map(w=>w.name).join(', ')}.`:'',unstarted.length?`GitHub did not start these on this head: ${unstarted.map(w=>w.name).join(', ')}.`:''].filter(Boolean).join(' ');
  if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:[once.length?`Runs only when the PR leaves draft, not on new pushes: ${once.map(w=>w.name).join(', ')}.`:'',skipped].filter(Boolean).join(' ')};
- const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
+ // GitHub could not start a run whose workflow this PR does not touch: the repository's setup holds it, not the PR.
+ const ownWorkflows=files.some(f=>/^\.github\/workflows\//.test(f)),held=r=>r?.conclusion==='startup_failure'&&allFiles&&!ownWorkflows,asks=r=>r?.conclusion==='action_required';
+ const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:held(r)?'blocked':r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
  const state=rollUp(members),missing=members.filter(m=>m.state==='pending').map(m=>m.name);
  const tally={passed:members.filter(m=>m.state==='passed').length,failed:members.filter(m=>m.state==='failed').length,total:members.length,waiting:missing.length};
  return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',draft:'none',after:'required',state,members,tally,owner:state==='failed'?'You':null,
-  reason:`${state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'}${skipped?` ${skipped}`:''}`};
+  reason:`${state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:state==='blocked'?[(a=>a.length?`Waiting for a maintainer to approve ${a.join(', ')} on this head.`:'')(wf.filter(w=>asks(runs.find(x=>x.name===w.name))).map(w=>w.name)),(s=>s.length?`GitHub could not start ${s.join(', ')}, and this PR does not change its workflows, so the repository has to fix it.`:'')(wf.filter(w=>held(runs.find(x=>x.name===w.name))).map(w=>w.name))].filter(Boolean).join(' '):missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'}${skipped?` ${skipped}`:''}`};
 }
 
 /* Live qualification dispatched for this PR, such as selected E2E on a cloud machine. It runs from the default branch,
@@ -469,9 +482,9 @@ export function rowStation(x){
    {state:'failed'|'partial'|'passed'|'running'|null, failed, advice, reviewed}. Null when there is no current read. */
 export function headState({pr,rows,rabbit}){
  if(!pr||pr.issue||pr.state!=='OPEN'||!pr.headRefOid||pr.readiness?.head!==pr.headRefOid||!rows)return null;
- const checks=ownChecks(pr),members=dispatchMembers(pr),stations={};
+ const checks=ownChecks(pr).filter(c=>!(APPROVAL_BOT.test(c.name||c.context||'')&&pr.reviewDecision!=='APPROVED')),members=dispatchMembers(pr),stations={};
  // Workflows held for a maintainer's approval have not run: CI waits on the approval, it has not failed.
- const gated=pr.evidence?.head===pr.headRefOid&&(pr.evidence.workflows||[]).some(w=>w.conclusion==='action_required');
+ const gated=pr.evidence?.head===pr.headRefOid&&(pr.evidence.workflows||[]).some(w=>w.conclusion==='action_required')||rows.some(x=>x.id==='ok-to-test'&&x.state==='blocked');
  for(const k of ['ci','images','e2e']){
   const approval=gated&&k==='ci',held=c=>approval&&String(c.conclusion||c.state||'').toUpperCase()==='ACTION_REQUIRED';
   const own=checks.filter(c=>hostedStation(c)===k),mine=rows.filter(x=>rowStation(x)===k&&x.id!=='dispatch');

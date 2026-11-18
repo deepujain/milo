@@ -41,8 +41,22 @@ export function checkSummary(checks){
 }
 const isRabbit=c=>rabbitName(c.name||c.context)||rabbitName(c.app?.slug);
 export const okToTest=pr=>(pr?.labels||[]).some(l=>(typeof l==='string'?l:l?.name)==='needs-ok-to-test');
+/* What people other than the author said on the PR, in a comment or a review's text, after the author's last comment or
+   review: each needs an answer before the PR is called ready, a question or an offer of help as much as a change request. */
+export function unansweredPeople(pr){
+ const me=String(pr?.author?.login||'').toLowerCase(),at=x=>Date.parse(x?.createdAt||x?.submittedAt||0)||0,who=x=>String(x?.author?.login||'');
+ const said=[...(pr?.comments||[]).filter(c=>!c.isMinimized),...(pr?.reviews||[]).filter(r=>String(r.body||'').trim()&&r.state!=='APPROVED')];
+ const last=Math.max(0,...said.filter(x=>who(x).toLowerCase()===me).map(at));
+ return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
+}
+// Bots that fail until the owning teams approve report the review, not the code; the review row reads that.
+export const APPROVAL_BOT=/^(?:codeowners?[-_ ]approvals?|multi[-_ ]approval[-_ ]bot(?:[-_ ]summary)?|check[-_ ]approvals?|approval[-_ ]check)$/i;
+/* While this head's workflows wait for a maintainer to approve them, a commit status that sums them up ("CI must complete
+   successfully") fails only because they have not run: it waits with them. */
+export const approvalHeld=pr=>Boolean(pr?.headRefOid&&(pr.evidence?.head===pr.headRefOid&&(pr.evidence.workflows||[]).some(w=>w.conclusion==='action_required')||pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length));
+export const heldGates=(pr,checks)=>approvalHeld(pr)?checks.map(c=>(c.__typename==='StatusContext'||c.context&&!c.name&&!c.workflowName)&&['FAILURE','ERROR'].includes(String(c.state||c.conclusion||'').toUpperCase())?{...c,state:'EXPECTED',conclusion:null,heldByApproval:true}:c):checks;
 // The PR's own CI checks on the head, without CodeRabbit, which reports as a review.
-export const ownChecks=pr=>latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
+export const ownChecks=pr=>heldGates(pr,latestChecks(pr.statusCheckRollup)).filter(c=>!isRabbit(c));
 /* The jobs CI ran on the PR's last head where every check finished, so on a new head the jobs not reported yet still
    show. Jobs of a workflow waiting for approval on that head carry over from the head before. */
 export function rememberJobs(pr){
@@ -58,7 +72,7 @@ export function rememberJobs(pr){
    nothing to repair before the E2E runs. */
 export const recommendsOnly=w=>String(w?.conclusion||'').toLowerCase()==='failure'&&!w.incomplete&&!w.blockers?.count&&w.blockers?.e2e?.count>0;
 export function prSignals(pr){
- const checks=latestChecks(pr.statusCheckRollup),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),ci=checkSummary(own);
+ const checks=heldGates(pr,latestChecks(pr.statusCheckRollup)),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),ci=checkSummary(own);
  ci.gates={passed:0,failed:0,pending:0,skipped:0,other:0,total:0};
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  /* Counts come from GitHub's check list, which Live polling keeps current. Run evidence is a snapshot from the last
@@ -194,7 +208,7 @@ const READINESS_STEPS={
   if(dep&&(gate==='dispatch'||gate.startsWith('checks:'))){const refs=dep.numbers.map(n=>`#${n}`),list=refs.length>1?`${refs.slice(0,-1).join(', ')} and ${refs.at(-1)}`:refs[0],many=refs.length>1;
    return {owner:'Upstream',label:`Waiting on ${list}`,detail:`${dep.jobs?.length?dep.jobs.join(', '):'These failures'} ${dep.jobs?.length>1||!dep.jobs?.length?'fail':'fails'} outside this change. Warp Speed continues the Goal when ${many?'they close':'it closes'}.`,action:null,dependsOn:dep.numbers};}
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
-  if(gate==='ok-to-test')return {owner:'Maintainer',label:'Waiting for /ok-to-test',detail:why,action:null};
+  if(gate==='ok-to-test')return {owner:'Maintainer',label:`Waiting for ${r.rows?.find(x=>x.id==='ok-to-test')?.command||'/ok-to-test'}`,detail:why,action:null,approval:true};
   if(gate==='findings'){const t=r.rows?.find(x=>x.id==='findings')?.tally;return {owner:'You',label:t?.rabbit&&!t.others?'Resolve CodeRabbit findings':'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};}
   if(gate.startsWith('gate:')&&r.incomplete){const who=(r.gateName||'review gate').replace(/ after CI$/,'');return pr?.maintainer?{owner:'You',label:`Rerun ${who}`,detail:`${r.detail} You maintain this repository, so you can rerun its failed jobs.`,action:'rerun-gate'}:{owner:'Maintainer',label:`${who} run incomplete`,detail:`${r.detail} Only a maintainer can rerun it.`,action:null};}
   // Red only on E2E it recommends: that E2E runs, then the gate judges this head again, and only then is anything repaired.
@@ -218,7 +232,13 @@ const READINESS_STEPS={
   if(gate==='dispatch')return r.owner==='Maintainer'?{owner:'Maintainer',label:'E2E setup failed',detail:'Its setup failed before its tests started; rerun it or fix the setup.',action:null}
    :{owner:'You',label:'Fix dispatched E2E failures',detail:`${why} Fix the failing tests, push once, then dispatch the affected runs again on the new head.`,action:'repair'};
   // Checks that never reported are not a code failure; reloading shows whether they started.
-  if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing')return {owner:'CI',label:'Checks not reported',detail:`${why} on this head. They may wait on a workflow approval or a rerun; Warp Speed reads them once they start.`,action:'status'};
+  if(gate.startsWith('checks:')&&r.rows?.find(x=>x.id===gate)?.state==='missing'){
+   const held=pr?.parkedRuns&&pr.parkedRuns.head===pr.headRefOid?pr.parkedRuns.approval||[]:[];
+   // Checks that did run and failed come first: the approval only lets the rest start.
+   const ran=[...new Set(latestChecks(pr?.statusCheckRollup).filter(c=>['FAILURE','ERROR','TIMED_OUT','CANCELLED'].includes(c.conclusion||c.state||'')).map(c=>c.name||c.context||''))];
+   if(held.length&&ran.length)return {owner:'You',label:`${ran.length===1?`${ran[0]} failed`:`${ran.length} checks failed`}`,detail:`${ran.join(', ')} failed on this head. ${held.join(', ')} also wait for a maintainer to approve the workflow runs for this fork.`,action:null};
+   return held.length?{owner:'Maintainer',label:'CI awaits approval',detail:`CI has not started: GitHub holds ${held.join(', ')} until a maintainer approves the workflow runs for this fork.`,action:null,approval:true}
+    :{owner:'CI',label:'CI not started',detail:`${why} on this head. CI may wait on a workflow approval or a rerun; Warp Speed reads it once it starts.`,action:'status'};}
   return null;},
 };
 export const READINESS_STATION={'ok-to-test':'ci','pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
@@ -278,7 +298,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  if(pr.isDraft&&pr.draftExitAuto)return draftExit('Every check is green on this draft.');
  if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Warp Speed leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
- if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Check landing readiness',detail:'Approval is recorded; required checks and repository gates still apply.',action:'status'};
+ if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Approved, awaits merge',detail:'Approval is recorded; a maintainer merges it once required checks and repository gates pass.',action:'status'};
  return {owner:'Unknown',label:'Read comments and checks',detail:'Review comments and checks before deciding what needs repair.',action:'status'};
 }
 
@@ -321,7 +341,7 @@ export function currentPRStatus(pr){
  const owner=nextAction(pr).owner;
  if(owner==='Maintainer')return {label:'Awaiting maintainer',tone:'purple'};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length||owner==='Reviewer / maintainer')return {label:'Awaiting review',tone:'purple'};
- if(owner==='CI')return {label:'Checks not reported',tone:'amber'};
+ if(owner==='CI')return {label:'CI not started',tone:'amber'};
  return {label:'Open',tone:'muted'};
 }
 export function projectChecks(pr){
@@ -390,7 +410,7 @@ export function bulkStep(pr,next=nextAction(pr)){
    with neither, and with comments and reviews not yet loaded, it never counts as quiet. An approval or a change request
    stays with you, so those never count either. */
 export const QUIET_DAYS=30;
-const BOT=/\[bot\]$|-bot$|-ci$|-yetus$|^svc|^github-|code-?review|^codeant-|^(claude|clawsweeper|copy-pr-bot|coderabbitai|github-actions|codecov|netlify|vercel|sonarcloud|sonarqubecloud|dependabot|renovate|mergify|linux-foundation-easycla|claassistant|cla-bot|k8s-ci-robot|k8s-triage-robot|greptile-apps|socket-security)$/i;
+export const BOT=/\[bot\]$|-bot$|-ci$|-yetus$|-prow$|-robot$|-connector$|^svc|^github-|code-?review|^codeant-|^(claude|clawsweeper|copy-pr-bot|coderabbitai|github-actions|codecov|netlify|vercel|sonarcloud|sonarqubecloud|dependabot|renovate|mergify|linux-foundation-easycla|claassistant|cla-bot|k8s-ci-robot|k8s-triage-robot|greptile-apps|socket-security)$/i;
 const isMe=(pr,a)=>String(a?.login||'').toLowerCase()===String(pr?.author?.login||'').toLowerCase();
 const at=x=>Date.parse(x?.createdAt||x?.submittedAt||'');
 export function humanReplies(pr){return [...(pr?.comments||[]),...(pr?.reviews||[])].filter(x=>Boolean(x.author?.login)&&!x.author.is_bot&&!BOT.test(x.author.login)&&!isMe(pr,x.author));}

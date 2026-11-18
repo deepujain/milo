@@ -38,7 +38,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from './lib/push-target.js';
-import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,sameKey,lookCap,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,sameKey,lookCap,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -90,9 +90,10 @@ import { readFile, writeFile, mkdir, realpath, access, rm, stat, readdir, symlin
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir, tmpdir } from 'node:os';
+import { scanChatTouches } from './lib/chat-touches.js';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
-import { discoverProjects, lineQualifiers, setContributionCap } from './lib/projects.js';
+import { discoverProjects, lineQualifiers, setContributionCap,setProjectMode } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
@@ -1076,6 +1077,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,waited?'checks':'prepare',waited?waited.resumeNote||'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');if(waited)delete run.resumeNote;
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
+ // Who started it: a request from the page or a batch you ran there is yours; everything else Warp Speed started itself.
+ run.origin=data.origin==='page'?'page':'auto';
  processes.set(run.id,null);if(!waited)store.state.runs.unshift(run);store.save();broadcast();
   (async()=>{let timer,tPr=null,tDir='';try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
@@ -2151,6 +2154,7 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{const doc=await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects);return json(res,200,{...doc,content:fillProfile(doc.content,you)});}catch{return json(res,404,{error:'Skill document not found.'});}}
+    {const act=req.method==='POST'&&fromPage(req)&&/^\/api\/prs\/([\w-]+)\/(ready|request-review|rerun-gate|comment|testing|mode|watch)(?:\/|$)/.exec(url.pathname);if(act)humanTouch(act[1],act[2]);}
     if(url.pathname==='/api/state' && req.method==='GET'){
       const body=stateBody();
       if(url.searchParams.has('since')){
@@ -2211,6 +2215,29 @@ const server = http.createServer(async(req,res)=>{
       await writeFile(file,next);await discover();
       event('project',`${paused?'Paused':'Resumed'} contributions for ${project.name}${paused?'':` with a limit of ${n} open PR${n===1?'':'s'}`}.`);
       return json(res,200,store.state.projects.find(p=>p.id===project.id)||{});
+    }
+    const settingsMatch=/^\/api\/projects\/([\w.-]+)\/settings$/.exec(url.pathname);
+    if(settingsMatch && req.method==='POST'){
+      const {mode,cap}=await body(req),project=store.state.projects.find(p=>p.id===settingsMatch[1]&&!p.branchOf);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      if(!['contribute','repair','paused'].includes(mode))return json(res,400,{error:'Choose Contribute, Repair only or Paused.'});
+      const max=project.upstreamCap||20,n=Number(cap??project.contributionLimit??5);
+      if(mode!=='paused'&&!(Number.isInteger(n)&&n>=1&&n<=max))return json(res,400,{error:`Choose 1 to ${max} open PRs${project.upstreamCap?`, the most ${project.name} allows one author`:''}.`});
+      const file=join(root,'library','references','project-contribution-limits.md');
+      const next=setProjectMode(await readFile(file,'utf8'),project.repo,{mode,cap:n});
+      if(next===null)return json(res,409,{error:`${project.name} has no row in the project list, so its settings cannot be changed here.`});
+      await writeFile(file,next);await discover();
+      event('project',`${project.name}: ${mode==='paused'?'contributions paused':mode==='repair'?'repair only':`contributing, ${n} open PR slot${n===1?'':'s'}`}.`);
+      return json(res,200,store.state.projects.find(p=>p.id===project.id)||{});
+    }
+    const reviewsMatch=/^\/api\/projects\/([\w.-]+)\/reviews$/.exec(url.pathname);
+    if(reviewsMatch && req.method==='POST'){
+      const {on}=await body(req),project=store.state.projects.find(p=>p.id===reviewsMatch[1]&&!p.branchOf);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      if(typeof on!=='boolean')return json(res,400,{error:'Choose On or Off.'});
+      project.reviewTab=on;if(!on)project.reviewMode='off';store.save();broadcast();
+      event('project',`${project.name}: Review tab ${on?'on':'off'}.`);
+      return json(res,200,{on});
     }
     const reviewModeMatch=/^\/api\/projects\/([\w.-]+)\/review-mode$/.exec(url.pathname);
     if(reviewModeMatch && req.method==='POST'){
@@ -2541,9 +2568,9 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
      if(activeBatch||processes.size||shuttingDown)throw new Error('Another run is active.');
      const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'),store.state.prs);
-     const batch={...plan,id:crypto.randomUUID(),status:'running',startedAt:new Date().toISOString()};
+     const batch={...plan,id:crypto.randomUUID(),status:'running',startedAt:new Date().toISOString(),origin:fromPage(req)?'page':'auto'};
      activeBatch=batch;store.state.batches||=[];store.state.batches.unshift(batch);store.save();broadcast();
-     void executeBatch(batch,{start:async item=>{const run=await startCommand({command:batch.command,target:item.projectId,publish:batch.publish,next:batch.next,standing:batch.standing},batch.id);if(item.stopRequested||batch.status!=='running'){run.status='stopped';processes.get(run.id)?.kill('SIGTERM');}return run;},wait:async run=>{while(!run.finishedAt&&!shuttingDown)await new Promise(r=>setTimeout(r,200));},save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
+     void executeBatch(batch,{start:async item=>{const run=await startCommand({origin:batch.origin,command:batch.command,target:item.projectId,publish:batch.publish,next:batch.next,standing:batch.standing},batch.id);if(item.stopRequested||batch.status!=='running'){run.status='stopped';processes.get(run.id)?.kill('SIGTERM');}return run;},wait:async run=>{while(!run.finishedAt&&!shuttingDown)await new Promise(r=>setTimeout(r,200));},save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
      return json(res,202,batch);
     }
     if(url.pathname==='/api/top-up'&&req.method==='POST'){
@@ -2551,14 +2578,14 @@ const server = http.createServer(async(req,res)=>{
      const data=await body(req),ids=Array.isArray(data.projectIds)?data.projectIds:[];
      const chosen=ids.map(id=>store.state.projects.find(p=>p.id===id&&p.queueTracked!==false));
      if(!ids.length||new Set(ids).size!==ids.length||chosen.some(p=>!p))throw new Error('Choose valid projects.');
-     const batch={id:crypto.randomUUID(),command:'topup',publish:data.publish===true,next:false,status:'running',startedAt:new Date().toISOString(),
+     const batch={id:crypto.randomUUID(),command:'topup',publish:data.publish===true,next:false,status:'running',startedAt:new Date().toISOString(),origin:fromPage(req)?'page':'auto',
       projects:chosen.map(p=>{const skip=topUpSkip(p,store.state.prs);return {projectId:p.id,repo:p.repo,name:p.name,status:skip?'skipped':'queued',reason:skip};})};
      activeBatch=batch;store.state.batches||=[];store.state.batches.unshift(batch);store.save();broadcast();
      const until=async done=>{while(!done()&&!shuttingDown)await new Promise(r=>setTimeout(r,500));};
      void executeTopUp(batch,{
       free:item=>freeSlots(store.state.projects.find(p=>p.id===item.projectId),store.state.prs),
-      triage:item=>startCommand({command:'status',target:item.projectId,issueTask:'discover',issueUrls:[]},batch.id,{projectReport:false}),
-      launch:(item,url)=>startCommand({command:'launch',target:item.projectId,issueTask:'implement',issueUrls:[url],publish:batch.publish,merge:false},batch.id,{projectReport:false}),
+      triage:item=>startCommand({origin:batch.origin,command:'status',target:item.projectId,issueTask:'discover',issueUrls:[]},batch.id,{projectReport:false}),
+      launch:(item,url)=>startCommand({origin:batch.origin,command:'launch',target:item.projectId,issueTask:'implement',issueUrls:[url],publish:batch.publish,merge:false},batch.id,{projectReport:false}),
       wait:run=>until(()=>run.finishedAt),waitSlot:()=>until(()=>processes.size<maxAgents()),
       save:()=>{store.save();broadcast();},stopping:()=>shuttingDown}).finally(()=>{activeBatch=null;});
      return json(res,202,batch);
@@ -2576,7 +2603,7 @@ const server = http.createServer(async(req,res)=>{
      }
      store.save();broadcast();return json(res,200,{ok:true});
     }
-    if(url.pathname==='/api/commands'&&req.method==='POST')return json(res,202,await startCommand(await body(req)));
+    if(url.pathname==='/api/commands'&&req.method==='POST')return json(res,202,await startCommand({...await body(req),origin:fromPage(req)?'page':'auto'}));
     if(url.pathname==='/api/live-activity' && req.method==='GET'){
       const status=await liveActivity();
       return json(res,200,{items:liveCache.items,observedAt:new Date(liveCache.at).toISOString(),github:{observedAt:status.observedAt,remaining:status.remaining,backoff:status.backoff}});
@@ -2811,6 +2838,7 @@ const server = http.createServer(async(req,res)=>{
     if(enough&&req.method==='POST'){const run=store.state.runs.find(r=>r.id===enough[1]);if(!run||run.issueTask!=='discover'||run.status!=='running'||!processes.get(run.id))throw new Error('This triage is not screening right now.');endScreening(run,'user');return json(res,200,{ok:true});}
     if(url.pathname==='/api/monitor'&&req.method==='POST'){
       const data=await body(req),m=monitorState();
+      if(fromPage(req))for(const id of [data.check,data.release].filter(Boolean))humanTouch(String(id),data.release?'nudge-release':'nudge-check');
       // Restart: forget every wait, hold and failed read, and read every open PR now.
       if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Nudge restarted: reading every open PR again.');}
       if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Nudge.`);}}
@@ -2841,6 +2869,7 @@ const server = http.createServer(async(req,res)=>{
       const run=store.state.runs.find(r=>r.id===noteRoute[1]);if(!run)return json(res,404,{error:'Unknown run.'});
       const why=steerBlock(run,processes.has(run.id));if(why)return json(res,409,{error:why});
       const data=await body(req),note=addNote(run,data.text,{now:data.now,id:crypto.randomUUID().slice(0,8)}),child=processes.get(run.id);
+      note.by=fromPage(req)?'page':'agent';
       const cut=Boolean(note.now&&child&&run.threadId);
       addProgress(run,run.progress?.at(-1)?.stage||'review',`Note from you: ${note.text}${cut?' (stopping the current turn to send it now)':child?' (sent with the next turn)':''}`);
       if(cut){run.steerCut=true;try{child.kill('SIGTERM');}catch{}}
@@ -3000,7 +3029,7 @@ async function runBenchmark(bench,project){
  if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
-server.listen(port,'127.0.0.1',()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
+server.listen(port,'127.0.0.1',()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
@@ -3346,8 +3375,16 @@ async function reviewTick(rule){
  if(busy){reviewNote(rule,{pr:pr.number,error:waitText(busy),waiting:true});return;}
  if(await reviewLaunch(rule,project,pr))markFired(rule,pr.number);
 }
+/* Every project where you can request reviewers gets the review rule with its recommended reviewers, unless it has an
+   active rule of its own. Elsewhere GitHub lets only the repository's members request them. */
+function autoReviewRules(active){
+ const own=new Set(active.map(r=>r.projectId)),rules=(store.state.autoReview||={});
+ return store.state.projects.filter(p=>!p.branchOf&&p.provider==='github'&&p.maintainer&&!own.has(p.id)&&!/^kubernetes(?:-sigs)?\//i.test(p.repo))
+  .map(p=>rules[p.id]||=({id:`auto:${p.id}`,projectId:p.id,kind:'review',reviewers:[],history:[],fired:[],auto:true}));
+}
 async function reviewRulesTick(){
- for(const rule of (store.state.schedules||[]).filter(s=>SCHEDULE_KINDS[s.kind]?.trigger&&!s.paused)){
+ const active=(store.state.schedules||[]).filter(s=>SCHEDULE_KINDS[s.kind]?.trigger&&!s.paused);
+ for(const rule of [...active,...autoReviewRules(active)]){
   if(shuttingDown)return;
   try{await reviewTick(rule);}catch(e){if(!e.busy)reviewNote(rule,{error:String(e.message||e).slice(0,300)});}
   store.save();broadcast();
@@ -3508,6 +3545,22 @@ async function carryOnGoals() {
 }
 /* In a project that lets Warp Speed leave draft, a green draft of the user's is Warp Speed's to promote, not a step for the user.
    The gates are read live on GitHub right before promoting, the same check Mark ready for review makes. */
+/* A request sent by a browser is the person at the page; an agent or a script calling the local API is Warp Speed's
+   own work. Browsers mark every fetch with Sec-Fetch headers, which other clients do not send. */
+const fromPage = req => Boolean(req.headers['sec-fetch-site'] || req.headers['sec-fetch-mode']);
+// A step you took on a PR from the page: it had to be nudged or looked after by a person.
+async function readChatTouches() {
+  const prs = store.state.prs.filter(p => !p.watch);
+  const found = await scanChatTouches({ root: join(homedir(), '.cursor', 'projects'), prs, projects: store.state.projects, since: Date.now() - 8 * 864e5 }).catch(() => null);
+  if (!found) return;
+  let changed = false;
+  for (const pr of prs) { const next = found[pr.id] || undefined; if (JSON.stringify(next) !== JSON.stringify(pr.chatTouches)) { pr.chatTouches = next; changed = true; } }
+  if (changed) { store.save(); broadcast(); }
+}
+function humanTouch(id, what) {
+  const pr = store.state.prs.find(p => p.id === id); if (!pr) return;
+  pr.humanTouches = [...(pr.humanTouches || []), { at: new Date().toISOString(), what }].slice(-20);
+}
 const DRAFT_RETRY_MS = 15 * 60000;
 /* Some repositories let only their members take a PR out of draft, even the author's own. Once GitHub refuses that on a
    repository, Warp Speed opens its new PRs there ready for review instead of as drafts. */
@@ -3604,7 +3657,8 @@ async function monitorTick({only=null}={}){
     for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
       const role=await maintainerRole(pr.repo).catch(()=>'');
-      if(!busy&&pr.state==='OPEN'&&pendingChecks(pr).length)await parkStatuses(pr,gh).catch(()=>{});
+      // A head with no checks at all may be one whose every workflow waits for approval, which never shows as a check.
+      if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||!(pr.statusCheckRollup||[]).length&&pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
       let cls=monitorClassify({pr,runs,busy,role}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
@@ -3639,6 +3693,7 @@ async function monitorTick({only=null}={}){
         if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures,role});}
         const fall=groundedFallback(d,{cls,entry:e,weak});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
+      if(cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Nudge looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
       if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
@@ -3656,9 +3711,8 @@ async function monitorTick({only=null}={}){
       if(d.action==='close'){
         try{
           if(pr.watch)throw new Error('Warp Speed only watches this PR.');
-          const project=repoProject(pr.repo),quiet=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
           const why=String(d.why||d.direction).replace(/\u2014/g,', ').trim();
-          await gh(['pr','close',String(pr.number),'-R',pr.repo,...(quiet?[]:['--comment',`Closing this PR: ${why} Thank you for the reviews and the time spent on it.`])]);
+          await gh(['pr','close',String(pr.number),'-R',pr.repo]);
           closeDiag([`**Closed the PR.** ${why}`]);e.state='closed';e.reason=why;monitorLog(m,`Closed #${pr.number}: ${why}`,pr);event('goal',`Nudge closed #${pr.number}: ${why}`,pr.id);
         }catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not close the PR:** ${e.error}`],'failed');}
         store.save();continue;}
@@ -3692,16 +3746,20 @@ async function spendRoom(pr,last,runs){
 async function monitorReviewAction(m,pr,e,cls,d){
   if(pr.watch)throw new Error('Warp Speed only watches this PR.');
   const project=repoProject(pr.repo),quiet=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
-  const comment=String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
+  // CI that waits for the repository to approve its workflow runs is asked about before the PR is ready, in the fixed
+  // approval note and once per head, since the PR cannot become ready until it runs.
+  const approval=Boolean(!pr.isDraft&&pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length&&!/kubernetes|kubernetes-sigs/i.test(pr.repo));
+  if(approval&&(e.pings||[]).some(p=>p.head===pr.headRefOid&&p.kind==='approval')){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting for the workflow runs to be approved.';return;}
+  const comment=approval?reviewPingComment({pr,kind:'approval'}):String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
   if(localReference(comment))throw new Error('Its note mentioned something only on this machine.');
-  const held=reviewGate(pr);if(held){monitorLog(m,`#${pr.number} is not ready for review, so Nudge asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
+  const held=approval?'':reviewGate(pr);if(held){monitorLog(m,`#${pr.number} is not ready for review, so Nudge asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
   const author=String(pr.author?.login||'').toLowerCase(),asked=(pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean);
-  const add=(reviewGate(pr)?[]:await recommendFor(pr).catch(()=>[])).filter(r=>r.toLowerCase()!==author&&!asked.includes(r));
+  const add=(approval||reviewGate(pr)?[]:await recommendFor(pr).catch(()=>[])).filter(r=>r.toLowerCase()!==author&&!asked.includes(r));
   if(add.length)await gh(['pr','edit',String(pr.number),'-R',pr.repo,...add.flatMap(r=>['--add-reviewer',r])]).catch(()=>{});
   const reviewers=[...asked,...add],at=new Date().toISOString();
   if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Nudge page.`,pr);}
   else{const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment])).trim().split('\n').pop();
-   (e.pings||=[]).push({at,head:pr.headRefOid,reviewers,url,text:comment,kind:'review'});
+   (e.pings||=[]).push({at,head:pr.headRefOid,reviewers,url,text:comment,kind:approval?'approval':'review'});
    monitorLog(m,`Asked the reviewers on #${pr.number}${reviewers.length?` (${reviewers.join(', ')})`:''}: ${d.why||''}`,pr);event('goal',`Nudge asked the reviewers on #${pr.number}.`,pr.id);}
   e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting on its reviewers.';e.diagnosis={...d,owner:'reviewers',at};
 }

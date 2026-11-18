@@ -291,6 +291,7 @@ const ui={
  projectSort:localStorage.getItem('warpspeed-project-sort')||'merged',
  nudgePeriod:localStorage.getItem('warpspeed-nudge-period')||'week',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('warpspeed-hidden-projects')||'[]');}catch{return [];}})()),showHidden:false,
+ overnightRange:(()=>{try{return localStorage.getItem('warpspeed-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
@@ -571,7 +572,7 @@ function readRoute(){
  ui.projectId=repo?name.toLowerCase().replaceAll('/','--')+(branch?`--${branch.toLowerCase().replace(/[^\w.-]+/g,'-')}`:''):'all';
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['assigned','triage','issues','live','review','schedules','receipt','map'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','schedules','receipt','map','settings'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
  const pr=Number(q.get('pr')),issue=Number(q.get('issue'));ui.focus=pr>0?{pr}:issue>0?{issue}:null;
@@ -748,6 +749,33 @@ document.addEventListener('keydown',e=>{
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(menu.hidden){tpickSet(box,true);return;}const k=opts.indexOf(document.activeElement);opts[(k+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length]?.focus();}
  if(e.key==='Tab'&&!menu.hidden)tpickSet(box,false);
 },true);
+/* A project's own settings: whether Warp Speed opens new PRs there and how many it keeps open, up to the most the
+   project itself allows one author. They live in the shared project list, so every agent reads the same values. */
+const projectMode=p=>p.contributionPaused?'paused':p.repairOnly?'repair':'contribute';
+/* Reviewing other people's PRs is a maintainer's job, so the Review tab is on by default only where you review. A branch
+   lane follows its project. */
+const REVIEWS_DEFAULT=/^NVIDIA\/NemoClaw$/i;
+function reviewsOn(p){
+ const base=p?.branchOf?state.projects.find(x=>x.id===p.branchOf)||p:p;
+ return !!base&&(base.reviewTab??REVIEWS_DEFAULT.test(base.repo||''));
+}
+function projectSettings(p){
+ const mode=projectMode(p),max=p.upstreamCap||20,cap=Math.min(max,p.contributionLimit||5);
+ const why={contribute:'Warp Speed repairs open PRs and opens new ones until the slots are full.',repair:'Warp Speed repairs open PRs and opens no new ones.',paused:'Warp Speed starts no new work here. Triage still reads issues.'}[mode];
+ return `<section class="panel project-settings">
+  <div class="ps-row"><div><strong>Mode</strong><small>${esc(why)}</small></div>${segmented('projectMode',[['contribute','Contribute'],['repair','Repair only'],['paused','Paused']],mode)}</div>
+  <div class="ps-row"><div><strong>Reviews</strong><small>${reviewsOn(p)?'Shows the Review tab for PRs that ask you to review them.':'Hidden. You do not review other people\'s PRs here.'}</small></div>${segmented('projectReviews',[['on','On'],['off','Off']],reviewsOn(p)?'on':'off')}</div>
+  <div class="ps-row${mode==='paused'?' is-off':''}"><div><strong>Open PR slots</strong><small>${p.upstreamCap?`Up to ${p.upstreamCap}, the most ${esc(p.name)} allows one author.`:`${esc(p.name)} sets no limit per author; up to 20.`}</small></div>${themedPick({id:'project-slots',change:'projectSlots',label:'Open PR slots',value:cap,options:Array.from({length:max},(_,i)=>({value:i+1,label:String(i+1)})),small:true})}</div>
+ </section>`;
+}
+async function saveProjectReviews(p,on){
+ try{await api(`/api/projects/${encodeURIComponent(p.id)}/reviews`,{on});await load();toast(on?'Review tab on.':'Review tab off.','success');}
+ catch(e){toast(/^(Endpoint )?not found\.?$/i.test(e.message)?'The server has not loaded this yet. It restarts on its own once running agents finish; try again then.':e.message,'error');}
+}
+async function saveProjectSettings(p,change){
+ try{await api(`/api/projects/${encodeURIComponent(p.id)}/settings`,{mode:projectMode(p),cap:Math.min(p.upstreamCap||20,p.contributionLimit||5),...change});await load();toast('Settings saved.','success');}
+ catch(e){toast(/^(Endpoint )?not found\.?$/i.test(e.message)?'The server has not loaded this yet. It restarts on its own once running agents finish; try again then.':e.message,'error');}
+}
 function segmented(name,options,value){
  return `<div class="segmented" role="group">${options.map(([key,label,count])=>`<button type="button" data-do="${name}" data-value="${esc(key)}" aria-pressed="${String(key)===String(value)}">${label}${count!=null&&count!==''?`<span class="count">${count}</span>`:''}</button>`).join('')}</div>`;
 }
@@ -775,10 +803,11 @@ function projectsPage(){
  return `<section class="hero">
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1><p>${needs?`${plural(needs,'pull request')} ${needs===1?'is':'are'} waiting on you.`:'Nothing is waiting on you right now.'} Pick a project to get moving.</p></div>
   <div class="hero-gems">
-   ${heroGem('emerald','merge',merged,'merged','prs','merged')}
-   ${heroGem('sapphire','pr',open.length,'open PRs','prs','open')}
-   ${heroGem('topaz','alert',needs,'need you','prs','needs')}
-   ${heroGem('amethyst','sparkles',running,running===1?'agent running':'agents running','activity','')}
+   ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
+   ${heroGem('sapphire','pr',open.length,'open PRs','prs','open','','now')}
+   ${heroGem('topaz','alert',needs,'need you','prs','needs','','now')}
+   ${heroGem('amethyst','sparkles',running,running===1?'agent running':'agents running','activity','','','now')}
+   ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
  </section>
  ${overnight()}
@@ -850,19 +879,41 @@ function swimLanes(){
 }
 /* Overnight on the home page: the PRs that landed, were opened and reached ready for review since the last 6 PM at least
    eight hours back, so the morning shows last night and the evening still shows it until the next one starts. */
+const OVERNIGHT_RANGES=[['night','Overnight'],['week','1 week'],['month','1 month']];
 function overnight(){
- const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);const from=d.getTime();
+ const range=OVERNIGHT_RANGES.some(([v])=>v===ui.overnightRange)?ui.overnightRange:'night';
+ const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
+ const from=range==='week'?Date.now()-7*864e5:range==='month'?Date.now()-30*864e5:d.getTime();
+ const since=range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from;
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
  const groups=[['emerald','merge','Landed',mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt))],['sapphire','pr','Opened',mine.filter(p=>after(p.createdAt))],['amethyst','check','Ready for review',mine.filter(p=>rfrIds.has(p.id))]];
  const chip=p=>{const q=projectOf(p);return `<a class="on-chip" href="${esc(p.url)}" target="_blank" rel="noreferrer" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></a>`;};
  return `<section class="overnight" aria-label="Overnight">
-  <header><h3>Overnight</h3><small>since ${esc(dayLabel(from).replace(/^Yesterday$/,'yesterday'))} 6 PM</small></header>
+  <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
   <div class="on-grid">${groups.map(([tone,ic,label,prs])=>`<div class="on-card tone-${tone}"><div class="on-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></div><div class="on-chips">${prs.slice(0,12).map(chip).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>
  </section>`;
 }
-function heroGem(tone,ic,value,label,page,filter){
- return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small></button>`;
+function heroGem(tone,ic,value,label,page,filter,title='',span=''){
+ return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"${title?` title="${esc(title)}"`:''}><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small>${span?`<em class="hero-gem-span">${esc(span)}</em>`:''}</button>`;
+}
+/* AGI for PRs: of the PRs opened since counting began, the share that reached ready for review or landed with no
+   person stepping in. A PR you had to nudge or look after counts against it: a run, batch or note of yours from this page,
+   Check now, ready, review requests, comments or testing from the page, or asking an agent about it in chat. */
+const AGI_SINCE=new Date(2026,10,17).getTime(),agiSince=()=>new Date(AGI_SINCE).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+// Hidden on the dashboard for now; the touches it counts are still recorded, and warpspeedAgi() reads it in the console.
+const SHOW_AGI=false;
+globalThis.warpspeedAgi=()=>agiShare();
+function agiShare(){
+ const me=String(connections.github?.login||'').toLowerCase();
+ const recent=t=>(Date.parse(t)||0)>=AGI_SINCE,rfr=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&recent(r.finishedAt)).flatMap(r=>r.prIds||[]));
+ const prs=state.prs.filter(p=>!p.watch&&(!me||String(p.author?.login||'').toLowerCase()===me)&&recent(p.createdAt));
+ const reached=p=>p.mergedAt&&recent(p.mergedAt)||rfr.has(p.id)||prReady(p);
+ const yours=r=>r.origin==='page'||(r.notes||[]).some(n=>n.by==='page');
+ const on=pr=>state.runs.filter(r=>(r.prIds||[]).includes(pr.id)||r.prId===pr.id||r.scope?.[0]===pr.repo&&(r.openedPRs||[]).includes(pr.number));
+ const touched=pr=>pr.humanTouches?.length||pr.chatTouches?.length||on(pr).some(yours);
+ const auto=prs.filter(pr=>reached(pr)&&!touched(pr)).length,helped=prs.filter(touched).length;
+ return {auto,helped,total:prs.length,pct:prs.length?Math.round(auto/prs.length*100):0};
 }
 function saveHidden(){try{localStorage.setItem('warpspeed-hidden-projects',JSON.stringify([...ui.hiddenProjects]));}catch{}}
 const pickable=p=>p.queueTracked!==false&&(ui.showHidden||!ui.hiddenProjects.has(p.id));
@@ -1034,11 +1085,12 @@ function workspaceTabs(prCount,p=null){
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Journey',shown.length||'']);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
- if(p)tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
+ if(p&&reviewsOn(p))tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
  if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
- tabs.push(['receipt','receipt','Receipts',merged?`${merged} landed`:'']);
- const apart=p?'review':'receipt';
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> in the last 7 days</span>':''}</button>`).join('')}</div>`;
+ tabs.push(['receipt','receipt','Receipts',merged||'']);
+ if(p&&!p.branchOf)tabs.push(['settings','settings','Settings',p.contributionPaused?'paused':p.repairOnly?'repair only':'']);
+ const apart=p?(reviewsOn(p)?'review':'schedules'):'receipt';
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="${ui.tab===key}" tabindex="${ui.tab===key?0:-1}" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${key==='settings'?'':label}${count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 /* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Warp Speed already
    tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
@@ -1379,7 +1431,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}
  ${workspaceTabs(open.length,p)}
- <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):prWorkspace(p)}</div>`;
+ <div id="workspace-panel" role="tabpanel" aria-labelledby="tab-${ui.tab}">${ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'&&(!p||reviewsOn(p))?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):ui.tab==='settings'&&p?projectSettings(p):prWorkspace(p)}</div>`;
 }
 
 function prWorkspace(p){
@@ -3342,6 +3394,8 @@ function prStall(pr){
  if(pr.state!=='OPEN'||isBusy([pr.repo],[pr.id]))return null;
  // Ready for human review on its latest commit, it waits on reviewers, and runs that push nothing are expected.
  if(pr.readiness?.state==='handoff'&&pr.readiness.head===pr.headRefOid)return null;
+ // Nudge's own reading wins: a PR it judged waiting on others, or is moving, is not stalled.
+ if(['waiting','working','held'].includes(state.monitor?.prs?.[pr.id]?.state))return null;
  const still=noProgressRuns(pr);
  if(still>=3)return `No progress across the last ${still} Reload and Repair runs: same commit, nothing pushed.`;
  const runs=state.runs.filter(r=>((r.prIds||[]).includes(pr.id)||r.prResults?.some(x=>x.prId===pr.id))&&PUSHING.includes(r.action)&&r.status!=='running'&&!r.intent);
@@ -4493,7 +4547,9 @@ function idleFrame(pr,local){
  const last=state.runs.find(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&r.status!=='running'&&runCoversPR(r,pr));
  const f=liveFrame(pr,null,null,local),since=idleSince(pr,local,last),span=hostedRunning(pr)?'':idleSpan(since);
  // A run's block is history once a newer readiness read decides the step, unless it is an access problem only the user can fix.
- const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>Date.parse(last?.finishedAt||last?.lastActivityAt||0);
+ const ended=Date.parse(last?.finishedAt||last?.lastActivityAt||0),nudged=state.monitor?.prs?.[pr.id];
+ // Nudge reading the PR again after the run and finding it waits on someone else also decides the step.
+ const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>ended||nudged?.state==='waiting'&&Date.parse(nudged.checkedAt||nudged.seenAt||0)>ended;
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
  if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Warp Speed'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
  // Waiting on another PR is not idling: its frame keeps its own headline and detail.
@@ -5282,6 +5338,9 @@ function liveFrame(pr,run,local,worktree=local){
   const waiting=run.goal?.state==='waiting'&&run.goal.waitingFor;
   if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),at=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
+   // A failure the Goal traced outside this PR waits on main or on the PR that fixes it: not this PR failing.
+   const outside=/outside this PR/i.test(w),dep=outside&&/#(\d+)/.exec(run.agentStatus?.blocked||'')?.[1];
+   if(outside)return {...base,...busy,diff,station:at,loop:null,status:dep?`waiting on #${dep}`:'waiting on main',tone:'topaz',upstream:true,caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
    return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   /* Warp Speed reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
      orb is at Commit, the same place the timeline draws it, not at the hosted gate whose finding the round repairs. */
@@ -5315,7 +5374,7 @@ function liveFrame(pr,run,local,worktree=local){
  // A blocking readiness step that names its own fix (for example GitHub's stale pull ref) explains the failures below it.
  const ready=nextAction(pr),readyNow=ready.fromReadiness&&currentReadiness(pr);
  if(readyNow?.state==='blocked'){
-  const gate=readyNow.gate||'',station=gate==='findings'&&journeyTrouble(pr)==='rabbit'?JS.rabbit:JS[READINESS_STATION[gate]||(gate.startsWith('gate:')?'review':'push')];
+  const gate=readyNow.gate||'',station=gate==='findings'&&journeyTrouble(pr)==='rabbit'?JS.rabbit:JS[READINESS_STATION[gate]||(gate.startsWith('gate:')?'review':gate.startsWith('checks:')?'ci':'push')];
   // Waiting on another PR or issue: the headline names it, the line beneath says which jobs and what happens next.
   if(ready.dependsOn){const link=n=>`<a href="https://github.com/${esc(pr.repo)}/issues/${n}" target="_blank" rel="noopener noreferrer">#${n}</a>`;
    return {...base,station,status:`waiting on ${ready.dependsOn.map(n=>'#'+n).join(', ')}`,tone:'amethyst',caption:`${ready.label}.`,captionHtml:`Waiting on ${ready.dependsOn.map(link).join(', ')}`,detail:ready.detail,waiting:true,marks:[],note:checkNote,fresh};}
@@ -5323,10 +5382,12 @@ function liveFrame(pr,run,local,worktree=local){
   if(readyNow.coverage&&ready.owner==='CI')return {...base,station:JS.e2e,status:ready.label.toLowerCase(),tone:'amethyst',caption:`${ready.label}. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};
   // A review not yet asked for is a step to take, not a failure.
   if(ready.rabbitAsk)return {...base,station,status:ready.label.toLowerCase(),tone:'topaz',caption:'Repair asks CodeRabbit to review this head, then settles what it finds.',detail:since+finished,marks:[],note:checkNote,fresh};
+  // CI a maintainer has to let run is waiting, not failing, unless a check that did run failed.
+  if(ready.approval&&!checks.failed)return {...base,station:JS.ci,status:'awaits approval',tone:'topaz',approval:true,caption:`${ready.label}. ${ready.detail}`,detail:since+finished,marks:[],note:checkNote,fresh};
   return {...base,station,status:ready.label.toLowerCase(),tone:'ruby',caption:(m=>m?failLine(m[1],ready.detail):`${ready.label}. ${ready.detail}`)(/^(.+?)(?: setup)? failed$/.exec(ready.label)),detail:since+finished,marks:['bad'],note:checkNote,fresh};
  }
  if(pr.mergeable==='CONFLICTING')return {...base,station:JS.push,status:'merge conflict',tone:'ruby',caption:currentAgentNext(pr)?.outcome==='local'?'Merge conflict on GitHub. The last Repair resolved it locally, not pushed yet.':'Merge conflict with the base branch.',detail:since+finished,marks:['bad'],note:'conflict',fresh};
- if(checks.approvalRequired){const n=nextAction(pr);return {...base,station:JS.ci,status:'awaiting CI approval',tone:'amethyst',caption:`CI is waiting for a maintainer to approve the workflow runs.${n.owner==='You'?` Next: ${n.label}.`:''}`,detail:since,note:checkNote,fresh};}
+ if(checks.approvalRequired){const n=nextAction(pr);return {...base,station:JS.ci,status:'awaits approval',tone:'topaz',approval:true,caption:`CI is waiting for a maintainer to approve the workflow runs.${n.owner==='You'?` Next: ${n.label}.`:''}`,detail:since,note:checkNote,fresh};}
  // Failures come before checks still running, the same order as the PR row's next step: a failure is already final.
  if(checks.failed){
   const gates=(checks.linkedFailed||[]).map(n=>({name:n.split(/\s+(?:PR\s+)?#\d/)[0],url:''}));
@@ -6303,7 +6364,7 @@ function failedStations(f){
 }
 // What the orb's station is doing, without the round: CI running, PR Advisor failed.
 function stationStatus(f){
- if(!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
+ if(f.upstream||!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
  // Exit draft is a step Warp Speed takes once the rest is green, not a check that runs or fails.
  const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
  // The chip reports this head's round; a failure only on an earlier head stays in the station's history.
@@ -6311,6 +6372,7 @@ function stationStatus(f){
  const failed=hosted.filter(i=>f.subTones?.[i]==='fail'&&!old(i)),running=hosted.filter(i=>!failed.includes(i)&&f.islands?.[i]?.some(c=>!c.stale&&!c.waiting&&c.state==='run'));
  if(failed.length||running.length>1||running.length&&old(f.station))return [failed.length&&`${failed.map(name).join(', ')} failed`,running.length&&`${running.map(name).join(', ')} running`].filter(Boolean).join(' · ');
  if(old(f.station))return `${name(f.station)} ${f.idle?'waiting':'running'}`;
+ if(f.approval&&f.station===JS.ci)return `${name(JS.ci)} awaits approval`;
  const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
  return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
 }
@@ -7457,6 +7519,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  },
  startReview:async t=>{const p=project();if(!p)return;const urls=reviewLinks(ui.reviewText,p).mine.map(x=>x.url);if(!urls.length)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:urls.join(' '),postReviews:reviewMode(p)==='autopilot'},reviewMode(p)==='autopilot'?'Review started. Autopilot posts each review on GitHub.':'Review started. Drafts appear below when the agent finishes.');ui.reviewText='';render();}catch(e){toast(e.message,'error');t.disabled=false;}},
  reviewRequested:async t=>{const p=project();if(!p||!t.dataset.url)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:t.dataset.url,postReviews:!t.dataset.manual&&reviewMode(p)==='autopilot'},!t.dataset.manual&&reviewMode(p)==='autopilot'?'Review started. Autopilot posts the review on GitHub.':'Review started. The draft appears below when the agent finishes.');}catch(e){toast(e.message,'error');t.disabled=false;}},
+ projectReviews:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==reviewsOn(p))void saveProjectReviews(p,on);},
+ projectMode:t=>{const p=project(),mode=t.dataset.value;if(p&&mode!==projectMode(p))void saveProjectSettings(p,{mode});},
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;
   // Choosing a review mode is the user gesture browsers require before asking to notify.
   if(mode!=='off'&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
@@ -7680,6 +7744,8 @@ const changes={
  pickRetryAll:t=>{for(const id of t.dataset.ids.split(' '))t.checked?retryPicks.add(id):retryPicks.delete(id);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
+ projectSlots:t=>{const p=project();if(p)void saveProjectSettings(p,{cap:Number(t.value)});},
+ overnightRange:t=>{ui.overnightRange=t.value;try{localStorage.setItem('warpspeed-overnight-range',t.value);}catch{}render();},
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(pickable).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
  mapRadius:t=>{ui.mapRadius=t.checked;render();},

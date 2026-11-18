@@ -1,9 +1,8 @@
 ---
 name: openclaw-pr-contribution
 description: >-
-  Repair existing OpenClaw PRs through scoped CI, review, and conflict fixes.
-  OpenClaw is repair-only by user decision: excluded from Train and Launch,
-  with no new PRs or issue discovery unless the user explicitly re-enables them.
+  Contribute to OpenClaw: pick qualified issues, open scoped PRs, and repair
+  existing PRs through CI, review, and conflict fixes.
 ---
 
 # OpenClaw PR Contribution Recipe
@@ -25,23 +24,12 @@ write the current Warp Speed command does not allow.
 - **CI and repair:** `.agents/skills/openclaw-ci-limits`, `.agents/skills/openclaw-repair-sweep`
 - **Review:** `.agents/skills/autoreview`
 
-## Cold vault: repair only
+## Active scope
 
-User decision, 2026-09-25: put OpenClaw in the cold vault, stop new PRs, and remove it from
-Train and Launch. Keep existing authored open PRs in `Warp Speed repair all` and
-`Warp Speed repair openclaw`. This overrides the contribution recipes below.
-
-- Exclude OpenClaw from `train all`, `launch all`, and their aliases. A generic
-  Train or Launch request does not re-enable it.
-- Do not discover new issues, replenish slots, publish parked candidates, or
-  create replacement PRs. Issue selection (section 1) and the
-  [new-contribution recipe](references/new-contribution.md) are inactive unless
-  the user explicitly restores new-contribution work.
-- Repair concrete current-head CI, review, or conflict defects on active PRs.
-  Reuse valid proof and record exact external blockers; do not spend repeated
-  review cycles or long CI waits on unchanged maintainer-owned gates.
-- The former target of 20 is inactive. Report active PR count and repair state,
-  not missing replenishment slots. Do not close existing PRs without instruction.
+User decision, 2026-11-17: OpenClaw takes new contributions again. The
+2026-09-25 cold vault is lifted, so Train and Launch include it, issue
+selection (section 1) and the [new-contribution recipe](references/new-contribution.md)
+are active, and the target is 5 open PRs under the upstream cap of 20.
 
 Command scope follows the [shared command contract](../../references/commands.md):
 Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;

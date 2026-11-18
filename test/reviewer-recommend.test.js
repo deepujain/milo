@@ -32,7 +32,7 @@ test('every reviewer request goes through the gate and the one recommendation he
  assert.equal((server.match(/--add-reviewer/g)||[]).length,3,'the dialog endpoint, the review rule and Nudge');
  assert.match(server,/const not=reviewGate\(pr\);if\(not\)return json\(res,409,\{error:not\}\);/,'the request-review endpoint refuses a PR not ready for review');
  assert.match(server,/async function reviewTick[\s\S]*?const not=reviewGate\(pr\);[\s\S]*?who=await recommendFor\(pr,rule\.reviewers\)/,'the review rule');
- assert.match(server,/async function monitorReviewAction[\s\S]*?const add=\(reviewGate\(pr\)\?\[\]:await recommendFor\(pr\)/,'Nudge asks only recommended reviewers, and only when ready');
+ assert.match(server,/async function monitorReviewAction[\s\S]*?const add=\(approval\|\|reviewGate\(pr\)\?\[\]:await recommendFor\(pr\)/,'Nudge asks only recommended reviewers, and only when ready');
  assert.doesNotMatch(server,/d\.reviewers\)\?d\.reviewers/,'Nudge no longer requests the reviewers its diagnosis named');
  assert.match(server,/suggestMemo\(`\$\{pr\.repo\}#\$\{pr\.number\}@\$\{pr\.headRefOid\}`/,'GitHub suggestions are cached per PR head');
  assert.equal((server.match(/suggest:suggestedFor/g)||[]).length,2,'readiness reads share that cache');
@@ -42,6 +42,13 @@ test('every reviewer request goes through the gate and the one recommendation he
 
 test('Nudge asks reviewers only on a ready PR, while a workflow approval ask still goes out', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/const held=reviewGate\(pr\);if\(held\)\{monitorLog/);
+  assert.match(server,/const held=approval\?'':reviewGate\(pr\);if\(held\)\{monitorLog/);
+  assert.match(server,/const comment=approval\?reviewPingComment\(\{pr,kind:'approval'\}\)/,'an approval ask uses the fixed note, not free text');
+  assert.match(server,/p\.head===pr\.headRefOid&&p\.kind==='approval'\)\)\{e\.waitKey=cls\.key;/,'once per head');
   assert.match(server,/if\(ask\.kind!=='approval'&&reviewGate\(live\)\)return;/);
+});
+
+test('Nudge reads held workflow runs on a head that shows no checks at all, once per head', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/\(pendingChecks\(pr\)\.length\|\|!\(pr\.statusCheckRollup\|\|\[\]\)\.length&&pr\.parkedRuns\?\.head!==pr\.headRefOid\)\)await parkStatuses\(pr,gh\)/);
 });

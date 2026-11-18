@@ -108,3 +108,19 @@ test('the Schedules tab offers the rule with a reviewers field instead of a time
  assert.doesNotMatch(app,/'New PRs'/,'no question about pushing: the goal is ready for review');
  assert.match(app,/ruled=rec\.length\?\[\]:projectReviewers\(pr\)/,'Request review ticks the saved reviewers only when nothing is recommended');
 });
+
+test('a PR Warp Speed reads as ready for a first review is asked for even when no Repair round said so', ()=>{
+ const head='abc1234';
+ const ready={id:'r',number:41,repo:'o/r',state:'OPEN',isDraft:false,headRefOid:head,readiness:{head,state:'handoff'}};
+ const again={...ready,id:'a',number:42,readiness:{head,state:'handoff',rereview:['x']}};
+ const old={...ready,id:'o',number:43,readiness:{head:'old',state:'handoff'}};
+ const {ask}=reviewSteps({},{prs:[ready,again,old],runs:[],repo:'o/r'});
+ assert.deepEqual(ask.map(p=>p.number),[41]);
+});
+
+test('every project you can request reviewers on gets the review rule with its recommended reviewers', ()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/p\.maintainer&&!own\.has\(p\.id\)/);
+ assert.match(server,/for\(const rule of \[\.\.\.active,\.\.\.autoReviewRules\(active\)\]\)/);
+ assert.match(server,/reviewers:\[\],history:\[\],fired:\[\],auto:true/);
+});

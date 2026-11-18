@@ -1,7 +1,6 @@
-# OpenClaw new-contribution recipe (inactive)
+# OpenClaw new-contribution recipe
 
-OpenClaw is in the cold vault. Read this file only when the user explicitly
-restores new-contribution work. Issue selection stays in the adapter's
+Issue selection stays in the adapter's
 `## 1. Pick an issue` section; commit, push, and validation rules stay in the
 adapter because repair uses them too.
 

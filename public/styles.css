@@ -299,7 +299,7 @@ p{margin:0}
 .hero h1{font-size:28px;font-weight:750;letter-spacing:-.025em;line-height:1.15}
 .hero h1 span{background:linear-gradient(90deg,#a78bfa,#8b5cf6,#34d399);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{color:var(--muted);margin-top:6px;font-size:15px}
-.hero-gems{display:grid;grid-template-columns:repeat(4,minmax(112px,1fr));gap:10px}
+.hero-gems{display:grid;grid-template-columns:repeat(4,minmax(104px,1fr));gap:10px}
 .hero-gem{position:relative;display:grid;gap:2px;text-align:left;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);overflow:hidden;transition:transform .2s var(--ease),border-color .2s}
 .hero-gem::after{content:"";position:absolute;right:-18px;top:-18px;width:62px;height:62px;transform:rotate(45deg);border-radius:12px;background:var(--tone-soft);transition:transform .4s var(--ease)}
 .hero-gem:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--tone) 45%,transparent)}
@@ -392,9 +392,12 @@ dialog.onboarding-dialog .modal-body{padding:0}
 .ws-all-icon{display:grid;place-items:center;width:60px;height:60px;border-radius:17px;color:#fff;background:linear-gradient(135deg,#a78bfa,#7c3aed 60%,#10b981);box-shadow:0 8px 20px -8px #7c3aed}
 .ws-all-icon .icon{width:28px;height:28px}
 .ws-header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs #tab-settings{position:sticky;right:0;margin-left:auto;z-index:1;background:var(--bg);box-shadow:-14px 0 12px -6px var(--bg)}
 .tabs-divider{align-self:center;width:1px;height:18px;margin:0 8px;background:var(--line)}
-.tabs [role="tab"]{position:relative;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border:0;background:none;color:var(--muted);font-weight:650;font-size:14px}
+.tabs [role="tab"]{position:relative;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 12px;border:0;background:none;color:var(--muted);font-weight:650;font-size:14px;flex:none;white-space:nowrap}
+.tabs [role="tab"][aria-selected="true"]::after{bottom:0}
 .tabs [role="tab"]:hover{color:var(--ink)}
 .tabs [role="tab"][aria-selected="true"]{color:var(--ink)}
 .tabs [role="tab"][aria-selected="true"]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#a78bfa,var(--amethyst))}
@@ -3383,7 +3386,16 @@ a.nudge-item{text-decoration:none}
 .mon-prs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:flex-end;padding:0 16px 8px}
 
 .overnight{display:grid;gap:10px;margin:-8px 0 22px}
-.overnight header{display:flex;align-items:baseline;gap:10px}
+.overnight header{display:flex;align-items:center;gap:10px}
+.project-settings{display:flex;flex-direction:column;gap:0;padding:4px 20px}
+.project-settings .ps-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:1px solid var(--line)}
+.project-settings .ps-row:last-child{border-bottom:0}
+.project-settings .ps-row>div:first-child{display:flex;flex-direction:column;gap:3px}
+.project-settings .ps-row small{color:var(--ink-3);font-size:12px}
+.project-settings .ps-row.is-off{opacity:.5}
+.project-settings .pick-menu{max-height:260px}
+.overnight header .select-pill .pick-label{font-size:15px;font-weight:700}
+.overnight header .pick-menu{left:0;right:auto;min-width:160px}
 .overnight h3{margin:0;font-size:15px}
 .overnight header small{color:var(--ink-3);font-size:12px}
 .on-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -3459,3 +3471,5 @@ a.nudge-item{text-decoration:none}
 .swim-why{font-size:12.5px;line-height:1.45;color:var(--muted)}
 .swim-chip .live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:warpspeed-pulse 1.6s infinite}
 @media (max-width:900px){.swim-row{grid-template-columns:1fr 1fr}}
+
+.hero-gem-span{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);opacity:.8;margin-top:2px}

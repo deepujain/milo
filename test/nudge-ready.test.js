@@ -80,3 +80,59 @@ test('a repository that refuses the author\'s draft exit gets its new PRs opened
   assert.ok(!re.test('Command failed: gh pr ready 1 -R a/b\nconnection reset'));
   assert.match(server,/\.\.\.\(draftDenied\(repo\)\?\[\]:\['--draft'\]\)/);
 });
+
+test('every run records whether you or Warp Speed started it', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/run\.origin=data\.origin==='page'\?'page':'auto';/);
+  assert.match(server,/startCommand\(\{\.\.\.await body\(req\),origin:fromPage\(req\)\?'page':'auto'\}\)/,'only the browser is you; an agent calling the API is Warp Speed');
+  assert.equal((server.match(/startCommand\(\{origin:batch\.origin,/g)||[]).length,3,'batch runs follow who started the batch');
+  assert.match(server,/note\.by=fromPage\(req\)\?'page':'agent';/);
+  assert.match(server,/if\(fromPage\(req\)\)for\(const id of \[data\.check,data\.release\]/,'Check now and Hand back are a person nudging');
+  assert.match(server,/fromPage\(req\)&&\/\^\\\/api\\\/prs\\\/\(\[\\w-\]\+\)\\\/\(ready\|request-review\|rerun-gate\|comment\|testing\|mode\|watch\)/);
+});
+
+test('CI a maintainer has to approve reads as waiting at CI, in amber, not as a failure', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),status=readFileSync(new URL('../public/pr-status.js',import.meta.url),'utf8');
+  assert.match(status,/label:'CI awaits approval'.*action:null,approval:true\}/);
+  assert.match(app,/if\(ready\.approval&&!checks\.failed\)return \{\.\.\.base,station:JS\.ci,status:'awaits approval',tone:'topaz',approval:true,/);
+  assert.match(app,/if\(checks\.approvalRequired\)\{const n=nextAction\(pr\);return \{\.\.\.base,station:JS\.ci,status:'awaits approval',tone:'topaz',approval:true,/);
+  assert.match(app,/if\(f\.approval&&f\.station===JS\.ci\)return `\$\{name\(JS\.ci\)\} awaits approval`;/);
+  assert.match(app,/gate\.startsWith\('checks:'\)\?'ci':'push'/,'a check that never reported sits at CI');
+  assert.match(status,/if\(held\.length&&ran\.length\)return \{owner:'You',/,'checks that ran and failed are yours even while the rest await approval');
+});
+
+test('a Goal waiting on a failure outside the PR reads as waiting on main or the fixing PR, in amber', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const outside=\/outside this PR\/i\.test\(w\),dep=outside&&\/#\(\\d\+\)\/\.exec\(run\.agentStatus\?\.blocked\|\|''\)\?\.\[1\];/);
+  assert.match(app,/status:dep\?`waiting on #\$\{dep\}`:'waiting on main',tone:'topaz',upstream:true,/);
+  assert.match(app,/if\(f\.upstream\|\|!\(f\.station>=JS\.ci&&f\.station<=JS\.e2e\)\)return f\.status;/,'its station result does not turn it red');
+});
+
+test('the Overnight section picks its range: overnight by default, 1 week or 1 month, remembered', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/const OVERNIGHT_RANGES=\[\['night','Overnight'\],\['week','1 week'\],\['month','1 month'\]\];/);
+  assert.match(app,/localStorage\.getItem\('warpspeed-overnight-range'\)\|\|'night'/);
+  assert.match(app,/const from=range==='week'\?Date\.now\(\)-7\*864e5:range==='month'\?Date\.now\(\)-30\*864e5:d\.getTime\(\);/);
+  assert.match(app,/themedPick\(\{id:'overnight-range',change:'overnightRange',/);
+});
+
+test('Nudge closes a PR without a closing comment', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/await gh\(\['pr','close',String\(pr\.number\),'-R',pr\.repo\]\);/);
+  assert.doesNotMatch(server,/Closing this PR:/);
+});
+
+test('the dashboard shows AGI for PRs: PRs opened since counting began that reached ready for review or landed with no step from a person', ()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/heroGem\('emerald','gauge',a\.total\?`\$\{a\.pct\}%`:'–','AGI for PRs'/);
+  assert.match(app,/\$\{SHOW_AGI\?\(a=>heroGem\('emerald','gauge'/);
+  assert.match(app,/const SHOW_AGI=false;/,'hidden for now, still measured');
+  assert.match(app,/const yours=r=>r\.origin==='page'\|\|\(r\.notes\|\|\[\]\)\.some\(n=>n\.by==='page'\);/);
+  assert.match(app,/const AGI_SINCE=new Date\(2026,10,17\)\.getTime\(\)/,'counting starts on Nov 17');
+  assert.match(app,/recent\(p\.createdAt\)\);/,'every PR opened since then is in the total');
+  assert.match(app,/const reached=p=>p\.mergedAt&&recent\(p\.mergedAt\)\|\|rfr\.has\(p\.id\)\|\|prReady\(p\);/,'only PRs that reached ready for review or landed count as done');
+  assert.match(app,/const touched=pr=>pr\.humanTouches\?\.length\|\|pr\.chatTouches\?\.length\|\|on\(pr\)\.some\(yours\);/,'one step of yours, from the page or in chat, takes the whole PR out');
+  assert.match(app,/const auto=prs\.filter\(pr=>reached\(pr\)&&!touched\(pr\)\)\.length/);
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/setInterval\(\(\)=>void readChatTouches\(\),600000\)/,'chat steps are read every ten minutes');
+});

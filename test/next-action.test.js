@@ -64,7 +64,7 @@ test('a waiting or ready checklist never outranks failed checks, a CI approval o
  assert.equal(nextAction(failing).label,'Investigate CI failures');assert.equal(currentPRStatus(failing).label,'Checks failing');
  const approved={state:'OPEN',headRefOid:'h',reviewDecision:'APPROVED'};
  const handoff={...approved,readiness:{state:'handoff',detail:'Every applicable gate passed on this head. Human review is next.',head:'h',key:agentStateKey(approved),at:'2026-10-03T00:00:00Z'}};
- assert.equal(nextAction(handoff).label,'Check landing readiness');
+ assert.equal(nextAction(handoff).label,'Approved, awaits merge');
  const drafted={state:'OPEN',isDraft:true,headRefOid:'h',reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'cli-tests',status:'COMPLETED',conclusion:'FAILURE'}]};
  const staleWait={...drafted,agentNext:{next:'wait-review',owner:'reviewer',reason:'CI pending.',head:'h',key:agentStateKey(drafted),at:'2026-10-04T00:00:00Z'}};
  assert.equal(nextAction(staleWait).label,'Investigate CI failures','a waiting verdict does not survive a draft with failing checks');
@@ -211,4 +211,13 @@ test('E2E coverage a Repair on this head found it cannot give is a question for 
  const asked=nextAction(pr);
  assert.equal(asked.action,null,'reviewers already asked: nothing for you to press');
  assert.equal(asked.owner,'Reviewers');assert.match(asked.detail,/rsliter, prekshivyas are asked to review/);
+});
+
+test('CI that never started says so, and names the runs GitHub holds for approval',()=>{
+ const pr={state:'OPEN',headRefOid:'h',isDraft:false,statusCheckRollup:[]};
+ pr.readiness={state:'blocked',gate:'checks:ci',detail:'Tests: CI required not reported',rows:[{id:'checks:ci',kind:'checks',state:'missing'}],head:'h',key:agentStateKey(pr),at:'2026-11-17T00:00:00Z'};
+ assert.equal(nextAction(pr).label,'CI not started');
+ const held=nextAction({...pr,parkedRuns:{head:'h',ids:[],names:[],approval:['CI','Nix']}});
+ assert.deepEqual([held.owner,held.label],['Maintainer','CI awaits approval']);
+ assert.match(held.detail,/GitHub holds CI, Nix until a maintainer approves/);
 });
