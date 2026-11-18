@@ -93,7 +93,7 @@ import { homedir, tmpdir } from 'node:os';
 import { scanChatTouches } from './lib/chat-touches.js';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
-import { discoverProjects, lineQualifiers, setContributionCap,setProjectMode } from './lib/projects.js';
+import { discoverProjects, lineQualifiers, refusesContributions, setContributionCap,setProjectMode } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
@@ -1014,6 +1014,14 @@ function brevFollowUp(run,spec){
  setTimeout(()=>startCommand({command:'repair',intent:'testing',target:run.projectIds?.[0],prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type,agent:run.agent})
   .catch(err=>{addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
 }
+async function closedProject(repo){
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return '';
+ for(const path of ['CONTRIBUTING.md','.github/CONTRIBUTING.md','docs/CONTRIBUTING.md']){
+  const text=await gh(['api',`repos/${repo}/contents/${path}`,'-H','Accept: application/vnd.github.raw']).catch(()=>'');
+  if(text)return refusesContributions(text);
+ }
+ return '';
+}
 async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
@@ -1068,6 +1076,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Warp Speed owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Warp Speed work on ${watchedPRs.length>1?'them':'it'}.`);
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
+ if(spec.command==='bootstrap'){const repo=String(spec.repository||'').replace('https://github.com/','').replace(/\/$/,''),closed=await closedProject(repo);if(closed)throw new Error(`${repo} is not accepting contributions, so Warp Speed does not add it. Its contributing guide says: "${closed}"`);}
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw shuttingDown?new Error('Warp Speed is shutting down.'):busyError(agentLimitMessage());
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
@@ -3122,8 +3131,9 @@ async function sweepReadiness(){
       if(['draft-running','review-running'].includes(r.state))return age>4*60000;
       return Date.parse(pr.updatedAt||0)>Date.parse(r.at)&&age>5*60000||age>2*36e5;};
     const repos=new Set(store.state.projects.filter(p=>p.provider==='github'&&p.observedAt).map(p=>p.repo.toLowerCase()));
-    // Never-checked and changed heads go first, then the stalest, so a new PR is not starved by a long list of open ones.
-    const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:2;
+    /* Never-checked and changed heads go first, then heads waiting on a station that is still running, then the stalest,
+       so neither a new PR nor one about to be ready waits behind the two-hourly safety reads of settled ones. */
+    const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:['draft-running','review-running'].includes(pr.readiness.state)?2:3;
     const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
     for(const pr of queue.slice(0,backgroundReads(store.state.rateLimit))){
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;

@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+
+test('the Ready for review box counts only PRs still open, out of draft and not stalled',()=>{
+ assert.match(app,/const stillReady=p=>p\.state==='OPEN'&&!p\.isDraft&&state\.monitor\?\.prs\?\.\[p\.id\]\?\.state!=='stalled';/);
+ assert.match(app,/'Ready for review',mine\.filter\(p=>rfrIds\.has\(p\.id\)&&stillReady\(p\)\)/);
+});
+
+test('a failure the Goal traced to the base branch reads as failing there too, in amber, not red',()=>{
+ assert.match(app,/status=outside\?`fails on \$\{pr\.baseRefName\|\|'main'\} too`/);
+ assert.match(app,/badge\(status\[0\]\.toUpperCase\(\)\+status\.slice\(1\),outside\?'amber':/);
+});
+
+test('readiness re-reads a head with a station still running before the two-hourly safety reads',()=>{
+ assert.match(server,/\['draft-running','review-running'\]\.includes\(pr\.readiness\.state\)\?2:3;/);
+});

@@ -11,7 +11,7 @@ repository-specific live cap overrides this registry when lower.
 | AIQ | NVIDIA-AI-Blueprints/aiq | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |
 | Airflow | apache/airflow | 5 | Unknown | `AGENTS.md` has no numeric cap |
 | Gateway API | kubernetes-sigs/gateway-api | 1 | Unknown; recommends one change at a time | AI-POLICY.md; local initial cap, checked 2026-09-28; human review and human-written public prose required |
-| Hadoop | apache/hadoop | 5 | Unknown | No public numeric cap found |
+| Hadoop | apache/hadoop | 5; repair only | Unknown | Repair only, set by the user 2026-11-18. No public numeric cap found |
 | Spark | apache/spark | 5 | Unknown | No public numeric cap found |
 | Superset | apache/superset | 5 | Unknown | No public numeric cap found |
 | ClawHub | openclaw/clawhub | 5 | Unknown | `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
@@ -26,8 +26,8 @@ repository-specific live cap overrides this registry when lower.
 | NeMo Fabric | NVIDIA/NeMo-Fabric | 5 | Unknown | Contributions resumed by the user 2026-10-28. local bootstrap refreshed 2026-10-27 at 07281a40ad9c147f35531551e5d33c162f49321c. CONTRIBUTING.md still restricts PR creation to approved developers; external work needs maintainer adoption. |
 | NeMo Relay | NVIDIA/NeMo-Relay | 5 | 3 open PRs including drafts for contributors outside the development team | Contributions resumed by the user 2026-10-28. Local bootstrap 2026-10-27 at 7018fefc1b3d4ea4274cb9fbcf913b4e78241123; contributions paused, no queue or publication authorized. CONTRIBUTING.md requires maintainer discussion before bug-fix PRs and design approval before feature PRs; development-team membership is unverified. |
 | NemoClaw | NVIDIA/NemoClaw | 10 | 10 for {{you.github}} in `.github/pr-limits.json`, checked 2026-10-04; recheck before publication | User-configured target/cap 2026-10-04. Contributions resumed by user request 2026-09-29. Launch selected eligible issues and repair existing PRs; honor live author limits and repository gates. |
-| OpenClaw | openclaw/openclaw | 5 | 20 | User decision 2026-11-17: new contributions restored. |
-| PyTorch | pytorch/pytorch | 20 | Unknown | Warp Speed PyTorch adapter sets 20; live contribution guide has no numeric author cap |
+| OpenClaw | openclaw/openclaw | 10 | 20 | Settings changed by the user 2026-11-18. User decision 2026-11-17: new contributions restored. |
+| PyTorch | pytorch/pytorch | 5 | Unknown | Settings changed by the user 2026-11-18. Warp Speed PyTorch adapter sets 20; live contribution guide has no numeric author cap |
 | REA | morluto/rea | 5 | Unknown | Warp Speed default; no numeric cap in inspected CONTRIBUTING.md or AGENTS.md; checked 2026-10-12. Bootstrap only, local preparation; no publication or schedule authorized. |
 | SkillSpector | NVIDIA/SkillSpector | 10 | Unknown | User-configured target/cap; no lower public cap found |
 | SkillEvaluator | NVIDIA/SkillEvaluator | 5 | Unknown | `CONTRIBUTING.md` has no numeric cap |

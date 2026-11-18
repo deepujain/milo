@@ -56,7 +56,7 @@ test('the home page shows what landed, opened and reached ready for review overn
  assert.match(app,/ <\/section>\n \$\{overnight\(\)\}\n <div class="toolbar">/);
  const f=/function overnight\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/'Landed',mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\)/);
- assert.match(f,/'Opened',mine\.filter\(p=>after\(p\.createdAt\)\)/);
+ assert.match(f,/'PR opened',mine\.filter\(p=>after\(p\.createdAt\)\)/);
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
 });
 
@@ -101,10 +101,11 @@ test('CI a maintainer has to approve reads as waiting at CI, in amber, not as a 
   assert.match(status,/if\(held\.length&&ran\.length\)return \{owner:'You',/,'checks that ran and failed are yours even while the rest await approval');
 });
 
-test('a Goal waiting on a failure outside the PR reads as waiting on main or the fixing PR, in amber', ()=>{
+test('a Goal waiting on a failure outside the PR reads as waiting on what the Goal polls, in amber', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/const outside=\/outside this PR\/i\.test\(w\),dep=outside&&\/#\(\\d\+\)\/\.exec\(run\.agentStatus\?\.blocked\|\|''\)\?\.\[1\];/);
-  assert.match(app,/status:dep\?`waiting on #\$\{dep\}`:'waiting on main',tone:'topaz',upstream:true,/);
+  assert.match(app,/on=outside&&\(\/#\(\\d\+\)\/\.exec\(w\)\?\.\[0\]\|\|\/Waiting for E2E on \(\\S\+\) to pass\/\.exec\(w\)\?\.\[1\]\|\|'main'\);/);
+  assert.doesNotMatch(app,/exec\(run\.agentStatus\?\.blocked/,'the agent\'s aging note does not name the wait');
+  assert.match(app,/status:`waiting on \$\{on\}`,tone:'topaz',upstream:true,/);
   assert.match(app,/if\(f\.upstream\|\|!\(f\.station>=JS\.ci&&f\.station<=JS\.e2e\)\)return f\.status;/,'its station result does not turn it red');
 });
 
