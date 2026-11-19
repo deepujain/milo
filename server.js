@@ -1139,6 +1139,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
    if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`))})):[];
+   if(['repair','goal'].includes(spec.command)&&!spec.reviewTask)for(const [i,p] of spec.scope.entries())if(dirs[i])for(const x of placed.filter(x=>x.path.startsWith(worktreeHome(worktreeBase(),p.repo)+'/')&&/^PR #\d+$/.test(x.label)))
+    await preparePRTree(run,dirs[i],store.state.prs.find(q=>String(q.repo).toLowerCase()===p.repo.toLowerCase()&&`PR #${q.number}`===x.label&&q.state==='OPEN'),x.path);
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
    const keys=run.intent==='testing'?await testSecrets(exec,{source:testKeySource(store.state.settings)}):{},names=Object.keys(keys).join(', ');
    let secrets=keys,keysNote='';const scrub=scrubber(keys);
@@ -1517,6 +1519,20 @@ async function cloneModules(from,to,names=[]){
  return pairs.length;
 }
 const missingModules=text=>[...new Set([...String(text).matchAll(/Cannot find module '((?:@[\w.-]+\/)?[\w.-]+)/g)].map(m=>m[1]))];
+/* An agent's sandbox may not write the checkout's .git, so it cannot add a worktree there: a PR's worktree is made here,
+   on the PR's head, before the agent starts. Its own branch name is used when the checkout has no branch of that name. */
+async function preparePRTree(run,checkout,pr,path){
+ if(!pr?.number||!pr.headRefOid||existsSync(path))return;
+ const git=(args,timeout=180000)=>exec('git',['-C',checkout,...args],{timeout,maxBuffer:8*1024*1024});
+ try{
+  await git(['fetch','--quiet','origin',`pull/${pr.number}/head`]);
+  await git(['fetch','--quiet','origin',pr.baseRefName||'main']).catch(()=>{});
+  const named=pr.headRefName&&!await git(['rev-parse','--verify','--quiet',`refs/heads/${pr.headRefName}`]).then(()=>true,()=>false);
+  await git(['worktree','add','--quiet',...(named?['-b',pr.headRefName,path,pr.headRefOid]:['--detach',path,pr.headRefOid])]);
+  if(existsSync(join(checkout,'node_modules'))&&existsSync(join(path,'package.json')))await cloneModules(checkout,path).catch(()=>{});
+  addProgress(run,'prepare',`Warp Speed made the worktree for #${pr.number} at ${pr.headRefOid.slice(0,7)} outside the agent's sandbox, which may not add worktrees.`);store.save();broadcast();
+ }catch(e){addProgress(run,'prepare',`Warp Speed could not make the worktree for #${pr.number}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);store.save();broadcast();}
+}
 // A Cursor launch's branches, made outside its sandbox: an issue worktree already there is reused as it is.
 async function prepareLaunch(run,spec,checkout,placed){
  const repo=spec.scope[0].repo,base=spec.scope[0].branch||'main',git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
@@ -3703,7 +3719,7 @@ async function monitorTick({only=null}={}){
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&!sameKey(e.waitKey,cls.key))delete e.waitKey;
-      if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;}
+      if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;e.owner=e.diagnosis?.owner||'';}
       // A wait Shepherd decided on is a wait on people, and is asked about like any other.
       const askCls=e.waitKey&&cls.state==='stalled'?{...cls,state:'waiting',owner:e.diagnosis?.owner||''}:cls;
       if(askable(askCls))e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
@@ -3713,8 +3729,8 @@ async function monitorTick({only=null}={}){
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
-      if(!only){const cap=lookCap(e,pr.headRefOid,now);if(cap){e.hold=cap;continue;}}
-      e.looks=[...(e.looks||[]),{at:new Date(now).toISOString(),head:pr.headRefOid}].slice(-20);
+      if(!only){const cap=lookCap(e,pr.headRefOid,now,cls.key);if(cap){e.hold=cap;continue;}}
+      e.looks=[...(e.looks||[]),{at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key}].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
@@ -3737,7 +3753,7 @@ async function monitorTick({only=null}={}){
       if(weak){if(cls.state==='stalled'){e.error=`Shepherd could not ground a direction (${weak}) and starts no agent without one; it tries again at the next check.`;monitorLog(m,`#${pr.number}: no grounded direction yet, so no agent started.`,pr);}store.save();continue;}
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
-      if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
+      if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;e.owner=d.owner||'';monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
       if(d.action==='review'){
         try{await monitorReviewAction(m,pr,e,cls,d);closeDiag([`**Asked the reviewers.** ${d.why||''}`,String(d.comment||'')]);}
         catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not ask the reviewers:** ${e.error}`],'failed');}

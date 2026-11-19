@@ -268,4 +268,26 @@ test('a mergeable state GitHub is still computing does not undo a wait, and Shep
   assert.match(lookCap({looks},'h',now),/4 times today/);
   assert.equal(lookCap({looks},'g',now),'');
   assert.equal(lookCap({looks:looks.map(l=>({...l,at:'2026-11-15T00:00:00Z'}))},'h',now),'');
+  const keyed=looks.map(l=>({...l,key:'h|APPROVED|MERGEABLE'}));
+  assert.equal(lookCap({looks:keyed},'h',now,'h|APPROVED|CONFLICTING'),'','a new conflict on the same head is read again');
+  assert.match(lookCap({looks:keyed},'h',now,'h|APPROVED|UNKNOWN'),/this problem/,'a mergeability Shepherd has not computed is the same problem');
+  assert.match(lookCap({looks:[...keyed,...keyed.map(l=>({...l,key:'h|APPROVED|CONFLICTING'}))]},'h',now,'h|X|Y'),/on this head/,'a head is read at most twice the cap a day');
+});
+
+test('a wait Shepherd decides on says who holds it, so the page does not blame you for a reviewer or maintainer step',()=>{
+ const block=o=>'```warpspeed-monitor\n'+JSON.stringify(o)+'\n```';
+ assert.equal(parseMonitor(block({action:'wait',why:'codeowners must approve',owner:'reviewers'})).owner,'reviewers');
+ assert.equal(parseMonitor(block({action:'wait',why:'x',owner:'someone'})).owner,undefined);
+ assert.equal(parseMonitor(block({action:'goal',direction:'fix it',why:'x',owner:'you'})).owner,undefined);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/e\.owner=d\.owner\|\|''/);assert.match(server,/e\.owner=e\.diagnosis\?\.owner\|\|''/);
+});
+
+test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox that may not add one',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const fn=server.slice(server.indexOf('async function preparePRTree'),server.indexOf('// A Cursor launch'));
+ assert.match(fn,/'fetch','--quiet','origin',`pull\/\$\{pr\.number\}\/head`/);
+ assert.match(fn,/'worktree','add','--quiet',\.\.\.\(named\?\['-b',pr\.headRefName,path,pr\.headRefOid\]:\['--detach',path,pr\.headRefOid\]\)/);
+ assert.match(fn,/existsSync\(path\)\)return/,'an existing worktree is left as it is');
+ assert.match(server,/\['repair','goal'\]\.includes\(spec\.command\)&&!spec\.reviewTask\)for\(const \[i,p\] of spec\.scope\.entries\(\)\)if\(dirs\[i\]\)/);
 });

@@ -318,7 +318,9 @@ const projectNameByRepo=repo=>projectByRepo(repo)?.name||String(repo||'').split(
 const projectPRs=p=>state.prs.filter(pr=>inProject(pr,p));
 const byUpdated=(a,b)=>String(b.updatedAt||b.observedAt||'').localeCompare(String(a.updatedAt||a.observedAt||''));
 const openPRs=p=>projectPRs(p).filter(pr=>pr.state==='OPEN').sort(byUpdated);
-const needsYou=pr=>pr.state==='OPEN'&&prGroup(prNext(pr))==='you';
+// Only what Shepherd hands you: a PR it escalated, or a wait it says is yours (a reply an agent may not write, a human
+// declaration). Repairs, reruns and conflicts are Shepherd's; approvals and reruns only maintainers give are theirs.
+const needsYou=pr=>pr.state==='OPEN'&&!isRunningPR(pr)&&(state.monitor?.prs?.[pr.id]?.state==='needs-you'||shepherdOwner(pr)==='you');
 // Mirrors the server: one write agent per repository, at most maxAgents() at once, set in Settings.
 const homePath=p=>String(p||'').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/,'~');
 // A path under the worktree folder reads relative to it; others start at ~.
@@ -910,8 +912,14 @@ const flowChip=(p,w)=>{const q=projectOf(p);return `<a class="on-chip" href="${e
 const flowRow=tiles=>`<div class="flow-row" style="--flow-cols:${tiles.length}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra])=>`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${prs.slice(0,12).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>`;
 const stuckWhy=p=>p.isDraft?'Still a draft':`${nextAction(p).owner}: ${nextAction(p).label}`;
 // Who holds a stuck PR's next step: you, a project maintainer (approving CI, /ok-to-test), or CI and upstream.
+// Who Shepherd waits on; a wait it recorded without one falls back to the last Goal's hand-back on the same head.
+const goalOwner=p=>{const r=state.runs.filter(r=>r.goal?.end&&(r.prIds||[]).includes(p.id)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0];
+ const end=r?.goal?.end,read=state.monitor?.prs?.[p.id]?.diagnosis?.at,who=end?.head===p.headRefOid&&end.kind==='blocked'?({reviewer:'reviewers'}[end.owner]||end.owner||''):'';
+ // Shepherd reading it later and waiting rather than handing it to you means the step is not yours.
+ return who==='you'&&read&&String(r?.finishedAt||'')<read?'':who;};
+const shepherdOwner=p=>{const e=state.monitor?.prs?.[p.id];return e?.state==='waiting'?e.owner||goalOwner(p):'';};
 function stuckBar(stuck){
- const holder=p=>{const o=nextAction(p).owner||'';return o==='You'?'you':/maintainer/i.test(o)?'maintainer':'other';};
+ const holder=p=>{const s=shepherdOwner(p);if(s)return s==='you'?'you':['maintainer','reviewers'].includes(s)?'maintainer':'other';const o=nextAction(p).owner||'';return o==='You'?'you':/maintainer/i.test(o)?'maintainer':'other';};
  const split=[['you','You','ruby'],['maintainer','Maintainers','topaz'],['other','CI or upstream','muted']].map(([k,label,tone])=>[label,tone,stuck.filter(p=>holder(p)===k).length]).filter(x=>x[2]);
  return stuck.length?`<div class="on-bar">${split.map(([label,tone,n])=>`<span class="tone-${tone}" style="flex:${n}" title="${esc(`${label}: ${n}`)}"></span>`).join('')}</div><div class="on-legend">${split.map(([label,tone,n])=>`<span class="tone-${tone}"><i></i>${esc(label)} ${n}</span>`).join('')}</div>`:'';
 }
@@ -919,13 +927,14 @@ const isRunningPR=p=>state.runs.some(r=>r.status==='running'&&!r.issueTask&&runC
 const isReadyNow=p=>!p.isDraft&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
 /* Shepherd at a glance: every open PR it watches, the PRs a Shepherd-started agent took to ready for review, those of
    them that landed, and the watched PRs stuck now (no agent on them and not ready for review). */
+// A PR that is not ready and whose next step is a maintainer's or reviewer's (approving CI, a rerun, a required approval).
+const onMaintainer=pr=>approvalHeld(pr)||['maintainer','reviewers'].includes(shepherdOwner(pr))||/maintainer/i.test(nextAction(pr).owner||'');
 function shepherdTiles(p){
  const inScope=pr=>!pr.watch&&projectOf(pr)&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo);
  const mine=state.prs.filter(inScope),watched=mine.filter(pr=>pr.state==='OPEN');
  const by=state.runs.filter(r=>r.monitorNudge),covers=(rs,pr)=>rs.some(r=>runCoversPR(r,pr));
  const toReady=mine.filter(pr=>covers(by.filter(r=>r.goal?.end?.kind==='rfr'),pr)),landed=mine.filter(pr=>pr.state==='MERGED'&&covers(by,pr));
  const held=watched.filter(pr=>!isRunningPR(pr)&&!isReadyNow(pr)).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
- const onMaintainer=pr=>approvalHeld(pr)||state.monitor?.prs?.[pr.id]?.owner==='maintainer'||/maintainer/i.test(nextAction(pr).owner||'');
  const approval=held.filter(onMaintainer),stuck=held.filter(pr=>!onMaintainer(pr));
  return `<div class="pr-flow shepherd-flow">${flowRow([['watched','sapphire','shield','Under monitoring',watched,'',null],['ready','violet','check','Shepherded to ready for review',toReady,`${toReady.filter(pr=>pr.state==='OPEN').length} still open`,null],
   ['landed','emerald','merge','Landed',landed,'',null],['approval','topaz','clock','Waiting on maintainer approval',approval,approval.filter(approvalHeld).length?`${approval.filter(approvalHeld).length} with CI held for approval`:'',stuckWhy],
@@ -940,16 +949,19 @@ function prFlow(){
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
  const repairing=open.filter(p=>state.runs.some(r=>r.status==='running'&&!r.issueTask&&runCoversPR(r,p))),busy=new Set(repairing.map(p=>p.id));
  const isReady=p=>!p.isDraft&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
- const ready=open.filter(p=>!busy.has(p.id)&&isReady(p)),stuckNow=open.filter(p=>!busy.has(p.id)&&!isReady(p));
+ const ready=open.filter(p=>!busy.has(p.id)&&isReady(p)),notReady=open.filter(p=>!busy.has(p.id)&&!isReady(p));
+ const approvalNow=notReady.filter(onMaintainer),stuckNow=notReady.filter(p=>!onMaintainer(p));
  const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt));
  const worked=p=>state.runs.some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt))&&runCoversPR(r,p));
  const touched=open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
- const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),stuck=touched.filter(p=>stuckNow.includes(p)).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+ // Waiting and stuck are states now, not range events: every PR in them is shown.
+ const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=approvalNow,stuck=[...stuckNow].sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
  const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
  const bar=stuckBar(stuck);
  const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open now`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
   ['ready','violet','check','Ready for review',repaired,`${ready.length} ready now`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
-  ['stuck','ruby','alert','Stuck',stuck,`${stuckNow.length} stuck now`,stuckWhy,bar]];
+  ['approval','topaz','clock','Waiting on maintainer approval',approval,'',stuckWhy],
+  ['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar]];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
   ${flowRow(tiles)}
@@ -1500,7 +1512,7 @@ function prWorkspace(p){
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
  const closedReady=closedLoaded(p);
  const groups=groupPRs(open,{next:prNext}),group=id=>groups.find(g=>g.id===id).rows.map(r=>r.pr);
- const mineNow=group('you'),waiting=group('waiting');
+ const mineNow=open.filter(needsYou),waiting=group('waiting');
  const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  // Open PRs share one table; the group a PR falls in is its Next column and the default order.
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=ui.prFilter!=='closed'&&rows.length>0;

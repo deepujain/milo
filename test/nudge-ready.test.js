@@ -52,14 +52,15 @@ test('a project journey shows only the stations it has: ok-to-test is CI, and CI
  assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
 });
 
-test('the home page shows the range: PRs opened, then each PR in one state: under repair, ready for review, landed or stuck',()=>{
+test('the home page shows the range: PRs opened, under repair, ready for review and landed, then every PR waiting on maintainer approval or stuck now',()=>{
  assert.match(app,/ <\/section>\n \$\{prFlow\(\)\}\n <div class="toolbar">/);
  const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)\);/);
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
  assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
- assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),stuck=touched\.filter\(p=>stuckNow\.includes\(p\)\)/,'each open PR is in exactly one state');
- assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed[\s\S]*\['stuck','ruby','alert','Stuck',stuck/);
+ assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),approval=approvalNow,stuck=\[\.\.\.stuckNow\]/,'waiting and stuck show every PR in that state now');
+ assert.match(f,/const approvalNow=notReady\.filter\(onMaintainer\),stuckNow=notReady\.filter\(p=>!onMaintainer\(p\)\);/,'a PR waiting on maintainers is not counted as stuck');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed[\s\S]*\['approval','topaz','clock','Waiting on maintainer approval',approval[\s\S]*\['stuck','ruby','alert','Stuck',stuck/);
  assert.match(f,/\$\{flowRow\(tiles\)\}/);
  assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
 });
