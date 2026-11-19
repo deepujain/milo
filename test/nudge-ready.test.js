@@ -59,7 +59,9 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
  assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
  assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),approval=approvalNow,stuck=\[\.\.\.stuckNow\]/,'waiting and stuck show every PR in that state now');
- assert.match(f,/const approvalNow=notReady\.filter\(onMaintainer\),stuckNow=notReady\.filter\(p=>!onMaintainer\(p\)\);/,'a PR waiting on maintainers is not counted as stuck');
+ assert.match(f,/approvalNow=open\.filter\(p=>now\.get\(p\.id\)==='maintainer'\),stuckNow=open\.filter\(p=>now\.get\(p\.id\)==='stuck'\);/);
+ assert.match(app,/busy\.has\(p\.id\)\?'repair':isReady\(p\)\?'ready':onMaintainer\(p\)\?'maintainer':'stuck'/,'one state per open PR, shared with the lanes; a PR waiting on maintainers is not stuck');
+ assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
  assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed[\s\S]*\['approval','topaz','clock','Waiting on maintainer approval',approval[\s\S]*\['stuck','ruby','alert','Stuck',stuck/);
  assert.match(f,/\$\{flowRow\(tiles\)\}/);
  assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');

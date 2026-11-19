@@ -56,6 +56,7 @@ const ICONS={
  more:'<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+ pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
  stop:'<rect width="14" height="14" x="5" y="5" rx="2"/>',
  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
  cycle:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
@@ -296,7 +297,7 @@ const ui={
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
  prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
- activityLimit:25,factoryDays:28,factoryCosts:false,
+ activityLimit:25,factoryDays:28,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
 };
@@ -714,7 +715,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
-  case 'nudge':return pageHeader('Shepherd','Shepherds every open PR until it lands.',projectSelect('nudge-project'))+monitorWorkspace();
+  case 'nudge':return pageHeader('Shepherd','Shepherds every open PR until it lands.',projectSelect('nudge-project')+shepherdPause())+monitorWorkspace();
   case 'factory':return factoryPage();
   case 'improve':return improvePage();
   case 'skills':return skillsPage();
@@ -940,6 +941,14 @@ function shepherdTiles(p){
   ['landed','emerald','merge','Landed',landed,'',null],['approval','topaz','clock','Waiting on maintainer approval',approval,approval.filter(approvalHeld).length?`${approval.filter(approvalHeld).length} with CI held for approval`:'',stuckWhy],
   ['stuck','ruby','alert','Stuck now',stuck,'',stuckWhy,stuckBar(stuck)]])}</div>`;
 }
+// Each open PR in exactly one state, the same on the dashboard and in Tokenomics' lanes.
+const OPEN_STATES_SHOWN=[['repair','Repairing','var(--amethyst)'],['ready','Ready for review','var(--emerald)'],['maintainer','Waiting on maintainer','var(--topaz)'],['stuck','Stuck','var(--ruby)']];
+function openPRStates(){
+ const open=state.prs.filter(p=>!p.watch&&projectOf(p)&&p.state==='OPEN');
+ const busy=new Set(open.filter(p=>state.runs.some(r=>r.status==='running'&&!r.issueTask&&runCoversPR(r,p))).map(p=>p.id));
+ const isReady=p=>!p.isDraft&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
+ return new Map(open.map(p=>[p.id,busy.has(p.id)?'repair':isReady(p)?'ready':onMaintainer(p)?'maintainer':'stuck']));
+}
 function prFlow(){
  const range=OVERNIGHT_RANGES.some(([v])=>v===ui.overnightRange)?ui.overnightRange:'night';
  const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
@@ -947,10 +956,8 @@ function prFlow(){
  const since=range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
- const repairing=open.filter(p=>state.runs.some(r=>r.status==='running'&&!r.issueTask&&runCoversPR(r,p))),busy=new Set(repairing.map(p=>p.id));
- const isReady=p=>!p.isDraft&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
- const ready=open.filter(p=>!busy.has(p.id)&&isReady(p)),notReady=open.filter(p=>!busy.has(p.id)&&!isReady(p));
- const approvalNow=notReady.filter(onMaintainer),stuckNow=notReady.filter(p=>!onMaintainer(p));
+ const now=openPRStates(),busy=new Set(open.filter(p=>now.get(p.id)==='repair').map(p=>p.id));
+ const ready=open.filter(p=>now.get(p.id)==='ready'),approvalNow=open.filter(p=>now.get(p.id)==='maintainer'),stuckNow=open.filter(p=>now.get(p.id)==='stuck');
  const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt));
  const worked=p=>state.runs.some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt))&&runCoversPR(r,p));
  const touched=open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
@@ -3282,7 +3289,7 @@ function missedRow(i){
 // The batch's combined report once every PR in it has ended: one line for all, then each outcome with why.
 function batchReport(q){
  const r=q.report,link=i=>i.prId&&state.prs.some(p=>p.id===i.prId)?`<button class="link-button" data-do="prDetail" data-id="${esc(i.prId)}">#${esc(i.number)}</button>`:`#${esc(i.number)}`;
- const facts=[plural(r.rounds,'repair round'),r.usd!=null&&ui.factoryCosts?`about ${usd(r.usd)}`:'',r.endedAt?`finished ${relative(r.endedAt)}`:''].filter(Boolean).join(' · ');
+ const facts=[plural(r.rounds,'repair round'),r.usd!=null?`about ${usd(r.usd)}`:'',r.endedAt?`finished ${relative(r.endedAt)}`:''].filter(Boolean).join(' · ');
  return `<section class="batch-report panel" aria-label="PR batch report"><header class="row-between"><div><strong>${esc(r.summary)}</strong><small>${esc(facts)}</small></div><span class="toolbar"><a class="button ghost small" href="/api/pr-queue/report.txt" download>${icon('download')}Report .txt</a><button class="button ghost small" data-do="bulkDismiss">Dismiss</button></span></header>
   <div class="batch-groups">${r.groups.map(g=>`<details class="batch-group is-${esc(g.tone)}"${['ready','merged','repaired','closed','asked'].includes(g.key)?'':' open'}><summary>${gemDot(g.tone)}<b>${g.items.length}</b> ${esc(g.label)}</summary><ul>${g.items.map(i=>`<li>${esc(projectNameByRepo(i.repo))} ${link(i)}${i.reason?` <span>${esc(i.reason)}</span>`:''}${i.rounds?` <small>${plural(i.rounds,'round')}</small>`:''}</li>`).join('')}</ul></details>`).join('')}</div></section>`;
 }
@@ -3747,6 +3754,7 @@ function fxLolli(points,fmt,{best='min'}={}){
  const vals=points.map(p=>p.value).filter(v=>v!=null),max=Math.max(1e-9,...vals),pick=vals.length?(best==='min'?Math.min(...vals):Math.max(...vals)):null;
  return `<div class="fx-lolli">${points.map((p,i)=>p.value==null?`<div class="fx-lolli-col is-empty"><small>${esc(p.label)}</small></div>`:`<div class="fx-lolli-col${p.value===pick?' is-best':''}" title="${esc(`${p.label}: ${fmt(p.value)}`)}"><div class="fx-lolli-track"><i class="fx-grow-y" style="${fxD(i*80)};height:${(100*p.value/max).toFixed(1)}%"></i><b class="fx-pop" style="${fxD(300+i*80)};bottom:${(100*p.value/max).toFixed(1)}%"></b></div><span class="fx-rise" style="${fxD(400+i*80)}">${esc(fmt(p.value))}</span><small>${esc(p.label)}</small></div>`).join('')}</div>`;
 }
+const fxTok=v=>v==null?'–':v>=1e9?`${(v/1e9).toFixed(1)}B`:v>=1e6?`${(v/1e6).toFixed(1)}M`:v>=1e3?`${Math.round(v/1e3)}K`:String(v);
 // A cell tinted by where its value sits between the window's lowest and highest.
 const fxHeat=(v,max,c,text)=>v==null?'<td class="fx-heat is-empty">–</td>':`<td class="fx-heat" style="--c:${c};--a:${Math.round(8+52*Math.min(1,v/Math.max(1e-9,max)))}%">${text}</td>`;
 const fxKindBar=k=>{const sum=Object.values(k||{}).reduce((s,n)=>s+n,0);return sum?`<span class="fx-kindbar" title="${esc(Object.entries(k).map(([x,n])=>`${FX_KIND[x]?.[0]||x} ${n}`).join(', '))}">${Object.keys(FX_KIND).filter(x=>k[x]).map(x=>`<i style="flex:${k[x]};background:${FX_KIND[x][1]}"></i>`).join('')}</span>`:'';};
@@ -3838,6 +3846,11 @@ const NUDGE_SECTIONS=[
  ['waiting','Waiting on others','Outside Warp Speed: reviewers, maintainers, CI still running, or another PR.'],
  ['held','Held','Inside Warp Speed: you stopped it, or its run budget is used for today.'],
  ['landed','Landed','Shepherd\'s work on it is over.']];
+const shepherdPaused=q=>Boolean(q&&(state.monitor?.pausedProjects||[]).includes(q.id));
+function shepherdPause(p=project()){
+ if(!p)return '';const on=shepherdPaused(p);
+ return `<button type="button" class="button ${on?'primary':'amber'} compact" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="${on?'':'1'}" title="${esc(on?`Shepherd ${p.name}'s PRs again`:`Stop Shepherd reading and restarting ${p.name}'s PRs`)}">${icon(on?'play':'pause')}${on?'Resume':'Pause'}</button>`;
+}
 function monitorWorkspace(){
  const m=state.monitor||{prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5;
  const projectName=repo=>state.projects?.find(p=>p.repo===repo&&!p.branchOf)?.name||String(repo||'').split('/').pop();
@@ -3851,11 +3864,11 @@ function monitorWorkspace(){
  const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
-   <td>${e.diagnosing?badge('Diagnosing','purple'):e.ready?badge('Ready for review','green'):e.state==='waiting'?badge(`Waiting on ${WAIT_ON[e.owner||'']||e.owner}`,'muted'):badge(label,tone)}${(pt=>pt?`<br><span class="nudge-points${pt>0?' is-earned':' is-spent'}">${pt>0?'+':'−'}${Math.abs(pt)} pts</span>`:'')((e.nudges||[]).reduce((a,n)=>a+(nudgePoints(n)||0),0))}</td>
+   <td>${shepherdPaused(e.q)?badge('Paused','muted'):e.diagnosing?badge('Diagnosing','purple'):e.ready?badge('Ready for review','green'):e.state==='waiting'?badge(`Waiting on ${WAIT_ON[e.owner||'']||e.owner}`,'muted'):badge(label,tone)}${(pt=>pt?`<br><span class="nudge-points${pt>0?' is-earned':' is-spent'}">${pt>0?'+':'−'}${Math.abs(pt)} pts</span>`:'')((e.nudges||[]).reduce((a,n)=>a+(nudgePoints(n)||0),0))}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
-  ${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}${rows.length?`<div class="mon-prs"><div class="mon-prs-bar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
+  ${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}${rows.length?`<div class="mon-prs"><div class="mon-prs-bar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
    return xs.length?`<section class="mon-section mon-${k}"><h4 title="${esc(meaning)}">${esc(title)} <span class="count">${xs.length}</span></h4><div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Restarts</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div></section>`:'';}).join('')}</div>`:'<p class="hint pad">No PRs yet; the first check runs shortly.</p>'}
 </section>`;
 }
@@ -3878,9 +3891,9 @@ function fxSchedules(p,panel){
 }
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading Tokenomics…');
- const p=project(),money=ui.factoryCosts,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
+ const p=project(),money=true,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
  const head=pageHeader('Tokenomics',`How well Warp Speed carries PRs to ready for review: speed, rounds, reverts${money?', spend':''}. Then improve it: replay rounds on other models, apply fixes, tune the settings.`,projectSelect('factory-project'));
- const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}<button type="button" class="button ghost" data-do="factoryCosts" aria-pressed="${money}">${icon(money?'eye-off':'eye')}${money?'Hide costs':'Show costs'}</button></div>`;
+ const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div>`;
  if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
  /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal
     rounds. Runs from before Goal rounds existed measure something else, and a handful of PRs is noise. */
@@ -3908,11 +3921,37 @@ function factoryPage(){
   chart:fxShare(kindRows),
   insight:topKind?.value?`${topKind.name} started ${Math.round(100*topKind.value/Math.max(1,t.agentRounds))}% of repair rounds.${topKind.name==='Review'?' Minor CodeRabbit comments no longer start a round on their own.':''}`:''});
  const costly=prs.filter(x=>x.usd).sort((a,b)=>b.usd-a.usd);
+ const u=m.data.usage,pu=m.data.previousUsage?.covered&&m.data.previousUsage.runs?m.data.previousUsage:null,topModel=u?.models?.[0];
+ // Spend is every agent run that finished in the window, whenever its PR started; the ledger below is per PR.
+ const spent=u?u.usd:t.usd,spentBefore=u?pu?.usd:prev?.usd;
  const spendCard=fxCard({title:'Spend',d:240,
-  head:`${t.usd==null?'–':fxNum(t.usd,{pre:'$',dp:t.usd<100?2:0})}${fxDelta(t.usd,prev?.usd,{invert:true})}`,
-  caption:t.pricedPRs?`${usd(t.usdPerPR)} per PR across ${plural(t.pricedPRs,'priced PR')} · tokens priced in Settings`:'Measuring runs…',
+  head:`${spent==null?'–':fxNum(spent,{pre:'$',dp:spent<100?2:0})}${fxDelta(spent,spentBefore,{invert:true})}`,
+  caption:u?(u.priced?`${plural(u.runs,'agent run')} · ${u.prs?`${usd(u.usd/u.prs)} per PR across ${plural(u.prs,'PR')}`:''}${u.priced<u.runs?` · ${u.runs-u.priced} unpriced`:''}`:'Measuring runs…'):t.pricedPRs?`${usd(t.usdPerPR)} per PR across ${plural(t.pricedPRs,'priced PR')}`:'Measuring runs…',
   chart:costly.length?fxRanked(costly.slice(0,5).map(x=>({label:`${link(x)} <span class="fx-title">${esc(x.title)}</span>`,value:x.usd})),usd):'',
-  insight:costly.length&&t.usd?`${link(costly[0])} alone is ${Math.round(100*costly[0].usd/t.usd)}% of the spend, over ${plural(costly[0].agentRounds,'repair round')}.`:''});
+  insight:costly.length&&spent?`${link(costly[0])} alone is ${Math.round(100*costly[0].usd/spent)}% of the spend, over ${plural(costly[0].agentRounds,'repair round')}.`:''});
+ const big=v=>v>=1e9?fxNum(v/1e9,{dp:1,suf:'B'}):fxNum(v/1e6,{dp:1,suf:'M'});
+ const usageCards=u?[fxCard({title:'Tokens',d:0,
+   head:`${big(u.tokens)}${fxDelta(u.tokens,pu?.tokens,{invert:true})}`,
+   caption:'Input and output across every measured agent run',
+   chart:`<div class="fx-io"><div><small>Input</small><strong>${esc(fxTok(u.input))}</strong><span>${u.input?`${Math.round(100*u.cached/u.input)}% cached`:''}</span></div><div><small>Output</small><strong>${esc(fxTok(u.output))}</strong><span>${u.tokens?`${(100*u.output/u.tokens).toFixed(1)}% of tokens`:''}</span></div></div>`}),
+  fxCard({title:'Unit cost',d:120,
+   head:`${u.perMillion==null?'–':fxNum(u.perMillion,{pre:'$',dp:2})}<span class="fx-unit">per 1M tokens</span>${fxDelta(u.perMillion,pu?.perMillion,{invert:true})}`,
+   caption:u.usd!=null&&u.runs?`${usd(u.usd/u.runs)} per agent run · cached input is billed lower`:'Tokens priced in Settings'}),
+  fxCard({title:'Top model',d:180,
+   head:topModel?`<span class="fx-model" title="${esc(topModel.model)}">${esc(topModel.model)}</span>`:'–',
+   caption:topModel?`${Math.round(100*topModel.runs/Math.max(1,u.runs))}% of runs${u.usd?` · ${Math.round(100*topModel.usd/u.usd)}% of spend`:''}`:'',
+   chart:u.models.length>1?`<div class="fx-models">${fxRanked(u.models.slice(0,4).map(x=>({label:esc(x.model),value:x.runs})),v=>plural(v,'run'))}</div>`:''})].join(''):'';
+ // Spend per week as plain bars, oldest first; days are summed into the weeks they fall in.
+ const usageWeeks=u?(u.step==='week'?u.series:u.series.reduce((w,x,i)=>{if(i%7===0)w.push({at:x.at,usd:0,input:0,output:0});const c=w.at(-1);c.usd+=x.usd;c.input+=x.input;c.output+=x.output;return w;},[])):[];
+ const weekMax=Math.max(1e-9,...usageWeeks.map(w=>w.usd)),weekDay=at=>new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ const usageTrend=u?fxCard({title:'Usage trends',cls:'is-wide',d:360,
+   caption:'Spend and tokens per week',
+   chart:usageWeeks.some(w=>w.usd||w.input)?`<ol class="fx-bars fx-weeks">${usageWeeks.map((w,i)=>`<li class="fx-rise" style="${fxD(i*70)};--c:var(--topaz)" title="${esc(`Week of ${weekDay(w.at)}: ${usd(w.usd)}, ${fxTok(w.input)} in, ${fxTok(w.output)} out`)}"><span class="fx-bars-label">${esc(weekDay(w.at))}</span><span class="fx-bars-track"><i class="fx-grow-x" style="${fxD(150+i*70)};width:${(100*w.usd/weekMax).toFixed(1)}%"></i></span><strong>${esc(usd(w.usd))}</strong><small>${esc(fxTok(w.input+w.output))} tokens</small></li>`).join('')}</ol>`:'<p class="hint">No measured runs in this window.</p>'}):'';
+ // The model trial: Goals that start on a conflict or failing CI, split between the usual model and the trial one.
+ const arms=m.data.trial?.arms||[];
+ const trialCard=arms.length?fxCard({title:'Model trial',cls:'is-wide',d:380,
+   caption:'Goals that start on a merge conflict or failing CI, half on each model',
+   chart:`<div class="fx-io fx-arms">${arms.map(a=>`<div><small>${esc(a.arm==='trial'?'Trial':'Usual')}</small><strong class="fx-model">${esc(a.model)}</strong><span>${a.runs?`${Math.round(100*a.rfr/a.runs)}% reached ready for review · ${plural(a.runs,'run')}${a.priced?` · ${usd(a.usd/a.priced)} a run`:''}`:''}</span></div>`).join('')}</div>`}):'';
  const perPR=x=>x?.prs?x.agentRounds/x.prs:null;
  const weeksCard=fxCard({title:'Where rounds went',cls:'is-wide',d:320,
   head:`${fxNum(perPR(t),{dp:1})}<span class="fx-unit">repair rounds per PR</span>${fxDelta(perPR(t),perPR(prev),{invert:true})}`,
@@ -3930,12 +3969,17 @@ function factoryPage(){
    qStat('Closed unmerged',t.closedUnmerged,{suf:'%',was:prev?.closedUnmerged,invert:true,points:true,hint:'Finished PRs that closed without merging'}),
   ].join('')}</div>`,
   insight:t.firstPushGreen!=null&&t.firstPushGreen<50?`CI sent ${Math.round(100-t.firstPushGreen)}% of PRs back to the agent. Each check moved into the preflight is a round it no longer costs.`:''});
- const lanes=m.data.lanes||[],laneSum=k=>{const xs=lanes.filter(l=>l.lane===k);return {n:xs.length,ready:xs.reduce((s,l)=>s+l.ready,0),target:xs.reduce((s,l)=>s+l.target,0)};},own=laneSum('own'),up=laneSum('upstream');
- const laneRow=l=>`<li class="fx-lane is-${l.lane}" title="${esc(l.next?.error||l.next?.wait||(l.next?.launch?`Launched ${l.next.launch}`:l.next?.triage?'Triaging':''))}"><span>${esc(l.name)}</span><span class="fx-lane-bar"><i class="fx-grow-x" style="width:${Math.min(100,100*l.ready/Math.max(1,l.target)).toFixed(1)}%"></i></span><b>${l.ready}/${l.target}</b><small>${l.open}/${l.cap} open · ${l.auto?l.lane==='own'?'auto':'quick wins':'auto off'}</small></li>`;
+ const lanes=m.data.lanes||[];
+ // Each lane's open PRs by state, against the project's open-PR limit.
+ const prState=openPRStates(),laneStates=l=>{const c=Object.fromEntries(OPEN_STATES_SHOWN.map(([k])=>[k,0]));for(const [id,s] of prState){const pr=state.prs.find(x=>x.id===id);if(projectOf(pr)?.id===l.id)c[s]++;}return c;};
+ const laneRows=lanes.map(l=>({...l,states:laneStates(l)})).map(l=>({...l,shown:Object.values(l.states).reduce((a,b)=>a+b,0)}));
+ const laneTotal=k=>laneRows.reduce((s,l)=>s+l.states[k],0);
+ const laneRow=(l,i)=>{const scale=Math.max(1,l.cap,l.shown),parts=OPEN_STATES_SHOWN.filter(([k])=>l.states[k]);
+  return `<li class="fx-lane fx-rise is-${l.lane}" style="${fxD(i*40)}" title="${esc([...parts.map(([k,label])=>`${l.states[k]} ${label.toLowerCase()}`),l.next?.error||l.next?.wait||''].filter(Boolean).join(' · '))}"><span>${esc(l.name)}</span><span class="fx-lane-bar">${parts.map(([k,,c])=>`<i class="fx-grow-x" style="width:${(100*l.states[k]/scale).toFixed(1)}%;background:${c}"></i>`).join('')}</span><b>${l.shown}/${l.cap}</b><small>${l.auto?l.lane==='own'?'auto':'quick wins':'auto off'}</small></li>`;};
  const lanesCard=lanes.length?fxCard({title:'Lanes',cls:'is-wide',d:480,
-  head:`${fxNum(own.ready+up.ready)}<span class="fx-unit">ready for review today of ${own.target+up.target}</span>`,
-  caption:`Own: ${plural(own.n,'repo')} you own or maintain, any ready issue · Upstream: ${plural(up.n,'repo')}, quick wins within each project's limit`,
-  chart:`<ul class="fx-lanes">${[...lanes].sort((a,b)=>(a.lane==='own'?0:1)-(b.lane==='own'?0:1)||b.ready-a.ready).map(laneRow).join('')}</ul>`,
+  head:`${fxNum(laneTotal('ready'))}<span class="fx-unit">ready for review of ${laneRows.reduce((s,l)=>s+l.shown,0)} open</span>`,
+  caption:`<span class="fx-legend">${OPEN_STATES_SHOWN.map(([k,label,c])=>`<span><i style="background:${c}"></i>${esc(label)} ${laneTotal(k)}</span>`).join('')}</span>`,
+  chart:`<ul class="fx-lanes">${[...laneRows].sort((a,b)=>b.shown-a.shown||b.states.ready-a.states.ready||a.name.localeCompare(b.name)).map(laneRow).join('')}</ul>`,
   insight:!lanes.some(l=>l.auto)?'Turn on lane.own.auto or lane.upstream.auto in the settings file to launch on their own.':''}):'';
  const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
  const STATE={MERGED:['Merged','green'],CLOSED:['Closed','muted']};
@@ -3973,7 +4017,7 @@ function factoryPage(){
  </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
- return `${head}${days}<div class="fx-page"><div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${qualityCard}${lanesCard}</div>
+ return `${head}${days}<div class="fx-page">${usageCards?`<div class="fx-grid is-three">${usageCards}</div>`:''}<div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${usageTrend}${trialCard}${qualityCard}${lanesCard}</div>
  ${scorers}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
@@ -7526,13 +7570,16 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Warp Speed reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
  focusRun:t=>{ui.activityAgent=t.dataset.id;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
- factoryCosts:()=>{ui.factoryCosts=!ui.factoryCosts;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
  schedAdd:async t=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
   const cadence=every==='hours'?{every,hours:Number(ui.schedHours||6)}:{every,at:ui.schedAt||'09:00',...(every==='week'?{day:Number(ui.schedDay??1)}:{})};
   try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
+ shepherdPause:async t=>{const want=Boolean(t.dataset.paused),q=state.projects.find(x=>x.id===t.dataset.id);
+  try{await api('/api/monitor',{pause:t.dataset.id,paused:want});await load();
+   if(shepherdPaused(q)!==want)toast('The local server is older than this page and did not change the pause. Restart the server, then try again.','error');
+   else toast(`Shepherd ${want?'paused':'resumed'} for ${q?.name||'this project'}.`);}catch(e){toast(e.message,'error');}render();},
  monitorRestart:async()=>{try{await api('/api/monitor',{restart:true});toast('Shepherd restarted: it is reading every open PR again.');await load();}catch(e){toast(e.message,'error');}render();},
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
  nudgeJourney:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),q=pr&&projectOf(pr);if(q)setProject(q.id);jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();go('workspace');},

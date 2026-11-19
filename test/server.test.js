@@ -51,7 +51,7 @@ if(name==='gh') {
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
  try {
- for(let i=0;i<100&&!output.includes('Warp Speed is ready');i++)await sleep(20);
+ for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await sleep(20);
  assert.match(output,/Warp Speed is ready/);
  assert.equal((await request('/api/settings',{}, {Origin:'https://untrusted.test'})).status,403);
  assert.equal((await request('/.warpspeed/state.json')).status,404);

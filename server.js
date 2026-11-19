@@ -7,8 +7,8 @@ import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {herdrOpen,herdrDone,herdrStatus,herdrShow} from './lib/herdr.js';
 import {runContext,findSession} from './lib/run-context.js';
-import {prSpend,spendRecord,recordUSD} from './lib/cost.js';
-import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS} from './lib/factory.js';
+import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
+import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
@@ -1151,6 +1151,12 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    if(spec.testing&&spec.gpu&&sshRefused(worker.agent))throw new Error(`${worker.label} may not use ssh on this machine, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
    if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtime=await agentRuntime(worker.agent,exec,secrets);
+   if(!waited&&!resumed&&worker.agent==='cursor'){
+    const pr=spec.command==='goal'&&spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
+    const kind=spec.issueTask==='discover'?'triage':pr?.mergeable==='CONFLICTING'?'conflict':pr&&failedChecks(pr).length?'ci':'';
+    const s=kind?startModel((await loadFactory(root,spec.scope[0]?.id||'')).config,{kind,runId:run.id}):{};
+    if(s.model)worker.model=s.model;if(s.trial)run.trial={...s.trial,base:s.trial.arm==='base'?worker.model:''};
+   }
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
    if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel(spec.readOnly,worker.effort);if(m)run.agentModel=m;}
    if(spec.reviewTask)void recordReviewAuthors(run);
@@ -2440,7 +2446,8 @@ const server = http.createServer(async(req,res)=>{
         const kind=laneOf({repo:q.repo,login,role:await maintainerRole(q.repo).catch(()=>'')}),cfg=laneConfig((await loadFactory(root,q.id)).config)[kind];
         lanes.push({id:q.id,name:q.name,repo:q.repo,lane:kind,ready:readyToday(store.state.runs.filter(r=>sameLine(r,q)),q.repo,dayStart()),target:cfg.rfrPerDay,open:store.state.prs.filter(p=>p.state==='OPEN'&&inProject(p,q)).length,cap:laneCap(kind,cfg,q),auto:cfg.auto&&!(kind==='upstream'&&(cfg.exclude||[]).some(o=>[q.repo.split('/')[0],q.repo].some(x=>x.toLowerCase()===o.toLowerCase()))),next:store.state.lane?.[q.id]||null});
       }
-      return json(res,200,{...factoryMetrics({...args,now}),previous:factoryMetrics({...args,now:now-days*864e5}).totals,lanes});
+      const usage=(end)=>usageSummary({runs:store.state.runs,prs:store.state.prs,repos,from:end-days*864e5,to:end,prices:f.config.prices});
+      return json(res,200,{...factoryMetrics({...args,now}),previous:factoryMetrics({...args,now:now-days*864e5}).totals,usage:usage(now),previousUsage:usage(now-days*864e5),trial:trialSummary({runs:store.state.runs,from:now-days*864e5,to:now,prices:f.config.prices}),lanes});
     }
     // Each project's lane as the home page's Lanes view shows it: room under its cap, what the lane is doing and why,
     // and what its last triage found.
@@ -2888,6 +2895,9 @@ const server = http.createServer(async(req,res)=>{
       // Restart: forget every wait, hold and failed read, and read every open PR now.
       if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Shepherd restarted: reading every open PR again.');}
       if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Shepherd.`);}}
+      if(data.pause){const q=store.state.projects.find(x=>x.id===String(data.pause));if(!q)return json(res,404,{error:'Project not found.'});
+        const s=new Set(m.pausedProjects||[]);if(data.paused===false)s.delete(q.id);else s.add(q.id);m.pausedProjects=[...s];
+        monitorLog(m,`Shepherd ${data.paused===false?'resumed':'paused'} for ${q.name}.`);}
       store.save();broadcast();
       if(data.check||data.restart===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Shepherd:',err.message));
       return json(res,200,{monitor:{on:true}});
@@ -3703,7 +3713,9 @@ async function monitorTick({only=null}={}){
     const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
     m.lastTickAt=new Date(now).toISOString();
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
-    for(const pr of store.state.prs.filter(p=>mine(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
+    // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
+    const paused=store.state.projects.filter(q=>(m.pausedProjects||[]).includes(q.id)),held=pr=>paused.some(q=>inProject(pr,q));
+    for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
       const quiet=/^kubernetes(?:-sigs)?\//i.test(pr.repo)||policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
@@ -3769,7 +3781,7 @@ async function monitorTick({only=null}={}){
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,agent:last?.agent,direction:`Warp Speed's Shepherd found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,direction:`Warp Speed's Shepherd found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
         if(room?.left)run.budgetUsd=room.left;
         run.monitorNudge=diag.id;run.carriedFrom=last?.id;nudged++;diag.startedRun=run.id;
         closeDiag([`**Started a Repair agent** with this direction:`,d.direction,`Why: ${d.why||cls.reason}`]);

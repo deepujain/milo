@@ -80,6 +80,6 @@ test('quality numbers: runs and pushes per ready PR, first push green, changes r
  assert.equal(m.totals.changesRequested,66.7);
  assert.equal(m.totals.closedUnmerged,50,'one of the two finished PRs closed unmerged');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/\$\{weeksCard\}\$\{qualityCard\}/);
+ assert.match(app,/\$\{weeksCard\}\$\{usageTrend\}\$\{trialCard\}\$\{qualityCard\}/);
  for(const k of ['runsPerRfr','pushesPerRfr','firstPushGreen','changesRequested','closedUnmerged'])assert.match(app,new RegExp(`t\\.${k},`));
 });

@@ -59,7 +59,7 @@ test('the factory checks lane settings, and the server ticks the own lane and re
  assert.match(server,/free:maxAgents\(\)-1-processes\.size/);
  assert.match(server,/issueTask:'implement',issueUrls:\[next\.launch\],publish:true,merge:false/);
  assert.match(server,/setInterval\(\(\)=>\{void laneTick\(\)\.catch\(\(\)=>\{\}\);\},LANE_EVERY_MS\)/);
- assert.match(server,/previous:factoryMetrics\(\{\.\.\.args,now:now-days\*864e5\}\)\.totals,lanes\}/);
+ assert.match(server,/previous:factoryMetrics\(\{\.\.\.args,now:now-days\*864e5\}\)\.totals,usage:usage\(now\),previousUsage:usage\(now-days\*864e5\),trial:trialSummary\([^)]*\),lanes\}/);
  assert.match(app,/\$\{qualityCard\}\$\{lanesCard\}<\/div>/);
  assert.match(read('docs/factory.md'),/\| `lane\.own` \|/);
 });
