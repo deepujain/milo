@@ -58,12 +58,22 @@ Eligible work for Launch is therefore only:
 2. A docs-only or obviously trivial fix (typo, broken link, small doc
    correction, one-line fix) that `CONTRIBUTING.md` says needs no issue.
 
-Everything else (features, API changes, ambiguous bugs, new models) needs
-maintainer discussion first. Claiming an issue, commenting a plan, or asking
-for assignment is an external write: do it only when the run authorizes it,
-in the user's own short words. `AGENTS.md` says long AI-generated issues,
-comments and proposals are likelier to be ignored. Never send AI-generated
-community replies.
+3. An unassigned bug fix or small improvement that passes every other gate,
+   through the draft route below (user decision 2026-11-19).
+
+Draft route: the account cannot assign itself (no triage permission), and the
+guard skips drafts. Post one short plan comment on the issue asking a
+maintainer to assign it: what is wrong, the fix in two or three sentences, and
+how it will be tested. Then open the PR as a **draft** with `Fixes #N` and
+build it to green. Never mark it ready while the issue is unassigned; once a
+maintainer assigns it, mark it ready and continue to RFR. If a maintainer
+declines or proposes another approach, follow them or close the draft. Skip
+issues with another contributor's plan or PR. Features, API changes and new
+models still need maintainer agreement on the approach before any code.
+
+Comments stay short and in the user's own words. `AGENTS.md` says long
+AI-generated issues, comments and proposals are likelier to be ignored. Never
+send AI-generated community replies.
 
 ## Select work
 

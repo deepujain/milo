@@ -1354,7 +1354,11 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
    if(!goalRun)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
-   if(spec.command==='bootstrap'){await discover();const repo=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();if(!store.state.projects.some(p=>p.repo.toLowerCase()===repo&&(spec.branch?p.branch===spec.branch:!p.branchOf)))throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards. The agent log says why.`);}
+   if(spec.command==='bootstrap'){await discover();const asked=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();
+    // A renamed repository is added under the name GitHub redirects to.
+    const renamed=String(await gh(['api',`repos/${asked}`,'--jq','.full_name']).catch(()=>'')).trim().toLowerCase();
+    const added=p=>[asked,renamed].includes(p.repo.toLowerCase());
+    if(!store.state.projects.some(p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf)))throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards. The agent log says why.`);}
    if(spec.decide){
     run.decision=parseDecision(run.output,spec.prs[0].url);
     if(!run.decision)throw new Error('The agent did not return a decision. Open the report for details.');
