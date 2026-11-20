@@ -52,19 +52,23 @@ test('a project journey shows only the stations it has: ok-to-test is CI, and CI
  assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
 });
 
-test('the home page shows the range: PRs opened, under repair, ready for review and landed, then every PR waiting on maintainer approval or stuck now',()=>{
+test('the home page shows the range: PRs opened, under repair, ready for review and landed, then its cost',()=>{
  assert.match(app,/ <\/section>\n \$\{prFlow\(\)\}\n <div class="toolbar">/);
  const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)\);/);
+ assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)&&\(p\.state!=='CLOSED'\|\|p\.acceptance\)\);/,'a PR closed without landing is not counted as opened');
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
  assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
- assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),approval=approvalNow,stuck=\[\.\.\.stuckNow\]/,'waiting and stuck show every PR in that state now');
- assert.match(f,/approvalNow=open\.filter\(p=>now\.get\(p\.id\)==='maintainer'\),stuckNow=open\.filter\(p=>now\.get\(p\.id\)==='stuck'\);/);
+ assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\);/);
+ assert.doesNotMatch(f,/\['(stuck|approval)',/,'stuck and waiting are counts beside merged; their PRs are on the Shepherd page');
+ assert.match(app,/heroGem\('emerald','merge',merged,'merged','prs','merged','','overall'\)\}\n   \$\{heroGem\('ruby','alert',stuck,'stuck','nudge'[\s\S]*?heroGem\('topaz','clock',waiting,'waiting on maintainer','nudge'[\s\S]*?heroGem\('amethyst','sparkles',activeRuns\(\)\.length,'agents running','activity',''\)/,'merged, stuck, waiting and agents running sit together top right');
  assert.match(app,/busy\.has\(p\.id\)\?'repair':isReady\(p\)\?'ready':onMaintainer\(p\)\?'maintainer':'stuck'/,'one state per open PR, shared with the lanes; a PR waiting on maintainers is not stuck');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
- assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed[\s\S]*\['approval','topaz','clock','Waiting on maintainer approval',approval[\s\S]*\['stuck','ruby','alert','Stuck',stuck/);
- assert.match(f,/\$\{flowRow\(tiles,4\)\}/);
- assert.match(f,/\['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Stuck');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
+ assert.match(f,/\$\{flowRow\(tiles,5\)\}/);
+ assert.match(f,/const shown=ui\.showCost,hide=v=>shown\?v:'•••';/,'spend is hidden until shown');
+ assert.match(f,/data-do="toggleCost"/,'the eye in the cost box shows it');
+ assert.match(f,/spent\?hide\(usd\(spent\.usd\?\?0\)\):'…'/);
+ assert.match(app,/toggleCost:\(\)=>\{ui\.showCost=!ui\.showCost;render\(\);\},/);
  assert.match(f,/factoryData\(`\/api\/usage\?from=\$\{Math\.floor\(from\/6e5\)\*6e5\}`\)/,'priced on the server, cached per ten minutes');
  assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
  assert.match(app,/const flowChip=\(p,w\)=>\{const q=projectOf\(p\);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="\$\{esc\(p\.id\)\}"/,'a PR opens in its project\'s PR tab');

@@ -14,6 +14,8 @@ const STUCK_MS=24*36e5;
 export const prowTide=c=>(c?.__typename==='StatusContext'||c?.context&&!c?.name)&&/^tide$/i.test(String(c.context||c.name||''));
 export function idleCheck(c,now=Date.now()){
  const status=c.__typename==='StatusContext'||c.context&&!c.name,name=String(c.name||c.context||''),url=String(c.detailsUrl||c.targetUrl||'');
+ // A deploy preview for a fork fails until someone on the deploy team authorizes it (Vercel links its authorize page).
+ if(status&&String(c.state||'').toUpperCase()==='FAILURE'&&/^https:\/\/vercel\.com\/git\/authorize\b/.test(url))return 'Waits for the deploy team to authorize the preview deployment.';
  if(status?!['PENDING','EXPECTED'].includes(String(c.state||'').toUpperCase()):!c.status||String(c.status).toUpperCase()==='COMPLETED')return '';
  if(c.workflowName||rabbitName(name)||/^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:actions\/)?runs\//.test(url))return '';
  if(!status&&/^https:\/\/github\.com\/marketplace\/wip\b/.test(url))return 'Held in progress by the WIP app until the PR leaves draft.';
@@ -30,7 +32,9 @@ const cleanCheck=c=>{
 export function latestChecks(checks=[]){
  checks=(checks||[]).map(cleanCheck);
  const ran=c=>!['SKIPPED','NEUTRAL'].includes(c.conclusion||c.state||''),at=c=>String(c.startedAt||c.completedAt||''),pick=new Map();
- for(const c of checks){const name=c.name||c.context,k=name?`${c.workflowName||''}\u0000${name}`:Symbol(),o=pick.get(k);if(!o||ran(c)>ran(o)||ran(c)===ran(o)&&at(c)>=at(o))pick.set(k,c);}
+ // A run cancelled by a later run of the same check (workflow concurrency) is superseded, even by a skipped one.
+ const over=(c,o)=>(o.conclusion||o.state)==='CANCELLED'&&at(c)>at(o);
+ for(const c of checks){const name=c.name||c.context,k=name?`${c.workflowName||''}\u0000${name}`:Symbol(),o=pick.get(k);if(!o||over(c,o)||!over(o,c)&&(ran(c)>ran(o)||ran(c)===ran(o)&&at(c)>=at(o)))pick.set(k,c);}
  return [...pick.values()];
 }
 export function checkSummary(checks){

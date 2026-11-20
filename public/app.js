@@ -693,7 +693,6 @@ function shell(){
  return `<header class="topbar" data-topbar><div class="topbar-inner">
   <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Agentic Engineering">${brandMark(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Agentic Engineering</small></span></a>
   <div class="top-actions">
-   ${run||batch?`<button class="live-pill" data-do="nav" data-page="activity" title="Open Activity">${gemDot('amethyst','pulse')}<span>${esc(runs.length>1?`${runs.length} agents running`:run?runTitle(run):`${ACTIONS[batch.command]?.label} · ${plural(batch.projects.length,'project')}`)}</span></button>`:''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-theme-toggle data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
@@ -826,6 +825,7 @@ function projectsPage(){
  const open=state.prs.filter(p=>p.state==='OPEN'&&projectOf(p));
  const needs=open.filter(needsYou).length;
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
+ const states=[...openPRStates().values()],stuck=states.filter(s=>s==='stuck').length,waiting=states.filter(s=>s==='maintainer').length;
  const initials=userInitials();
  const hidden=state.projects.filter(p=>ui.hiddenProjects.has(p.id)).length;
  const list=state.projects.filter(p=>ui.showHidden||!ui.hiddenProjects.has(p.id));
@@ -835,6 +835,9 @@ function projectsPage(){
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1><p>${needs?`${plural(needs,'pull request')} ${needs===1?'is':'are'} waiting on you.`:'Nothing is waiting on you right now.'} Pick a project to get moving.</p></div>
   <div class="hero-gems">
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
+   ${heroGem('ruby','alert',stuck,'stuck','nudge','','Open PRs with no agent on them that are not ready for review and not waiting on a maintainer')}
+   ${heroGem('topaz','clock',waiting,'waiting on maintainer','nudge','','Open PRs waiting on a maintainer: approving CI, a rerun or a required review')}
+   ${heroGem('amethyst','sparkles',activeRuns().length,'agents running','activity','')}
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
  </section>
@@ -941,9 +944,11 @@ function shepherdTiles(p){
  const toReady=mine.filter(pr=>covers(by.filter(r=>r.goal?.end?.kind==='rfr'),pr)),landed=mine.filter(pr=>pr.state==='MERGED'&&covers(by,pr));
  const held=watched.filter(pr=>!isRunningPR(pr)&&!isReadyNow(pr)).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
  const approval=held.filter(onMaintainer),stuck=held.filter(pr=>!onMaintainer(pr));
+ const asks=Object.values(state.monitor?.asks||{}).filter(a=>a.state==='waiting'&&(!p||a.repo?.toLowerCase()===p.repo?.toLowerCase()));
  return `<div class="pr-flow shepherd-flow">${flowRow([['watched','sapphire','shield','Under monitoring',watched,'',null],['ready','violet','check','Shepherded to ready for review',toReady,`${toReady.filter(pr=>pr.state==='OPEN').length} still open`,null],
   ['landed','emerald','merge','Landed',landed,'',null],['approval','topaz','clock','Waiting on maintainer approval',approval,approval.filter(approvalHeld).length?`${approval.filter(approvalHeld).length} with CI held for approval`:'',stuckWhy],
-  ['stuck','ruby','alert','Stuck now',stuck,'',stuckWhy,stuckBar(stuck)]])}</div>`;
+  ['stuck','ruby','alert','Stuck now',stuck,'',stuckWhy,stuckBar(stuck)],
+  ['asks','topaz','clock','Waiting on issue assignment',null,'',null,`<div class="on-chips">${asks.map(a=>`<a class="on-chip" href="${esc(a.url)}" target="_blank" rel="noreferrer" title="${esc(`${a.repo} #${a.number}: ${a.title||''}\n${a.reason||''}`)}">${projectByRepo(a.repo)?projectLogo(projectByRepo(a.repo),'sm'):''}<span>#${a.number}</span></a>`).join('')||'<span class="muted">None</span>'}</div>`,asks.length]])}</div>`;
 }
 // Each open PR in exactly one state, the same on the dashboard and in Tokenomics' lanes.
 const OPEN_STATES_SHOWN=[['repair','Repairing','var(--amethyst)'],['ready','Ready for review','var(--emerald)'],['maintainer','Waiting on maintainer','var(--topaz)'],['stuck','Stuck','var(--ruby)']];
@@ -961,26 +966,24 @@ function prFlow(){
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
  const now=openPRStates(),busy=new Set(open.filter(p=>now.get(p.id)==='repair').map(p=>p.id));
- const ready=open.filter(p=>now.get(p.id)==='ready'),approvalNow=open.filter(p=>now.get(p.id)==='maintainer'),stuckNow=open.filter(p=>now.get(p.id)==='stuck');
- const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt));
+ const ready=open.filter(p=>now.get(p.id)==='ready');
+ const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||p.acceptance));
  const worked=p=>state.runs.some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt))&&runCoversPR(r,p));
  const touched=open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
- // Waiting and stuck are states now, not range events: every PR in them is shown.
- const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=approvalNow,stuck=[...stuckNow].sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+ const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p));
  const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
- const bar=stuckBar(stuck);
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
  const costModels=(spent?.models||[]).filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,4),costTop=costModels[0]?.usd||1;
- const costBar=costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}" title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(usd(x.usd))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:'';
- const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open now`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
-  ['ready','violet','check','Ready for review',repaired,`${ready.length} ready now`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
-  ['approval','topaz','clock','Waiting on maintainer approval',approval,'',stuckWhy],
-  ['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar],
-  ['cost','topaz','gauge','Cost',null,spent?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?usd(spent.usd??0):'…']];
+ // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
+ const shown=ui.showCost,hide=v=>shown?v:'•••';
+ const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
+ const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
+  ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
+  ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
-  ${flowRow(tiles,4)}
+  ${flowRow(tiles,5)}
  </section>`;
 }
 function heroGem(tone,ic,value,label,page,filter,title='',span=''){
@@ -5044,7 +5047,7 @@ function gateRun(pr,x){
  return x.kind==='gate'?linked.find(w=>String(w.name||'').startsWith(x.name)&&w.jobs?.total):null;
 }
 function gateLanes(pr,station,{jobs=true}={}){
- return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
+ return readyRows(pr).filter(x=>!['checks','dispatch','protection'].includes(x.kind)&&STATION_OF(x)===station&&GATE_STATE[x.state]).flatMap(x=>{const state=x.kind==='authorization'&&x.state==='blocked'?'warn':GATE_STATE[x.state],ok=state==='pass',bad=state==='fail',run=gateRun(pr,x),w=[JS.rabbit,JS.review,JS.queue].includes(station)&&REVIEW_WHERE(x),at=w?{where:w[0],whereNote:w[1]}:{};
   if(x.id==='coderabbit'&&(bad||['advisory','stale'].includes(x.state))&&x.items?.length)return [...x.items.map((it,k)=>findingLane(it,k,x.state==='failed')),
    ...(x.coverage?[{...plainLane('coderabbit:coverage','Review of this head','scan','warn','incomplete',x.coverage.reason||'CodeRabbit has not fully reviewed this head.'),coverage:true,...at}]:[])];
   if(jobs&&run?.jobs.list?.length&&station===JS.review)return gateJobLanes(x,run,pr);
@@ -5884,6 +5887,8 @@ function goalEndBox(end){
  if(end.kind==='spend')return ['wait','Spend limit'];
  // Outwaiting a gate only a maintainer opens (a Prow tide, a held check) is not the round failing.
  if(end.kind==='blocked'&&/^Waiting for .+ for more than /.test(end.reason||''))return ['wait','Wait timed out'];
+ // Blocked on someone else (approving fork workflows, /ok to test, a review) is the PR waiting, not failing.
+ if(end.kind==='blocked'&&['maintainer','reviewer'].includes(end.owner))return ['wait',end.owner==='reviewer'?'Waiting on review':'Waiting on maintainer'];
  return ['fail','Failed'];
 }
 const STOP_OWNER={you:'Next: you',maintainer:'Next: someone else',reviewer:'Next: a reviewer'};
@@ -6634,7 +6639,8 @@ function stationsUnused(p){
  if(!projectPRs(p).some(rabbitSeen))out.add(JS.rabbit);
  // Image builds and E2E are a project's own workflows: a project none of whose PRs ever reported them has no such station.
  // E2E jobs that only run among a project's CI checks (Kubernetes' Prow e2e jobs) are CI, not a station of their own.
- const has=test=>read.some(x=>x.readiness.rows.some(test));
+ // A station whose checks every PR skipped (a path-filtered job) never ran for the project either.
+ const has=test=>read.some(x=>x.readiness.rows.some(r=>r.state!=='skipped'&&test(r)));
  if(p.images===false||!has(r=>IMAGE_ROWS.includes(r.id)))out.add(JS.images);
  if(!p.e2e&&!has(r=>r.id==='dispatch'))out.add(JS.e2e);
  // A project whose PRs open ready for review never leaves draft.
@@ -6720,7 +6726,7 @@ function prHarness(pr){
  </div>`;
 }
 // Explain is offered once CI has failed and no run is working on the PR.
-const liveFailing=e=>!e.issue&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
+const liveFailing=e=>!e.issue&&e.pr.state==='OPEN'&&prSignals(e.pr).ci.failed>0&&e.run?.status!=='running';
 const RUN_END={rfr:'reached ready for review',blocked:'stopped',draft:'waited at draft',cap:'hit the round limit',budget:'used the PR round budget',stuck:'hit the same failure again',unmet:'did not meet the definition of done',spend:'hit the spending limit',merged:'saw it merge',closed:'saw it close'};
 const runEndLabel=r=>`Last agent ${r.status==='stopped'?'was interrupted':r.goal?.end?RUN_END[r.goal.end.kind]||'ended':r.status==='failed'?'errored':'finished'}`;
 const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
@@ -7559,6 +7565,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  hideProjects:()=>{const ids=[...ui.batch.ids];ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(`Hid ${plural(ids.length,'project')}. Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`);},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(!ui.hiddenProjects.size)ui.showHidden=false;render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleHidden:()=>{ui.showHidden=!ui.showHidden;render();},
+ toggleCost:()=>{ui.showCost=!ui.showCost;render();},
  resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
   openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Warp Speed can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
    <label class="field-label" for="resume-cap">Most open PRs at once</label><input id="resume-cap" class="field cap-field" name="cap" type="number" min="1" max="20" value="${p.contributionLimit||5}" required>

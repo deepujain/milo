@@ -29,7 +29,12 @@ const CASES=[
  ['held checks on the rollup are not failures',pr([ROWS.ci,ROWS.cr,ROWS.human],{checks:[check('CodeQL','ACTION_REQUIRED')],state:'blocked',evidence:{head:'h',workflows:[{name:'CodeQL',conclusion:'action_required'}]}}),rabbit('passed'),{kind:'wait',text:'Approval required'},{ci:'running'}],
  ['a real failure beside a held workflow still fails',pr([ROWS.ci,ROWS.cr,ROWS.human],{checks:[check('build','FAILURE'),check('CodeQL','ACTION_REQUIRED')],state:'blocked',evidence:{head:'h',workflows:[{name:'CodeQL',conclusion:'action_required'}]}}),rabbit('passed'),{kind:'fail',text:'Failed'},{ci:'failed'}],
  ['conflict with base',pr([ROWS.ci,ROWS.cr,{id:'merge',kind:'mergeability',state:'failed'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Conflict with base'},{}],
+ ['branch protection restating the conflict is the same blocker',pr([ROWS.ci,ROWS.cr,{id:'merge',kind:'mergeability',state:'failed',reason:'Conflicts with the base branch.'},{id:'protection',kind:'protection',state:'failed',reason:'Conflicts with the base branch.'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Conflict with base'},{}],
+ ['two different blockers still read as failed',pr([ROWS.ci,ROWS.cr,{id:'merge',kind:'mergeability',state:'failed',reason:'Conflicts with the base branch.'},{id:'findings',kind:'review',state:'failed',reason:'2 open threads'},ROWS.human],{state:'blocked'}),rabbit('passed'),{kind:'fail',text:'Failed'},{}],
 ];
+test('a test authorization a vetter has not given is a wait at CI, not a failure',()=>{
+ assert.match(app,/const state=x\.kind==='authorization'&&x\.state==='blocked'\?'warn':GATE_STATE\[x\.state\]/);
+});
 
 test('one reading of the head gives every view the same status in every head state',()=>{
  for(const [name,p,cr,verdict,stations] of CASES){

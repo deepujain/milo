@@ -34,6 +34,7 @@ test('a station a project does not use leaves the journey and the others keep th
  assert.equal(less(7),less(8),'a hidden station sits where the next shown one is');
  assert.ok(less(6.5)>less(6)&&less(6.5)<less(8),'travel between shown stations stays in order');
  assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(isLive\?stationsUnused\(/,'leaving draft is an event on the line, never a station');
+ assert.match(app,/const has=test=>read\.some\(x=>x\.readiness\.rows\.some\(r=>r\.state!=='skipped'&&test\(r\)\)\);/,'a station whose checks every PR skipped is not one the project uses');
  assert.match(app,/if\(!projectPRs\(p\)\.some\(rabbitSeen\)\)out\.add\(JS\.rabbit\)/,'CodeRabbit leaves a project whose PRs show no CodeRabbit');
  assert.match(app,/r\.id==='coderabbit'\|\|r\.id==='findings'&&r\.tally\?\.rabbit>0/,'a gate Warp Speed could not assess still counts');
  assert.match(app,/const parShown=\(\)=>PARALLEL\.filter\(i=>!jlHidden\.has\(i\)\)/);

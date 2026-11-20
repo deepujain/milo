@@ -99,7 +99,7 @@ test('Record is a button beside T that asks what to film: this page or the whole
   assert.deepEqual(RECORD_CHOICES.map(([id])=>id),['page','overview']);
   assert.equal((recordMenuMarkup().match(/role="menuitem"/g)||[]).length,2);
   assert.ok(SERVER.includes("'/record-menu.js':'record-menu.js'"));
-  assert.match(read('public/styles.css'),/\.top-actions>\.live-pill\{flex:0 1 auto;min-width:0\}/,'the header fits the window: the running pill gives way first');
+  assert.doesNotMatch(APP,/class="live-pill"/,'the header carries no running chip; the dashboard counts the agents');
   assert.match(APP,/\}\)\.catch\(\(\)=>\{\}\);/,'a checkout without npm install still opens');
   assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
   assert.match(APP,/styleMenu\.mounted\(\);recordMenu\.mounted\(\);pageRecord\?\.refresh\(\);/,'every render refreshes the button');

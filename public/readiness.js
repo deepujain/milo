@@ -503,8 +503,10 @@ export function headState({pr,rows,rabbit}){
  const rereview=pr.readiness.rereview?.length?pr.readiness:null;
  const failedAt=HEAD_STATIONS.filter(k=>stations[k].state==='failed'),others=rows.filter(x=>!rowStation(x)&&x.state==='failed'&&!(rereview&&x.id==='human'));
  const blocked=rows.find(x=>!rowStation(x)&&H_ROW_BAD.has(x.state)&&x.state!=='failed');
+ // Branch protection restating a named row's reason (a conflict) is the same blocker, named once.
+ const named=others.filter(x=>H_ROW_WORD[x.id]||!others.some(o=>H_ROW_WORD[o.id]&&o.reason===x.reason));
  const verdict=failedAt.length?{kind:'fail',text:'Failed'}
-  :others.length?{kind:'fail',text:others.length===1&&H_ROW_WORD[others[0].id]||'Failed'}
+  :others.length?{kind:'fail',text:named.length===1&&H_ROW_WORD[named[0].id]||'Failed'}
   :stations.ci.approval?{kind:'wait',text:'Approval required'}
   :stations.rabbit.state==='unreviewed'||stations.rabbit.state==='running'?{kind:'wait',text:'Waiting on CodeRabbit'}
   :HEAD_STATIONS.some(k=>stations[k].state==='running')||pr.readiness.state==='review-running'?{kind:'run',text:'Checks running'}

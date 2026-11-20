@@ -72,6 +72,7 @@ import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
 import { executeTopUp, freeSlots, topUpSkip } from './lib/top-up.js';
+import { askOf, askVerdict, askDue, ASK_SCAN_MS, ASK_READS_PER_TICK, ASK_DAYS } from './lib/issue-asks.js';
 import { issueParents, prEpic } from './lib/epics.js';
 import { reReviewOf, reReviewMessage, previousReviews } from './lib/re-review.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
@@ -3929,6 +3930,71 @@ async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
 for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
 setInterval(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},MONITOR_EVERY_MS).unref();
 setTimeout(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},90000).unref();
+/* Issues the account asked to take. One search an hour finds the asks; each waiting one is read every half hour. An
+   issue assigned to the account gets its PR build: its own PR reopened or continued with a Goal, else a launch. One
+   taken, closed or superseded is dropped, so triage and the lane pick another. */
+let asksBusy=false;
+async function issueAsksTick(){
+  if(asksBusy||shuttingDown||!backgroundReads(store.state.rateLimit))return;
+  asksBusy=true;
+  try{
+    const m=monitorState(),asks=m.asks||(m.asks={}),now=Date.now(),me=await githubIdentity().catch(()=>'');if(!me)return;
+    const open=p=>p.provider==='github'&&!p.contributionPaused;
+    const tracked=new Map(store.state.projects.filter(open).map(p=>[p.repo.toLowerCase(),p]));
+    if(now-(Date.parse(m.asksScanAt||0)||0)>=ASK_SCAN_MS){
+      m.asksScanAt=new Date(now).toISOString();
+      const since=new Date(now-ASK_DAYS*864e5).toISOString().slice(0,10);
+      const found=JSON.parse(await rawGh(['api','-X','GET','search/issues','-f',`q=commenter:${me} is:issue is:open updated:>=${since}`,'-f','per_page=100']).catch(()=>'{}')).items||[];
+      for(const i of found){
+        const repo=String(i.repository_url||'').split('/').slice(-2).join('/'),url=`https://github.com/${repo}/issues/${i.number}`;
+        if(!tracked.has(repo.toLowerCase())||asks[url]?.seen===i.updated_at||store.state.droppedIssues?.[url])continue;
+        if((i.assignees||[]).some(a=>a.login?.toLowerCase()===me.toLowerCase())&&!asks[url])continue;
+        const comments=JSON.parse(await rawGh(['api',`repos/${repo}/issues/${i.number}/comments?per_page=100`]).catch(()=>'[]'));
+        const ask=askOf(comments,me);
+        if(!ask){asks[url]={...(asks[url]||{}),seen:i.updated_at,state:asks[url]?.state||'none'};continue;}
+        if(!asks[url]||asks[url].state==='none'||asks[url].askedAt!==ask.askedAt){asks[url]={repo,number:i.number,title:i.title,url,askedAt:ask.askedAt,comment:ask.url,state:'waiting',seen:i.updated_at};monitorLog(m,`Watching #${i.number} in ${repo}: asked to take it, waiting for a maintainer to assign it.`);}
+        else asks[url].seen=i.updated_at;
+      }
+    }
+    let reads=0;
+    for(const a of Object.values(asks)){
+      if(reads>=ASK_READS_PER_TICK||shuttingDown)break;
+      if(!askDue(a,now))continue;
+      const project=tracked.get(String(a.repo).toLowerCase());if(!project)continue;
+      reads++;a.checkedAt=new Date(now).toISOString();
+      const mineFor=store.state.prs.filter(pr=>pr.repo===a.repo&&String(pr.author?.login||'').toLowerCase()===me.toLowerCase()&&pr.state!=='MERGED'&&linkedIssues(pr).some(x=>Number(x.number)===a.number));
+      let issue;try{issue=JSON.parse(await gh(['issue','view',String(a.number),'-R',a.repo,'--json','number,state,stateReason,assignees,comments,closedByPullRequestsReferences']));}catch{continue;}
+      const v=askVerdict({issue,me,askedAt:a.askedAt,mine:mineFor.map(pr=>pr.number)});
+      Object.assign(a,{state:v.state,reason:v.reason});
+      if(v.state==='dropped'){
+        a.resolvedAt=new Date(now).toISOString();
+        (store.state.droppedIssues||={})[a.url]={at:a.resolvedAt,number:a.number,reason:v.reason};
+        monitorLog(m,`Dropped #${a.number} in ${a.repo}: ${v.reason} Triage picks another.`);continue;
+      }
+      if(v.state!=='assigned')continue;
+      if(project.repairOnly){a.reason=`${v.reason} The project allows repairs only, so no PR build starts.`;continue;}
+      const busy=pr=>store.state.runs.some(r=>['running','queued'].includes(r.status)&&(r.prIds||[]).includes(pr.id));
+      const pr=mineFor.find(p=>p.state==='OPEN')||mineFor.find(p=>p.state==='CLOSED');
+      try{
+        if(pr){
+          const reopen=pr.state==='CLOSED';
+          if(reopen){await rawGh(['pr','reopen',String(pr.number),'-R',pr.repo]);pr.state='OPEN';delete pr.closedAt;}
+          if(!busy(pr))await startCommand({command:'goal',target:project.id,prIds:[pr.id],prUrls:'',publish:true,merge:false,markReady:true,next:true});
+          a.started={at:new Date().toISOString(),pr:pr.number};
+          monitorLog(m,`#${a.number} in ${a.repo} was assigned: ${reopen?'reopened':'continued'} PR #${pr.number} to ready for review.`,pr);
+        }else{
+          const skip=topUpSkip(project,store.state.prs);if(skip){a.reason=`${v.reason} The PR build waits: ${skip}.`;continue;}
+          const run=await startCommand({command:'launch',target:project.id,issueTask:'implement',issueUrls:[a.url],publish:true,merge:false});
+          a.started={at:new Date().toISOString(),run:run.id};
+          monitorLog(m,`#${a.number} in ${a.repo} was assigned: launched its PR.`);
+        }
+        a.resolvedAt=a.started.at;
+      }catch(e){a.reason=`${v.reason} Starting the PR build failed: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0].slice(0,200)}`;}
+    }
+  }finally{asksBusy=false;store.save();broadcast();}
+}
+setInterval(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.message));},MONITOR_EVERY_MS).unref();
+setTimeout(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.message));},120000).unref();
 
 function shutdown() {
   if (shuttingDown) return;
