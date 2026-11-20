@@ -245,7 +245,8 @@ const ACTIONS={
  discover:{label:'Triage',icon:'search',desc:'Check open issues for work you can take. Read-only.'},
  review:{label:'Local review',icon:'eye'},deep:{label:'Deep review',icon:'sparkles'},fix:{label:'Local repair',icon:'wrench'}
 };
-const PR_ACTIONS=['repair','autopilot','chain','explain','learn'];
+const PR_ACTIONS=['repair','testing','explain'];
+const DOCK_LABEL={testing:'Test'};
 const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
 const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
 const runState=run=>{const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
@@ -362,8 +363,11 @@ function askDisk(refresh){
  api(`/api/disk${refresh?'?refresh':''}`).then(r=>{ui.disk=r;renderSoon();clearTimeout(diskTimer);if(r.busy)diskTimer=setTimeout(()=>askDisk(),15000);},e=>{ui.disk={error:e.message};renderSoon();});
 }
 const DISK_W=300,DISK_H=150,DISK_HEAD=9,diskTotal=p=>p.checkout+p.active+p.older;
-// What a folder's color says: in use by an open PR or a running agent, old, or the project clone.
-const DISK_KIND={open:['Open PR','var(--amethyst)'],busy:['Agent working','var(--emerald)'],old:['Old','var(--topaz)'],clone:['Clone','var(--sapphire)']};
+/* What a folder's color says: an open PR's, one an agent works in, a closed or merged PR's, a leftover (an older copy
+   of an open PR, or no PR at all), or the main checkout every PR folder is made from, which is never deleted. */
+const DISK_KIND={open:['Open PR','var(--amethyst)'],busy:['Agent working','var(--emerald)'],closed:['Closed PR','var(--topaz)'],leftover:['Leftover','var(--muted)'],clone:['Main checkout','var(--sapphire)']};
+const diskGone=k=>k==='closed'||k==='leftover';
+const DISK_WHY={MERGED:'PR merged',CLOSED:'PR closed',COPY:'An older copy of an open PR',LANDED:'No PR, and its commits are on the default branch',IDLE:'No PR'};
 const diskPos=(x,y,w,h)=>`left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%`;
 const diskWhen=d=>d.busy?'measuring now':`measured ${relative(d.at)}`;
 /* One map of everything: a box per project, sized by what it takes, with a tile inside for each of its folders,
@@ -374,33 +378,33 @@ function diskMap(){
  if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
  if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
  const offers=new Map((c.offers||[]).map(o=>[o.path,o])),old=c.offers||[],picked=c.picked||new Set(),run=c.run;
- const kindOf=t=>t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:'old';
+ const kindOf=t=>t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:t.kind==='done'?'closed':'leftover';
  const total=all.reduce((n,p)=>n+diskTotal(p),0),cache=all.reduce((n,p)=>n+(p.cache||0),0);
- const folder=(t,x,y,w,h)=>{const k=t.small?(t.inUse?'open':'old'):kindOf(t),o=offers.get(t.path),on=picked.has(t.path),label=t.project?t.project:t.kind==='clone'?'Clone':t.small?`${t.small} small`:t.number?`#${t.number}`:t.name;
+ const folder=(t,x,y,w,h)=>{const k=t.small?(t.inUse?'open':t.lumpKind||'leftover'):kindOf(t),o=offers.get(t.path),on=picked.has(t.path),label=t.project?t.project:t.kind==='clone'?'Checkout':t.small?`${t.small} small`:t.number?`#${t.number}`:t.name;
   const paths=t.small?t.paths.filter(x=>offers.has(x)):o?[t.path]:[],sel=paths.length&&paths.every(x=>picked.has(x)),can=paths.length&&!run;
-  const why=t.small?`${t.project?`${t.name}: `:''}${t.small} ${t.project?'folders':'small folders'}, ${sizeText(t.bytes)}${paths.length?'. Click to select the old ones.':''}`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',k==='old'?(o?.keep?`Old. ${o.keep}, which is lost when deleted.`:o?'Old. Nothing in it is lost when deleted.':c.offers?'Old. Waits for the agent running in this project.':'Old.'):DISK_KIND[k][0],can?(sel?'Click to unselect.':'Click to select.'):''].filter(Boolean).join('\n');
-  return `<div class="disk-tile is-${k}${can?' can-pick':''}${sel?' is-picked':''}${k==='old'&&c.offers&&!paths.length?' is-waiting':''}${w>15&&h>10?'':' is-small'}" ${can?`data-do="diskPick" data-paths="${esc(paths.join('\n'))}" role="button" tabindex="0"`:''} title="${esc(why)}" style="${diskPos(x,y,w,h)};--c:${DISK_KIND[k][1]}"><span class="disk-face">${w>15&&h>10?`<b>${esc(label)}</b><small>${esc(sizeText(t.bytes))}</small>`:''}</span>${sel&&w>8&&h>8?`<i class="disk-check">${icon('check')}</i>`:''}</div>`;};
+  const why=t.small?`${t.project?`${t.name}: `:''}${t.small} ${t.project?'folders':'small folders'}, ${sizeText(t.bytes)}${paths.length?'. Click to select the ones that can go.':''}`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',diskGone(k)?`${o?DISK_WHY[o.state]||DISK_KIND[k][0]:DISK_KIND[k][0]}. ${o?.keep?`${o.keep}, which is lost when deleted.`:o?'Nothing in it is lost when deleted.':c.offers?'Changed in the last two hours while an agent works in this project, so it is kept for now.':'Checking whether it can be deleted.'}`:k==='clone'?'Main checkout. Every PR folder is made from it, so it is never deleted.':DISK_KIND[k][0],can?(sel?'Click to unselect.':'Click to select.'):''].filter(Boolean).join('\n');
+  return `<div class="disk-tile is-${k}${can?' can-pick':''}${sel?' is-picked':''}${diskGone(k)&&c.offers&&!paths.length?' is-waiting':''}${w>15&&h>10?'':' is-small'}" ${can?`data-do="diskPick" data-paths="${esc(paths.join('\n'))}" role="button" tabindex="0"`:''} title="${esc(why)}" style="${diskPos(x,y,w,h)};--c:${DISK_KIND[k][1]}"><span class="disk-face">${w>15&&h>10?`<b>${esc(label)}</b><small>${esc(sizeText(t.bytes))}</small>`:''}</span>${sel&&w>8&&h>8?`<i class="disk-check">${icon('check')}</i>`:''}</div>`;};
  const boxes=treemap(all.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p})=>{
   const head=`<span class="disk-group-head"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(sizeText(p.value))}</small></span>`;
   const folders=[{path:p.repo,name:'checkout',kind:'clone',bytes:p.checkout},...p.trees].filter(t=>t.bytes>0);
-  if(w<24||h<DISK_HEAD+8){const oldOnes=folders.filter(t=>t.kind!=='clone'&&kindOf(t)==='old');
+  if(w<24||h<DISK_HEAD+8){const oldOnes=folders.filter(t=>t.kind!=='clone'&&diskGone(kindOf(t)));
    return folder({path:`${p.repo}#all`,name:p.repo,small:folders.length,paths:oldOnes.map(t=>t.path),inUse:oldOnes.reduce((n,t)=>n+t.bytes,0)<p.value/2,bytes:p.value,project:p.repo.split('/').pop()},x,y,w,h);}
   const big=folders.filter(t=>t.bytes>=p.value*0.02),small=folders.filter(t=>!big.includes(t));
   const lump=(list,inUse)=>list.length>1?[{path:`${p.repo}#small-${inUse}`,small:list.length,paths:list.map(t=>t.path),inUse,bytes:list.reduce((n,t)=>n+t.bytes,0)}]:list;
-  const isOld=t=>t.kind!=='clone'&&kindOf(t)==='old';
-  const items=[...big,...lump(small.filter(isOld),false),...lump(small.filter(t=>!isOld(t)),true)].map(t=>({...t,value:t.bytes}));
+  const of=k=>small.filter(t=>t.kind!=='clone'&&kindOf(t)===k).map(t=>({...t,lumpKind:k}));
+  const items=[...big,...lump(of('closed'),false).map(t=>({...t,lumpKind:'closed'})),...lump(of('leftover'),false).map(t=>({...t,lumpKind:'leftover'})),...lump(small.filter(t=>!diskGone(kindOf(t))),true)].map(t=>({...t,value:t.bytes}));
   const ix=x+1,iy=y+DISK_HEAD,iw=w-2,ih=h-DISK_HEAD-1;
   return `<div class="disk-group" style="${diskPos(x,y,w,h)}">${head}</div>${treemap(items,iw,ih).map(r=>folder(r.item,ix+r.x,iy+r.y,r.w,r.h)).join('')}`;
  }).join('');
  const legend=`<ul class="disk-legend">${Object.entries(DISK_KIND).map(([,[l,col]])=>`<li style="--c:${col}"><i></i>${esc(l)}</li>`).join('')}</ul>`;
  const chosen=old.filter(o=>picked.has(o.path)),bytes=chosen.reduce((n,o)=>n+(o.bytes||0),0),lost=chosen.filter(o=>o.keep).length,all0=old.reduce((n,o)=>n+(o.bytes||0),0);
- const waiting=all.reduce((n,p)=>n+p.trees.filter(t=>kindOf(t)==='old'&&!offers.has(t.path)).length,0);
- const act=run?'':c.busy==='scan'||!c.offers?`<span class="hint">Checking the old folders…</span>`
-  :old.length?`${chosen.length<old.length?`<button type="button" class="link-button" data-do="diskPickAll" data-on="1">Select all old (${esc(sizeText(all0))})</button>`:''}${chosen.length?`<button type="button" class="link-button" data-do="diskPickAll">Clear</button>`:''}<button type="button" class="button primary danger" data-do="diskClean" ${chosen.length?'':'disabled'}>${icon('trash')}${!chosen.length?'Click old folders to select them':c.confirming?`Confirm: delete ${plural(chosen.length,'folder')}`:`Delete ${plural(chosen.length,'folder')} · frees ${sizeText(bytes)}`}</button>`
-  :'<span class="hint">No old folders to delete.</span>';
+ const waiting=all.reduce((n,p)=>n+p.trees.filter(t=>diskGone(kindOf(t))&&!offers.has(t.path)).length,0);
+ const act=run?'':c.busy==='scan'||!c.offers?`<span class="hint">Checking which folders can go…</span>`
+  :old.length?`${chosen.length<old.length?`<button type="button" class="link-button" data-do="diskPickAll" data-on="1">Select all closed and leftover (${esc(sizeText(all0))})</button>`:''}${chosen.length?`<button type="button" class="link-button" data-do="diskPickAll">Clear</button>`:''}<button type="button" class="button primary danger" data-do="diskClean" ${chosen.length?'':'disabled'}>${icon('trash')}${!chosen.length?'Click folders to select them':c.confirming?`Confirm: delete ${plural(chosen.length,'folder')}`:`Delete ${plural(chosen.length,'folder')} · frees ${sizeText(bytes)}`}</button>`
+  :'<span class="hint">No closed or leftover folders to delete.</span>';
  const progress=run?`<div class="disk-progress"><div class="disk-progress-bar"><i style="width:${Math.round(100*run.done/Math.max(1,run.total))}%"></i></div><span>${run.done<run.total?`Deleting ${esc(run.current||'')} · ${run.done} of ${run.total}`:`Deleted ${plural(run.done-run.failed.length,'folder')}`} · ${esc(sizeText(run.freed))} freed${run.failed.length?` · ${plural(run.failed.length,'folder')} could not be deleted`:''}</span></div>`:'';
  const note=run?'':c.confirming?`Branches stay.${lost?` ${plural(lost,'selected folder has','selected folders have')} uncommitted changes or commits that are not pushed, and those are lost.`:''} Click again to delete.`
-  :c.offers&&waiting?`${plural(waiting,'old folder waits','old folders wait')} until the agent running in ${waiting===1?'its':'their'} project stops.`:'';
+  :c.offers&&waiting?`${plural(waiting,'folder was','folders were')} changed in the last two hours while an agent works in ${waiting===1?'its':'their'} project, so ${waiting===1?'it is':'they are'} kept for now.`:'';
  return `<div class="disk-wrap">${fxCard({title:'Disk use',cls:'is-wide',
   head:`${fxNum(total/2**30,{suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
   caption:`${plural(all.length,'project')}${cache?` · ${sizeText(cache)} of it is build output and caches`:''} · ${diskWhen(d)}`,
@@ -910,7 +914,7 @@ const stillReady=p=>p.state==='OPEN'&&!p.isDraft&&state.monitor?.prs?.[p.id]?.st
 const READY_LABELS=new Set(['Await required review','Await a reviewer']);
 const flowChip=(p,w)=>{const q=projectOf(p);return `<a class="on-chip" href="${esc(p.url)}" target="_blank" rel="noreferrer" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}${w?`\n${w(p)}`:''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></a>`;};
 // A row of tiles: [key, tone, icon, label, PRs, note, why a PR is there, extra], each showing its count and its PRs.
-const flowRow=tiles=>`<div class="flow-row" style="--flow-cols:${tiles.length}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra])=>`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${prs.slice(0,12).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>`;
+const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${prs.slice(0,12).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>`;
 const stuckWhy=p=>p.isDraft?'Still a draft':`${nextAction(p).owner}: ${nextAction(p).label}`;
 // Who holds a stuck PR's next step: you, a project maintainer (approving CI, /ok-to-test), or CI and upstream.
 // Who Shepherd waits on; a wait it recorded without one falls back to the last Goal's hand-back on the same head.
@@ -965,13 +969,18 @@ function prFlow(){
  const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=approvalNow,stuck=[...stuckNow].sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
  const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
  const bar=stuckBar(stuck);
+ // What the range cost, priced on the server: one row per model with its share of the spend.
+ const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
+ const costModels=(spent?.models||[]).filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,4),costTop=costModels[0]?.usd||1;
+ const costBar=costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}" title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(usd(x.usd))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:'';
  const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open now`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
   ['ready','violet','check','Ready for review',repaired,`${ready.length} ready now`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
   ['approval','topaz','clock','Waiting on maintainer approval',approval,'',stuckWhy],
-  ['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar]];
+  ['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar],
+  ['cost','topaz','gauge','Cost',null,spent?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?usd(spent.usd??0):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
-  ${flowRow(tiles)}
+  ${flowRow(tiles,4)}
  </section>`;
 }
 function heroGem(tone,ic,value,label,page,filter,title='',span=''){
@@ -1617,6 +1626,9 @@ function actionAvailability(action,selected,p){
  const watched=open.filter(pr=>pr.watch);
  if(watched.length&&!['status','explain'].includes(action))return `${watched.map(pr=>'#'+pr.number).join(', ')} ${watched.length>1?'are':'is'} watched: another agent owns ${watched.length>1?'them':'it'}. Stop watching to run ${ACTIONS[action]?.label||action} on ${watched.length>1?'them':'it'}.`;
  if(['repair','goal','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
+ if(action==='testing'){if(closed)return 'Test works on open PRs only.';const left=open.filter(pr=>!evidenceRun(pr)),free=maxAgents()-activeRuns().length;
+  if(!left.length)return open.length>1?'These PRs are already being tested.':'This PR is already being tested.';
+  if(left.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once. Select ${free===1?'one PR':`up to ${free} PRs`} to test.`:`All ${maxAgents()} agents are busy.`;}
  if(['autopilot','evidence'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
  if(action==='evidence'&&closed)return 'Gather evidence works on open PRs only.';
  if(action==='repair'){const free=maxAgents()-activeRuns().length;if(selected.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once, one Repair per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
@@ -1630,7 +1642,7 @@ function actionDock(p,selected){
   return `<div class="action-dock busy" role="status" title="${esc(busyText(undefined,ids))}"><span class="spinner tiny" aria-hidden="true"></span><strong>${esc(busyShort(undefined,ids))}</strong>${pr?`<button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}">${icon('activity')}Watch live log</button>`:''}<button class="link-button" data-do="clearSelection">Clear</button></div>`;}
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
-  <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p);return `<button class="dock-action ${a==='repair'?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
 /* Repair's default direction: the race to ready for review in as few rounds as possible, naming the stations that apply to
@@ -5265,6 +5277,8 @@ const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleCha
 const gpuText=g=>`one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${g.price.toFixed(2)}/hr`;
 async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
  try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu}),...(state.settings?.cursorWriteBlocked&&{agent:'codex'})});state.runs.unshift(run);testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
+async function testSelected(){const p=project();if(!p)return;const all=projectPRs(p);
+ for(const pr of ui.selectedPRs.map(id=>all.find(x=>x.id===id)).filter(pr=>pr?.state==='OPEN'&&!evidenceRun(pr)))await startTesting(pr);}
 function testingLane(pr){
  const t=testingFor(pr),n=t?.images?.length||0;
  if(evidenceRun(pr))return [{...plainLane('q-testing','Testing','camera','run','testing',`Testing #${pr.number} before and after its change. The pictures and comment land here when it is done; nothing is posted.`),info:true}];
@@ -7138,36 +7152,35 @@ function agentSetupSteps(id,c){
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
  return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Cursor CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Cursor in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
-function agentModelRow(id,c){
- if(id==='codex'){
-  const efforts=c?.efforts||['high','xhigh','max','ultra'],effort=state.settings?.codexEffort||'xhigh';
-  return `<div class="agent-model"><span class="agent-model-label">Model</span><span class="agent-model-fixed">${esc(c?.model||'Codex default')}</span><small>The model your Codex sign-in uses.</small>
-  <label class="agent-model-label" for="codex-effort-button">Reasoning for repairs</label>
-  ${themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:effort,options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))})}
-  <small>Higher effort takes longer per round and needs fewer rounds. Reviews keep the Codex default.</small></div>`;
- }
- const note=!c?'Checking models…':c.modelSource==='cli'?'Search to see every model and effort the Cursor CLI can run.':'Cursor could not list models, so a default list is shown.';
- return `<div class="agent-model"><label class="agent-model-label" for="agent-model-button">Model</label>
-  ${modelPick()}
-  <small>${esc(note)}</small></div>`;
-}
-function agentCard(id,c){
- const on=selectedAgent()===id,name=AGENT_NAMES[id],locked=!on&&!c?.connected;
- const [status,tone]=!c?['Checking…','muted']:c.connected?['Connected','green']:[c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed','amber'];
- const detail=!c?'Checking sign-in…':c.connected?(id==='cursor'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected';
- return `<div class="agent-card ${on?'is-selected':''} ${locked?'is-locked':''}">
-  <button type="button" class="agent-pick" role="radio" aria-checked="${on}" data-do="agentChoice" data-value="${id}" ${locked?'disabled':''} title="${esc(on?`Warp Speed runs with ${name}`:locked?`Connect ${name} to use it`:`Use ${name} for new runs`)}">
-   <span class="agent-radio" aria-hidden="true"></span><span class="connection-icon">${icon(id==='codex'?'sparkles':'terminal')}</span>
-   <span class="agent-name"><strong>${name}</strong><small>${esc(detail)}</small></span>
-   <span class="agent-badges">${on?`<span class="in-use">${gemDot('amethyst')}In use</span>`:''}${badge(status,tone)}</span>
-  </button>
-  ${on?agentModelRow(id,c):''}
-  ${on&&c&&!c.connected?`<p class="error-text agent-warning">${name} is not ready. Runs will fail until it is connected.</p>`:''}
-  ${agentSetupSteps(id,c)}
- </div>`;
-}
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
+/* The agent, its default model, and the model each stage starts on. Triage, Build and Repair have their own route in the
+   shared factory file; the other stages use the default, and work that runs the product or pushes goes to Codex while
+   Cursor cannot. Codex runs every stage on its sign-in model, so the stage rows show only for Cursor. */
+function agentRows(){
+ const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
+ const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Cursor default';
+ const row=(t,h,c)=>`<div class="setting-row"><span><strong>${t}</strong><small>${h}</small></span>${c}</div>`;
+ const choice=id=>{const c=connections[id],on=selectedAgent()===id,off=!on&&!c?.connected;
+  return `<button type="button" data-do="agentChoice" data-value="${id}" aria-pressed="${on}"${off?` disabled title="Connect ${AGENT_NAMES[id]} to use it"`:''}>${AGENT_NAMES[id]}</button>`;};
+ const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'];
+ const head=[row('Agent','Runs reviews, repairs and commands. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Agent Warp Speed runs with">${choice('codex')}${choice('cursor')}</div>`),
+  cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
+   :row('Model',`${esc(cx?.model||'Codex default')}, from your Codex sign-in. Reasoning effort applies to repairs; reviews keep the Codex default.`,themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
+ if(!cursor)return head;
+ const {featured,rest}=modelRows(cursorModels()),label=r=>r.effort?`${r.name} ${r.effort}`:r.name;
+ const claude=/^claude-(opus|sonnet)-5-5-(low|medium|high|xhigh|max)$/,rank=r=>{const [,f,e]=claude.exec(r.id);return (f==='opus'?0:10)+['low','medium','high','xhigh','max'].indexOf(e);};
+ const choices=[...[...featured,...rest].filter(r=>claude.test(r.id)).sort((a,b)=>rank(a)-rank(b)),...featured.filter(r=>!claude.test(r.id))];
+ const pick=stage=>{const v=routing[stage]?.cursorModel||'',opts=[{value:'',label:`Default · ${base}`},...[...new Map(choices.map(r=>[r.id,r])).values()].map(r=>({value:r.id,label:label(r)}))];
+  if(v&&!opts.some(o=>o.value===v))opts.push({value:v,label:modelLabel(v)});
+  return themedPick({id:`stage-model-${stage}`,change:'stageModel',label:`${stage} model`,value:v,options:opts});};
+ const fixed=t=>`<span class="stage-fixed">${esc(t)}</span>`,codex=`Codex · ${connections?.codex?.model||'Codex default'} · ${state.settings?.codexEffort||'xhigh'}`;
+ const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',fixed(base)],
+  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair','Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.',pick('repair')],
+  ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',fixed(base)],['Learn and Memory','Improves Warp Speed\'s guidance from finished runs.',fixed(base)],
+  ['Testing and pushes',blocked?'Runs the product and pushes from this machine. Full access is off for Cursor on your team, so these run on Codex.':'Runs the product and pushes from this machine.',fixed(blocked?codex:base)]];
+ return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
+}
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
@@ -7176,11 +7189,12 @@ function settingsPage(){
  <div class="settings-stack">
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
+   ${[['codex','sparkles',cx],['cursor','terminal',cu]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id==='cursor'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed')+agentSetupSteps(id,c)).join('')}
    <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Check again rechecks GitHub and both agents without starting one.</p>
   </section>
   <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
-   <p class="hint pad agent-intro">Warp Speed starts this agent for reviews, repairs and commands. A change applies to new runs.</p>
-   <div class="agent-list" role="radiogroup" aria-label="Agent Warp Speed runs with">${agentCard('codex',cx)}${agentCard('cursor',cu)}</div>
+   ${agentRows()}
+   ${connections[selectedAgent()]&&!connections[selectedAgent()].connected?`<p class="error-text agent-warning">${AGENT_NAMES[selectedAgent()]} is not ready. Runs will fail until it is connected.</p>`:''}
    ${row('Agents at once','Up to 20. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="20" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
    ${herdrRow()}
    ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
@@ -7382,7 +7396,7 @@ const actions={
  olderClosed:()=>{ui.closedWeeks++;render();loadClosedWeeks();},
  loadHistory:()=>project()?loadClosedWeeks(true):loadHistory(true),
  clearSelection:()=>{ui.selectedPRs=[];render();},
- openAction:t=>actionDialog(t.dataset.action),
+ openAction:t=>t.dataset.action==='testing'?testSelected():actionDialog(t.dataset.action),
  runEvidence:t=>startTesting(state.prs.find(p=>p.id===t.dataset.id)),
  approveGpu:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),g=pr&&gpuProposal(pr,testingFor(pr));
   if(g)startTesting(pr,g.type);},
@@ -7876,6 +7890,8 @@ const changes={
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
+ stageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
+  try{await api('/api/factory/routing',{stage,cursorModel:t.value});factoryCache.delete('/api/factory');toast(`${name} now starts on ${t.value?modelLabel(t.value):'the agent model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  schedPick:t=>{const key={'sched-kind':'schedKind','sched-every':'schedEvery','sched-day':'schedDay','sched-publish':'schedPublish'}[t.id];if(key){ui[key]=t.value;render();}},
  testKeys:async t=>{try{state.settings=await api('/api/settings',{testKeys:t.value});render();toast(t.value==='keychain'?'Testing runs now read their keys from the Keychain.':'Testing runs now read their keys from the environment.');}catch(e){toast(e.message,'error');}},
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}

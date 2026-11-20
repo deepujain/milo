@@ -63,7 +63,9 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(app,/busy\.has\(p\.id\)\?'repair':isReady\(p\)\?'ready':onMaintainer\(p\)\?'maintainer':'stuck'/,'one state per open PR, shared with the lanes; a PR waiting on maintainers is not stuck');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
  assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed[\s\S]*\['approval','topaz','clock','Waiting on maintainer approval',approval[\s\S]*\['stuck','ruby','alert','Stuck',stuck/);
- assert.match(f,/\$\{flowRow\(tiles\)\}/);
+ assert.match(f,/\$\{flowRow\(tiles,4\)\}/);
+ assert.match(f,/\['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Stuck');
+ assert.match(f,/factoryData\(`\/api\/usage\?from=\$\{Math\.floor\(from\/6e5\)\*6e5\}`\)/,'priced on the server, cached per ten minutes');
  assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
 });
 

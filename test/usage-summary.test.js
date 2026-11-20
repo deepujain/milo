@@ -20,9 +20,9 @@ test('Tokenomics sums input, output, cost, unit cost and the top model over the 
 
 test('Tokenomics counts one model under one name, ranks models by runs and marks a default price',()=>{
  assert.deepEqual(['Claude Sonnet 5.5 300K High','claude-sonnet-5-5-high','Claude Sonnet 5.5  High','gpt-6.1-sol (xhigh)','gpt-6.1-sol'].map(modelName),
-  ['Claude Sonnet 5.5','Claude Sonnet 5.5','Claude Sonnet 5.5','gpt-6.1-sol','gpt-6.1-sol']);
+  ['Claude Sonnet 5.5','Claude Sonnet 5.5','Claude Sonnet 5.5','GPT-6.1 Sol','GPT-6.1 Sol']);
  const from=Date.parse('2026-11-01T00:00:00Z'),to=Date.parse('2026-11-04T00:00:00Z'),t={input:1e6,cached:0,output:0};
  const runs=[run('a','2026-11-01T05:00:00Z','gpt-6.1-sol (xhigh)',{input:9e6,cached:0,output:0}),run('b','2026-11-02T05:00:00Z','Claude Sonnet 5.5 300K High',t),run('c','2026-11-03T05:00:00Z','claude-sonnet-5-5-high',t)];
  const u=usageSummary({runs,prs:[{id:'p1',repo:'a/b'}],from,to,prices:{'gpt-6.1-sol*':{input:1,cachedInput:0.1,output:10},'*':{input:2,cachedInput:0.2,output:20}}});
- assert.deepEqual(u.models.map(m=>[m.model,m.runs,m.defaultPrice]),[['Claude Sonnet 5.5',2,true],['gpt-6.1-sol',1,false]]);
+ assert.deepEqual(u.models.map(m=>[m.model,m.runs,m.defaultPrice]),[['Claude Sonnet 5.5',2,true],['GPT-6.1 Sol',1,false]]);
 });

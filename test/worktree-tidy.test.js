@@ -114,3 +114,24 @@ test('tidied worktrees take the name a run gives them: pr-N for a PR, issue-N fo
  const plan=await planTidy({repo:'o/r',checkout:main,worktrees,prs:[{number:90,headRefName:'fix-x'},{number:812,headRefName:'elsewhere'}],exec});
  assert.deepEqual(plan.moves.map(m=>m.to.split('/').pop()).sort(),['pr-812','pr-90','scratch']);
 });
+
+test('the daily cleanup holds only folders an agent works in, not every folder of a project with an agent running',()=>{
+ const server=execFileSync('cat',[new URL('../server.js',import.meta.url).pathname],{encoding:'utf8'});
+ const auto=/async function autoCleanup\(\)\{[\s\S]*?\n\}/.exec(server)[0];
+ assert.match(auto,/busy:\(repo,path\)=>runningIn\(path\),active:repo=>writeBusy\(repo\)/);
+ assert.match(auto,/const safe=scan\.offers\.filter\(o=>!o\.keep&&!runningIn\(o\.path\)\)/);
+ assert.match(server,/event\('cleanup',`Deleted \$\{result\.removed\.map/,'a delete from the page is logged');
+});
+
+test('a finished PR leaves no scratch files or plain copies, while git folders, busy paths and other numbers stay',async()=>{
+ const {dropLeftovers}=await import('../lib/worktree-tidy.js');
+ const dir=mkdtempSync(join(tmpdir(),'ws-left-'));
+ for(const f of ['pr-12.tmp','pr-12-before','pr-12 abc123','pr-12-round1','pr-123','pr-12-busy'])mkdirSync(join(dir,f));
+ writeFileSync(join(dir,'pr-12.pr.md'),'x');writeFileSync(join(dir,'pr-12-round1','.git'),'gitdir: x');
+ const gone=await dropLeftovers({dir,names:['pr-12'],inUse:p=>p.endsWith('pr-12-busy')});
+ assert.deepEqual(gone.map(p=>p.split('/').pop()).sort(),['pr-12 abc123','pr-12-before','pr-12.pr.md','pr-12.tmp']);
+ for(const f of ['pr-12-round1','pr-123','pr-12-busy'])assert.ok(existsSync(join(dir,f)),f);
+ const server=execFileSync('cat',[new URL('../server.js',import.meta.url).pathname],{encoding:'utf8'});
+ assert.match(server,/if\(finishedSeen&&!finishedHeld&&done\.every\(p=>finishedSeen\.has\(p\.id\)\)\)return;/,'it scans only when a PR newly finished');
+ assert.match(server,/const gone=scan\.offers\.filter\(o=>\(o\.state==='MERGED'\|\|o\.state==='CLOSED'\)&&!o\.keep\)/,'only closed or merged PR worktrees with nothing to lose');
+});

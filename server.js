@@ -8,7 +8,7 @@ import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} fro
 import {herdrOpen,herdrDone,herdrStatus,herdrShow} from './lib/herdr.js';
 import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
-import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel} from './lib/factory.js';
+import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
@@ -24,13 +24,13 @@ import {existsSync,readFileSync} from 'node:fs';
 import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
-import {pollSignature,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
+import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {parkStatuses,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
-import {findCleanup,removeWorktrees,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
+import {findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees} from './lib/local-activity.js';
@@ -1001,12 +1001,36 @@ async function autoCleanup(){
  if(!s.autoCleanupAt){s.autoCleanupAt=new Date().toISOString();store.save();return;}
  if(Date.now()-Date.parse(s.autoCleanupAt)<864e5)return;
  s.autoCleanupAt=new Date().toISOString();store.save();
- const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>writeBusy(repo,path),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
- const safe=scan.offers.filter(o=>!o.keep&&!writeBusy(o.repo,o.path));if(!safe.length)return;
+ const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+ const safe=scan.offers.filter(o=>!o.keep&&!runningIn(o.path));if(!safe.length)return;
  const r=await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec});
  if(r.removed.length)event('cleanup',`Disk cleanup deleted ${r.removed.length} worktree${r.removed.length>1?'s':''} with nothing left to lose, freeing ${(r.freed/2**30).toFixed(1)} GB.${r.failed.length?` ${r.failed.length} could not be deleted.`:''}`);
 }
 setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
+/* A merged or closed PR's folders go as soon as GitHub says so and no agent works in them, not at the daily sweep: its
+   worktrees with nothing to lose, then the scratch files and plain copies named after them. A worktree with uncommitted
+   changes or commits that are not on the PR waits in Disk use. The scan runs only when a PR has newly finished, or
+   when one waited on an agent last time. */
+let finishedSeen=null,finishedHeld=false;
+async function finishedCleanup(){
+ if(shuttingDown)return;
+ const s=store.state.settings,done=store.state.prs.filter(p=>p.state==='MERGED'||p.state==='CLOSED');
+ if(finishedSeen&&!finishedHeld&&done.every(p=>finishedSeen.has(p.id)))return;
+ finishedSeen=new Set(done.map(p=>p.id));
+ const using=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`)||path.startsWith(`${r.workspace}/`)));
+ const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,exec:tidyExec});
+ const gone=scan.offers.filter(o=>(o.state==='MERGED'||o.state==='CLOSED')&&!o.keep),safe=gone.filter(o=>!using(o.path));
+ finishedHeld=safe.length<gone.length;
+ const r=safe.length?await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec:tidyExec}):{removed:[],freed:0};
+ if(r.removed.length)await diskForget(r.removed.map(x=>x.path));
+ const dirs=new Map();const add=(dir,name)=>dirs.set(dir,[...(dirs.get(dir)||[]),name]);
+ for(const x of r.removed)add(dirname(x.path),basename(x.path));
+ for(const [repo,checkout] of Object.entries(s.workspaces||{}))for(const p of done.filter(p=>String(p.repo).toLowerCase()===repo.toLowerCase()))add(dirname(checkout),`pr-${p.number}`);
+ let loose=0;for(const [dir,names] of dirs)loose+=(await dropLeftovers({dir,names,inUse:using})).length;
+ const nums=[...new Set(safe.filter(o=>r.removed.some(x=>x.path===o.path)).map(o=>`#${o.number}`))];
+ if(nums.length||loose)event('cleanup',`${nums.length?`Deleted the worktrees of ${nums.join(', ')}, closed or merged, freeing ${(r.freed/2**30).toFixed(1)} GB`:'Deleted'}${loose?`${nums.length?', and ':' '}${loose} scratch file${loose>1?'s':''} and cop${loose>1?'ies':'y'} they left`:''}.`);
+}
+setInterval(()=>{void finishedCleanup().catch(()=>{});},1800000);
 // Measuring every worktree takes minutes, so the sizes are kept on disk and measured again in the background.
 const DISK_STALE_MS=6*3600000,diskFile=()=>join(dataDir,'disk-usage.json');let diskBusy=false;
 const diskRead=()=>readFile(diskFile(),'utf8').then(JSON.parse,()=>null);
@@ -1153,8 +1177,9 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const runtime=await agentRuntime(worker.agent,exec,secrets);
    if(!waited&&!resumed&&worker.agent==='cursor'){
     const pr=spec.command==='goal'&&spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
-    const kind=spec.issueTask==='discover'?'triage':pr?.mergeable==='CONFLICTING'?'conflict':pr&&failedChecks(pr).length?'ci':'';
-    const s=kind?startModel((await loadFactory(root,spec.scope[0]?.id||'')).config,{kind,runId:run.id}):{};
+    const kind=spec.issueTask==='discover'?'triage':spec.command==='launch'?'build':spec.command==='goal'||spec.command==='repair'&&!spec.testing?'repair':'';
+    const trouble=pr?.mergeable==='CONFLICTING'?'conflict':pr&&failedChecks(pr).length?'ci':'';
+    const s=kind?startModel((await loadFactory(root,spec.scope[0]?.id||'')).config,{kind,trouble,runId:run.id}):{};
     if(s.model)worker.model=s.model;if(s.trial)run.trial={...s.trial,base:s.trial.arm==='base'?worker.model:''};
    }
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
@@ -1443,6 +1468,8 @@ const headE2EFailedJobs=pr=>{const urls=new Set(dispatchMembers(pr).filter(m=>['
 /* A poll re-reads the PR (GraphQL) every time, but its workflow runs and review facts (REST) only when the PR's checks
    moved since the last full read, or every POLL_FULL_MS for what checks do not show, such as a dispatched E2E. */
 const POLL_FULL_MS=10*60000;
+// The Goal's last Actions read per run: the rollup it saw, when, and the rollup refreshFailures corrected from job results.
+const goalReads=new Map();
 async function goalPoll(pr,run){
  const sig=pollSignature(pr),g=run?.goal||{},full=g.pollSig!==sig||Date.now()-(g.pollFullAt||0)>=POLL_FULL_MS;
  try{await liveReadiness(pr,false,{only:{evidence:full,facts:full}});if(run?.goal){delete run.goal.pollError;if(full){run.goal.pollSig=pollSignature(store.state.prs.find(p=>p.id===pr.id)||pr);run.goal.pollFullAt=Date.now();}}}
@@ -2014,8 +2041,14 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
   const activity=await goalActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
-  await parkStatuses(pr,gh).catch(()=>{});
-  if(!pendingChecks(pr).length)try{await refreshFailures(pr,gh);pr.evidence=await fetchEvidence(pr,gh);}catch{}
+  const read=goalReads.get(run.id)||{};
+  if(goalReadDue(pr,read)){
+   const sig=pollSignature(pr);if(read.readSig!==sig){read.readSig=sig;read.readSigAt=Date.now();}
+   await parkStatuses(pr,gh).catch(()=>{});
+   const recent=pr.evidence?.head===pr.headRefOid&&Date.now()-Date.parse(pr.evidence.observedAt||0)<60000;
+   if(!pendingChecks(pr).length)try{await refreshFailures(pr,gh);if(!recent)pr.evidence=await fetchEvidence(pr,gh);}catch{}
+   read.readAt=Date.now();read.rollup=pr.statusCheckRollup;goalReads.set(run.id,read);if(goalReads.size>200)goalReads.delete(goalReads.keys().next().value);
+  }else if(read.rollup)pr.statusCheckRollup=read.rollup;
   if(pr.readinessFacts?.head!==pr.headRefOid||pr.readinessFacts?.baseHead!==pr.baseRefOid||pr.readinessFacts?.threadsRequired===undefined)pr.readinessFacts={...await readinessFacts(pr,gh),base:pr.baseRefName,baseHead:pr.baseRefOid};
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
@@ -2348,7 +2381,7 @@ const server = http.createServer(async(req,res)=>{
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
       const offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
-      if(result.removed.length)await diskForget(result.removed.map(r=>r.path));
+      if(result.removed.length){await diskForget(result.removed.map(r=>r.path));event('cleanup',`Deleted ${result.removed.map(r=>basename(r.path)).join(', ')}, freeing ${(result.freed/2**30).toFixed(1)} GB.`);}
       return json(res,200,{...result,offers:cleanupScan.offers});
     }
     const memRoute=/^\/api\/memory\/([\w.-]+)(\/tidy)?$/.exec(url.pathname);
@@ -2431,6 +2464,11 @@ const server = http.createServer(async(req,res)=>{
       const f=await loadFactory(root,prProject(pr)?.id);
       return json(res,200,{...await prSpend(pr,store.state.runs,f.config.prices),prices:f.config.prices,factoryErrors:f.errors});
     }
+    // Spend since a moment, every project: the home page's Cost box for its range.
+    if(url.pathname==='/api/usage' && req.method==='GET'){
+      const now=Date.now(),from=Math.min(now,Math.max(now-180*864e5,Number(url.searchParams.get('from'))||now-864e5));
+      return json(res,200,usageSummary({runs:store.state.runs,prs:store.state.prs,from,to:now,prices:(await loadFactory(root,'')).config.prices}));
+    }
     if(url.pathname==='/api/factory/metrics' && req.method==='GET'){
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
       const days=Math.min(180,Math.max(1,Number(url.searchParams.get('days'))||28));
@@ -2512,6 +2550,18 @@ const server = http.createServer(async(req,res)=>{
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
       const check=r&&url.searchParams.get('check')==='1'?await remoteExecutor({host:r.host,root:r.root},{warpspeedRoot:root,worktree:root}).check('codex'):null;
       return json(res,200,{priority:c.priority||'normal',maxAgents:await agentSlots(),busy:agentsBusy,remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
+    }
+    // The Cursor model a stage starts on, saved in the shared factory file; an empty model uses the settings model.
+    if(url.pathname==='/api/factory/routing' && req.method==='POST'){
+      const {stage,cursorModel}=await body(req);
+      if(!['triage','build','repair'].includes(stage))return json(res,400,{error:'Choose Triage, Build or Repair.'});
+      const file=join(root,'factory','default.json'),data=JSON.parse(await readFile(file,'utf8')),r={...(data.routing?.[stage]||{})};
+      if(cursorModel)r.cursorModel=String(cursorModel);else delete r.cursorModel;
+      data.routing={...(data.routing||{}),[stage]:r};if(!Object.keys(r).length)delete data.routing[stage];
+      const problems=checkFactory(data);if(problems.length)return json(res,400,{error:problems[0]});
+      await writeFile(file,`${JSON.stringify(data,null,1)}\n`);
+      event('settings',`${stage[0].toUpperCase()+stage.slice(1)} now starts on ${cursorModel||'the settings model'}.`);
+      return json(res,200,{routing:data.routing});
     }
     if(url.pathname==='/api/factory' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||'');
@@ -3746,7 +3796,7 @@ async function monitorTick({only=null}={}){
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
-      const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(last?.agent).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
+      const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent().agent,phase:'Reading the checks, job logs and reviews',progress:[]};
       store.state.runs.unshift(diag);store.save();broadcast();
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
@@ -3847,7 +3897,7 @@ async function monitorAskReview(m,pr,e,cls,now){
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const role=await maintainerRole(pr.repo).catch(()=>'');
-  const worker=runAgent(last?.agent),dir=join(dataDir,'monitor');
+  const worker=runAgent(),dir=join(dataDir,'monitor');
   await mkdir(dir,{recursive:true});
   return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})});
 }

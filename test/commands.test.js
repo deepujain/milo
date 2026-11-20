@@ -95,6 +95,19 @@ test('Explain PR always loads the explain-product-impact skill from the Warp Spe
  for(const part of [/the issue it fixes, as a link/,/The problem in simple words/,/What the PR does: three to five bullets/,/How big it is: changed files, lines added and removed/,/takes precedence over any layout in the skill/,/Leave out check, CI, E2E, review and readiness status/])assert.match(prompt,part);
  assert.doesNotMatch(prompt,/validation and remaining risks/);
 });
+test('selected PRs offer Repair, Test and Explain, and Test starts the before-and-after run',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/const PR_ACTIONS=\['repair','testing','explain'\];\nconst DOCK_LABEL=\{testing:'Test'\};/);
+ assert.match(app,/openAction:t=>t\.dataset\.action==='testing'\?testSelected\(\):actionDialog\(t\.dataset\.action\)/);
+ assert.match(app,/async function testSelected\(\)\{[^\n]*\n[^\n]*!evidenceRun\(pr\)\)\)await startTesting\(pr\);\}/);
+});
+test('runs that write the library are told to name no person in it',()=>{
+ const src=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
+ assert.match(src,/\$\{\['bootstrap','learn'\]\.includes\(spec\.command\)\?LIBRARY_PEOPLE:''\}/);
+ assert.match(src,/LIBRARY_PEOPLE=' Files you write under the library never name the user: write "the contributor account"/);
+ assert.match(src,/\$\{\['launch','train'\]\.includes\(spec\.command\)\?REGISTRY_DECIDES:''\}/);
+ assert.match(src,/REGISTRY_DECIDES=' The project\\'s row in library\/references\/project-contribution-limits\.md is the user\\'s current decision/);
+});
 test('Reload and Gather evidence are not offered as actions',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  for(const list of ['PR_ACTIONS','HOME_BATCH'])assert.doesNotMatch(app.match(new RegExp(`const ${list}=\\[[^\\]]*\\]`))[0],/'status'|'evidence'/);

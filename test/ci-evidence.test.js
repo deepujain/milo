@@ -78,10 +78,22 @@ test('workflow_run pages after the first are read together when GitHub gives the
 test('workflow_run lookup pages back past the first hundred runs', async () => {
   const asked = [];
   const gh = async args => { asked.push(args[1]); const page = Number(/&page=(\d+)/.exec(args[1])[1]); return JSON.stringify({workflow_runs: Array.from({length: page < 3 ? 100 : 4}, (_, i) => ({id: page * 1000 + i}))}); };
-  const runs = await workflowRunsSince('repos/o/r', '2026-01-01T00:00:00Z', gh);
+  const runs = await workflowRunsSince('repos/o/paged', '2026-01-01T00:00:00Z', gh);
   assert.equal(runs.length, 204);
   assert.equal(asked.length, 3);
-  assert.match(asked[0], /created=2026-01-01T00:00:00Z\.\.2026-01-02T00:00:00Z/);
+  assert.match(asked[0], /created=2026-01-01T00:00:00Z\.\.2026-01-02T01:00:00Z/);
+});
+test('PRs pushed in the same hour share one workflow_run listing for a short while', async () => {
+  const asked = [];
+  const gh = async args => { asked.push(args[1]); return JSON.stringify({workflow_runs: [{id: asked.length}]}); };
+  const now = Date.parse('2026-01-01T12:30:00Z');
+  const a = await workflowRunsSince('repos/o/shared', '2026-01-01T09:05:00Z', gh, 10, now);
+  const b = await workflowRunsSince('repos/o/shared', '2026-01-01T09:55:10Z', gh, 10, now + 30000);
+  assert.equal(asked.length, 1, 'one listing for both');
+  assert.deepEqual(a, b);
+  assert.match(asked[0], /created=2026-01-01T09:00:00Z\.\./, 'the window starts on the hour');
+  await workflowRunsSince('repos/o/shared', '2026-01-01T09:05:00Z', gh, 10, now + 120000);
+  assert.equal(asked.length, 2, 'read again once the listing is old');
 });
 
 test('gate runs saved without their job list are read once so each job gets a lane',async()=>{

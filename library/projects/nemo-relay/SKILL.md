@@ -10,9 +10,9 @@ Canonical repository: https://github.com/NVIDIA/NeMo-Relay
 Snapshot: 2026-10-27 America/Los_Angeles, `main` at
 `7018fefc1b3d4ea4274cb9fbcf913b4e78241123` (workspace version 0.11.0).
 This adapter is analyzed but provisional until a real contribution verifies the
-upstream environment. The project is **dashboard visible, contributions paused**:
-the registry target is `untracked`. Bootstrap does not authorize Repair, Launch,
-Train, publication, or a schedule.
+upstream environment. The project is **dashboard visible, contributions active**
+(user decision 2026-11-19): Repair, Launch and Train are authorized within the
+[queue policy](references/queue-policy.md).
 
 Follow the shared [command contract](../../references/commands.md),
 [contribution protocol](../../references/contribution-quality.md), and
@@ -184,4 +184,4 @@ Bootstrap establishes none of these PR readiness states and authorizes no dispat
 - learn nemo-relay
 - train nemo-relay
 
-Contribution commands remain subject to the paused queue and fresh authorization.
+Contribution commands follow the [queue policy](references/queue-policy.md) cap.

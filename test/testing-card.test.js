@@ -32,4 +32,15 @@ test('before and after testing makes two pictures with the card and a plain comm
  assert.match(p,/"Before \(base of this PR\): \.\.\." and "After \(this PR\): \.\.\."/);
  assert.match(p,/no headings, lists, tables, tool versions, picture file names or reproduction scripts/);
  assert.doesNotMatch(p,/before-2/);
+ assert.match(p,/put it in the same transcript as a line !\[what it shows\]\(that-file\.png\)/,'a product page goes through the same card');
+ assert.match(p,/Never write your own HTML header for a picture\./);
+});
+
+test('a page screenshot sits in the card with the same header, framed in the side tone and embedded from its file',()=>{
+ const t=['## A. Open Settings and try the update','$ # Settings → Updates','![Update status](shot.png)'].join('\n');
+ assert.match(testingCard({side:'before',verdict:'Kept: no',transcript:t}),/<figure class="shot bad"><img src="shot\.png" alt="Update status"><figcaption>Update status<\/figcaption><\/figure>/);
+ const dir=mkdtempSync(join(tmpdir(),'card-')),file=join(dir,'t.txt');writeFileSync(file,t);writeFileSync(join(dir,'shot.png'),Buffer.from([137,80,78,71]));
+ const out=execFileSync(process.execPath,[new URL('../scripts/testing-card.js',import.meta.url).pathname,'--side','after','--verdict','Kept: yes',file],{encoding:'utf8'});
+ assert.match(out,/<figure class="shot good"><img src="data:image\/png;base64,iVBORw==" alt="Update status">/);
+ assert.match(out,/<div class="b good">Kept: yes<\/div>/);
 });

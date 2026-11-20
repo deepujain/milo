@@ -2,8 +2,7 @@
  "version": 1,
  "rounds": {"max": 12},
  "prices": {"*": {"input": 1.25, "cachedInput": 0.125, "output": 10}},
- "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}, "local": {"effort": "high"}, "triage": {"cursorModel": "claude-sonnet-5-5-medium"}},
- "trial": {"cursorModel": "claude-opus-5-5-high", "kinds": ["conflict", "ci"], "share": 0.5},
+ "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}, "local": {"effort": "high"}, "triage": {"cursorModel": "claude-sonnet-5-5-medium"}, "build": {"cursorModel": "claude-opus-5-5-xhigh"}, "repair": {"cursorModel": "claude-opus-5-5-xhigh"}},
  "compute": {"priority": "low", "maxAgents": 2, "remote": null},
  "scorers": {
   "rules": ["minor-bot-round", "rerun-repeat", "silent-wait", "outside-claim", "ceremony", "round-cap", "cost-heavy"],
