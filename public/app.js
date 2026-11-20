@@ -912,7 +912,7 @@ const OVERNIGHT_RANGES=[['night','Overnight'],['week','1 week'],['month','1 mont
 // Ready for review counts what is ready now: a PR that merged is Landed, and one closed, back in draft or stalled is not ready.
 const stillReady=p=>p.state==='OPEN'&&!p.isDraft&&state.monitor?.prs?.[p.id]?.state!=='stalled';
 const READY_LABELS=new Set(['Await required review','Await a reviewer']);
-const flowChip=(p,w)=>{const q=projectOf(p);return `<a class="on-chip" href="${esc(p.url)}" target="_blank" rel="noreferrer" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}${w?`\n${w(p)}`:''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></a>`;};
+const flowChip=(p,w)=>{const q=projectOf(p);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="${esc(p.id)}" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}${w?`\n${w(p)}`:''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></button>`;};
 // A row of tiles: [key, tone, icon, label, PRs, note, why a PR is there, extra], each showing its count and its PRs.
 const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${prs.slice(0,12).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>`;
 const stuckWhy=p=>p.isDraft?'Still a draft':`${nextAction(p).owner}: ${nextAction(p).label}`;
@@ -7470,7 +7470,7 @@ const actions={
   try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/ready`,{});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();toast(`#${fresh.number} is ready for review. Post-promotion checks are tracked below.`);prDetail(id);}
   catch(e){t.disabled=false;if(err)err.textContent=e.message;}
  },
- workOnPR:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectOf(pr);if(!p)return;setProject(p.id);ui.tab='prs';ui.prFilter='open';ui.selectedPRs=[pr.id];go('workspace');},
+ workOnPR:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),p=pr&&projectOf(pr);if(!p)return;setProject(p.id);ui.tab='prs';ui.prFilter=pr.state==='OPEN'?'open':'closed';ui.selectedPRs=pr.state==='OPEN'?[pr.id]:[];go('workspace');},
  localRun:async t=>{t.disabled=true;try{await api(`/api/prs/${t.dataset.id}/run`,{action:t.dataset.kind});toast(`${ACTIONS[t.dataset.kind].label} started. The report streams below.`);await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  deleteTriage:t=>{const ids=t.dataset.ids.split(' ').filter(Boolean),n=ids.length,runs=state.runs.filter(r=>ids.includes(r.id)),triage=runs.length&&runs.every(r=>r.issueTask==='discover');
   const kind=triage?'triage run':runs.every(r=>r.issueTask==='assess')?'research run':runs.every(r=>r.issueTask==='implement')?'launch':'run';

@@ -67,6 +67,8 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(f,/\['stuck','ruby','alert','Stuck',stuck,'',stuckWhy,bar\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Stuck');
  assert.match(f,/factoryData\(`\/api\/usage\?from=\$\{Math\.floor\(from\/6e5\)\*6e5\}`\)/,'priced on the server, cached per ten minutes');
  assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
+ assert.match(app,/const flowChip=\(p,w\)=>\{const q=projectOf\(p\);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="\$\{esc\(p\.id\)\}"/,'a PR opens in its project\'s PR tab');
+ assert.match(app,/ui\.prFilter=pr\.state==='OPEN'\?'open':'closed';/,'a landed or closed PR opens under Closed');
 });
 
 test('the Shepherd page heads with what it watches, took to ready for review, landed, and what is stuck now',()=>{

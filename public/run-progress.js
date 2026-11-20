@@ -148,8 +148,10 @@ export function runHolds(run,prIds=[],issueUrls=[],issueTask=''){
 }
 // A launch's PR is one it created after it started, or an open PR it reports continuing. An earlier merged or closed PR
 // on the same issue is prior work the launch builds on, never its PR, even when the agent names it.
-export function launchOwnsPR(run,pr){
+// me: the user's GitHub login, when known. Another contributor's PR for the same issue is never the launch's own.
+export function launchOwnsPR(run,pr,me=''){
  if(!pr||!(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase()))return false;
+ if(me&&pr.author?.login&&String(pr.author.login).toLowerCase()!==String(me).toLowerCase())return false;
  const start=Date.parse(run.startedAt),made=Date.parse(pr.createdAt),ended=Date.parse(pr.mergedAt||pr.closedAt);
  // Older records keep no creation time: a PR that ended before the launch started still cannot be its PR.
  if(Number.isNaN(made)?Number.isNaN(ended)||ended>=start:made>=start)return true;

@@ -168,7 +168,7 @@ test('adding a project does not read dropped issues, which need a scoped project
 test('a Launch that published one PR carries it on as a Goal that may leave draft',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask!=='implement'\|\|!spec\.publish\|\|run\.savedWork\)return null;/);
- assert.match(server,/if\(!launchOwnsPR\(run,pr\)\)continue;/,'an earlier PR the launch only named is not carried on');
+ assert.match(server,/if\(!launchOwnsPR\(run,pr,me\)\)continue;/,'an earlier PR the launch only named is not carried on');
  assert.match(server,/if\(own\.length!==1\)return null;/);
  assert.match(server,/markReady:spec\.scope\.every\(p=>p\.draftExitOptIn\)/);
  assert.match(server,/spec:launched\?\.spec\|\|spec,worker,once,fresh:launched\?null:fresh,refreshScoped:launched\?\.refresh\|\|refreshScoped/);

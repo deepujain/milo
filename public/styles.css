@@ -3463,7 +3463,7 @@ a.nudge-item{text-decoration:none}
 .on-legend span{display:inline-flex;align-items:center;gap:5px}
 .on-legend i{width:8px;height:8px;border-radius:3px}
 .on-chips{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}
-.on-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 3px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:var(--surface-2)}
+.on-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 3px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:var(--surface-2);font:inherit;cursor:pointer}
 .on-chip:hover{border-color:color-mix(in srgb,var(--amethyst,#8b5cf6) 50%,var(--line))}
 .on-chip .logo{width:18px;height:18px}
 @media (max-width:900px){.on-grid{grid-template-columns:1fr}}

@@ -25,7 +25,7 @@ import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
-import {parkStatuses,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies} from './lib/goal.js';
+import {parkStatuses,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies} from './lib/goal.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
@@ -376,7 +376,7 @@ function noticeOpenedPR(run,text){
   const repo=run.scope?.[0];if(!repo)return;
   const re=new RegExp(`https://github\\.com/${repo.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}/pull/(\\d+)`,'gi');
   const known=n=>store.state.prs.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&p.number===n);
-  const found=[...new Set([...String(text).matchAll(re)].map(m=>Number(m[1])))].filter(n=>!(run.openedPRs||[]).includes(n)&&!(known(n)&&!launchOwnsPR(run,known(n))));
+  const found=[...new Set([...String(text).matchAll(re)].map(m=>Number(m[1])))].filter(n=>!(run.openedPRs||[]).includes(n)&&!(known(n)&&!launchOwnsPR(run,known(n),identityCache?.login)));
   if(!found.length)return;
   run.openedPRs=[...(run.openedPRs||[]),...found];
   const project=repoProject(repo);
@@ -581,6 +581,19 @@ function splitCounts(main){
   main.openCount=store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,main)).length;
   if(Number.isInteger(main.mergedCount)){main.mergedCount=Math.max(0,main.mergedCount+(main.linesMerged||0)-merged);main.linesMerged=merged;}
 }
+/* A launch that named another contributor's PR for its issue used to keep it as its own, so Goals and tests ran on a PR
+   only its author can push to. Those records go; runs keep their history but no longer hold the PR. */
+function dropAdopted(repo,me){
+  if(!me)return 0;
+  const theirs=store.state.prs.filter(p=>p.repo.toLowerCase()===repo.toLowerCase()&&p.author?.login&&p.author.login.toLowerCase()!==me.toLowerCase()&&
+    store.state.runs.some(r=>r.issueTask==='implement'&&((r.prIds||[]).includes(p.id)||(r.openedPRs||[]).includes(p.number))));
+  if(!theirs.length)return 0;
+  const ids=new Set(theirs.map(p=>p.id)),nums=new Set(theirs.map(p=>p.number));
+  store.state.prs=store.state.prs.filter(p=>!ids.has(p.id));
+  for(const r of store.state.runs){if(r.issueTask==='implement'&&r.prIds?.some(id=>ids.has(id)))r.prIds=r.prIds.filter(id=>!ids.has(id));if(r.scope?.some(s=>s.toLowerCase()===repo.toLowerCase())&&r.openedPRs?.some(n=>nums.has(n)))r.openedPRs=r.openedPRs.filter(n=>!nums.has(n));}
+  event('sync',`Stopped tracking ${theirs.map(p=>`#${p.number} by ${p.author.login}`).join(', ')} in ${repo}: another contributor's PR is never repaired as yours.`);
+  store.save();return theirs.length;
+}
 async function syncProject(project) {
   if(project.branchOf){const main=store.state.projects.find(p=>p.id===project.branchOf);if(!main)return {...project,error:'Its repository project is not tracked.'};await syncProject(main);return project;}
   if(project.provider!=='github')throw new Error('This project uses GitLab. Its adapter is discovered, but live GitLab tracking is not connected.');
@@ -589,6 +602,7 @@ async function syncProject(project) {
   syncingProjects.add(project.id); project.syncing=true; project.error=null; store.save();broadcast();
   try {
     const login=await githubIdentity(),role=await maintainerRole(project.repo);
+    dropAdopted(project.repo,login);
     const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','open','--limit','1000','--json',fields.split(',').filter(f=>!['reviews','body'].includes(f)).join(',')]));
     if(!Array.isArray(rows))throw new Error('Invalid GitHub response.');
     // gh pr list returns at most 100 check entries per PR, and re-runs count; gh pr view pages through all of them.
@@ -1427,9 +1441,10 @@ async function launchedGoal(run,spec){
  const own=[];
  // A sync can add the same PR while it is fetched here, so the record is looked up again after the fetch.
  const tracked=url=>store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase());
+ const me=await githubIdentity().catch(()=>identityCache?.login||'');
  for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`;let pr=tracked(url);
-  if(!pr){const fresh=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'}),known=tracked(url);pr=known?Object.assign(known,{...fresh,id:known.id,mode:known.mode||'goal'}):fresh;if(!known&&launchOwnsPR(run,pr))store.state.prs.push(pr);}
-  if(!launchOwnsPR(run,pr))continue;own.push(pr);}
+  if(!pr){const fresh=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'}),known=tracked(url);pr=known?Object.assign(known,{...fresh,id:known.id,mode:known.mode||'goal'}):fresh;if(!known&&launchOwnsPR(run,pr,me))store.state.prs.push(pr);}
+  if(!launchOwnsPR(run,pr,me))continue;own.push(pr);}
  run.openedPRs=own.map(p=>p.number);
  // Several PRs cannot share one conversation's rounds: each gets its own Goal once the launch ends (carryOnGoals).
  if(own.length>1){run.prIds=[...new Set([...(run.prIds||[]),...own.map(p=>p.id)])];run.launchGoals=true;}
@@ -2098,6 +2113,10 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // A note from the person wakes a waiting Goal, or keeps one from stopping, for a round that acts on it.
   {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
   if(promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
+  if(d.promote&&prProject(pr)?.draftExitAssigned&&!await assignedToAuthor(pr,gh)){
+   const refs=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`).join(', ');
+   d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
+  }
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:noteDraftDenied(pr.repo,e)?`GitHub lets only ${pr.repo}'s members take a PR out of draft, so this one stays a draft; Warp Speed opens new PRs there ready for review.`:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
