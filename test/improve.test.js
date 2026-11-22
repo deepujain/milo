@@ -52,3 +52,14 @@ test('automatic fixes say nobody reviewed them, and the weekly pass applies only
  assert.match(server,/autoImprove:\(spec\.selfImprove\|\|spec\.selfApply\)&&\['land','weekly','prune'\]\.includes\(data\.autoImprove\)/);
  assert.match(server,/setInterval\(\(\)=>void improveTick\(\)/);
 });
+
+test('a PR closed for its approach teaches the adapter first, a superseded one teaches nothing, and branch lines learn too',async()=>{
+ const {selfImprovePrompt}=await import('../lib/run-archive.js');
+ const closed=selfImprovePrompt('/d',{url:'https://github.com/o/r/pull/9',number:9,state:'CLOSED'},'/ws');
+ assert.match(closed,/Closed as superseded or duplicate, or because the fix landed elsewhere, is normal overlap: say so and add no closed-approach finding/);
+ assert.match(closed,/add one closed-approach finding that quotes the maintainer's reason/);
+ assert.doesNotMatch(selfImprovePrompt('/d',{url:'u',number:9,state:'MERGED'},'/ws'),/closed-approach finding/);
+ const [first]=autoFixes([{kind:'stalemate',fix:'project',problem:'p',proposal:'q',savesMins:40},{kind:'closed-approach',fix:'project',problem:'Worked around another component',proposal:'Fix at the owner',savesMins:0}]);
+ assert.equal(first.problem,'Worked around another component','kept with no minutes estimated, and applied first');
+ assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/for\(const project of store\.state\.projects\.filter\(p=>!p\.contributionPaused\)\)\{[\s\S]{0,120}if\(!project\.branchOf&&cfg\.memory/);
+});

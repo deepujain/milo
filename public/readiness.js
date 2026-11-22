@@ -489,8 +489,10 @@ export function headState({pr,rows,rabbit}){
   const approval=gated&&k==='ci',held=c=>approval&&String(c.conclusion||c.state||'').toUpperCase()==='ACTION_REQUIRED';
   const own=checks.filter(c=>hostedStation(c)===k),mine=rows.filter(x=>rowStation(x)===k&&x.id!=='dispatch');
   const runs=k==='e2e'?members:[],failed=own.filter(c=>!held(c)&&H_BAD.has(checkState(c))).length+runs.filter(m=>H_BAD.has(m.state)).length;
-  const n=Math.max(failed,!approval&&mine.some(x=>H_ROW_BAD.has(x.state))?1:0);
-  const busy=approval||own.some(c=>H_BUSY.has(checkState(c)))||runs.some(m=>H_BUSY.has(m.state))||mine.some(x=>x.state==='running');
+  // A check that has not reported while its workflow is held is waiting on the approval too, whichever station it is in.
+  const heldRow=x=>gated&&x.state==='missing';
+  const n=Math.max(failed,!approval&&mine.some(x=>H_ROW_BAD.has(x.state)&&!heldRow(x))?1:0);
+  const busy=approval||mine.some(heldRow)||own.some(c=>H_BUSY.has(checkState(c)))||runs.some(m=>H_BUSY.has(m.state))||mine.some(x=>x.state==='running');
   const ran=own.length||runs.length||mine.some(x=>x.state==='passed');
   stations[k]={state:n?'failed':busy?'running':ran?'passed':null,n,unit:k==='e2e'&&runs.length&&!own.length?'jobs':'checks',...(approval&&!n&&{approval:true})};
  }

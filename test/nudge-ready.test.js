@@ -60,8 +60,9 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
  assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\);/);
  assert.doesNotMatch(f,/\['(stuck|approval)',/,'stuck and waiting are counts beside merged; their PRs are on the Shepherd page');
- assert.match(app,/heroGem\('emerald','merge',merged,'merged','prs','merged','','overall'\)\}\n   \$\{heroGem\('ruby','alert',stuck,'stuck','nudge'[\s\S]*?heroGem\('topaz','clock',waiting,'waiting on maintainer','nudge'[\s\S]*?heroGem\('amethyst','sparkles',activeRuns\(\)\.length,'agents running','activity',''\)/,'merged, stuck, waiting and agents running sit together top right');
- assert.match(app,/busy\.has\(p\.id\)\?'repair':isReady\(p\)\?'ready':onMaintainer\(p\)\?'maintainer':'stuck'/,'one state per open PR, shared with the lanes; a PR waiting on maintainers is not stuck');
+ assert.match(app,/heroGem\('emerald','merge',merged,'merged','prs','merged','','overall'\)\}\n   \$\{heroGem\('ruby','alert',stalled,'stalled','nudge'[\s\S]*?heroGem\('topaz','clock',waiting,'waiting on maintainer','nudge'[\s\S]*?heroGem\('amethyst','sparkles',activeRuns\(\)\.length,'agents running','activity',''\)/,'merged, stuck, waiting and agents running sit together top right');
+ assert.match(app,/isRunningPR\(p\)\|\|shepherd\(p\)==='working'\?'repair':isReadyNow\(p\)\?'ready':onMaintainer\(p\)\?'maintainer':shepherd\(p\)==='stalled'\?'stalled':needsYou\(p\)\?'you':shepherd\(p\)==='held'\?'held':'waiting'/,'one state per open PR, shared with the lanes; only Shepherd\'s stalled state counts as stalled');
+ assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
  assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
  assert.match(f,/\$\{flowRow\(tiles,5\)\}/);
@@ -72,13 +73,15 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(f,/factoryData\(`\/api\/usage\?from=\$\{Math\.floor\(from\/6e5\)\*6e5\}`\)/,'priced on the server, cached per ten minutes');
  assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
  assert.match(app,/const flowChip=\(p,w\)=>\{const q=projectOf\(p\);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="\$\{esc\(p\.id\)\}"/,'a PR opens in its project\'s PR tab');
- assert.match(app,/ui\.prFilter=pr\.state==='OPEN'\?'open':'closed';/,'a landed or closed PR opens under Closed');
+ assert.match(app,/ui\.prFilter=pr\.state!=='OPEN'\?'closed':t\.closest\('\[data-flow="stalled"\]'\)\?'stalled':'open';/,'a landed or closed PR opens under Closed, and a stalled one under Stalled');
+ assert.match(app,/ui\.prFilter=PR_FILTERS\.includes\(q\.get\('filter'\)\)/,'the PR filter is read from the URL');
+ assert.match(app,/ui\.prFilter!=='open'&&PR_FILTERS\.includes\(ui\.prFilter\)\)url\.searchParams\.set\('filter',ui\.prFilter\)/,'the PR filter is written to the URL');
 });
 
 test('the Shepherd page heads with what it watches, took to ready for review, landed, and what is stuck now',()=>{
  const f=/function shepherdTiles\(p\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/const by=state\.runs\.filter\(r=>r\.monitorNudge\)/,'only agents Shepherd started count as its work');
- assert.match(f,/'Under monitoring',watched[\s\S]*'Shepherded to ready for review',toReady[\s\S]*'Landed',landed[\s\S]*'Stuck now',stuck/);
+ assert.match(f,/'Under monitoring',watched[\s\S]*'Shepherded to ready for review',toReady[\s\S]*'Landed',landed[\s\S]*'Stalled now',stalled/);
  assert.match(app,/\$\{shepherdTiles\(p\)\}\$\{nudgeBoard\(m,p\)\}/);
 });
 
@@ -158,4 +161,20 @@ test('the dashboard shows AGI for PRs: PRs opened since counting began that reac
   assert.match(app,/const auto=prs\.filter\(pr=>reached\(pr\)&&!touched\(pr\)\)\.length/);
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/setInterval\(\(\)=>void readChatTouches\(\),600000\)/,'chat steps are read every ten minutes');
+});
+
+test('the Next column follows Shepherd: a step is yours only when it hands it to you, and its own repairs and review asks show no button',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/function shepherdNext\(pr,n\)\{[\s\S]{0,200}if\(!e\|\|e\.done\|\|needsYou\(pr\)\|\|\(n\.owner!=='You'&&n\.action!=='request-review'\)\)return n;[\s\S]{0,300}return \{\.\.\.n,action:null,shepherd:true,owner:wait\?name:'warpspeed'/);
+ assert.match(app,/if\(!run\)return shepherdNext\(pr,nextAction\(pr\)\);/);
+ assert.match(app,/const n=shepherdNext\(pr,nextAction\(pr\)\);\n if\(n\.action==='repair'/,'the live caption offers the same step');
+});
+
+test('a mergeable UNKNOWN read while GitHub recomputes keeps the readiness and verdict recorded for the head',async()=>{
+ const {currentReadiness,currentAgentNext,agentStateKey}=await import('../public/pr-status.js');
+ const pr={state:'OPEN',headRefOid:'abc',mergeable:'MERGEABLE',statusCheckRollup:[]};const key=agentStateKey(pr);
+ const live={...pr,mergeable:'UNKNOWN',readiness:{head:'abc',key,state:'handoff'},agentNext:{head:'abc',key,next:'wait-review'}};
+ assert.equal(currentReadiness(live)?.state,'handoff');
+ assert.equal(currentAgentNext(live)?.next,'wait-review');
+ assert.equal(currentReadiness({...live,mergeable:'CONFLICTING'}),null,'a real change still drops it');
 });

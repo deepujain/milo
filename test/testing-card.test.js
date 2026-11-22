@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';import {writeFileSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {testingCard} from '../lib/testing-card.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
+import {testingComment} from '../lib/testing.js';
 
 const transcript=['## A. Rebuild a name that is not registered','$ nemoclaw nope rebuild --yes','Sandbox \'nope\' does not exist.','[exit=1]','$ # registry unchanged','plain <output> & more',''].join('\n');
 
@@ -43,4 +44,18 @@ test('a page screenshot sits in the card with the same header, framed in the sid
  const out=execFileSync(process.execPath,[new URL('../scripts/testing-card.js',import.meta.url).pathname,'--side','after','--verdict','Kept: yes',file],{encoding:'utf8'});
  assert.match(out,/<figure class="shot good"><img src="data:image\/png;base64,iVBORw==" alt="Update status">/);
  assert.match(out,/<div class="b good">Kept: yes<\/div>/);
+});
+
+test('a page screenshot shows at its CSS size, never stretched to the card, and the comment reads whole without pictures',()=>{
+ const t='![Guide](g.png)',png=Buffer.alloc(24);png.writeUInt32BE(0x89504e47,0);png.write('IHDR',12,'latin1');png.writeUInt32BE(1080,16);png.writeUInt32BE(400,20);
+ assert.match(testingCard({transcript:t,image:()=>({src:'g.png',width:1080})}),/<img src="g\.png" alt="Guide" style="width:540px">/,'a 2x shot shows at half its pixels');
+ assert.match(testingCard({transcript:t}),/<img src="g\.png" alt="Guide">/);
+ assert.match(testingCard({transcript:''}),/\.shot img\{display:block;max-width:100%;height:auto\}/,'never enlarged past its size');
+ const dir=mkdtempSync(join(tmpdir(),'card-')),file=join(dir,'t.txt');writeFileSync(file,t);writeFileSync(join(dir,'g.png'),png);
+ assert.match(execFileSync(process.execPath,[new URL('../scripts/testing-card.js',import.meta.url).pathname,file],{encoding:'utf8'}),/style="width:540px"/);
+ const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
+ const p=commandPrompt(commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1']},[{id:'a',name:'A',repo:'owner/a'}],'',known),'/ws',{testingDir:'/d'});
+ assert.match(p,/1100px-wide viewport and deviceScaleFactor 2/);
+ assert.match(p,/never mention pictures, screenshots, images or attachments, and never say anything will follow/);
+ assert.equal(testingComment('> I ran it — twice.\n>\n> Before (base of this PR): failed.'),'I ran it, twice.\n\nBefore (base of this PR): failed.');
 });

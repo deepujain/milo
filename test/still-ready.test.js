@@ -6,7 +6,7 @@ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
 test('the Ready for review box counts only PRs still open, out of draft and not stalled',()=>{
  assert.match(app,/const stillReady=p=>p\.state==='OPEN'&&!p\.isDraft&&state\.monitor\?\.prs\?\.\[p\.id\]\?\.state!=='stalled';/);
- assert.match(app,/const isReady=p=>!p\.isDraft&&READY_LABELS\.has\(nextAction\(p\)\.label\)&&stillReady\(p\);/);
+ assert.match(app,/const isReadyNow=p=>!p\.isDraft&&READY_LABELS\.has\(nextAction\(p\)\.label\)&&stillReady\(p\);/);
 });
 
 test('a failure the Goal traced to the base branch reads as failing there too, in amber, not red',()=>{

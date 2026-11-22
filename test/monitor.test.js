@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {reviewNoteHeld} from '../lib/monitor.js';
 import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
@@ -298,4 +299,15 @@ test('a project paused on the Shepherd page is skipped by every Shepherd read un
  assert.match(server,/held=pr=>paused\.some\(q=>inProject\(pr,q\)\);\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
  assert.match(app,/projectSelect\('nudge-project'\)\+shepherdPause\(\)/,'the pause sits beside the project picker');
  assert.match(app,/await api\('\/api\/monitor',\{pause:t\.dataset\.id,paused:want\}\);await load\(\);\n   if\(shepherdPaused\(q\)!==want\)toast\('The local server is older than this page/,'a server that ignores the pause says so instead of looking like it worked');
+});
+
+test('Shepherd posts its review note once per head, two days apart, and again only after a person answers',()=>{
+ const head='6362c63'.padEnd(40,'0'),now=Date.parse('2026-11-20T16:54:00Z'),pr={headRefOid:head,author:{login:'me'},reviews:[],comments:[]};
+ const pings=[{at:'2026-11-17T03:44:07Z',head,kind:'review'}];
+ assert.equal(reviewNoteHeld({pr,entry:{},now}),'');
+ assert.match(reviewNoteHeld({pr,entry:{pings},now}),/already asked the reviewers on 6362c63/);
+ assert.match(reviewNoteHeld({pr:{...pr,headRefOid:'a'.repeat(40)},entry:{pings:[{at:'2026-11-20T10:00:00Z',head}]},now}),/next note waits two days/);
+ assert.equal(reviewNoteHeld({pr:{...pr,headRefOid:'a'.repeat(40)},entry:{pings},now}),'');
+ const answered={...pr,comments:[{author:{login:'maint'},createdAt:'2026-11-18T00:00:00Z'}]};
+ assert.equal(reviewNoteHeld({pr:answered,entry:{pings},now}),'');
 });

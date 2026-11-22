@@ -163,10 +163,14 @@ export function agentStateKey(pr){
  return [pr.headRefOid||'',pr.isDraft?1:0,pr.reviewDecision||'',pr.mergeable||'',ci.failed,ci.pending,ci.approvalRequired?1:0].join('|');
 }
 // CI that was running when the step was judged and has since finished without a new failure keeps the step.
+// GitHub reports mergeable UNKNOWN for a while after the PR or its base moves, before it has computed it again, so a key read
+// then still matches the one recorded with the computed value.
+const MERGEABLE=3;
+const keyNow=(pr,recorded)=>{const is=agentStateKey(pr).split('|');if(is[MERGEABLE]==='UNKNOWN'){const was=String(recorded||'').split('|');if(was.length===is.length)is[MERGEABLE]=was[MERGEABLE];}return is.join('|');};
 export function currentAgentNext(pr){
  const a=pr?.agentNext;
  if(!a||a.head!==pr.headRefOid)return null;
- const now=agentStateKey(pr);if(a.key===now)return a;
+ const now=keyNow(pr,a.key);if(a.key===now)return a;
  const was=String(a.key||'').split('|'),is=now.split('|'),PENDING=5;
  const same=was.length===is.length&&was.every((v,i)=>i===PENDING||v===is[i]);
  return same&&Number(is[PENDING])<Number(was[PENDING])?a:null;
@@ -241,7 +245,7 @@ const READINESS_STEPS={
    // Checks that did run and failed come first: the approval only lets the rest start.
    const ran=[...new Set(latestChecks(pr?.statusCheckRollup).filter(c=>['FAILURE','ERROR','TIMED_OUT','CANCELLED'].includes(c.conclusion||c.state||'')).map(c=>c.name||c.context||''))];
    if(held.length&&ran.length)return {owner:'You',label:`${ran.length===1?`${ran[0]} failed`:`${ran.length} checks failed`}`,detail:`${ran.join(', ')} failed on this head. ${held.join(', ')} also wait for a maintainer to approve the workflow runs for this fork.`,action:null};
-   return held.length?{owner:'Maintainer',label:'CI awaits approval',detail:`CI has not started: GitHub holds ${held.join(', ')} until a maintainer approves the workflow runs for this fork.`,action:null,approval:true}
+   return held.length?{owner:'Maintainer',label:'CI awaits approval',detail:`${held.length===1?`${held[0]} waits`:`${held.length} workflows wait`} for a maintainer to approve running them on this fork.`,held,action:null,approval:true}
     :{owner:'CI',label:'CI not started',detail:`${why} on this head. CI may wait on a workflow approval or a rerun; Warp Speed reads it once it starts.`,action:'status'};}
   return null;},
 };
@@ -252,7 +256,7 @@ const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
 export function currentReadiness(pr){
  const r=pr?.readiness;
  if(!r||r.head!==pr.headRefOid)return null;
- if(r.key===agentStateKey(pr))return r;
+ if(r.key===keyNow(pr,r.key))return r;
  return r.state==='blocked'&&pr.mergeable!=='CONFLICTING'&&(HEAD_BLOCKERS.has(r.gate)||String(r.gate||'').startsWith('gate:'))?r:null;
 }
 

@@ -381,7 +381,19 @@ test('a review gate that crashed is rerun by Repair once without an agent round,
  const d=goalDecision({entry:ready,pr:green,round:1,now,gates:[crashed]});
  assert.deepEqual(d.rerun,[{id:'42',name:'PR Advisor after CI'}]);assert.match(d.reason,/crashed on abc1234 before judging it/);
  const again=goalDecision({entry:ready,pr:green,round:2,now,gates:[crashed],rounds:[{signature:d.signature,head:green.headRefOid}]});
- assert.equal(again.stop,'blocked');assert.match(again.reason,/crashed again on abc1234 after Warp Speed reran/);
+ assert.equal(again.stop,'blocked');assert.match(again.reason,/crashed on abc1234 every time Warp Speed reran it/);
+});
+
+test('a crashed review gate is rerun again at most every 2 hours, up to 3 reruns on a head, before it is handed back',()=>{
+ const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:00:00Z'}]),t0=Date.parse('2026-10-18T10:30:00Z'),h=3600000;
+ const crashed={name:'PR Advisor after CI PR #1 abc1234',status:'completed',conclusion:'failure',url:'https://github.com/o/r/actions/runs/42',incomplete:true,jobs:{failedNames:['Specialist / Customer value and behavior']}};
+ const first=goalDecision({entry:ready,pr:green,round:1,now:t0,gates:[crashed]});
+ const tried=at=>({signature:first.signature,head:green.headRefOid,retryKeys:first.retryKeys,at:new Date(at).toISOString()});
+ const soon=goalDecision({entry:ready,pr:green,round:2,now:t0+h,gates:[crashed],rounds:[tried(t0)]});
+ assert.equal(soon.wait,true);assert.match(soon.reason,/rerun at most every 2 hours, next at 12:30 UTC/);
+ assert.deepEqual(goalDecision({entry:ready,pr:green,round:2,now:t0+2*h,gates:[crashed],rounds:[tried(t0)]}).rerun,first.rerun,'a later Goal reruns it once the gap has passed');
+ const done=goalDecision({entry:ready,pr:green,round:4,now:t0+9*h,gates:[crashed],rounds:[tried(t0),tried(t0+2*h),tried(t0+4*h)]});
+ assert.equal(done.stop,'blocked');assert.match(done.reason,/3 reruns over 4 hours.*ask its maintainers/);
 });
 
 test('the dispatched E2E runs beside CodeRabbit: a pending review does not hold the dispatch, but it is waited for before ready',()=>{

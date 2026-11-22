@@ -113,6 +113,11 @@ test('RFR requires a terminal CodeRabbit receipt on the final head, including pa
  assert.equal(goalDecision({pr:p,entry:{next:'wait-review'},round:2,max:12,rounds:asked,now:Date.parse('2026-10-24T10:10:00Z')}).wait,true);
  const late=goalDecision({pr:p,entry:{next:'wait-review'},round:2,max:12,rounds:asked,now:Date.parse('2026-10-24T10:31:00Z')});
  assert.equal(late.stop,'blocked');assert.match(late.reason,/asked to review and has not after 30 minutes/);
+ const earlierHead=[{signature:'ask CodeRabbit to review 0ld0ld0',ended:'2026-10-24T10:00:00Z'}];
+ const spaced=goalDecision({pr:p,entry:{next:'wait-review'},round:3,max:12,rounds:earlierHead,now:Date.parse('2026-10-24T11:00:00Z')});
+ assert.equal(spaced.wait,true,'a new head waits two hours from the last CodeRabbit ask before asking again');
+ assert.match(spaced.reason,/last asked for a review 60 minutes ago/);
+ assert.equal(goalDecision({pr:p,entry:{next:'wait-review'},round:3,max:12,past:earlierHead,now:Date.parse('2026-10-24T12:01:00Z')}).resume,true);
  const current={...old,commit:{oid:head}};
  assert.equal(goalDecision({pr:{...p,reviews:[current],statusCheckRollup:[rabbit,{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'}]},entry:{next:'wait-review'},round:1}).stop,'rfr');
  assert.equal(codeRabbitReceipt({...p,comments:[],statusCheckRollup:[{...rabbit,description:'Reviews paused'}]}).ok,false);
@@ -158,7 +163,7 @@ test('a crashed specialist workflow retries the whole artifact set once per run 
  const renamed={...gate,name:`PR Advisor after CI PR #7 head ${head} base new gate true`,url:'https://github.com/o/r/actions/runs/42/attempts/3'};
  const again=goalDecision({pr:p,entry,round:1,rounds,gates:[renamed]});
  assert.equal(again.rerun,undefined,'display name and attempt changes do not buy another retry');
- assert.equal(again.stop,'blocked');
+ assert.equal(again.wait,true,'the next rerun waits for its spacing');
  assert.equal(goalDecision({pr:p,entry,round:1,rounds,gates:[{...gate,url:'https://github.com/o/r/actions/runs/43'}]}).rerun.length,1,'a new workflow run has its own budget');
  assert.equal(goalDecision({pr:{...p,headRefOid:'b'.repeat(40)},entry,round:1,rounds,gates:[gate]}).rerun.length,1,'a changed head can be evaluated');
  const ordinary=goalDecision({pr:p,entry,round:1,gates:[{...gate,specialists:undefined}]});

@@ -42,9 +42,9 @@ test('every reviewer request goes through the gate and the one recommendation he
 
 test('Shepherd asks reviewers only on a ready PR, while a workflow approval ask still goes out', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/const held=approval\?'':reviewGate\(pr\);if\(held\)\{monitorLog/);
+  assert.match(server,/const held=approval\?'':reviewGate\(pr\)\|\|reviewNoteHeld\(\{pr,entry:e\}\);if\(held\)\{monitorLog/);
   assert.match(server,/const comment=approval\?reviewPingComment\(\{pr,kind:'approval'\}\)/,'an approval ask uses the fixed note, not free text');
-  assert.match(server,/p\.head===pr\.headRefOid&&p\.kind==='approval'\)\)\{e\.waitKey=cls\.key;/,'once per head');
+  assert.match(server,/p\.kind==='approval'&&\(p\.head===pr\.headRefOid\|\|Date\.now\(\)-\(Date\.parse\(p\.at\)\|\|0\)<REVIEW_PING_AFTER_MS\)\)\)\{e\.waitKey=cls\.key;/,'once per head, and two days apart across heads');
   assert.match(server,/if\(ask\.kind!=='approval'&&reviewGate\(live\)\)return;/);
 });
 

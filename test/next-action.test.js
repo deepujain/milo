@@ -213,11 +213,13 @@ test('E2E coverage a Repair on this head found it cannot give is a question for 
  assert.equal(asked.owner,'Reviewers');assert.match(asked.detail,/rsliter, prekshivyas are asked to review/);
 });
 
-test('CI that never started says so, and names the runs GitHub holds for approval',()=>{
+test('CI that never started says so, and counts the runs GitHub holds for approval',()=>{
  const pr={state:'OPEN',headRefOid:'h',isDraft:false,statusCheckRollup:[]};
  pr.readiness={state:'blocked',gate:'checks:ci',detail:'Tests: CI required not reported',rows:[{id:'checks:ci',kind:'checks',state:'missing'}],head:'h',key:agentStateKey(pr),at:'2026-11-17T00:00:00Z'};
  assert.equal(nextAction(pr).label,'CI not started');
  const held=nextAction({...pr,parkedRuns:{head:'h',ids:[],names:[],approval:['CI','Nix']}});
  assert.deepEqual([held.owner,held.label],['Maintainer','CI awaits approval']);
- assert.match(held.detail,/GitHub holds CI, Nix until a maintainer approves/);
+ assert.equal(held.detail,'2 workflows wait for a maintainer to approve running them on this fork.');
+ assert.deepEqual(held.held,['CI','Nix']);
+ assert.match(nextAction({...pr,parkedRuns:{head:'h',ids:[],names:[],approval:['CI']}}).detail,/^CI waits for a maintainer/);
 });
