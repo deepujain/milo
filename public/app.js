@@ -3925,9 +3925,10 @@ function factoryPage(){
  if(!loaded)return loadingBlock('Loading Tokenomics…');
  const accountQuota=factoryData('/api/quota')?.data;
  const p=project(),money=true,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
- const head=pageHeader('Tokenomics',`How well Warp Speed carries PRs to ready for review: speed, rounds, reverts${money?', spend':''}. Then improve it: replay rounds on other models, apply fixes, tune the settings.`,projectSelect('factory-project'));
- const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div>`;
- if(!m?.data)return head+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'));
+ const head=pageHeader('Tokenomics','Account usage and the cost of getting PRs ready for review.');
+ const accounts=providerBudgetCards(accountQuota);
+ const days=`<section class="project-tokenomics" aria-label="Project metrics"><header class="project-tokenomics-head"><h2>Project metrics</h2><div class="toolbar">${projectSelect('factory-project')}${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div></header>`;
+ if(!m?.data)return head+accounts+days+(m?.error?`<p class="hint pad">${esc(m.error)}</p>`:loadingBlock('Reading runs…'))+'</section>';
  /* A change against the period before shows only when that period is comparable: five PRs or more, worked in Goal
     rounds. Runs from before Goal rounds existed measure something else, and a handful of PRs is noise. */
  const {totals:t,weeks,prs}=m.data,pv=m.data.previous,prev=pv?.prs>=5&&pv.agentRounds>0?pv:null;
@@ -4050,8 +4051,8 @@ function factoryPage(){
  </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
- return `${head}${days}<div class="fx-page">${providerBudgetCards(accountQuota)}${usageCards?`<div class="fx-grid is-three">${usageCards}</div>`:''}<div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${usageTrend}${trialCard}${qualityCard}${lanesCard}</div>
- ${scorers}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
+ return `${head}${accounts}${days}<div class="fx-page">${usageCards?`<div class="fx-grid is-three">${usageCards}</div>`:''}<div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${usageTrend}${trialCard}${qualityCard}${lanesCard}</div>
+ ${scorers}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div></section>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
  const expanded=expandedRuns.has(id)||status==='running',inner=`<span class="timeline-icon tone-${tone}">${icon(ic)}</span><span class="timeline-title"><strong>${esc(title)}</strong><small>${sub}</small></span>${badge(label,tone)}`;

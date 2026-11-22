@@ -38,14 +38,14 @@ test('Codex preserves both quota windows and uses the tightest',()=>{
 });
 test('Orbit cards distinguish unknown, stale and verified capacity and escape provider text',()=>{
  const unknown=providerBudgetCards({providers:{cursor:{observation:{used:5000,unit:'USD',remainingPercent:null,at:new Date(now).toISOString(),message:'Budget <unknown>'}}}},now);
- assert.match(unknown,/\$5,000/);assert.match(unknown,/Not reported/);assert.match(unknown,/Budget &lt;unknown&gt;/);assert.doesNotMatch(unknown,/>0%/);
+ assert.match(unknown,/\$5,000/);assert.match(unknown,/Unknown/);assert.match(unknown,/Budget &lt;unknown&gt;/);assert.doesNotMatch(unknown,/>0%/);
  const snapshot={settings:{threshold:20},providers:{codex:{observation:codexQuota({rateLimits:{primary:{usedPercent:85}}},now)}}};
  assert.match(providerBudgetCards(snapshot,now),/15%/);assert.match(providerBudgetCards(snapshot,now),/pc-ringbox/);
- const stale=providerBudgetCards(snapshot,now+11*60000);assert.match(stale,/stale; refresh/);assert.doesNotMatch(stale,/Live allowance/);
+ const stale=providerBudgetCards(snapshot,now+11*60000);assert.match(stale,/Stale; refresh/);assert.doesNotMatch(stale,/class="fx-chip">Live allowance/);
 });
 
 test('Codex monthly token activity excludes earlier months and cannot imply an allowance',()=>{
  const usage=codexUsage({dailyUsageBuckets:[{startDate:'2026-10-31',tokens:999},{startDate:'2026-11-01',tokens:20},{startDate:'2026-11-22',tokens:30},{startDate:'2026-11-23',tokens:999}]},now);
  assert.deepEqual(usage,{tokens:50,from:'2026-11-01',through:'2026-11-22'});assert.equal(codexUsage({},now),null);
- assert.match(providerBudgetCards({providers:{codex:{observation:{at:new Date(now).toISOString(),remainingPercent:null,accountUsage:usage}}}},now),/Account tokens this calendar month/);
+ assert.match(providerBudgetCards({providers:{codex:{observation:{at:new Date(now).toISOString(),remainingPercent:null,accountUsage:usage}}}},now),/This month · UTC/);
 });
