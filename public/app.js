@@ -6593,8 +6593,9 @@ function prColumns(pr,gid,order){
  // A verdict on this head that the last round's ending no longer matches is explained from the head.
  const stale=hs&&(hs.verdict.kind==='pass'||PASSED_END.has(run.goal?.end?.kind)||run.goal?.end?.head!==pr.headRefOid);
  const end=live||stale?null:run.goal?.end,why=end?.reason||(hs&&hs.verdict.kind!=='pass'?headWhy(hs):'')||(run.status==='failed'?run.error:'');
- const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
  const nx=prNext(pr),working=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&runCoversPR(r,pr)),wait=!working&&upstreamWait(pr,state.monitor?.prs?.[pr.id]);
+ const refs=end?.dependsOn?.length?end.dependsOn.map(number=>({repo:pr.repo,number})):wait?.refs||[];
+ const deps=refs.map(ref=>`<a href="https://github.com/${esc(ref.repo)}/pull/${esc(ref.number)}" target="_blank" rel="noopener noreferrer" title="The upstream fix this PR is waiting for.">${ref.repo===pr.repo?'':esc(ref.repo)}#${esc(ref.number)} ${icon('external')}</a>`).join(' and ');
  const failed=failingChecks(pr);
  const next=working?failed.length?esc(`${plural(failed.length,'check')} failed on published head`):f?esc(clipText(stationStatus(f),140)):'' :wait?deps?`Waiting for ${deps} to land`:esc(clipText(wait.reason.split(/\.\s/)[0],140)):deps?`Next round when ${deps} lands`:why?esc(clipText(why,70)):'';
  // The station is the one the status is about: the first that failed, else where the journey stands.
