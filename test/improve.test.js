@@ -61,5 +61,5 @@ test('a PR closed for its approach teaches the adapter first, a superseded one t
  assert.doesNotMatch(selfImprovePrompt('/d',{url:'u',number:9,state:'MERGED'},'/ws'),/closed-approach finding/);
  const [first]=autoFixes([{kind:'stalemate',fix:'project',problem:'p',proposal:'q',savesMins:40},{kind:'closed-approach',fix:'project',problem:'Worked around another component',proposal:'Fix at the owner',savesMins:0}]);
  assert.equal(first.problem,'Worked around another component','kept with no minutes estimated, and applied first');
- assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/for\(const project of store\.state\.projects\.filter\(p=>!p\.contributionPaused\)\)\{[\s\S]{0,120}if\(!project\.branchOf&&cfg\.memory/);
+ assert.match(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/for\(const project of orderQuotaProjects\(store\.state\.projects,store\.state\.settings\)\.filter\(p=>!p\.contributionPaused&&!projectAutomationHeld\(p\)\)\)\{[\s\S]{0,120}if\(!project\.branchOf&&cfg\.memory/);
 });

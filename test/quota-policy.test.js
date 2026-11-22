@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
+import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,nextQuotaMonth,updateQuotaSettings,orderQuotaProjects} from '../public/quota-policy.js';
+import {codexQuota,readCodexQuota} from '../lib/provider-quota.js';
+import {agentHealth} from '../public/agent-health.js';
+import {lookCap} from '../lib/monitor.js';
+
+const now=new Date(2026,10,22,8).getTime(),at=new Date(now).toISOString();
+const classic={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw'},v1={id:'nvidia--nemoclaw--v1',repo:'NVIDIA/NemoClaw'},rea={id:'morluto--rea',repo:'morluto/rea'};
+const low=()=>({settings:{},quotaBudget:{codex:{observation:{at,remainingPercent:15}}},runs:[],monitor:{pausedProjects:['pytorch--pytorch']}});
+test('both NemoClaw lines receive default priority; a single-line override stays exact',()=>{
+ assert.equal(quotaSettings().threshold,20);
+ for(const p of [classic,v1])assert.equal(quotaPriority(p),true);
+ assert.equal(quotaPriority(rea),false);
+ assert.equal(quotaPriority(v1,{quotaProtection:{priorityProjects:[classic.id]}}),false);
+ assert.deepEqual(orderQuotaProjects([rea,v1,classic]).map(p=>p.id),[v1.id,classic.id,rea.id]);
+});
+test('low allowance blocks every nonpriority scope, including mixed and unscoped work',()=>{
+ const s=low();
+ assert.equal(quotaBlock(s,[classic,v1],'codex',now),null);
+ assert.match(quotaBlock(s,[rea],'codex',now).message,/only priority/);
+ assert.ok(quotaBlock(s,[classic,rea],'codex',now));
+ assert.ok(quotaBlock(s,[],'codex',now));
+ assert.equal(quotaBlock(s,[rea],'cursor',now),null,'provider accounts are independent');
+ assert.deepEqual(s.monitor.pausedProjects,['pytorch--pytorch']);
+});
+test('unknown, stale and reset provider windows are never interpreted as low quota',()=>{
+ for(const observation of [{at,remainingPercent:null},{at:new Date(now-11*60000).toISOString(),remainingPercent:0},{at,remainingPercent:10,resetsAt:new Date(now-1).toISOString()}]){
+  assert.equal(quotaProtection({settings:{},quotaBudget:{codex:{observation}}},'codex',now).active,false);
+ }
+});
+test('persisted holds survive restart and expire at the calendar-month boundary',()=>{
+ const until=nextQuotaMonth(now),s=low();s.quotaBudget.codex.hold={until,reason:'Low quota',source:'provider'};
+ assert.equal(new Date(until).getDate(),1);assert.equal(new Date(until).getMonth(),11);
+ const reopened=JSON.parse(JSON.stringify(s));
+ assert.equal(quotaProtection(reopened,'codex',now+20*60000).active,true,'hold survives a stale reading');
+ assert.equal(quotaProtection(reopened,'codex',Date.parse(until)).active,false);
+ assert.deepEqual(reopened.monitor.pausedProjects,['pytorch--pytorch']);
+ const december=new Date(2026,11,22).getTime();assert.equal(new Date(nextQuotaMonth(december)).getFullYear(),2027);
+});
+test('manual protection and settings validation preserve other providers and manual project pauses',()=>{
+ const q=updateQuotaSettings({}, {conserve:true,priorityProjects:[v1.id],threshold:25},[classic.id,v1.id,rea.id],'codex',now);
+ const state={settings:{quotaProtection:q},monitor:{pausedProjects:['pytorch--pytorch']}};
+ assert.equal(quotaProtection(state,'codex',now).active,true);
+ assert.equal(quotaProtection(state,'cursor',now).active,false);
+ assert.deepEqual(q.priorityProjects,[v1.id]);
+ assert.throws(()=>updateQuotaSettings({}, {threshold:0},[],'codex'),/1 to 99/);
+ assert.throws(()=>updateQuotaSettings({}, {priorityProjects:['not-real']},[],'codex'),/existing/);
+ assert.equal(quotaProtection({settings:{quotaProtection:{enabled:false}},quotaBudget:low().quotaBudget},'codex',now).active,false);
+});
+test('monthly exhaustion holds only its provider and stops counting after the next month',()=>{
+ const run={agent:'cursor',finishedAt:at,error:"You've reached your monthly usage limit"},s={settings:{},runs:[run]};
+ assert.equal(quotaProtection(s,'cursor',now).active,true);
+ assert.equal(quotaProtection(s,'codex',now).active,false);
+ const reset=Date.parse(nextQuotaMonth(now));
+ assert.equal(quotaProtection(s,'cursor',reset).active,false);
+ assert.equal(agentHealth([run],'cursor',reset),null);
+});
+test('Codex normalizer uses the tightest live account window and preserves unknown',()=>{
+ assert.equal(codexQuota({rateLimits:{primary:{usedPercent:80,windowDurationMins:300,resetsAt:now/1000+3600},secondary:{usedPercent:92,windowDurationMins:10080}}},now).remainingPercent,8);
+ assert.equal(codexQuota({rateLimitsByLimitId:{codex:{primary:{usedPercent:25}}}},now).remainingPercent,75);
+ assert.equal(codexQuota({rateLimits:{primary:{usedPercent:100,resetsAt:now/1000-1}}},now).remainingPercent,null);
+ assert.equal(codexQuota({},now).remainingPercent,null);
+});
+test('quota RPC performs only initialization, rate-limit and usage reads, never a thread or turn',async()=>{
+ const methods=[];
+ const spawnProcess=(bin,args)=>{
+  assert.equal(bin,'fixture-codex');assert.deepEqual(args,['app-server']);
+  const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>{child.emit('close',0);};
+  child.stdin.on('data',raw=>{for(const line of raw.toString().trim().split('\n')){const m=JSON.parse(line);methods.push(m.method);
+   if(m.method==='initialize')queueMicrotask(()=>child.stdout.write(JSON.stringify({id:0,result:{}})+'\n'));
+   if(m.method==='account/usage/read')queueMicrotask(()=>child.stdout.write(JSON.stringify({id:2,result:{dailyUsageBuckets:[]}})+'\n'));
+   if(m.method==='account/rateLimits/read')queueMicrotask(()=>child.stdout.write(JSON.stringify({id:1,result:{rateLimits:{primary:{usedPercent:82}}}})+'\n'));
+  }});return child;
+ };
+ const r=await readCodexQuota({runtime:async()=>({binary:'fixture-codex',env:{}}),spawnProcess,timeout:1000});
+ assert.equal(r.remainingPercent,18);
+ assert.deepEqual(methods,['initialize','initialized','account/rateLimits/read','account/usage/read']);
+});
+test('Shepherd diagnosis limits are isolated by provider/model context',()=>{
+ const looks=Array.from({length:8},()=>({at,head:'h',key:'k',context:'cursor:claude'}));
+ assert.match(lookCap({looks},'h',now,'k','cursor:claude'),/8 times/);
+ assert.equal(lookCap({looks},'h',now,'k','codex:gpt-6.2-sol'),'');
+});

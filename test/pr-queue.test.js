@@ -6,6 +6,13 @@ import {bulkStep,agentStateKey} from '../public/pr-status.js';
 const projects=[{id:'a',repo:'o/a'},{id:'b',repo:'o/b'}];
 const pr=(id,repo,extra={})=>({id,number:Number(id.slice(1)),repo,state:'OPEN',...extra});
 
+test('a budget-held serial item does not prevent an eligible priority item from starting',async()=>{
+ const queue={serial:true,items:[{prId:'held',command:'goal',status:'queued'},{prId:'priority',command:'goal',status:'queued'}]};
+ const calls=[];let stopped=false;
+ await drainQueue(queue,{held:i=>i.prId==='held',start:async i=>{calls.push(i.prId);return {id:'run'};},post:async()=>{},finished:()=>true,full:()=>false,save(){},wait:async()=>{stopped=true;},stopping:()=>stopped});
+ assert.deepEqual(calls,['priority']);assert.equal(queue.items[0].status,'queued');
+});
+
 test('a PR queue plans one Repair or Goal per open tracked PR and skips watched or busy ones',()=>{
  const prs=[pr('p1','o/a'),pr('p2','O/B'),pr('p3','o/a',{watch:true}),pr('p4','o/a'),pr('p5','o/x'),pr('p6','o/a',{state:'CLOSED'})];
  const runs=[{status:'running',prIds:['p4']}];

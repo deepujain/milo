@@ -13,22 +13,23 @@ test('local API: exact-head worker, sandbox selection, stale protection, persist
  const bin=join(temp,'bin'),workspace=join(temp,'repo');await mkdir(bin);await mkdir(workspace);
  const tool=`#!/usr/bin/env node
 import {basename,dirname,join} from 'node:path';
-import {mkdirSync,appendFileSync} from 'node:fs';
+import {mkdirSync,appendFileSync,existsSync} from 'node:fs';
 const name=basename(process.argv[1]),a=process.argv.slice(2);
 appendFileSync(process.env.CALL_LOG||join(dirname(process.argv[1]),'..','calls.jsonl'),JSON.stringify({name,args:a,envKeys:Object.keys(process.env)})+'\\n');
 if(name==='cursor-agent'){
+ if(existsSync(join(dirname(process.argv[1]),'quota'))){console.error("ActionRequiredError: You've reached your monthly usage limit Request higher limits to continue using Cursor");process.exit(1);}
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:'s1',model:'Fixture Opus'}));
  console.log(JSON.stringify({type:'assistant',message:{role:'assistant',content:[{type:'text',text:'Fixture report from Cursor.'}]}}));
  console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:'done'}));
  process.exit(0);
 }
 if(name==='gh') {
- if(a[1]==='rate_limit'){const r=Date.parse('2099-01-01T00:00:00Z')/1000;console.log(JSON.stringify({resources:{core:{limit:5000,remaining:5000,reset:r},graphql:{limit:5000,remaining:0,used:5000,reset:r}}}));process.exit(0);}
+ if(a[1]==='rate_limit'){const r=Date.parse('2099-01-01T00:00:00Z')/1000;console.log(JSON.stringify({resources:{core:{limit:5000,remaining:5000,reset:Math.floor(Date.now()/1000)+3600},graphql:{limit:5000,remaining:0,used:5000,reset:r}}}));process.exit(0);}
  if(a[1]==='graphql'){console.log(JSON.stringify({data:{rateLimit:{remaining:0,resetAt:'2099-01-01T00:00:00Z'}}}));process.exit(0);}
  if(a[0]==='pr'&&a[2]==='9'){console.error('GraphQL: API rate limit already exceeded');process.exit(1);}
  if(a[0]==='api') console.log(JSON.stringify({login:'fixture'}));
  else if(a[1]==='diff') console.log('diff --git a/example.js b/example.js');
- else console.log(JSON.stringify({number:Number(a[2]),title:'Fixture PR',url:'https://github.com/example/repo/pull/7',state:'OPEN',headRefOid:a[2]==='8'?'changed':'abc123',baseRefOid:'base456',baseRefName:'main',headRefName:'feature',body:'Example',statusCheckRollup:[]}));
+ else console.log(JSON.stringify({number:Number(a[2]),title:'Fixture PR',author:{login:'fixture'},url:'https://github.com/example/repo/pull/7',state:'OPEN',headRefOid:a[2]==='8'?'changed':'abc123',baseRefOid:'base456',baseRefName:'main',headRefName:'feature',body:'Example',statusCheckRollup:[]}));
 } else if(name==='git') {
  if(a.includes('get-url')) console.log('git@github.com:example/repo.git');
  if(a.includes('rev-parse')) console.log('abc123');
@@ -95,7 +96,26 @@ if(name==='gh') {
  assert.equal(run.status,'completed',run.error);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
  assert.equal(run.agent,'cursor');assert.equal(run.model,'claude-opus-5.5');assert.equal(run.agentModel,'Fixture Opus');
  }
- await request('/api/settings',{agent:'codex'});
+ await writeFile(join(bin,'quota'),'blocked');
+ const beforeNudge=(await request('/api/state')).data.runs.length;
+ await request('/api/monitor',{check:pr.id});
+ let diagnosed;
+ for(let i=0;i<300;i++){diagnosed=(await request('/api/state')).data.runs.find(r=>r.kind==='nudge'&&r.prId===pr.id);if(diagnosed?.finishedAt)break;await sleep(20);}
+ assert.equal(diagnosed?.status,'failed','quota is a failed diagnosis, never a completed ungrounded read: '+JSON.stringify((await request('/api/state')).data.monitor));
+ assert.match(diagnosed.error,/monthly usage limit/);
+ let afterNudge=(await request('/api/state')).data;
+ assert.equal(afterNudge.runs.length,beforeNudge+1,'a failed diagnosis starts no repair agent');
+ assert.match(afterNudge.monitor.error,/Cursor usage limit reached/);
+ await rm(join(bin,'quota'));
+ const switched=(await request('/api/settings',{agent:'codex'})).data;
+ assert.equal(switched.model,'claude-opus-5.5','Cursor choice is kept for switching back');
+ assert.equal(switched.codexModels.repair,'gpt-6.2-astra');
+ assert.equal(switched.codexModels.shepherd,'gpt-6.2-sol');
+ assert.equal((await request('/api/settings',{codexModels:{repair:'claude-opus-5.5'}})).status,400);
+ const custom=(await request('/api/settings',{codexModels:{repair:'gpt-6.2-sol'}})).data;
+ assert.equal(custom.codexModels.repair,'gpt-6.2-sol');
+ assert.equal(custom.codexModels.shepherd,'gpt-6.2-sol');
+
  const stale=(await request('/api/prs',{url:'https://github.com/example/repo/pull/8'})).data;
  const started=await request(`/api/prs/${stale.id}/run`,{action:'review'});
  let staleRun;
@@ -126,15 +146,27 @@ if(name==='gh') {
  assert.match(limited.data.error,/rate limit/);
  assert.equal((await request('/api/state')).data.syncStatus.retryAt,'2099-01-01T00:00:00.000Z');
  await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
+ const protectedSettings=(await request('/api/settings',{quotaProtection:{conserve:true,threshold:20}})).data;
+ assert.equal(protectedSettings.quotaProtection.priorityProjects.includes('nvidia--nemoclaw--v1'),true);
+ const guarded=await request(`/api/prs/${pr.id}/run`,{action:'fix'});
+ assert.equal(guarded.status,400,'direct repair admission is held before a worker starts');
+ assert.match(guarded.data.error,/Quota protection/);
+ const qstatus=(await request('/api/quota')).data;assert.equal(qstatus.active,true);
+ assert.equal(qstatus.settings.manual.codex.until.length>0,true);
+ assert.equal((await request('/api/settings',{quotaProtection:{threshold:101}})).status,400);
+ const unprotected=(await request('/api/settings',{quotaProtection:{enabled:false}})).data;
+ assert.equal(unprotected.quotaProtection.enabled,false);
+ assert.equal((await request('/api/quota')).data.active,false);
  const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
  assert.equal(calls.filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
  const workers=calls.filter(c=>c.name==='codex'&&c.args[0]==='exec');assert.equal(workers.length,3);
+ assert.deepEqual(workers.map(w=>w.args[w.args.indexOf('--model')+1]),['gpt-6.2-sol','gpt-6.2-sol','gpt-6.2-astra'],'review and repair models reach the real worker process argv');
  assert.ok(calls.some(c=>c.name==='codex'&&c.args[0]==='--version'),'the log header asks the agent its version');
 
 
  assert.ok(workers[0].args.includes('default_permissions="warpspeed-read"'));
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
- const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,2);
+ const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,3);
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
  assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
  assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');

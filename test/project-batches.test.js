@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {batchPlan,executeBatch,projectResult} from '../lib/project-batches.js';
 const projects=[{id:'a',repo:'o/a',name:'A'},{id:'b',repo:'o/b',name:'B',repairOnly:true},{id:'c',repo:'o/c',name:'C',contributionPaused:true}];
+test('quota holds pause batch items while allowing other projects to finish',async()=>{
+ const batch={status:'running',projects:[{projectId:'held',status:'queued'},{projectId:'priority',status:'queued'}]},started=[];
+ await executeBatch(batch,{start:async i=>{if(i.projectId==='held')throw Object.assign(Error('Quota protection'),{quotaHold:{until:'next month'}});started.push(i.projectId);return {id:'r',status:'completed',projectResult:{outcome:'completed',summary:'verified'}};},wait:async()=>{},save(){},stopping:()=>false});
+ assert.deepEqual(started,['priority']);assert.equal(batch.projects[0].status,'paused');assert.equal(batch.projects[1].status,'completed');assert.equal(batch.status,'paused');assert.equal(batch.finishedAt,undefined);
+});
 test('batch respects selected scope, paused and repair-only projects and write permissions',()=>{
  const repair=batchPlan({command:'repair'},projects,'');assert.deepEqual(repair.projects.map(p=>p.status),['queued','queued','skipped']);
  const launch=batchPlan({command:'launch',projectIds:['a','b'],next:false,publish:true},projects,'');assert.deepEqual(launch.projects.map(p=>p.status),['queued','skipped']);assert.equal(launch.next,false);assert.equal(launch.publish,true);

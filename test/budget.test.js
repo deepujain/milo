@@ -83,7 +83,7 @@ test('the server checks the day before a run starts and the limits before every 
  assert.match(server,/for\(const p of spec\.scope\)\{const over=await spendingLimit\(null,p\.repo\);if\(over\)throw busyError/);
  assert.equal((server.match(/if\(await spent\(\)\)return;\n\s+const release=await agentSlot\(run,stopped\);/g)||[]).length,2,'both kinds of Goal round');
  assert.equal((server.match(/if\(code!==0&&run\.spendStop&&await spent\(\)\)return;/g)||[]).length,2);
- assert.equal((server.match(/countTurn\(run,worker,m,child\);/g)||[]).length,3,'work turns, PR reviews and read-only turns');
+ assert.equal((server.match(/(?<!function )countTurn\(run,worker,m,child\)/g)||[]).length,3,'work turns, PR reviews and read-only turns');
 });
 
 test('the spend gauge reads the run against its limit, each turn\'s cost and the project\'s day',async()=>{

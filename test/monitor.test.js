@@ -296,7 +296,7 @@ test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox th
 test('a project paused on the Shepherd page is skipped by every Shepherd read until it is resumed',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(server,/if\(data\.pause\)\{[\s\S]*?if\(data\.paused===false\)s\.delete\(q\.id\);else s\.add\(q\.id\);m\.pausedProjects=\[\.\.\.s\];/);
- assert.match(server,/held=pr=>paused\.some\(q=>inProject\(pr,q\)\);\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
+ assert.match(server,/held=pr=>paused\.some\(q=>inProject\(pr,q\)\)\|\|Boolean\(quotaBlock[\s\S]*?;\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
  assert.match(app,/projectSelect\('nudge-project'\)\+shepherdPause\(\)/,'the pause sits beside the project picker');
  assert.match(app,/await api\('\/api\/monitor',\{pause:t\.dataset\.id,paused:want\}\);await load\(\);\n   if\(shepherdPaused\(q\)!==want\)toast\('The local server is older than this page/,'a server that ignores the pause says so instead of looking like it worked');
 });

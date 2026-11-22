@@ -1,5 +1,6 @@
 node_modules/
 .warpspeed/
+.ws-tmp/
 artifacts/
 .DS_Store
 

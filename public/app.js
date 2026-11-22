@@ -1,3 +1,6 @@
+import {providerBudgetCards} from './provider-budget.js';
+import {quotaSettings,quotaProtection,quotaBlock,quotaPriority} from './quota-policy.js';
+import {agentHealth} from './agent-health.js';
 import {modelRows,modelRow,modelShown} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
@@ -249,7 +252,7 @@ const PR_ACTIONS=['repair','testing','explain'];
 const DOCK_LABEL={testing:'Test'};
 const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
 const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
-const runState=run=>{const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
+const runState=run=>{if(run.quotaHold)return ['Budget paused','topaz'];const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
 
 const projectArtwork={
  'kubernetes-sigs/gateway-api':'https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg',
@@ -704,8 +707,17 @@ function shell(){
    ${musicButton(music,{still:reducedMotion()})}
    <span class="avatar" role="img" aria-label="${login?`Signed in to GitHub as ${esc(login)}`:'Not signed in to GitHub'}" title="${login?`Signed in to GitHub as ${esc(login)}`:'Not signed in to GitHub'}">${userInitials()?esc(userInitials()):icon('user')}</span>
   </div></div>${SPIDERS}</header>
- <main class="page page-${ui.page}" id="main">${pageBody()}</main>
+ <main class="page page-${ui.page}" id="main">${quotaBanner()}${agentFailureBanner()}${pageBody()}</main>
  <nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:${NAV.length}">${navItems('bottom-item')}</nav>`;
+}
+function quotaBanner(){
+ const h=quotaProtection(state,selectedAgent());if(!h.active)return '';
+ return `<div class="callout topaz" role="status">${icon('shield')}<div><strong>Quota protection: priority projects only</strong><p>${esc(h.reason)} Other projects have no new work or repairs until ${esc(new Date(h.until).toLocaleDateString())}.</p><button class="button small" data-do="nav" data-page="settings">Manage priorities</button></div></div>`;
+}
+function agentFailureBanner(){
+ const h=agentHealth(state.runs,selectedAgent());
+ if(!h)return '';
+ return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}</p><button type="button" class="button small" data-do="nav" data-page="settings">Open Settings</button></div></div>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
@@ -1015,7 +1027,7 @@ function projectCard(p){
  const count=p.observedAt?(p.openCount??open.length):null;
  const running=state.runs.some(r=>r.status==='running'&&runInProject(r,p));
  const health=projectHealth(p,state.prs);
- const tags=[p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health&&[health.label,health.kind==='fire'?'topaz':'muted',health.detail,health.kind==='fire'&&'flame'],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health&&[health.label,health.kind==='fire'?'topaz':'muted',health.detail,health.kind==='fire'&&'flame'],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(ui.hiddenProjects.has(p.id))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
@@ -1121,11 +1133,14 @@ function setupDialog(){
 }
 function profileCard(){
  const pr=state.profile||{},skip=(pr.skip||[]).length;
- return `<section class="panel"><header class="panel-head"><h3>You</h3><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></header><p class="hint pad">Agents commit and sign off as you. Saved on this machine; anything left blank comes from git and your GitHub sign-in.</p>
-  <div class="setting-row"><span><strong>${esc(pr.name||'From git config')}</strong><small>${esc(pr.email||'Name and email from git config')}</small></span></div>
-  <div class="setting-row"><span><strong>Checkout folder</strong><small>${esc(pr.checkouts?homePath(pr.checkouts):'Found automatically')}</small></span></div>
-  ${pr.searchRoots?.length?`<div class="setting-row"><span><strong>Also looks in</strong><small>${pr.searchRoots.map(r=>esc(homePath(r))).join('<br>')}</small></span></div>`:''}
-  ${skip?`<div class="setting-row"><span><strong>Hidden projects</strong><small>${plural(skip,'project')} left out at setup</small></span></div>`:''}
+ return `<section class="panel profile-panel"><header class="panel-head"><h3>You</h3><button type="button" class="button ghost small" data-do="setupOpen">${icon('sparkles')}Run setup again</button></header>
+  <dl class="settings-profile-grid">
+   <div><dt>Commit identity</dt><dd>${esc(pr.name||'From git config')}<small>${esc(pr.email||'Name and email from git config')}</small></dd></div>
+   <div><dt>Checkout folder</dt><dd>${esc(pr.checkouts?homePath(pr.checkouts):'Found automatically')}</dd></div>
+   ${pr.searchRoots?.length?`<div><dt>Also looks in</dt><dd>${pr.searchRoots.map(r=>esc(homePath(r))).join('<br>')}</dd></div>`:''}
+   ${skip?`<div><dt>Hidden projects</dt><dd>${plural(skip,'project')} left out at setup</dd></div>`:''}
+  </dl>
+  <p class="profile-note">Agents commit and sign off as you. Blank values use git and your GitHub sign-in.</p>
   </section>`;
 }
 function onboardingDialog(){
@@ -3885,7 +3900,7 @@ function monitorWorkspace(){
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
-  ${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}${rows.length?`<div class="mon-prs"><div class="mon-prs-bar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
+  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}${rows.length?`<div class="mon-prs"><div class="mon-prs-bar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
    return xs.length?`<section class="mon-section mon-${k}"><h4 title="${esc(meaning)}">${esc(title)} <span class="count">${xs.length}</span></h4><div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Restarts</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div></section>`:'';}).join('')}</div>`:'<p class="hint pad">No PRs yet; the first check runs shortly.</p>'}
 </section>`;
 }
@@ -3908,6 +3923,7 @@ function fxSchedules(p,panel){
 }
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading Tokenomics…');
+ const accountQuota=factoryData('/api/quota')?.data;
  const p=project(),money=true,q=p?`project=${encodeURIComponent(p.id)}`:'',m=factoryData(`/api/factory/metrics?${q}&days=${ui.factoryDays}`),f=factoryData(`/api/factory?${q}`);
  const head=pageHeader('Tokenomics',`How well Warp Speed carries PRs to ready for review: speed, rounds, reverts${money?', spend':''}. Then improve it: replay rounds on other models, apply fixes, tune the settings.`,projectSelect('factory-project'));
  const days=`<div class="toolbar">${segmented('factoryDays',[[7,'7 days'],[28,'28 days'],[90,'90 days']],ui.factoryDays)}</div>`;
@@ -4034,7 +4050,7 @@ function factoryPage(){
  </div></section>`:'';
  const cfg=f?.data;
  const file=cfg?`${panel('file','fx-file')}<header class="panel-head"><h3>Settings</h3><small>The rules every run follows · edit ${esc((cfg.sources||[]).join(' + ')||'factory/default.json')} to change them</small></header>${(cfg.errors||[]).length?`<ul class="fx-errors">${cfg.errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}${fxSettings(cfg.config||{},cfg.scorerNames||{})}</section>`:'';
- return `${head}${days}<div class="fx-page">${usageCards?`<div class="fx-grid is-three">${usageCards}</div>`:''}<div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${usageTrend}${trialCard}${qualityCard}${lanesCard}</div>
+ return `${head}${days}<div class="fx-page">${providerBudgetCards(accountQuota)}${usageCards?`<div class="fx-grid is-three">${usageCards}</div>`:''}<div class="fx-grid${money?'':' is-three'}">${readyCard}${timeCard}${roundsCard}${money?spendCard:''}${weeksCard}${usageTrend}${trialCard}${qualityCard}${lanesCard}</div>
  ${scorers}${memory}${bench}${panel('ledger')}<header class="panel-head"><h3>PR ledger</h3><small>Deeper colour means more ${money?'time, rounds or spend':'time or rounds'} · +n are reruns and E2E dispatches</small></header>${prs.length?`<div class="fx-scroll"><table class="fx-table"><thead><tr><th>PR</th><th>State</th><th>To ready</th><th>Repair rounds</th><th>Started by</th><th>Runs</th>${money?'<th>Spend</th>':''}</tr></thead><tbody>${prRows}</tbody></table></div>`:'<p class="hint pad">No PRs in this window.</p>'}</section>${compute}${file}</div>`;
 }
 function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop=''){
@@ -7135,7 +7151,7 @@ function cursorModels(){
 const modelLabel=id=>{if(!id)return '';const m=cursorModels().find(x=>x.id===id);if(!m)return id;const r=modelRow(m);return r.effort?`${r.name} ${r.effort}`:r.name;};
 function agentSummary(){
  const model=state.settings?.model||'';
- return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:`Codex · ${connections?.codex?.model||'Codex default model'} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
+ return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:`Codex · ${codexSelectedModel('default')} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
 }
 function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
 function modelPick(){
@@ -7169,11 +7185,11 @@ function agentSetupSteps(id,c){
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
  return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Cursor CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Cursor in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
-async function saveAgent(data){try{state.settings=await api('/api/settings',data);render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();toast(data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 /* The agent, its default model, and the model each stage starts on. Triage, Build and Repair have their own route in the
    shared factory file; the other stages use the default, and work that runs the product or pushes goes to Codex while
-   Cursor cannot. Codex runs every stage on its sign-in model, so the stage rows show only for Cursor. */
+   Cursor cannot. Codex keeps its own stage choices, separate from Cursor's factory routes. */
 function agentRows(){
  const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
  const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Cursor default';
@@ -7183,8 +7199,8 @@ function agentRows(){
  const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'];
  const head=[row('Agent','Runs reviews, repairs and commands. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Agent Warp Speed runs with">${choice('codex')}${choice('cursor')}</div>`),
   cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
-   :row('Model',`${esc(cx?.model||'Codex default')}, from your Codex sign-in. Reasoning effort applies to repairs; reviews keep the Codex default.`,themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
- if(!cursor)return head;
+   :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
+ if(!cursor)return codexAgentRows(head);
  const {featured,rest}=modelRows(cursorModels()),label=r=>r.effort?`${r.name} ${r.effort}`:r.name;
  const claude=/^claude-(opus|sonnet)-5-5-(low|medium|high|xhigh|max)$/,rank=r=>{const [,f,e]=claude.exec(r.id);return (f==='opus'?0:10)+['low','medium','high','xhigh','max'].indexOf(e);};
  const choices=[...[...featured,...rest].filter(r=>claude.test(r.id)).sort((a,b)=>rank(a)-rank(b)),...featured.filter(r=>!claude.test(r.id))];
@@ -7198,16 +7214,50 @@ function agentRows(){
   ['Testing and pushes',blocked?'Runs the product and pushes from this machine. Full access is off for Cursor on your team, so these run on Codex.':'Runs the product and pushes from this machine.',fixed(blocked?codex:base)]];
  return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
 }
+function codexSelectedModel(stage){
+ const saved=state.settings?.codexModels||{},recommended=connections.codex?.recommended||{};
+ return saved[stage]||saved.default||recommended[stage]||recommended.default||'gpt-6.2-sol';
+}
+function codexAgentRows(head){
+ const models=connections.codex?.models||[],recommended=connections.codex?.recommended||{};
+ const pick=stage=>themedPick({id:`codex-model-${stage}`,change:'codexStageModel',label:`Codex ${stage} model`,value:codexSelectedModel(stage),options:models.map(m=>({value:m.id,label:m.label+(recommended[stage]===m.id?' (recommended)':'')}))});
+ const row=(title,help,control)=>`<div class="setting-row"><span><strong>${title}</strong><small>${help}</small></span>${control}</div>`;
+ const stages=[['triage','Triage','Screens issues for ones worth a PR.'],['research','Research','Checks one issue before Build.'],['build','Build','Writes the change and tests.'],['repair','Repair','Fixes comments, conflicts and CI, including agents Shepherd starts.'],['review','Review','Reviews code and checks evidence.'],['shepherd','Shepherd','Reads stalled PRs and directs repair agents.'],['learn','Learn and Memory','Improves guidance from completed work.'],['testing','Testing and pushes','Runs the product and verifies changes.']];
+ return head+row('Default model','Used by commands without a stage-specific choice.',pick('default'))+`<div class="setting-group">${stages.map(([key,title,help])=>row(title,help,pick(key))).join('')}</div>`;
+}
+async function saveQuotaProtection(patch){
+ const list=document.querySelector('.quota-projects'),scroll=list?.scrollTop||0;
+ try{state.settings=await api('/api/settings',{quotaProtection:patch});render();const next=document.querySelector('.quota-projects');if(next)next.scrollTop=scroll;toast('Quota priorities saved.');}catch(e){toast(e.message,'error');render();}
+}
+function quotaSettingsPanel(){
+ const q=quotaSettings(state.settings),agent=selectedAgent(),h=quotaProtection(state,agent),o=state.quotaBudget?.[agent]?.observation;
+ const known=o&&Number.isFinite(o.remainingPercent)&&Date.now()-Date.parse(o.at)<10*60000&&(!o.resetsAt||Date.parse(o.resetsAt)>Date.now());
+ const allowance=known?`${o.remainingPercent}% remaining${o.windowMinutes?` · ${o.windowMinutes>=1440?`${Math.round(o.windowMinutes/1440)} day`:`${Math.round(o.windowMinutes/60*10)/10} hour`} window`:''}`:'Remaining allowance unavailable';
+ const manual=q.manual[agent]?.until&&Date.parse(q.manual[agent].until)>Date.now();
+ const projects=[...state.projects].filter(p=>p.queueTracked!==false).sort((a,b)=>Number(quotaPriority(b,state.settings))-Number(quotaPriority(a,state.settings))||a.name.localeCompare(b.name));
+ return `<section class="panel" id="settings-quota"><header class="panel-head"><h3>Quota and project priorities</h3><button type="button" class="button ghost small" data-do="quotaRefresh">${icon('refresh')}Check quota</button></header>
+  <div class="quota-summary"><strong>${h.active?'Priority projects only':'All eligible projects can run'}</strong><span>${esc(AGENT_NAMES[agent])} · ${esc(allowance)}</span><p>${h.active?`Other projects are held until ${esc(new Date(h.until).toLocaleDateString())}.`:'When allowance is low, reserve it for the projects you choose below.'} Explicit project pauses stay in place.</p></div>
+  <label class="setting-row switch-setting"><span><strong>Protect priority capacity</strong><small>Automatically hold other projects when remaining allowance is low or quota is exhausted.</small></span><input type="checkbox" role="switch" data-change="quotaEnabled" ${q.enabled?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  <div class="setting-row"><span><strong>Low allowance threshold</strong><small>Use the provider’s reported allowance. Token totals and estimated spending do not determine this percentage.</small></span><label class="quota-threshold"><input class="field narrow" type="number" min="1" max="99" step="1" data-change="quotaThreshold" value="${q.threshold}" aria-label="Low allowance threshold">%</label></div>
+  <label class="setting-row switch-setting"><span><strong>Manual priority-only mode</strong><small>Use this when the provider cannot report remaining allowance. Holds last until the first day of next month.</small></span><input type="checkbox" role="switch" data-change="quotaConserve" ${manual?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  <div class="quota-project-head"><strong>Priority projects</strong><small>${projects.filter(p=>quotaPriority(p,state.settings)).length} selected · both NemoClaw lines are selected by default</small></div>
+  <div class="quota-projects">${projects.map(p=>`<label><input type="checkbox" data-change="quotaProject" value="${esc(p.id)}" ${quotaPriority(p,state.settings)?'checked':''}><span><strong>${esc(p.name)}</strong><small>${esc(p.branch||p.repo)}</small></span></label>`).join('')}</div>
+  <p class="hint pad settings-foot">Quota is tracked separately for Codex and Cursor. In-progress turns finish safely; held work resumes after reset. Priority does not bypass a provider’s hard limit.</p>
+ </section>`;
+}
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
- const conn=(ic,name,ok,detail,label)=>`<div class="connection"><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,ok?'green':'amber')}</div>`;
+ const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
  return `${pageHeader('Settings','Connections, the AI agent, where your code lives, and how the page looks.')}
  <div class="settings-stack">
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
-   ${gh?conn('github','GitHub',gh.connected,gh.connected?gh.login:'Run gh auth login in your terminal',gh.connected?'Connected':'Not connected'):loadingBlock('Checking GitHub…')}
-   ${[['codex','sparkles',cx],['cursor','terminal',cu]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id==='cursor'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed')+agentSetupSteps(id,c)).join('')}
-   <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Check again rechecks GitHub and both agents without starting one.</p>
+   <div class="settings-connections-grid">
+    ${conn('github','GitHub',gh?.connected,!gh?'Checking sign-in…':gh.connected?gh.login:'Run gh auth login in your terminal',!gh?'Checking…':gh.connected?'Connected':'Not connected')}
+    ${[['codex','sparkles',cx],['cursor','terminal',cu]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id==='cursor'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed')).join('')}
+   </div>
+   ${[['codex',cx],['cursor',cu]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
+   <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Checks sign-in only. No agents are started.</p>
   </section>
   <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
    ${agentRows()}
@@ -7216,6 +7266,7 @@ function settingsPage(){
    ${herdrRow()}
    ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
+  ${quotaSettingsPanel()}
   <section class="panel" id="settings-code"><header class="panel-head"><h3>Where your code lives</h3></header>
    <form id="settings-form" class="settings-form">
     <label class="field-label" for="settings-worktrees">Worktree folder</label>
@@ -7864,6 +7915,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   render();},
  agentSettings:()=>{modal.close();go('settings');},
  herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
+ quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close(),
  projectMenu:t=>{
@@ -7906,9 +7958,14 @@ const changes={
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
  herdr:async t=>{try{state.settings=await api('/api/settings',{herdr:t.checked});render();toast(t.checked?'New runs open in Herdr.':'New runs no longer open Herdr tabs.');}catch(e){toast(e.message,'error');t.checked=!t.checked;}},
  reducedMotion:async t=>{try{state.settings=await api('/api/settings',{reducedMotion:t.checked});render();}catch(e){toast(e.message,'error');}},
+ quotaEnabled:t=>saveQuotaProtection({enabled:t.checked}),
+ quotaThreshold:t=>saveQuotaProtection({threshold:Number(t.value)}),
+ quotaConserve:t=>saveQuotaProtection({conserve:t.checked}),
+ quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
+ codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),
  stageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
   try{await api('/api/factory/routing',{stage,cursorModel:t.value});factoryCache.delete('/api/factory');toast(`${name} now starts on ${t.value?modelLabel(t.value):'the agent model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  schedPick:t=>{const key={'sched-kind':'schedKind','sched-every':'schedEvery','sched-day':'schedDay','sched-publish':'schedPublish'}[t.id];if(key){ui[key]=t.value;render();}},

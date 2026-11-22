@@ -57,11 +57,11 @@ test('forwards verified GitHub login in environment without token in arguments',
  assert.equal(cleanDiagnostic('gho_testsecret github_pat_testsecret'),'[redacted] [redacted]');
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');},{sleep:async()=>{}}),e=>/^GitHub connection failed after 3 tries \(unknown\)/.test(e.message)&&!e.message.includes('secret'));
 });
-test('agent selection defaults to Codex and Codex command construction is unchanged',async()=>{
+test('agent selection defaults to Codex and its explicit model reaches the CLI',async()=>{
  const {selectedAgent,agentCommand,agentResumeCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
  assert.equal(selectedAgent({}),'codex');assert.equal(selectedAgent({agent:'unknown'}),'codex');assert.equal(selectedAgent({agent:'cursor'}),'cursor');
- const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'ignored',prompt:'task'});
- assert.deepEqual(codex.args,['exec','--ignore-user-config','--json',...githubAgentArgs(false),'-c','model_reasoning_effort="xhigh"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
+ const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'gpt-6.2-sol',prompt:'task'});
+ assert.deepEqual(codex.args,['exec','--ignore-user-config','--json','--model','gpt-6.2-sol',...githubAgentArgs(false),'-c','model_reasoning_effort="xhigh"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
  assert.deepEqual(agentCommand({readOnly:true,cwd:'/w',prompt:'p',ephemeral:true}).args.slice(0,4),['exec','--ignore-user-config','--ephemeral','--json']);
  assert.ok(!agentCommand({readOnly:true,cwd:'/w',prompt:'p'}).args.some(a=>a.startsWith('model_reasoning_effort')));
  assert.ok(agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p'}).args.includes('model_reasoning_effort="xhigh"'));

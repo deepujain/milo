@@ -109,5 +109,5 @@ test('a test the turn time limit cut off carries on once in its conversation', (
 test('while Cursor cannot write, every run that pushes goes to Codex whatever agent was asked for', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\|\|spec\.publish&&!spec\.readOnly\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked\);/);
-  assert.match(server,/:runAgent\(hostRun\(spec\)\?'codex':data\.agent\);/);
+  assert.match(server,/:runAgent\(hostRun\(spec\)\?'codex':data\.agent,/);
 });

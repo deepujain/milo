@@ -66,8 +66,8 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const src=['reviewNote','reviewLaunch','reviewTick'].map(f=>new RegExp(`(?:async )?function ${f}\\([\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
  const make=state=>{const calls=[],started=[];
-  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewGate','recommendFor','markFired','scheduleData','inFlight','waitText',src+';return {reviewTick,reviewLaunch};')(
-   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,()=>'',async(pr,list)=>reviewersFor({reviewers:list},pr),markFired,scheduleData,inFlight,waitText);
+  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewGate','recommendFor','markFired','scheduleData','inFlight','waitText','projectAutomationHeld',src+';return {reviewTick,reviewLaunch};')(
+   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,()=>'',async(pr,list)=>reviewersFor({reviewers:list},pr),markFired,scheduleData,inFlight,waitText,()=>false);
   return {...fns,calls,started};};
  const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:5};
  const a=pr(1),state={projects:[p],prs:[a],runs:[rfr(a)]};

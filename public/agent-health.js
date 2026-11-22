@@ -1,0 +1,18 @@
+// Provider failures affect every project using that agent, rather than a PR's readiness.
+export function providerFailure(text){
+ const s=String(text||'');
+ if(/monthly usage limit|usage limit.{0,40}(?:reached|exceeded)|reached.{0,40}usage limit|insufficient_quota|credit_balance_exhausted|organization_usage_limit_exceeded|out of credits/i.test(s))return 'quota';
+ if(/not (?:logged|signed) in|authentication (?:failed|required)|invalid api key|unauthenticated/i.test(s))return 'authentication';
+ return null;
+}
+export function agentHealth(runs=[],agent='codex',now=Date.now()){
+ const month=new Date(now);month.setDate(1);month.setHours(0,0,0,0);
+ const ordered=runs.filter(r=>r.agent===agent&&r.finishedAt).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)));
+ for(const r of ordered){
+  const text=String(r.error||r.diagnostics||''),kind=providerFailure(text);
+  if(kind==='quota'&&Date.parse(r.finishedAt)<month.getTime())continue;
+  if(kind)return {agent,kind,runId:r.id,at:r.finishedAt,message:kind==='quota'?`${agent==='cursor'?'Cursor':'Codex'} usage limit reached. Agents using this account cannot continue. Switch agent in Settings or restore its allowance.`:`${agent==='cursor'?'Cursor':'Codex'} sign-in needs attention. Reconnect in Settings.`};
+  if(r.status==='completed'&&!r.error)return null;
+ }
+ return null;
+}

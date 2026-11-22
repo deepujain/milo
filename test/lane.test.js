@@ -88,7 +88,7 @@ test('the upstream lane launches only quick wins, quickest first, within the pro
 test('each lane pass reads every project, own lane first, and starts while slots last',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
- assert.match(tick,/projects\.sort\(\(a,b\)=>\(kinds\.get\(a\.id\)==='own'\?0:1\)-\(kinds\.get\(b\.id\)==='own'\?0:1\)\|\|/,'own lane first, then least recently started');
+ assert.match(tick,/projects\.sort\(\(a,b\)=>Number\(quotaPriority\(b,store\.state\.settings\)\)-Number\(quotaPriority\(a,store\.state\.settings\)\)\|\|\(kinds\.get\(a\.id\)==='own'\?0:1\)-\(kinds\.get\(b\.id\)==='own'\?0:1\)\|\|/,'own lane first, then least recently started');
  assert.doesNotMatch(tick,/break;\n  \}/,'a start does not end the pass');
  assert.match(tick,/free:maxAgents\(\)-1-processes\.size/,'each start is checked against the slots left');
 });
@@ -96,7 +96,7 @@ test('each lane pass reads every project, own lane first, and starts while slots
 test('a branch project such as NemoClaw v1 runs its own lane on its own runs and PRs',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
- assert.match(tick,/filter\(p=>p\.queueTracked!==false&&\(!p\.branchOf\|\|/,'branch projects are in the pass');
+ assert.match(tick,/filter\(p=>!projectAutomationHeld\(p\)&&p\.queueTracked!==false&&\(!p\.branchOf\|\|/,'branch projects are in the pass');
  assert.match(tick,/runs:store\.state\.runs\.filter\(r=>sameLine\(r,project\)\),prs:store\.state\.prs\.filter\(pr=>inProject\(pr,project\)\)/);
 });
 

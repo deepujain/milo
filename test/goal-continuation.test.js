@@ -63,7 +63,7 @@ test('a Goal that named the PR it waits on carries on with that reason once it l
 
 test('saved polling continuation resumes the same run once with unchanged permissions',async()=>{
  const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r'],permissions:{publish:false,merge:false,markReady:false,fullAccess:false},direction:'Original scope',standing:'maintainer'};
- const calls=[],context={store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
+ const calls=[],context={quotaRunProjects:()=>[{id:'project'}],store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
   startCommand:async data=>{calls.push(data);run.status='running';run.resumeGoal=undefined;},broadcast(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals()'),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',context);
  await context.invoke();await context.invoke();assert.equal(calls.length,1);
@@ -73,8 +73,16 @@ test('saved polling continuation resumes the same run once with unchanged permis
 
 test('a busy agent slot retains the saved polling continuation for the next attempt',async()=>{
  const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r']};
- const context={store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
+ const context={quotaRunProjects:()=>[{id:'project'}],store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
   startCommand:async()=>{throw Object.assign(new Error('slots busy'),{busy:true});},broadcast(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals()'),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',context);
  await context.invoke();assert.equal(run.resumeGoal,true);assert.equal(run.status,'interrupted');
+});
+
+test('automatic continuation preserves an explicit project pause after a quota reset',async()=>{
+ const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',scope:['pytorch/pytorch'],quotaHold:{until:'2026-12-01T00:00:00Z'}};
+ let calls=0;
+ const context={quotaRunProjects:()=>[{id:'pytorch--pytorch'}],store:{state:{runs:[run],projects:[],monitor:{pausedProjects:['pytorch--pytorch']}},save(){}},shuttingDown:false,startCommand:async()=>{calls++;},broadcast(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals()'),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',context);
+ await context.invoke();assert.equal(calls,0);assert.equal(run.resumeGoal,true);
 });

@@ -1,3 +1,8 @@
+import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
+import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings} from './public/quota-policy.js';
+import {readAgentReply} from './lib/read-only-agent.js';
+import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
+import {agentHealth} from './public/agent-health.js';
 import {stateDir,currentName} from './lib/state-dir.js';
 import {migrateOldInstall} from './lib/old-install.js';
 import {stageGuidance,loadedGuidance,compatibleConversation} from './lib/stage-guidance.js';
@@ -664,7 +669,7 @@ async function connections() {
   let github = { connected: false }, codex = { connected: false };
   try { const user=await connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))); github = { connected: true, verifiedAt: new Date().toISOString(), login: user.login, name: user.name||'' }; } catch { github.message = 'Run gh auth login in your terminal.'; }
   const [codexState, cursor] = await Promise.all([codexConnection(exec), cursorConnection(exec)]);
-  codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS };
+  codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS, models: CODEX_MODELS, recommended: CODEX_RECOMMENDED };
   return { github, codex, cursor };
 }
 // Codex does not report its model in the event stream; the run uses the top-level model of the user's Codex config.
@@ -680,7 +685,7 @@ async function agentIdentity(agent,runtime){
 }
 async function noteAgent(run,worker,runtime,args,readOnly){
   const id=await agentIdentity(worker.agent,runtime).catch(()=>({}));
-  const model=worker.agent==='cursor'?worker.model||'':(await codexConfiguredModel(true))||'';
+  const model=worker.model||(worker.agent==='codex'?(await codexConfiguredModel(true))||'':'');
   run.agentInfo=agentInfo({agent:worker.agent,label:worker.label,args,version:id.version,signIn:id.signIn,model,effort:worker.agent==='codex'&&!readOnly?worker.effort:'',readOnly});
 }
 async function codexConfiguredModel(readOnly,chosen=CODEX_WRITE_EFFORT){
@@ -728,7 +733,7 @@ async function recordReviewAuthors(run){
 }
 // A short read-only agent turn that copy-edits text the user wrote. It is not a run: nothing is kept, nothing is posted.
 async function tidyText(text){
- const worker=runAgent(),runtime=await agentRuntime(worker.agent,exec),cwd=join(dataDir,'tidy');await mkdir(cwd,{recursive:true});
+ const worker=runAgent();quotaAssert([]);const runtime=await agentRuntime(worker.agent,exec),cwd=join(dataDir,'tidy');await mkdir(cwd,{recursive:true});
  const cmd=agentCommand({agent:worker.agent,readOnly:true,cwd,model:worker.model,effort:worker.effort,prompt:tidyPrompt(text),ephemeral:true});
  const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],cwd});
  let buffer='',last='';const timer=setTimeout(()=>child.kill('SIGTERM'),3*60000);
@@ -744,7 +749,64 @@ async function tidyText(text){
 const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.WARPSPEED_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
 // Settings shows the one folder every project's worktrees and fresh clones live under, so it is saved from the start.
 store.state.settings.worktreeRoot||=worktreeBase();
-function runAgent(chosen){const agent=['codex','cursor'].includes(chosen)?chosen:selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':'',effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};}
+function runAgent(chosen,stage='default'){const agent=['codex','cursor'].includes(chosen)?chosen:selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?store.state.settings.model||'':codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};}
+function quotaProjects(scopes=[]){return scopes.map(p=>typeof p==='string'?store.state.projects.find(q=>q.id===p)||store.state.projects.find(q=>q.repo?.toLowerCase()===p.toLowerCase()&&!q.branchOf)||{repo:p}:p);}
+function quotaRunProjects(run){
+ if(run.projectIds?.length)return quotaProjects(run.projectIds);
+ const prs=runPRIds(run).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean),projects=prs.map(prProject).filter(Boolean);
+ return projects.length?projects:quotaProjects(run.scope||[]);
+}
+function projectAutomationHeld(project){return (store.state.monitor?.pausedProjects||[]).includes(project.id)||Boolean(quotaBlock(store.state,[project],selectedAgent(store.state.settings)));}
+function quotaAssert(projects,agent=selectedAgent(store.state.settings)){
+ const health=agentHealth(store.state.runs,agent);if(health?.kind==='quota')throw busyError(health.message);
+ const hold=quotaBlock(store.state,quotaProjects(projects),agent)||quotaBlock(store.state,quotaProjects(projects),selectedAgent(store.state.settings));if(hold)throw Object.assign(busyError(hold.message),{quotaHold:hold});
+}
+function quotaAssertRun(run){try{quotaAssert(quotaRunProjects(run),run.agent||selectedAgent(store.state.settings));}catch(e){if(e.quotaHold){run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';}throw e;}}
+function quotaSnapshot(){
+ const agent=selectedAgent(store.state.settings),providers=Object.fromEntries(['codex','cursor'].map(id=>[id,{...quotaProtection(store.state,id),observation:store.state.quotaBudget?.[id]?.observation||null,checkedAt:store.state.quotaBudget?.[id]?.checkedAt||null}]));
+ return {...providers[agent],agent,settings:quotaSettings(store.state.settings),providers};
+}
+let accountQuotaProbe=null;
+async function refreshQuota(force=false){
+ if(accountQuotaProbe)return accountQuotaProbe;
+ const q=store.state.quotaBudget??={};
+ accountQuotaProbe=(async()=>{
+  await Promise.all(['codex','cursor'].map(async agent=>{
+   const old=q[agent]||{};
+   if(!force&&Date.now()-Date.parse(old.checkedAt||0)<5*60000)return;
+   let observation;
+   try{observation=await (agent==='codex'?readCodexQuota():readCursorQuota());}catch{observation={source:'unavailable',remainingPercent:null,at:new Date().toISOString(),windows:[],message:'Account quota check failed. Check provider sign-in and try again.'};}
+   q[agent]={...old,checkedAt:new Date().toISOString(),observation};
+   if(q[agent].hold&&Date.parse(q[agent].hold.until)<=Date.now())delete q[agent].hold;
+   const protection=quotaProtection(store.state,agent);
+   if(protection.active&&protection.source!=='manual'&&!q[agent].hold)q[agent].hold={until:protection.until,reason:protection.reason,source:protection.source};
+  }));
+  store.save();broadcast();return quotaSnapshot();
+ })().finally(()=>{accountQuotaProbe=null;});return accountQuotaProbe;
+}
+let quotaResumeBusy=false;
+async function resumeQuotaRuns(){
+ if(quotaResumeBusy)return;quotaResumeBusy=true;try{
+ for(const run of store.state.runs.filter(r=>r.quotaResumeData&&r.status!=='running')){
+  if(shuttingDown)return;
+  const projects=quotaRunProjects(run);if(projects.some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id))||quotaBlock(store.state,projects,run.agent))continue;
+  try{const next=await startCommand(run.quotaResumeData);run.resumedQuotaRun=next.id;delete run.quotaResumeData;delete run.quotaHold;store.save();broadcast();}catch(e){if(!e.busy)run.error=e.message;}
+ }
+ for(const batch of (store.state.batches||[]).filter(b=>b.status==='paused')){
+  for(const item of batch.projects.filter(p=>['paused','running'].includes(p.status))){
+   const project=store.state.projects.find(p=>p.id===item.projectId);if(!project||projectAutomationHeld(project))continue;
+   const old=store.state.runs.find(r=>r.id===item.runId),run=old?.resumedQuotaRun?store.state.runs.find(r=>r.id===old.resumedQuotaRun):old;
+   if(run?.quotaHold)continue;
+   if(run){if(run.status==='running'){item.status='running';continue;}item.status=run.projectResult?.outcome||run.status;item.reason=run.error||run.projectResult?.summary||'';continue;}
+   try{const next=await startCommand({command:batch.command,target:item.projectId,publish:batch.publish,next:batch.next,standing:batch.standing});item.runId=next.id;item.status='running';delete item.reason;}catch(e){if(!e.busy){item.status='failed';item.reason=e.message;}}
+  }
+  if(!batch.projects.some(p=>['paused','running'].includes(p.status))){batch.status=batch.projects.some(p=>['failed','interrupted'].includes(p.status))?'failed':'completed';batch.finishedAt=new Date().toISOString();}
+  store.save();broadcast();
+ }
+ }finally{quotaResumeBusy=false;}
+}
+setInterval(()=>{void refreshQuota().catch(()=>{});void resumeQuotaRuns().catch(()=>{});},60000).unref();
+setTimeout(()=>{if(!process.env.WARPSPEED_DATA_DIR)void refreshQuota().catch(()=>{});},5000).unref();
 configureCursor({runEverything:()=>!store.state.settings.cursorWriteBlocked});
 // Before and after tests and gathered evidence run the product on this machine (Docker, ps, kill, local ports), which
 // Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
@@ -797,6 +859,7 @@ function agentFailure(worker,readOnly,message){
  store.state.settings.cursorWriteBlocked=new Date().toISOString();return CURSOR_WRITE_BLOCKED;
 }
 async function startRun(pr, action) {
+ quotaAssert([prProject(pr)||{repo:pr.repo}]);
  {const b=batchHolding({repo:pr.repo});if(b)throw new Error(batchHeldMessage(b));}
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
   if (pr.watch) throw new Error(`#${pr.number} is watched: an agent outside Warp Speed owns it. Stop watching first to let Warp Speed work on it.`);
@@ -807,7 +870,7 @@ async function startRun(pr, action) {
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
   assertAgentSlot([pr.repo],[pr.id]);
-  const worker=runAgent();
+  const worker=runAgent(undefined,action==='fix'?'repair':'review');
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   // Reserve the worker while preparation is asynchronous.
   processes.set(run.id, null); store.state.runs.unshift(run); store.save();
@@ -933,6 +996,7 @@ function drainPRQueue(){
  if(prQueueDrain||!queue)return;
  prQueueDrain=drainQueue(queue,{
   start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,standing:item.standing,next:true}),
+  held:item=>{const project=store.state.projects.find(p=>p.id===item.projectId)||{repo:item.repo};const hold=quotaBlock(store.state,[project],selectedAgent(store.state.settings));if(hold)item.reason=hold.message;else if(item.reason?.startsWith('Quota protection:'))delete item.reason;return projectAutomationHeld(project);},
   post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
   full:()=>processes.size>=maxAgents(),save:()=>{store.save();broadcast();void noteQueueReport().catch(()=>{});},
   wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||store.state.prQueue!==queue,
@@ -1125,6 +1189,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
+ if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,hostRun(spec)?'codex':data.agent||selectedAgent(store.state.settings));
  // Triage N more: continue an earlier triage of the same repository, leaving out every issue it and its predecessors checked.
  const prior=data.continueRunId&&spec.issueTask==='discover'?store.state.runs.find(r=>r.id===data.continueRunId&&r.issueTask==='discover'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo&&sameLine(r,spec.scope[0])):null;
  if(data.continueRunId&&!prior)throw new Error('That triage run can no longer be continued. Start a new triage.');
@@ -1139,8 +1204,8 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
  if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(shuttingDown||processes.size>=maxAgents())throw shuttingDown?new Error('Warp Speed is shutting down.'):busyError(agentLimitMessage());
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const made=waited?null:{id:crypto.randomUUID(),kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
- const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined});
- const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent);
+ const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
+ const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent,spec.testing?'testing':spec.reviewTask?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default');
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,waited?'checks':'prepare',waited?waited.resumeNote||'Warp Speed restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');if(waited)delete run.resumeNote;
@@ -1198,7 +1263,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     if(s.model)worker.model=s.model;if(s.trial)run.trial={...s.trial,base:s.trial.arm==='base'?worker.model:''};
    }
    run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
-   if(worker.agent==='codex'&&!run.agentModel){const m=await codexConfiguredModel(spec.readOnly,worker.effort);if(m)run.agentModel=m;}
+   if(worker.agent==='codex'&&!run.agentModel){const m=worker.model||await codexConfiguredModel(spec.readOnly,worker.effort);if(m)run.agentModel=m;}
    if(spec.reviewTask)void recordReviewAuthors(run);
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
    const explainSkill=spec.explain?await readFile(join(root,explainSkillPath),'utf8').catch(()=>''):'';
@@ -1310,6 +1375,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     }
    };
    const turn=async(c,label)=>{
+    quotaAssertRun(run);
     const guidance=await stageGuidance({root,scope:spec.scope,dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
     const policyReads=[];
     c={...c,args:[...c.args]};
@@ -1404,7 +1470,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
     await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
- }catch(e){if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}
+ }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
  finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)await settleTesting(tDir,testingDir(dataDir,tPr,store.state.projects)).catch(()=>{});run.finishedAt=new Date().toISOString();processes.delete(run.id);store.settleProgress(run);store.save();broadcast();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
@@ -1626,6 +1692,7 @@ async function handoffTarget(dir,repo,branch){
 /* Publishes what a Cursor launch left: a clean, signed branch ahead of its base with the PR text written. A PR already
    open for the branch is updated, not duplicated. The issue then names the PR, so the launch carries it on as a Goal. */
 async function publishHandoff(run,spec){
+ quotaAssertRun(run);
  const repo=spec.scope[0].repo,git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:32*1024*1024}).then(r=>r.stdout.trim());
  let published=0;run.handoffFailure='';
  for(const h of run.handoff||[]){
@@ -1872,16 +1939,13 @@ function explainTesting(pr,problem){
  return true;
 }
 async function readOnlyTurn({run,worker,dir,prompt,stopped}){
+ quotaAssertRun({...run,agent:worker.agent});
  try{
   const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true});
+  run.agent=worker.agent;run.model=worker.model;
   appendRunLog(dataDir,run.id,'prompt',prompt);
-  const child=spawn(runtime.binary,cmd.args,{env:runtime.env,stdio:['pipe','pipe','pipe'],cwd:dir});
-  let buffer='',last='';const timer=setTimeout(()=>child.kill('SIGTERM'),LOCAL_REVIEW_MS),watch=setInterval(()=>{if(stopped())child.kill('SIGTERM');},5000);
-  child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='message'||e?.kind==='final')last=e.text;}catch{}}});
-  child.stderr.on('data',()=>{});child.stdin.on('error',()=>{});child.stdin.end(cmd.input);
-  await new Promise((ok,fail)=>{child.on('error',fail);child.on('close',ok);}).finally(()=>{clearTimeout(timer);clearInterval(watch);});
-  return last;
- }catch{return null;}
+  return await readAgentReply({binary:runtime.binary,args:cmd.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onEvent:(m,child)=>countTurn(run,worker,m,child)});
+ }catch(e){run.error=cleanDiagnostic(e.message);appendRunLog(dataDir,run.id,'error',run.error);store.save();broadcast();return null;}
 }
 /* Before a Goal stops as ready for review, a separate read-only agent grades the PR head against the project's
    definition of done. Returns the decision to use instead, or null when the project has none or this head passed. */
@@ -1941,6 +2005,7 @@ async function rememberRun(run){
    and shows in Activity like any other run. The facts are changed only from its fenced answer. */
 const memoryTidying=new Set();
 async function tidyMemory(project,{force=false}={}){
+ quotaAssert([project]);
  const file=memoryFile(dataDir,project.id),memory=await readMemory(file);
  if(memoryTidying.has(project.id))throw busyError('Project memory is being tidied already.');
  if(!memory.facts.length)throw new Error('Project memory is empty, so there is nothing to tidy.');
@@ -1948,7 +2013,7 @@ async function tidyMemory(project,{force=false}={}){
  const over=await spendingLimit(null,project.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${project.repo} today.`);
  memoryTidying.add(project.id);
  await updateMemory(file,m=>({...m,triedAt:new Date().toISOString()}));
- const worker=runAgent(),run={id:crypto.randomUUID(),kind:'command',readOnly:true,intent:'memory',action:'memory',command:'Tidy project memory',scope:[project.repo],projectIds:[project.id],prIds:[],status:'running',startedAt:new Date().toISOString(),output:'',head:'',agent:worker.agent,model:worker.model};
+ const worker=runAgent(undefined,'learn'),run={id:crypto.randomUUID(),kind:'command',readOnly:true,intent:'memory',action:'memory',command:'Tidy project memory',scope:[project.repo],projectIds:[project.id],prIds:[],status:'running',startedAt:new Date().toISOString(),output:'',head:'',agent:worker.agent,model:worker.model};
  addProgress(run,'review',`Reading ${memory.facts.length} memory facts and the project's recent runs to merge duplicates and drop stale facts. Nothing is edited.`);
  processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
  const stopped=()=>run.status==='stopped'||shuttingDown;
@@ -2022,6 +2087,7 @@ function remoteFor(run,spec,worker,worktree,compute){
 }
 const agentSlots=async()=>(await loadFactory(root,'')).config.compute?.maxAgents||2;
 async function agentSlot(run,stopped){
+ quotaAssertRun(run);
  let said=false;
  const slots=await agentSlots();
  while(agentsBusy>=slots&&!stopped()){
@@ -2029,6 +2095,7 @@ async function agentSlot(run,stopped){
   await new Promise(r=>setTimeout(r,5000));
  }
  if(stopped())return null;
+ quotaAssertRun(run);
  agentsBusy++;let done=false;return ()=>{if(!done){done=true;agentsBusy--;}};
 }
 /* The lines the change before this head added, per file, read once per pair of heads and only while a gate blocks it;
@@ -2056,6 +2123,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   addProgress(run,'result',`Stopped at the spending limit. ${over.text}`);store.save();broadcast();return true;};
  for(;;){
   if(stopped())return;
+  quotaAssertRun(run);
   // Live status replaces a PR's object in the store, so the Goal reads and writes the current one: evidence it reads
   // while waiting, such as the dispatched E2E and its jobs, then reaches the page.
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
@@ -2370,6 +2438,7 @@ const server = http.createServer(async(req,res)=>{
     }
     const projectMatch=/^\/api\/projects\/([\w.-]+)\/sync$/.exec(url.pathname);
     if(projectMatch && req.method==='POST'){await body(req);const project=store.state.projects.find(p=>p.id===projectMatch[1]);if(!project)return json(res,404,{error:'Project not found.'});return json(res,200,await syncProject(project));}
+    if(url.pathname==='/api/quota'&&req.method==='GET')return json(res,200,url.searchParams.has('refresh')?await refreshQuota(true):quotaSnapshot());
     if(url.pathname==='/api/connections' && req.method==='GET') return json(res,200,await connections());
     if(req.method==='POST' && !req.headers['content-type']?.startsWith('application/json')) return json(res,415,{error:'JSON required.'});
     if(url.pathname==='/api/prs' && req.method==='POST') {
@@ -2382,10 +2451,12 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/settings' && req.method==='POST') {
       const data=await body(req);
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
+      if(data.quotaProtection!==undefined)store.state.settings.quotaProtection=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(typeof data.herdr==='boolean')store.state.settings.herdr=data.herdr;
       if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
+      if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
@@ -2761,7 +2832,8 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/setup' && req.method==='POST'){
       const data=await body(req),profile=validProfile(data);
       if(profile.checkouts&&!await stat(profile.checkouts).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${profile.checkouts} does not exist. Create it first, or pick another.`);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;}
+      if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
@@ -2973,7 +3045,7 @@ const server = http.createServer(async(req,res)=>{
         const s=new Set(m.pausedProjects||[]);if(data.paused===false)s.delete(q.id);else s.add(q.id);m.pausedProjects=[...s];
         monitorLog(m,`Shepherd ${data.paused===false?'resumed':'paused'} for ${q.name}.`);}
       store.save();broadcast();
-      if(data.check||data.restart===true)void monitorTick(data.check?{only:String(data.check)}:{}).catch(err=>console.error('Shepherd:',err.message));
+      if(data.check||data.restart===true)void monitorTick({only:data.check?String(data.check):null,retry:true}).catch(err=>console.error('Shepherd:',err.message));
       return json(res,200,{monitor:{on:true}});
     }
     if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
@@ -3008,7 +3080,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
@@ -3088,7 +3160,7 @@ async function learningEntries(project){
 async function improveTick(){
  const now=Date.now(),imp=store.state.improve||={since:new Date(now).toISOString(),applied:[]};
  // A branch line (NemoClaw v1) learns from its own PRs; memory is the repository's, tidied once under its main project.
- for(const project of store.state.projects.filter(p=>!p.contributionPaused)){
+ for(const project of orderQuotaProjects(store.state.projects,store.state.settings).filter(p=>!p.contributionPaused&&!projectAutomationHeld(p))){
   const cfg=(await loadFactory(root,project.id)).config,f=cfg.improve||{};
   if(!project.branchOf&&cfg.memory?.use!==false&&cfg.memory?.weekly!==false&&!memoryTidying.size&&memoryDue(await readMemory(memoryFile(dataDir,project.id)),now))
    try{if(await tidyMemory(project))return;}catch(e){imp.error=`memory: ${String(e.message||e).slice(0,200)}`;store.save();}
@@ -3332,7 +3404,8 @@ const REVIEW_MODES=['off','copilot','autopilot'];
    when every gate passes). A request is picked up once: any review run that already covers it, whatever its outcome, leaves
    the next step to the user. A busy agent slot just defers the batch to the next sync. */
 async function autoReview(items){
-  for(const project of store.state.projects){
+  for(const project of orderQuotaProjects(store.state.projects,store.state.settings)){
+    if(projectAutomationHeld(project))continue;
     const mode=project.reviewMode;if(mode!=='copilot'&&mode!=='autopilot')continue;
     const covered=new Set(store.state.runs.filter(r=>r.kind==='review').flatMap(r=>r.reviewUrls||[]));
     const watched=new Set(store.state.prs.filter(p=>p.watch).map(p=>p.url));
@@ -3384,14 +3457,14 @@ async function laneTick(){
   if(shuttingDown||activeBatch)return;
   let login='';try{login=await githubIdentity();}catch{return;}
   const lane=store.state.lane||={};
-  const projects=store.state.projects.filter(p=>p.queueTracked!==false&&(!p.branchOf||store.state.projects.some(m=>m.id===p.branchOf)));
+  const projects=orderQuotaProjects(store.state.projects,store.state.settings).filter(p=>!projectAutomationHeld(p)&&p.queueTracked!==false&&(!p.branchOf||store.state.projects.some(m=>m.id===p.branchOf)));
   const kinds=new Map();for(const p of projects)kinds.set(p.id,laneOf({repo:p.repo,login,role:await maintainerRole(p.repo).catch(()=>'')}));
   // Every project is read on every pass; the own lane starts first, then the project that started longest ago, while slots last.
   // Lines that share one repository (NemoClaw and NemoClaw v1) split its cap evenly; the line with fewer open PRs goes first.
   const lineOpen=p=>store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,p)).length;
   const siblings=p=>projects.filter(q=>q.id!==p.id&&q.repo.toLowerCase()===p.repo.toLowerCase()&&!q.contributionPaused&&!q.repairOnly);
   const wantsSlot=q=>{const l=lane[q.id];return Boolean(l&&(l.launch||l.triage||/lane's cap|this line's share|agent slot|triage or launch is running/.test(l.wait||'')));};
-  projects.sort((a,b)=>(kinds.get(a.id)==='own'?0:1)-(kinds.get(b.id)==='own'?0:1)||(siblings(a).length&&siblings(b).length?lineOpen(a)-lineOpen(b):0)||String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
+  projects.sort((a,b)=>Number(quotaPriority(b,store.state.settings))-Number(quotaPriority(a,store.state.settings))||(kinds.get(a.id)==='own'?0:1)-(kinds.get(b.id)==='own'?0:1)||(siblings(a).length&&siblings(b).length?lineOpen(a)-lineOpen(b):0)||String(lane[a.id]?.startedAt||'').localeCompare(String(lane[b.id]?.startedAt||'')));
   for(const project of projects){
     if(shuttingDown)break;
     const kind=kinds.get(project.id);
@@ -3417,6 +3490,7 @@ setInterval(retryGitHub,3*60000).unref();
 const TEST_RESUME='Warp Speed restarted while you ran this before and after test, which stopped your last command. Your worktrees, build trees, logs and anything you saved are where you left them. First check what already finished (the build logs and their last step, the scenario output each side saved, the result folder) and continue from there: rerun an interrupted build in its same tree so it picks up where it stopped, and never redo a side that finished. Then complete the test exactly as the original task asked, ending with the same report and warpspeed-prs block.';
 async function resumeTests() {
   for (const run of store.state.runs.filter(r => r.resumeTest && r.intent === 'testing' && r.status !== 'running')) {
+    if(quotaRunProjects(run).some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id)))continue;
     if (shuttingDown) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
     try { await startCommand({ command: 'repair', intent: 'testing', target, prIds: run.prIds, prUrls: '', publish: false, fullAccess: run.permissions?.fullAccess, workspace: '', direction: run.direction, continueTest: run.id }); }
@@ -3435,6 +3509,7 @@ setTimeout(() => { adoptCutTests(); void resumeTests(); }, 9000).unref();
 setInterval(() => { adoptCutTests(); void resumeTests(); }, GOAL_POLL_MS).unref();
 async function resumeGoals() {
   for (const run of store.state.runs.filter(r => r.resumeGoal && r.status !== 'running')) {
+    if(quotaRunProjects(run).some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id)))continue;
     // A server already stopping again leaves the Goal for the next one to pick up.
     if (shuttingDown) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
@@ -3486,7 +3561,7 @@ async function reviewLaunch(rule,project,pr=null){
  rule.pending={triageRunId:t.id,pr:pr?.number};reviewNote(rule,{pr:pr?.number,runId:t.id,triage:true});return true;
 }
 async function reviewTick(rule){
- const project=store.state.projects.find(p=>p.id===rule.projectId);if(!project)return;
+ const project=store.state.projects.find(p=>p.id===rule.projectId);if(!project||projectAutomationHeld(project))return;
  if(rule.pending){
   const t=store.state.runs.find(r=>r.id===rule.pending.triageRunId);
   if(t&&!t.finishedAt)return;
@@ -3723,6 +3798,7 @@ async function promoteGreenDrafts() {
   if (changed) { store.save(); broadcast(); }
   const now = Date.now();
   for (const pr of store.state.prs.filter(p => p.draftExitAuto)) {
+    if(projectAutomationHeld(prProject(pr)||{repo:pr.repo}))continue;
     if (shuttingDown || !backgroundReads(store.state.rateLimit)) return;
     if (pendingChecks(pr).length || failedChecks(pr).length) continue;
     const tried = pr.draftExitTried;
@@ -3785,6 +3861,7 @@ async function postTesting() {
   const me = String(await githubIdentity().catch(() => '')).toLowerCase();
   if (!me) return;
   for (const pr of store.state.prs) {
+    if(projectAutomationHeld(prProject(pr)||{repo:pr.repo}))continue;
     if (pr.state !== 'OPEN' || pr.isDraft || pr.watch || pr.issue || !pr.headRefOid || !prProject(pr) || /kubernetes|kubernetes-sigs/i.test(pr.repo)) continue;
     if (String(pr.author?.login || '').toLowerCase() !== me || pr.testingPosted?.head === pr.headRefOid) continue;
     const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
@@ -3818,7 +3895,7 @@ setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
 const monitorState=()=>store.state.monitor||(store.state.monitor={on:true,prs:{},log:[]});
 const monitorLog=(m,text,pr,win=false)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo,...(win?{win}:{})},...(m.log||[])].slice(0,200);};
 let monitorBusy=false,monitorBusyAt=0;
-async function monitorTick({only=null}={}){
+async function monitorTick({only=null,retry=false}={}){
   const m=monitorState();
   if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;
   if(shuttingDown||monitorBusy)return;
@@ -3826,11 +3903,14 @@ async function monitorTick({only=null}={}){
   m.on=true;delete m.offRepos;
   monitorBusy=true;monitorBusyAt=Date.now();m.checking=true;broadcast();
   try{
+    const health=agentHealth(store.state.runs,selectedAgent(store.state.settings));
+    if(health&&!retry){m.error=health.message;return;}
+    delete m.error;
     const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
     m.lastTickAt=new Date(now).toISOString();
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
-    const paused=store.state.projects.filter(q=>(m.pausedProjects||[]).includes(q.id)),held=pr=>paused.some(q=>inProject(pr,q));
+    const paused=store.state.projects.filter(q=>(m.pausedProjects||[]).includes(q.id)),held=pr=>paused.some(q=>inProject(pr,q))||Boolean(quotaBlock(store.state,[prProject(pr)||{repo:pr.repo}],selectedAgent(store.state.settings)));
     for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
@@ -3853,12 +3933,14 @@ async function monitorTick({only=null}={}){
       if(askable(askCls))e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
       if(e.pingDraft&&!reviewPing({pr,entry:e,cls:askCls,now}))delete e.pingDraft;
       if(reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
+      const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
+      if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
-      if(!only){const cap=lookCap(e,pr.headRefOid,now,cls.key);if(cap){e.hold=cap;continue;}}
-      e.looks=[...(e.looks||[]),{at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key}].slice(-20);
+      if(!only){const cap=lookCap(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap;continue;}}
+      const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
@@ -3867,12 +3949,13 @@ async function monitorTick({only=null}={}){
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
-        d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));weak=weakDirection(d,{pr,failures,role});
-        if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));weak=weakDirection(d,{pr,failures,role});}
+        d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role});
+        if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role});}
         const fall=groundedFallback(d,{cls,entry:e,weak});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
-      if(cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
+      if(!diag.error&&cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Shepherd looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
+      if(diag.error){e.looks=e.looks.filter(l=>l!==look);e.error=diag.error;closeDiag([`**Diagnosis failed:** ${diag.error}`],'failed');monitorLog(m,`Could not diagnose #${pr.number}: ${diag.error}`,pr);const health=agentHealth([diag],diag.agent);if(health){m.error=health.message;break;}continue;}
       if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Shepherd tries again at the next check.`]);
@@ -3906,7 +3989,8 @@ async function monitorTick({only=null}={}){
       }catch(err){e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
       store.save();broadcast();
     }
-  }finally{monitorBusy=false;delete m.checking;store.save();broadcast();}
+  }catch(err){m.error=cleanDiagnostic(err.message);monitorLog(m,`Shepherd check failed: ${m.error}`);}
+  finally{monitorBusy=false;delete m.checking;store.save();broadcast();}
 }
 /* A PR held at its spending limit carries on when its size allows more than every run on it has spent, with only what
    is left; otherwise it stays held and says how much it used of what its size gets. */
@@ -3963,7 +4047,7 @@ async function monitorAskReview(m,pr,e,cls,now){
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const role=await maintainerRole(pr.repo).catch(()=>'');
-  const worker=runAgent(),dir=join(dataDir,'monitor');
+  const worker=runAgent(undefined,'shepherd'),dir=join(dataDir,'monitor');
   await mkdir(dir,{recursive:true});
   return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})});
 }

@@ -124,6 +124,14 @@ journey, report and **Stop**, or download its report and full log.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
+Settings also reserves low quota for selected priority projects. NemoClaw and
+NemoClaw v1 are selected by default. At 20% remaining reported allowance, other
+projects stop starting work or repair turns until the first day of next month.
+The threshold and priority projects are editable. When remaining allowance is
+unavailable, Settings says so and offers a manual priority-only switch; provider
+quota-exhaustion errors also activate protection. Budget holds survive restarts
+and expire automatically, while explicit project pauses remain in place.
+
 | Skills | Guide | Settings |
 | --- | --- | --- |
 | ![Skills page](docs/screenshots/skills.png) | ![Guide page](docs/screenshots/guide.png) | ![Settings page](docs/screenshots/settings.png) |
@@ -220,3 +228,17 @@ python3 -m unittest discover -s library/tests -p 'test_*.py'
 
 See [page responsibilities](docs/page-contracts.md) before changing navigation
 or adding controls.
+
+Tokenomics also shows account-wide Codex and Cursor budgets independently of its
+project and date filters. Refresh allowances reads both providers without starting
+a model turn. Codex uses its local app-server account limits and current-calendar-month token activity; Cursor uses the
+same read-only DashboardService calls as the installed CLI's usage view, with the
+existing Cursor sign-in. This Cursor interface is internal and may change.
+Enterprise Cursor accounts may expose this member's billing-cycle spend without
+a personal allowance. In that case the budget and remaining capacity stay unknown;
+a team spending limit is never substituted for a personal budget. Unavailable or
+stale readings cannot trigger low-allowance protection. Actual quota failures and
+the Settings priority-only switch still protect the selected projects until the
+next calendar month. Provider account spend is distinct from estimated Warp Speed
+run costs. These account APIs do not expose the internal Tokenomics dashboard's
+cross-tool budgets.

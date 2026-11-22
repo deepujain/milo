@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "done": {"rubric": ["The PR description says how the change was tested."], "tries": 2},
+ "budget": {"run": {"usd": 25}},
+ "secrets": {"real": true}
+}
