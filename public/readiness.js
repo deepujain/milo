@@ -507,18 +507,21 @@ export function headState({pr,rows,rabbit}){
  const blocked=rows.find(x=>!rowStation(x)&&H_ROW_BAD.has(x.state)&&x.state!=='failed');
  // Branch protection restating a named row's reason (a conflict) is the same blocker, named once.
  const named=others.filter(x=>H_ROW_WORD[x.id]||!others.some(o=>H_ROW_WORD[o.id]&&o.reason===x.reason));
+ // Approval bots fail until owning teams review; keep their raw results, but name the human gate.
+ const approvalReview=pr.reviewDecision==='REVIEW_REQUIRED'&&ownChecks(pr).some(c=>APPROVAL_BOT.test(c.name||c.context||'')&&checkState(c)==='failed');
  const verdict=failedAt.length?{kind:'fail',text:'Failed'}
   :others.length?{kind:'fail',text:named.length===1&&H_ROW_WORD[named[0].id]||'Failed'}
   :stations.ci.approval?{kind:'wait',text:'Approval required'}
   :stations.rabbit.state==='unreviewed'||stations.rabbit.state==='running'?{kind:'wait',text:'Waiting on CodeRabbit'}
   :HEAD_STATIONS.some(k=>stations[k].state==='running')||pr.readiness.state==='review-running'?{kind:'run',text:'Checks running'}
   :rereview?{kind:'wait',text:rereview.label||'Re-review needed'}
+  :approvalReview?{kind:'wait',text:'Waiting for code-owner approval'}
   :blocked?{kind:'wait',text:H_ROW_WORD[blocked.id]||`${blocked.name||'A gate'} ${blocked.state}`}
   :pr.readiness.state==='handoff'?{kind:'pass',text:'Passed'}
   :{kind:'wait',text:'Waiting'};
  // Failed gates outside the five stations (a review, open threads, a conflict): the round and the chart count them too.
  const blockers=others.map(x=>({id:x.id,text:H_ROW_WORD[x.id]||x.name||x.id,reason:x.reason||''}));
- return {oid:pr.headRefOid,at:pr.readiness.at||'',stations,failedAt,blockers,verdict};
+ return {oid:pr.headRefOid,at:pr.readiness.at||'',stations,failedAt,blockers,verdict,...(approvalReview&&verdict.text==='Waiting for code-owner approval'&&{reviewApproval:true})};
 }
 
 // Changes whenever any station on the head changes, so push history read for an older reading is read again.

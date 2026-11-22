@@ -76,7 +76,8 @@ export function rememberJobs(pr){
    nothing to repair before the E2E runs. */
 export const recommendsOnly=w=>String(w?.conclusion||'').toLowerCase()==='failure'&&!w.incomplete&&!w.blockers?.count&&w.blockers?.e2e?.count>0;
 export function prSignals(pr){
- const checks=heldGates(pr,latestChecks(pr.statusCheckRollup)),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),ci=checkSummary(own);
+ const checks=heldGates(pr,latestChecks(pr.statusCheckRollup)),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),reviewChecks=pr.reviewDecision==='REVIEW_REQUIRED'?own.filter(c=>APPROVAL_BOT.test(c.name||c.context||'')):[],ci=checkSummary(own.filter(c=>!reviewChecks.includes(c)));
+ ci.reviewApprovalRequired=checkSummary(reviewChecks).failed>0;
  ci.gates={passed:0,failed:0,pending:0,skipped:0,other:0,total:0};
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  /* Counts come from GitHub's check list, which Live polling keeps current. Run evidence is a snapshot from the last
@@ -96,6 +97,7 @@ export function prSignals(pr){
   ci.linkedFailed=linked.filter(w=>['failure','timed_out','cancelled','startup_failure'].includes(w.conclusion)).map(w=>w.name);
   if(!ci.approvalRequired){const s=checkSummary([]);Object.assign(ci,{label:ci.failed?'Failed':ci.pending?'Running':ci.other?'Unknown':ci.passed?'Passed':ci.total?'Skipped':s.label});ci.tone=ci.failed?'amber':ci.pending?'purple':ci.label==='Passed'?'green':'muted';}
  }
+ if(ci.reviewApprovalRequired&&!ci.failed&&!ci.pending){ci.label='Waiting for code-owner approval';ci.tone='amber';}
  if(okToTest(pr)&&!ci.failed){ci.label='Not started';ci.tone='amber';ci.awaitingOkToTest=true;}
  const check=checkSummary(rabbit),reviews=(pr.reviews||[]).filter(r=>rabbitName(r.author?.login)).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||''))),review=reviews[0];
  const current=review?.commit?.oid===pr.headRefOid;
@@ -344,6 +346,7 @@ export function currentPRStatus(pr){
  if(review==='actionable')return {label:'Changes requested',tone:'amber',detail:'Review findings need attention'};
  if(review==='unknown')return {label:'Changes requested',tone:'amber',detail:'Requested on an earlier commit · newer commits not yet checked against it'};
  if(ci.pending||['draft-running','review-running'].includes(currentReadiness(pr)?.state))return {label:'Checks running',tone:'purple'};
+ if(ci.reviewApprovalRequired)return {label:'Waiting for code-owner approval',tone:'amber'};
  if(pr.reviewDecision==='APPROVED')return {label:'Approved',tone:'green'};
  // Otherwise the status names whoever the next step waits on, so the two columns read as one answer.
  const owner=nextAction(pr).owner;

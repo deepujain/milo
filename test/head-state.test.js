@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {headState,headSignature,rowStation} from '../public/readiness.js';
+import {prSignals,currentPRStatus,nextAction} from '../public/pr-status.js';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const check=(name,conclusion,status='COMPLETED')=>({__typename:'CheckRun',name,workflowName:'CI',conclusion,status,startedAt:'2026-11-06T10:00:00Z'});
@@ -87,4 +88,17 @@ test('the line under the round chip explains the chip from this head when the la
   assert.match(cells,/stale=hs&&\(hs\.verdict\.kind==='pass'\|\|PASSED_END\.has\(run\.goal\?\.end\?\.kind\)\|\|run\.goal\?\.end\?\.head!==pr\.headRefOid\)/,'a passed ending or one on an older head is not the reason a head fails');
   assert.match(cells,/hs&&hs\.verdict\.kind!=='pass'\?headWhy\(hs\)/);
   assert.match(app,/const headWhy=hs=>\[\.\.\.HEAD_STATIONS\.filter\(k=>hs\.stations\[k\]\?\.state==='failed'\)\.map\(k=>`\$\{HEAD_NAMES\[k\]\} failed`\),\.\.\.hs\.blockers\.map\(b=>b\.text\)\]/);
+});
+
+test('approval-only check failures wait on code owners; real failures retain priority',()=>{
+ const approvals=[check('codeowners-approval','FAILURE'),check('multi-approval-bot-summary','FAILURE')];
+ const make=(checks=approvals,rows=green)=>({...pr(rows,{checks,state:'blocked'}),reviewDecision:'REVIEW_REQUIRED'});
+ const p=make(),before=JSON.stringify(p),h=headState({pr:p,rows:green,rabbit:rabbit('passed')});
+ assert.deepEqual(h.verdict,{kind:'wait',text:'Waiting for code-owner approval'});assert.equal(h.reviewApproval,true);assert.deepEqual(h.failedAt,[]);assert.equal(JSON.stringify(p),before,'raw GitHub failures remain intact');
+ assert.equal(prSignals(p).ci.failed,0);assert.equal(prSignals(p).ci.reviewApprovalRequired,true);assert.equal(currentPRStatus(p).label,'Waiting for code-owner approval');assert.notEqual(nextAction(p).action,'repair');
+ for(const [checks,rows] of [[approvals.concat(check('unit tests','FAILURE')),green],[approvals,[...green,{id:'findings',kind:'review',state:'failed'}]],[approvals,[...green,{id:'merge',kind:'mergeability',state:'failed'}]]]){
+  const result=headState({pr:make(checks,rows),rows,rabbit:rabbit('passed')});assert.equal(result.verdict.kind,'fail');assert.equal(result.reviewApproval,undefined);
+  if(checks.some(c=>c.name==='unit tests'))assert.equal(prSignals(make(checks,rows)).ci.failed,1);
+ }
+ const approved={...p,reviewDecision:'APPROVED'};assert.equal(headState({pr:approved,rows:green,rabbit:rabbit('passed')}).verdict.kind,'fail','an approval-bot failure after approval still needs investigation');
 });

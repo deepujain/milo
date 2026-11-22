@@ -4711,6 +4711,7 @@ function idleFrame(pr,local){
 function statusLine(pr){
  // A failed review gate (the Advisor) is findings, which the next step names, not a failing check.
  const ci=prSignals(pr).ci,failed=ci.failed-(ci.gates?.failed||0);
+ if(ci.reviewApprovalRequired&&!ci.failed&&!ci.pending)return 'Waiting for code-owner approval';
  if(pr.watch&&pr.state==='OPEN')return failed?`${plural(failed,'check')} failing`:ci.gates?.failed?gateCaption(pr):watchReport(pr).label;
  return [nextAction(pr).label,failed&&`${plural(failed,'check')} failing`].filter(Boolean).join(' · ');
 }
@@ -5523,6 +5524,8 @@ function liveFrame(pr,run,local,worktree=local){
   if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Warp Speed'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(run,pr)}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
+ const approvals=headNow(pr);
+ if(approvals?.reviewApproval)return {...base,station:JS.queue,status:approvals.verdict.text,tone:'topaz',caption:'The code-owner review checks are waiting for the owning teams to approve.',detail:since+finished,marks:[],note:'Human approval required',fresh};
  // A blocking readiness step that names its own fix (for example GitHub's stale pull ref) explains the failures below it.
  const ready=nextAction(pr),readyNow=ready.fromReadiness&&currentReadiness(pr);
  if(readyNow?.state==='blocked'){
