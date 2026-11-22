@@ -37,6 +37,15 @@ export function nameList(names){
   return names.length<=2?names.join(' and '):`${names[0]} and ${names.length-1} more`;
 }
 
+// A saved upstream wait describes only the exact head and failures Shepherd diagnosed.
+// Keep raw check results intact; this is execution state for the PR row, not a CI verdict.
+export function upstreamWait(pr,entry){
+ if(pr?.state!=='OPEN'||entry?.state!=='waiting'||entry.owner!=='upstream'||!entry.waitKey||entry.waitKey!==entry.key)return null;
+ const key=entry.waitKey.split('|'),failed=failingChecks(pr).map(c=>c.name).sort().join(',');
+ if(!failed||key[0]!==pr.headRefOid||key[1]!==pr.reviewDecision||key[2]!==pr.mergeable||key[4]!==failed)return null;
+ return {label:'Waiting on upstream fix',reason:entry.diagnosis?.direction||entry.reason||'Shepherd is waiting for the upstream blocker to clear.'};
+}
+
 // Users and teams GitHub lists as requested reviewers, by login or team name.
 export function requestedReviewers(pr){
   return [...new Set((pr?.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];

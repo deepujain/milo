@@ -5,7 +5,7 @@ import {modelRows,modelRow,modelShown} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,goalBand,prRunActivity,runCoversPR,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
-import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock} from './live-journey.js';
+import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly} from './public-text.js';
@@ -6594,19 +6594,21 @@ function prColumns(pr,gid,order){
  const stale=hs&&(hs.verdict.kind==='pass'||PASSED_END.has(run.goal?.end?.kind)||run.goal?.end?.head!==pr.headRefOid);
  const end=live||stale?null:run.goal?.end,why=end?.reason||(hs&&hs.verdict.kind!=='pass'?headWhy(hs):'')||(run.status==='failed'?run.error:'');
  const deps=(end?.dependsOn||[]).map(n=>`<a href="https://github.com/${esc(pr.repo)}/pull/${esc(n)}" target="_blank" rel="noopener noreferrer" title="The open fix this PR waits for. Warp Speed picks the PR back up when it closes.">#${esc(n)} ${icon('external')}</a>`).join(' ');
- const next=deps?`Next round when ${deps} lands`:why?esc(clipText(why,70)):'';
+ const nx=prNext(pr),working=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&runCoversPR(r,pr)),wait=!working&&upstreamWait(pr,state.monitor?.prs?.[pr.id]);
+ const failed=failingChecks(pr);
+ const next=working?failed.length?esc(`${plural(failed.length,'check')} failed on published head`):f?esc(clipText(stationStatus(f),140)):'' :wait?deps?`Waiting for ${deps} to land`:esc(clipText(wait.reason.split(/\.\s/)[0],140)):deps?`Next round when ${deps} lands`:why?esc(clipText(why,70)):'';
  // The station is the one the status is about: the first that failed, else where the journey stands.
  const st=f?failedStations(f)[0]??f.station:-1,at=f&&JOURNEY_STATIONS[st],said=f?stationStatus(f):'';
  // A failure the Goal traced to the base branch on this head is not this PR failing: it waits on the base like the others.
  const outside=f&&/\bfailed\b/i.test(said)&&(end?.head===pr.headRefOid&&/outside this PR/i.test(end.reason||'')||/failures outside this PR/i.test(nextAction(pr).label||''));
- const status=outside?`fails on ${pr.baseRefName||'main'} too`:at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
+ const status=working?(working.intent==='testing'?'Testing':['goal','repair','launch','fix'].includes(runAction(working))?'Repairing':'Working'):wait?wait.label:outside?`fails on ${pr.baseRefName||'main'} too`:at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said;
  const end2=box&&!live?Date.parse(run.finishedAt||run.updatedAt):Date.now(),took=box?end2-Date.parse(last.a):-1;
- const none='<span class="mc-none">–</span>',nx=prNext(pr),tc=testCell(pr);
+ const none='<span class="mc-none">–</span>',tc=testCell(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
  return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:status||'',time:took,test:tc.rank,next:order},html:`<div class="motion-cells">
   <div class="mc mc-no" data-k="Round">${no}</div>
   <div class="mc mc-station" data-k="Station">${at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none}</div>
-  <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),outside?'amber':/\bfailed\b/i.test(status)?'red':MOTION_TONE[f.tone]||'muted'):none}${next?`<span class="round-dep" title="${esc(why||'')}">${next}</span>`:''}</div>
+  <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),working?'purple':wait||outside?'amber':/\bfailed\b/i.test(status)?'red':MOTION_TONE[f.tone]||'muted'):none}${next?`<span class="round-dep" title="${esc(wait?.reason||why||'')}">${next}</span>`:''}</div>
   <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
   <div class="mc mc-test-col" data-k="Testing">${tc.html}</div>
   <div class="mc mc-next" data-k="Next"><span title="${esc(nx.detail||'')}">${esc(gid==='motion'&&!nx.running&&nx.owner==='CI'?'GitHub':PR_NEXT_COL[gid]||'–')}</span>${nextActs(pr,nx)}</div>

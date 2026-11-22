@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
-import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
+import {upstreamWait,localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 import {rejectedDispatch,advisorUncovered,repairItems} from '../public/readiness.js';
 
@@ -628,4 +628,13 @@ test('a PR report fenced as plain json still counts, and a facts block after it 
   assert.deepEqual(parsePrNext(out,[14467])[14467],{outcome:'local',next:'wait-review',owner:'you',reason:'staged'});
   assert.equal(parsePrNext('```json\n[{"fact":"x"}]\n```',[1]),null);
   assert.equal(parsePrNext('```warpspeed-prs\n[{"number":1,"outcome":"local"}]\n```\n```json\n[{"number":1,"outcome":"blocked"}]\n```',[1])[1].outcome,'local','the warpspeed-prs fence wins');
+});
+
+test('upstream wait labels apply only to the same diagnosed failures and head',()=>{
+ const p={state:'OPEN',headRefOid:'h',reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'images',status:'COMPLETED',conclusion:'FAILURE'}]};
+ const key='h|REVIEW_REQUIRED|MERGEABLE|0|images|blocked|',entry={state:'waiting',owner:'upstream',key,waitKey:key,diagnosis:{direction:'Wait for upstream PR #123.'}};
+ assert.deepEqual(upstreamWait(p,entry),{label:'Waiting on upstream fix',reason:'Wait for upstream PR #123.'});
+ for(const patch of [{headRefOid:'new'},{reviewDecision:'CHANGES_REQUESTED'},{mergeable:'CONFLICTING'},{statusCheckRollup:[{name:'images',conclusion:'SUCCESS',status:'COMPLETED'}]},{statusCheckRollup:[...p.statusCheckRollup,{name:'tests',conclusion:'FAILURE',status:'COMPLETED'}]}])assert.equal(upstreamWait({...p,...patch},entry),null);
+ assert.equal(upstreamWait(p,{...entry,state:'working'}),null);assert.equal(upstreamWait(p,{...entry,owner:'reviewers'}),null);assert.equal(upstreamWait(p,{...entry,waitKey:'old'}),null);
+ assert.equal(p.statusCheckRollup[0].conclusion,'FAILURE');
 });
