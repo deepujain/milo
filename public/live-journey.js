@@ -45,7 +45,7 @@ export function upstreamWait(pr,entry){
  if(!failed||key[0]!==pr.headRefOid||key[1]!==pr.reviewDecision||key[2]!==pr.mergeable||key[4]!==failed)return null;
  const reason=entry.diagnosis?.direction||entry.reason||'Shepherd is waiting for the upstream blocker to clear.';
  // References in the opening wait sentence are display links only, never scheduling dependencies.
- const refs=[...String(reason).split(/\.\s/)[0].matchAll(/\b([\w.-]+\/[\w.-]+)(?:#|\/pull\/)([1-9]\d*)\b/g)].map(m=>({repo:m[1],number:Number(m[2])})).filter((r,i,all)=>Number.isSafeInteger(r.number)&&all.findIndex(x=>x.repo===r.repo&&x.number===r.number)===i);
+ const refs=[...String(reason).split(/\.\s/)[0].matchAll(/(?:\b([\w.-]+\/[\w.-]+)(?:#|\/pull\/)|(?<![\w/#])#)([1-9]\d*)\b/g)].map(m=>({repo:m[1]||pr.repo,number:Number(m[2])})).filter((r,i,all)=>r.repo&&Number.isSafeInteger(r.number)&&all.findIndex(x=>x.repo===r.repo&&x.number===r.number)===i);
  return {label:'Waiting on upstream fix',reason,refs};
 }
 

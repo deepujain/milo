@@ -631,11 +631,12 @@ test('a PR report fenced as plain json still counts, and a facts block after it 
 });
 
 test('upstream wait labels apply only to the same diagnosed failures and head',()=>{
- const p={state:'OPEN',headRefOid:'h',reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'images',status:'COMPLETED',conclusion:'FAILURE'}]};
+ const p={repo:'owner/project',state:'OPEN',headRefOid:'h',reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'images',status:'COMPLETED',conclusion:'FAILURE'}]};
  const key='h|REVIEW_REQUIRED|MERGEABLE|0|images|blocked|',entry={state:'waiting',owner:'upstream',key,waitKey:key,diagnosis:{direction:'Wait for upstream PR #123.'}};
- assert.deepEqual(upstreamWait(p,entry),{label:'Waiting on upstream fix',reason:'Wait for upstream PR #123.',refs:[]});
+ assert.deepEqual(upstreamWait(p,entry),{label:'Waiting on upstream fix',reason:'Wait for upstream PR #123.',refs:[{repo:'owner/project',number:123}]});
  for(const patch of [{headRefOid:'new'},{reviewDecision:'CHANGES_REQUESTED'},{mergeable:'CONFLICTING'},{statusCheckRollup:[{name:'images',conclusion:'SUCCESS',status:'COMPLETED'}]},{statusCheckRollup:[...p.statusCheckRollup,{name:'tests',conclusion:'FAILURE',status:'COMPLETED'}]}])assert.equal(upstreamWait({...p,...patch},entry),null);
  assert.equal(upstreamWait(p,{...entry,state:'working'}),null);assert.equal(upstreamWait(p,{...entry,owner:'reviewers'}),null);assert.equal(upstreamWait(p,{...entry,waitKey:'old'}),null);
  assert.equal(p.statusCheckRollup[0].conclusion,'FAILURE');
+ assert.deepEqual(upstreamWait(p,{...entry,diagnosis:{direction:'Watch #14752 for its Dockerfile pin fixes to land on main. Earlier #12603 reproduces it.'}}).refs,[{repo:'owner/project',number:14752}]);
  for(const direction of ['Wait for NVIDIA/NemoClaw#14752 to land on main. Other PR #12603 has the same failure.','Watch NVIDIA/NemoClaw#14752 and resume Repair when its fix reaches main.','Wait for https://github.com/NVIDIA/NemoClaw/pull/14752 to land.'])assert.deepEqual(upstreamWait(p,{...entry,diagnosis:{direction}}).refs,[{repo:'NVIDIA/NemoClaw',number:14752}]);
 });
