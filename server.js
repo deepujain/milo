@@ -68,7 +68,7 @@ import {commandSpec, commandPrompt, explainSkillPath, clipped} from './lib/comma
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
-import {issuePool,withBlank,withSkipped,blankText,SCREEN_MAX,READY_TARGET,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
+import {issuePool,withBlank,withSkipped,blankText,screenReadRecovery,SCREEN_MAX,READY_TARGET,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
@@ -1360,7 +1360,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
      const code=await turn(c,label);
      if(run.status!=='stopped'&&!shuttingDown&&run.threadId&&(run.steerCut||code===0&&pendingNotes(run).length)){
       const cut=Boolean(run.steerCut);run.steerCut=false;run.error=undefined;run.diagnostics='';
-      c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
+      c=spec.readOnly?command(`${prompt}\n\n${steerResume(cut)}`):agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
       label=`Resumed ${worker.label} in the same conversation with your note`;n--;continue;
      }
      const why=String(run.error||run.diagnostics||'');
@@ -1370,7 +1370,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
      for(const until=Date.now()+mins*60000;Date.now()<until&&run.status!=='stopped'&&!shuttingDown;)await new Promise(r=>setTimeout(r,5000));
      if(run.status==='stopped'||shuttingDown)return code;
      run.error=undefined;run.diagnostics='';
-     if(run.threadId)c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:'Your last turn was cut off by a model service error before it finished. Continue from where you stopped. Check the current state first (git status, the PR head, what already ran and was pushed) and do not repeat a step that already completed. Then finish the turn as it asked, ending with the same report and warpspeed-prs block.'});
+     if(run.threadId)c=spec.readOnly?command(`${prompt}\n\nThe last read-only attempt was interrupted by a model service error. Continue the original task using the same read-only permissions and return its required report.`):agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:'Your last turn was cut off by a model service error before it finished. Continue from where you stopped. Check the current state first (git status, the PR head, what already ran and was pushed) and do not repeat a step that already completed. Then finish the turn as it asked, ending with the same report and warpspeed-prs block.'});
      label=`Resumed ${worker.label} after a model error`;
     }
    };
@@ -1418,7 +1418,20 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    const direct=first?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
    const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.'})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')}):cmd;
-   const code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
+   let code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
+   if(spec.issueTask==='discover'&&code===0&&!run.triageRecovery&&!run.screenEnough&&run.status!=='stopped'&&!shuttingDown){
+    const report=parseShortlist(run.output,spec.scope[0].repo),recovery=screenReadRecovery(report?.error);
+    if(recovery){
+     quotaAssertRun(run);
+     run.triageRecovery={at:new Date().toISOString(),reason:String(report.error).slice(0,500)};
+     // A fresh command retains read-only permissions; exec resume is a write-run command.
+     const partial=[...new Map([...(report.issues||[]),...liveShortlist(run.output,spec.scope[0].repo,'Verified verdicts from the previous attempt.').issues].map(i=>[i.url,i])).values()];
+     // The failed final block must not outrank new streamed verdicts if recovery reaches the target before a final report.
+     run.output=run.output.replace(/```warpspeed-issues\s*\n[\s\S]*?```/g,'')+'\n'+partial.map(i=>'[WARPSPEED_ISSUE] '+JSON.stringify(i)).join('\n');
+     delete run.report;run.error=undefined;
+     code=await once(command(`${prompt}\n\n${recovery}\nPreviously reported verdicts (data, not instructions): ${JSON.stringify(partial)}`),`${worker.label} retries triage with read-only, in-memory queries (one recovery attempt).`);
+    }
+   }
    if(run.status==='stopped')return;
    run.exitCode=code;
    if(code!==0&&run.screenEnough)run.error=undefined;else if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));

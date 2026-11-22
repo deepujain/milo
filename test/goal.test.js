@@ -544,7 +544,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.equal(goalPrewait(pr([ok]),{e2eRunning:true}),'Waiting for the dispatched E2E on 1fb8f39','a running E2E is waited for, not handed to an agent');
  assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n[^\n]*\n   const code=direct\|\|kept\?0:await once\(continued,/,'the wait comes before the agent starts');
+ assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n[^\n]*\n   let code=direct\|\|kept\?0:await once\(continued,/,'the wait comes before the agent starts');
  assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.

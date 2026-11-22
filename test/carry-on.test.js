@@ -10,10 +10,10 @@ test('a model service outage is worth another try; a failure of the work is not'
   assert.ok(AGENT_RETRY_MINUTES.reduce((a,b)=>a+b,0)>=90,'tries span well over an hour');
 });
 
-test('an agent turn cut off by the model service resumes the same conversation after a wait', () => {
+test('a model interruption resumes write turns and retains the original read-only profile for read turns', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/if\(code===0\|\|run\.screenEnough\|\|run\.status==='stopped'\|\|shuttingDown\|\|!transientAgentError\(why\)\|\|n>=AGENT_RETRY_MINUTES\.length\)return code;/);
-  assert.match(server,/if\(run\.threadId\)c=agentResumeCommand\(/);
+  assert.match(server,/if\(run\.threadId\)c=spec\.readOnly\?command\(`[\s\S]*?\):agentResumeCommand\(/);
 });
 
 test('a Goal or Launch that ended on an error is carried on by Warp Speed, a few times a day at most', () => {

@@ -10,8 +10,8 @@ test('the Ready for review box counts only PRs still open, out of draft and not 
 });
 
 test('a failure the Goal traced to the base branch reads as failing there too, in amber, not red',()=>{
- assert.match(app,/status=outside\?`fails on \$\{pr\.baseRefName\|\|'main'\} too`/);
- assert.match(app,/badge\(status\[0\]\.toUpperCase\(\)\+status\.slice\(1\),outside\?'amber':/);
+ assert.match(app,/:outside\?`fails on \$\{pr\.baseRefName\|\|'main'\} too`/);
+ assert.match(app,/badge\(status\[0\]\.toUpperCase\(\)\+status\.slice\(1\),working\?'purple':wait\|\|outside\?'amber':/);
 });
 
 test('readiness re-reads a head with a station still running before the two-hourly safety reads',()=>{

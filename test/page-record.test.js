@@ -68,7 +68,7 @@ test('PR Journey films one landed PR with the fewest rounds, and plays its stati
 
 test('the page is called Tokenomics, keeps its factory URL, and shows the settings as rows, not JSON',()=>{
   assert.match(APP,/\['factory','gauge','Tokenomics'\]/);
-  assert.match(APP,/pageHeader\('Tokenomics',`How well Warp Speed carries PRs to ready for review/);
+  assert.match(APP,/pageHeader\('Tokenomics',/);
   assert.match(APP,/<h3>Settings<\/h3>/);
   assert.doesNotMatch(APP,/JSON\.stringify\(cfg\.config/,'no raw settings dump');
   for(const row of ['Round cap','Effort by round','Prices','Compute','Scorers','Self-improvement','Benchmark'])assert.ok(APP.includes(`['${row}',`),`a ${row} row`);

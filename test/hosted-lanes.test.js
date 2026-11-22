@@ -193,8 +193,8 @@ test('a round ends passed or failed, and the open fix the Goal waits on is the n
   assert.doesNotMatch(app,/`Waiting on \$\{end\.dependsOn/,'waiting is not a round result');
   assert.match(app,/if\(PASSED_END\.has\(end\.kind\)\)return \['pass','Passed'\];/);
   assert.match(app,/return \['fail','Failed'\];/);
-  assert.match(app,/const next=deps\?`Next round when \$\{deps\} lands`/);
-  assert.match(app,/href="https:\/\/github\.com\/\$\{esc\(pr\.repo\)\}\/pull\/\$\{esc\(n\)\}"/,'the row links the fix');
+  assert.match(app,/:deps\?`Next round when \$\{deps\} lands`/);
+  assert.match(app,/href="https:\/\/github\.com\/\$\{esc\(ref\.repo\)\}\/pull\/\$\{esc\(ref\.number\)\}"/,'the row links the fix');
   assert.equal((app.match(/goalEndBox\(run\.goal\.end\)/g)||[]).length,2,'timeline and row use the same words');
 });
 
