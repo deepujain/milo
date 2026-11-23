@@ -49,3 +49,17 @@ test('the Review tab shows only where you review, NemoClaw by default, and Setti
   assert.match(app, /segmented\('projectReviews',\[\['on','On'\],\['off','Off'\]\]/);
   assert.match(server, /project\.reviewTab=on;if\(!on\)project\.reviewMode='off';/, 'turning reviews off also stops automatic reviews');
 });
+
+test('runtime queue settings override bootstrap pause prose without waiving upstream or run permissions',async()=>{
+ const {queueSettingsText,setContributionCap}=await import('../lib/projects.js');
+ const scope=[{repo:'owner/project',contributionPaused:false,repairOnly:false,contributionLimit:5}];
+ const text=queueSettingsText(scope);
+ assert.match(text,/"mode":"Contribute","openPRTarget":5/);assert.match(text,/supersede stale local bootstrap text/);assert.match(text,/Upstream repository restrictions/);assert.match(text,/read-only requirements/);
+ assert.match(queueSettingsText([{...scope[0],contributionPaused:true}]),/"mode":"Paused"/);
+ assert.match(queueSettingsText([{...scope[0],repairOnly:true}]),/"mode":"Repair only"/);
+ assert.match(queueSettingsText([{...scope[0],upstreamCap:3}]),/"openPRTarget":3/);
+ assert.equal(queueSettingsText([{repo:'owner/project'}]),'','unknown mode is not an authorization');
+ const old='| Project | owner/project | untracked | Unknown | Dashboard visible; contributions paused. Upstream requires assignment. |';
+ const on=setContributionCap(old,'owner/project',5,'2026-11-22');
+ assert.doesNotMatch(on,/contributions paused/i);assert.match(on,/Upstream requires assignment/);
+});

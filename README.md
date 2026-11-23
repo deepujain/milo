@@ -124,6 +124,10 @@ journey, report and **Stop**, or download its report and full log.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
+Project mode and open PR slots are sent to workers as current runtime settings,
+including Research and resumed turns. They override stale local bootstrap pause
+notes while preserving upstream rules and the permissions of the current action.
+
 Settings also reserves low quota for selected priority projects. NemoClaw and
 NemoClaw v1 are selected by default. At 20% remaining reported allowance, other
 projects stop starting work or repair turns until the first day of next month.

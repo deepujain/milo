@@ -248,3 +248,11 @@ test('testing rebuilds an expired pinned tool from the job that produces it inst
  const src=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
  assert.match(src,/When a pinned tool the setup downloads is gone[^\n]*following the CI job that produces it[^\n]*never swap in a different version/);
 });
+
+test('Research receives current Contribute slots without gaining permission to implement or publish',()=>{
+ const scope=[{id:'photo',repo:'owner/photo',contributionLimit:5,contributionPaused:false,repairOnly:false}];
+ const spec=commandSpec({command:'status',target:'photo',issueTask:'assess',issueUrls:['https://github.com/owner/photo/issues/1'],publish:true},scope);
+ const prompt=commandPrompt(spec,'/root');
+ assert.match(prompt,/"repo":"owner\/photo","mode":"Contribute","openPRTarget":5/);
+ assert.match(prompt,/supersede stale local bootstrap text/);assert.equal(spec.readOnly,true);assert.equal(spec.publish,false);
+});

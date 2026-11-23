@@ -32,7 +32,7 @@ if(args.includes('--version')){console.log('fixture-codex');process.exit(0);}if(
 let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
  const mode=readFileSync(join(here,'mode'),'utf8'),counter=join(here,'counter');let n=0;try{n=Number(readFileSync(counter,'utf8'));}catch{}writeFileSync(counter,String(n+1));
  appendFileSync(join(here,'turns'),JSON.stringify({args,input})+'\\n');out({type:'thread.started',thread_id:'fixture-thread'});
- const error=mode==='auth'?'Authentication failed: not logged in':n===0||mode==='repeat'?${JSON.stringify(denial)}:null;
+ const error=mode==='research'?null:mode==='auth'?'Authentication failed: not logged in':n===0||mode==='repeat'?${JSON.stringify(denial)}:null;
  const gates=Object.fromEntries(['ownership','competing','accepted','design','fixed','fits','test','upstream'].map(k=>[k,'pass']));
  const report={error,summary:error?'No issues screened.':'Listed one issue; screened one; ranked list exhausted.',issues:error?[]:[{url:'https://github.com/owner/fixture/issues/1',title:'Fixture issue',status:'ready',reason:'Fixture evidence.',gates}]};
  if(mode==='live'&&!error){for(let i=1;i<=5;i++)out({type:'item.completed',item:{type:'agent_message',text:'[WARPSPEED_ISSUE] '+JSON.stringify({...report.issues[0],url:'https://github.com/owner/fixture/issues/'+i})}});return;}
@@ -40,21 +40,22 @@ let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
 });
 `;
  await writeFile(join(bin,'package.json'),'{"type":"module"}');for(const name of ['gh','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
- const adapter=join(dir,'adapter.md');await writeFile(adapter,'# Fixture project\nRead-only issue screening.\n');
- await writeFile(join(data,'state.json'),JSON.stringify({projects:[{id:'fixture',repo:'owner/fixture',name:'Fixture',adapter}],settings:{agent:'codex'},monitor:{on:false,authority:true}}));
+ const adapter=join(dir,'adapter.md');await writeFile(adapter,'# Fixture project\nBootstrap: contributions paused. Explicit decision required before resuming.\n');
+ await writeFile(join(data,'state.json'),JSON.stringify({projects:[{id:'fixture',repo:'owner/fixture',name:'Fixture',adapter,contributionPaused:false,repairOnly:false,contributionLimit:5}],settings:{agent:'codex'},monitor:{on:false,authority:true}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_CODEX_BIN:join(bin,'codex'),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',PORT:String(port)},stdio:['ignore','pipe','pipe']});let log='';child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d);
  const api=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}`+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await r.json();assert.ok(r.ok,JSON.stringify(json));return json;};
  try{
   for(let i=0;i<300&&!log.includes('Warp Speed is ready');i++)await sleep(30);assert.match(log,/Warp Speed is ready/);
-  for(const [mode,status,count] of [['recover','completed',2],['live','completed',2],['repeat','failed',2],['auth','failed',1]]){
+  for(const [mode,status,count] of [['recover','completed',2],['live','completed',2],['repeat','failed',2],['auth','failed',1],['research','completed',1]]){
    await writeFile(join(bin,'mode'),mode);await writeFile(join(bin,'counter'),'0');await writeFile(join(bin,'turns'),'');
-   const start=await api('/api/commands',{command:'status',target:'fixture',issueTask:'discover'});let run;
+   const start=await api('/api/commands',{command:'status',target:'fixture',issueTask:mode==='research'?'assess':'discover',issueUrls:mode==='research'?['https://github.com/owner/fixture/issues/1']:[]});let run;
    for(let i=0;i<250;i++){run=(await api('/api/state')).runs.find(r=>r.id===start.id);if(run.status!=='running')break;await sleep(30);}
    assert.equal(run.status,status,JSON.stringify({error:run.error,log:log.slice(-500)}));assert.equal(Number(await readFile(join(bin,'counter'),'utf8')),count);
    const turns=(await readFile(join(bin,'turns'),'utf8')).trim().split('\n').map(JSON.parse);
-   for(const turn of turns){assert.ok(turn.args.includes('default_permissions="warpspeed-read"'));assert.ok(!turn.args.includes('resume'));assert.ok(!turn.args.includes('danger-full-access'));assert.ok(turn.input.includes(SCREEN_READ_RULES));}
+   for(const turn of turns){assert.ok(turn.args.includes('default_permissions="warpspeed-read"'));assert.ok(!turn.args.includes('resume'));assert.ok(!turn.args.includes('danger-full-access'));if(mode!=='research')assert.ok(turn.input.includes(SCREEN_READ_RULES));assert.ok(turn.input.includes('\"mode\":\"Contribute\",\"openPRTarget\":5'));assert.match(turn.input,/supersede stale local bootstrap text/);}
    if(mode==='recover'){assert.equal(run.issueShortlist.issues[0].status,'ready');assert.ok(run.triageRecovery);assert.match(turns[1].input,/one recovery attempt|Recover this incomplete triage once/);assert.doesNotMatch(run.report||'',/Screening did not complete/);}
+   if(mode==='research'){assert.equal(run.issueShortlist.issues[0].status,'ready');assert.equal(run.triageRecovery,undefined);assert.match(turns[0].input,/Bootstrap: contributions paused/);}
    if(mode==='live'){assert.equal(run.issueShortlist.issues.length,5);assert.ok(run.screenEnough);assert.equal(run.issueShortlist.error,null);}
    if(mode==='repeat')assert.match(run.error,/redirection/);
    if(mode==='auth'){assert.equal(run.triageRecovery,undefined);assert.match(run.error,/not logged in/);}

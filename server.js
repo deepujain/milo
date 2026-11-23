@@ -99,7 +99,7 @@ import { homedir, tmpdir } from 'node:os';
 import { scanChatTouches } from './lib/chat-touches.js';
 import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
 import { createStore } from './lib/store.js';
-import { discoverProjects, lineQualifiers, refusesContributions, setContributionCap,setProjectMode } from './lib/projects.js';
+import {queueSettingsText, discoverProjects, lineQualifiers, refusesContributions, setContributionCap,setProjectMode } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent } from './lib/dev.js';
@@ -1376,7 +1376,7 @@ async function startCommand(data,batchId=null,{projectReport=true}={}){
    };
    const turn=async(c,label)=>{
     quotaAssertRun(run);
-    const guidance=await stageGuidance({root,scope:spec.scope,dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
+    const guidance=await stageGuidance({root,scope:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
     const policyReads=[];
     c={...c,args:[...c.args]};
     const duplicate=`Read ${root}/SKILL.md, ${root}/library/references/commands.md and the relevant project adapters before execution.`;
@@ -1954,6 +1954,8 @@ function explainTesting(pr,problem){
 async function readOnlyTurn({run,worker,dir,prompt,stopped}){
  quotaAssertRun({...run,agent:worker.agent});
  try{
+  const scope=store.state.projects.filter(p=>run.projectIds?.length?run.projectIds.includes(p.id):!p.branchOf&&(run.scope||[]).includes(p.repo));
+  prompt+=queueSettingsText(scope);
   const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true});
   run.agent=worker.agent;run.model=worker.model;
   appendRunLog(dataDir,run.id,'prompt',prompt);
