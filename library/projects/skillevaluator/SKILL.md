@@ -50,20 +50,18 @@ this adapter or when a decision needs its source evidence. Record durable outcom
 
 ## Readiness matrix categories
 
-Report these project-owned categories in this order before the shared status
-tail:
+Before the shared status tail, report in order:
 
-1. **CI**: CI `Classify changes`, Python 3.12 and 3.13 tests, both HTML parser
-   compatibility jobs, RHEL 8 security install, package build, Tier 2 on macOS
-   and Windows, Tier 3 macOS contract and progress, and native Windows local
-   mode fail-closed proof.
-2. **Security**: Security `Classify changes`, Gitleaks, dependency review, and
-   every current-head CodeQL result, including the platform CodeQL status when
-   GitHub reports it separately from the workflow job.
-3. **DCO**: the `DCO` check from the DCO Check workflow.
+1. **CI**: `Classify changes`, Python 3.12/3.13 tests, both HTML parser
+   compatibility jobs, RHEL 8 security install, package build, Tier 2 on
+   macOS/Windows, Tier 3 macOS contract and progress, native Windows local-mode
+   fail-closed proof.
+2. **Security**: `Classify changes`, Gitleaks, dependency review, all current-head
+   CodeQL results (including a separate GitHub platform status when reported).
+3. **DCO**: `DCO` from DCO Check.
 
-Use the live workflow/check names as authority when this inventory changes and
-update this mapping rather than flattening the project into generic checks.
+Live workflow/check names govern; update this mapping instead of using generic
+checks.
 
 ## GitHub access path
 
