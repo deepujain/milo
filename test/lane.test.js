@@ -53,7 +53,7 @@ test('the factory checks lane settings, and the server ticks the own lane and re
  assert.deepEqual(checkFactory({version:1,lane:{own:{auto:'yes',open:0,x:1},upstream:{rfrPerDay:9999,exclude:'kubernetes'}}}),['lane.own.x: unknown key','lane.own.auto: true or false','lane.own.open: a whole number from 1 to 100','lane.upstream.rfrPerDay: a whole number from 1 to 500','lane.upstream.exclude: a list of owners or owner/repo names']);
  const shipped=JSON.parse(read('factory/default.json')).lane;
  assert.equal(shipped.own.auto,true,'on for the repos the account owns or maintains');
- assert.deepEqual(laneConfig({lane:shipped}).upstream,{auto:true,rfrPerDay:20,quickOnly:false,exclude:['kubernetes','kubernetes-sigs']},'every contributed repository launches any ready issue, quick wins first');
+ assert.deepEqual(laneConfig({lane:shipped}).upstream,{auto:true,rfrPerDay:20,quickOnly:false,exclude:[]},'every contributed repository launches any ready issue, quick wins first');
  assert.equal(laneConfig({}).own.auto&&laneConfig({}).upstream.auto,true,'auto launch is on with no settings at all');
  const server=read('server.js'),app=read('public/app.js');
  assert.match(server,/free:maxAgents\(\)-1-processes\.size/);
@@ -75,8 +75,8 @@ test('the upstream lane launches only quick wins, quickest first, within the pro
  assert.deepEqual(laneNext({...args,runs:both,cfg:{...ucfg,quickOnly:false}}),{launch:u(1)});
  assert.deepEqual(laneNext({...args,runs:[{...t,startedAt:ago(LANE_TRIAGE_MS.upstream+1),finishedAt:ago(13*36e5)}]}),{triage:true});
  assert.match(laneNext({...args,runs:[t],prs:Array.from({length:3},()=>({repo:'nvidia/nemoclaw',state:'OPEN'}))}).wait,/the lane's cap of 3/);
- assert.match(laneNext({...args,project:{...up,repo:'kubernetes/kubernetes'},runs:[]}).wait,/does not take AI-written changes/);
- assert.match(laneNext({...args,project:{...up,repo:'kubernetes-sigs/gateway-api'},cfg:{...ucfg,exclude:['kubernetes-sigs/gateway-api']},runs:[]}).wait,/AI-written/);
+ assert.match(laneNext({...args,project:{...up,repo:'kubernetes/kubernetes'},runs:[]}).wait,/Excluded from automatic contributions by lane settings/);
+ assert.match(laneNext({...args,project:{...up,repo:'kubernetes-sigs/gateway-api'},cfg:{...ucfg,exclude:['kubernetes-sigs/gateway-api']},runs:[]}).wait,/Excluded from automatic contributions by lane settings/);
  assert.equal(laneCap('upstream',ucfg,{contributionLimit:2}),2);assert.equal(laneCap('own',{open:10},{contributionLimit:2}),10);
  const own=laneNext({...base,runs:[{...t,scope:['me/warpspeed'],issueShortlist:{issues:[{url:'a',status:'ready'},{url:'b',status:'ready',quick:{rounds:1}}]}}]});
  assert.deepEqual(own,{launch:'b',quick:1},'the own lane takes any ready issue, quick wins first');
@@ -128,4 +128,24 @@ test('a line whose siblings also found nothing re-screens earlier verdicts once 
  assert.match(server,/sibs\.every\(q=>\/found no ready issue\/\.test\(lane\[q\.id\]\?\.wait\|\|''\)\)&&Date\.now\(\)-\(Date\.parse\(rescreenAt\)\|\|0\)>864e5/);
  const {commandSpec}=await import('../lib/commands.js');
  assert.equal(typeof commandSpec,'function');
+});
+
+
+test('Kubernetes with stale November 2 triage replenishes toward five using shipped settings',()=>{
+ const now=Date.parse('2026-11-22T23:00:00Z'),since=Date.parse('2026-11-22T00:00:00Z');
+ const cfg=laneConfig(JSON.parse(read('factory/default.json'))).upstream;
+ for(const repo of ['kubernetes/kubernetes','kubernetes-sigs/gateway-api']){
+  const project={id:repo.replace('/','--'),repo,contributionLimit:5};
+  const open=n=>Array.from({length:n},(_,i)=>({repo,state:'OPEN',number:i+1}));
+  const url=`https://github.com/${repo}/issues/100`;
+  const old={scope:[repo],issueTask:'discover',status:'completed',startedAt:'2026-11-02T10:00:00Z',finishedAt:'2026-11-02T11:00:00Z',issueShortlist:{issues:[{url,status:'ready'}]}};
+  const args={project,lane:'upstream',cfg,prs:open(2),runs:[old],now,since,free:1};
+  assert.deepEqual(laneNext(args),{triage:true},`${repo}: stale triage must refresh at 2/5`);
+  const fresh={...old,startedAt:new Date(now-36e5).toISOString(),finishedAt:new Date(now-36e5).toISOString()};
+  assert.deepEqual(laneNext({...args,runs:[fresh]}),{launch:url});
+  assert.match(laneNext({...args,prs:open(5)}).wait,/5 open PRs, the lane's cap of 5/);
+  assert.match(laneNext({...args,project:{...project,contributionPaused:true}}).wait,/paused/);
+  assert.match(laneNext({...args,project:{...project,repairOnly:true}}).wait,/Repair only/);
+  assert.match(laneNext({...args,free:0}).wait,/kept for repairs/);
+ }
 });

@@ -884,7 +884,7 @@ function laneState(l,p){
  if(fix.length)return ['run',`Repairing ${plural(fix.length,'PR')}`,'sapphire',nums(fix),'prs'];
  if(test.length)return ['run',`Testing ${plural(test.length,'PR')}`,'sapphire',nums(test),'prs'];
  const w=String(l.next?.wait||'');
- if(!l.auto||/Auto launch is off|Contributions paused|Repair only|does not take AI-written/.test(w))return ['off',w.replace(/^This repository /,'')||'Off','muted','','prs'];
+ if(!l.auto||/Auto launch is off|Contributions paused|Repair only|Excluded from automatic contributions|does not take AI-written/.test(w))return ['off',w.replace(/^This repository /,'')||'Off','muted','','prs'];
  if(/lane's cap|this line's share/.test(w))return ['full','Full, idle','topaz','','prs'];
  if(/day's target/.test(w))return ['done','Day\u2019s target met','emerald','','prs'];
  if(/found no/.test(w))return ['empty','No ready issues','ruby','','triage'];
