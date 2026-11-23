@@ -35,46 +35,34 @@ Apply the shared [execution guardrails](../../../references/execution-guardrails
 
 - **Merge-ready means more than pushed code.** Treat a Spark PR as ready only when it is current with `upstream/master`, CI is green or any remaining red check is explained, actionable reviewer/bot comments are handled on the current head, scoped sbt/Python evidence is recorded, and the PR body/comment truthfully describes validation.
 
-## Closed-loop PR quality loop
-
-Use this loop for both new Spark PRs and existing PR sweeps:
-
-1. **Prove the issue shape before editing.** Turn the JIRA/report into a concrete failing path, error class, golden-file expectation, test gap, or module-level behavior before changing code.
-2. **Match existing patterns.** Inspect nearby Spark tests/helpers/error classes/golden files for naming, compatibility, tags, SQLConf behavior, PySpark parity, and style before adding a new pattern.
-3. **Verify configuration claims before publication.** Trace documented defaults,
-   effective conditions, fallback scope, and internal/public status through the
-   declaration and implementation callers. Check whether platform limits make a
-   default ineffective; distinguish compilation failure from runtime fallback.
-   Keep internal settings out of public configuration tables and state their
-   compatibility limits in advanced prose. A docs build proves rendering only.
-4. **Test the bug, the non-bug, and the edge seam.** Prefer a regression test for the reported failure, keep an existing happy path green, and cover one boundary/negative case when the fix changes SQL behavior, error classes, compatibility, config, or Python/Scala bridging.
-5. **Self-review before commit.** Run `git diff --check`, read the final diff as a reviewer, and remove accidental refactors, dead code, debug output, unrelated formatting, and untracked PR body files from the commit.
-6. **Close the loop after push.** Re-read live CI and review comments on the current head. If feedback is actionable, fix it. If a red check is stale/cancelled/unrelated, verify the current head and retrigger with the least-invasive safe action, usually an empty commit when direct rerun is unavailable.
-7. **Report exact state.** End with which PRs are green, which are rerunning, which still have actionable comments, and which are blocked by permissions, infrastructure, or maintainer direction.
+- **Spark review and tests.** Reproduce the failure or test gap before editing.
+  Match nearby helpers, test names and tags, error classes and golden files;
+  check SQLConf behavior, compatibility, and PySpark parity. Prefer a regression
+  test, keep an existing happy path green, and cover a boundary case when changing
+  SQL, error classes, compatibility, configuration or Python/Scala bridging. Run
+  `git diff --check` before committing; see the
+  [CI triage rules](references/pr-repair.md#ci-triage-rules) for stale statuses.
+- **Configuration claims.** Before publication, trace defaults, effective
+  conditions, fallback scope, and public/internal status through the declaration
+  and runtime callers. Check for platform limits; distinguish compilation failure
+  from runtime fallback.
+  Keep internal settings out of public configuration tables and explain their
+  compatibility limits in advanced prose. A docs build proves rendering only.
 
 ## 1. Pick an issue (JIRA)
 
-- Find issues in **JIRA**: [Apache Spark JIRA](https://issues.apache.org/jira/projects/SPARK/issues). Filter for open/unresolved; label **starter** often indicates smaller scope.
-- Prefer **well-scoped** issues (clear problem, single fix). Check the JIRA description and any linked design docs.
-- **Avoid duplicates:** Before implementing, check the JIRA for "links to" or "mentioned in" an existing **open** GitHub PR. Search [apache/spark pull requests](https://github.com/apache/spark/pulls) for the JIRA id (e.g. `SPARK-38743` or `38743`). **Skip** the issue if an open PR from someone else already targets it.
-- Note the **JIRA id** (e.g. `SPARK-38743`). Branch name, PR title, and commit message must reference it. PR title format: `[SPARK-xxxxx][COMPONENT] Short title` (e.g. `[SPARK-38743][SQL] Test the error class: MISSING_STATIC_PARTITION_COLUMN`).
+- In [Spark JIRA](https://issues.apache.org/jira/projects/SPARK/issues), look for
+  open, unresolved, well-scoped issues (`starter` is a size hint); read the ticket
+  and linked design. Before implementing, check JIRA links and search open GitHub
+  PRs by JIRA ID; skip tickets another contributor's open PR targets.
+- Use the JIRA ID in the branch name, commit message, and PR title (§6).
 
 ## 2. Sync with upstream, create branch (before any code changes)
 
-**Do this before making any fixes.** The default branch is **master**.
-
-```bash
-cd {{you.checkouts}}/apache_spark
-git remote add upstream https://github.com/apache/spark.git
-git fetch upstream
-git checkout master
-git pull upstream master
-git checkout -b SPARK-xxxxx-short-description
-```
-
-Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-static-partition-column-test`). If there are uncommitted changes: `git stash push -m "wip"` before the above, then `git stash pop` after creating the branch.
-
-**Remotes (one-time):** **origin** = your fork (e.g. `git@github.com:{{you.github}}/apache_spark.git`), **upstream** = `https://github.com/apache/spark.git`.
+- Use `origin` for the contributor account's fork and `upstream` for
+  `https://github.com/apache/spark.git`. Fetch `upstream` and branch from current
+  `upstream/master` before editing. Use the actual JIRA ID in
+  `SPARK-xxxxx-short-description`; preserve unrelated local changes.
 
 ## 3. Implement (only after the new branch exists)
 
@@ -85,24 +73,18 @@ Use the **actual JIRA number** in the branch name (e.g. `SPARK-38743-missing-sta
 
 ## 4. Commit
 
-- **Commit only the fix files.** Do **not** add or commit any `PR_SPARK-xxxxx_body.md` if you create one for copy-paste.
-- **Author:** {{you.name}} &lt;{{you.email}}&gt; (must show as "{{you.name}}", not your computer username). Always use `--author` on both commit and amend.
-- **Message:** PR-style title with JIRA and component. Example: `[SPARK-38743][SQL] Test the error class: MISSING_STATIC_PARTITION_COLUMN`. Use **single quotes** in shell to avoid zsh history expansion.
-- **Commit command (author):**
-  `git commit --no-verify --author="{{you.name}} <{{you.email}}>" -m '[SPARK-xxxxx][COMPONENT] Title'`
-- **Prefer a clean final PR history.** Iterate locally as needed, but before the final push prefer squashing the branch to one clean `[SPARK-xxxxx][COMPONENT]` commit unless there is a clear reason to preserve multiple commits.
+- Commit only fix files, not `PR_SPARK-xxxxx_body.md`. On commit or amend, set
+  `--author` to the contributor account's configured name and email, not the OS
+  identity. Use the PR title format (§6); prefer one clean commit for publication
+  unless there is a reason to keep multiple commits.
 
 ## 5. Push
 
-- **When giving push commands to the user**, prefix with the amend step so they can remove host-added tool attribution or fix an incorrect author. Include `--author` so the author stays "{{you.name}}":
-  ```bash
-  cd {{you.checkouts}}/apache_spark
-  git commit --amend --no-verify --author="{{you.name}} <{{you.email}}>" -m '[SPARK-xxxxx][COMPONENT] Title'
-  git push --no-verify --set-upstream origin SPARK-xxxxx-short-description
-  ```
-  Use the **actual** JIRA id and commit message for the current PR.
-- Push to **your fork** (origin), not upstream.
-- After rebasing: `git push --no-verify --force-with-lease origin <branch>`. If a pre-push hook fails on a PR with no Python changes, read [references/pr-repair.md](references/pr-repair.md).
+- When showing push commands, include an author-preserving amend step for
+  correcting attribution (§4). Push only to the contributor account's fork
+  (`origin`), never upstream. Use `--force-with-lease` for authorized pushes after
+  a rebase. For pre-push hook failures without Python changes, see
+  [PR repair](references/pr-repair.md#push-despite-failing-pre-push-hooks).
 
 ## 6. Open the PR (GitHub)
 
@@ -173,24 +155,17 @@ After rebase, push with lease: `git push --no-verify --force-with-lease origin <
 
 ### 8.2 Run local tests
 
-Spark uses **sbt**. Set Java and driver bind address so tests can run in restricted environments:
+Run sbt from the Spark root with `JAVA_HOME` and `PATH` pointing to JDK 17.
+For restricted networking, set `SBT_OPTS` to
+`-Dspark.driver.bindAddress=127.0.0.1 -Dspark.driver.host=127.0.0.1`.
 
-```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
-export PATH="$JAVA_HOME/bin:$PATH"
-export SBT_OPTS="-Dspark.driver.bindAddress=127.0.0.1 -Dspark.driver.host=127.0.0.1"
-cd {{you.checkouts}}/apache_spark
-```
+- **SQL golden files:** `./build/sbt "sql/testOnly org.apache.spark.sql.SQLQueryTestSuite -- -z <name>.sql"`.
+- **Focused suite:** `./build/sbt "sql/testOnly *QueryCompilationErrorsSuite"`;
+  append ` -- -z <test-name>` inside the quotes to filter a suite.
+- **Full module:** `./build/sbt "sql/test"` or `./build/sbt "catalyst/test"`.
 
-- **SQL golden-file tests** (e.g. for date/timestamp/error-class changes):
-  `./build/sbt "sql/testOnly org.apache.spark.sql.SQLQueryTestSuite -- -z <name>.sql"`
-  Examples: `-z date.sql`, `-z timestamp.sql`, `-z datetime-legacy.sql`, `-z timestamp-ansi`.
-- **Single test suite or test name:**
-  `./build/sbt "sql/testOnly org.apache.spark.sql.errors.QueryExecutionAnsiErrorsSuite -- -z SPARK-49642"`
-  Or e.g. `./build/sbt "sql/testOnly *QueryCompilationErrorsSuite"` for compilation-error tests.
-- **Full module tests** (slower): `./build/sbt "sql/test"` or `./build/sbt "catalyst/test"`.
-
-If **Maven/sbt dependency resolution** fails (e.g. missing jar in `~/.m2`), install the missing artifact (e.g. `mvn dependency:get -Dartifact=groupId:artifactId:version`) or run from repo root so dependencies resolve.
+For dependency resolution failures, run from the Spark root or fetch the missing
+artifact with `mvn dependency:get -Dartifact=groupId:artifactId:version`.
 
 ### 8.3 CI triage essentials
 
