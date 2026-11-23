@@ -108,33 +108,22 @@ vendor Warp Speed inside the target checkout.
 
 ## Shape the change before writing it
 
-Before any code, write down three things from current v1 evidence, and let
-them set the change's size and place:
+Before writing code, record three things from current v1 evidence:
 
-1. **What the user sees today.** Run or read the failing path and quote the
-   message or behavior. An issue's "Done when" list is the most the change may
-   do, not a target. When the current output already names the failure, the
-   change is the smallest one that closes a gap a user would still hit, or none:
-   #14713 was closed because OpenTofu's "no space left on device" already said
-   enough, and 846 lines of diagnostic parsing, graph lookups and new error types
-   were not worth it. A message fix that merged was 85 lines (#14695).
-2. **Which component owns the cause.** When the cause sits in Fabric, OpenShell,
-   a harness adapter or another pinned dependency, do not add a NemoClaw plan
-   check, onboarding branch or special case keyed on one harness, provider or
-   version. That encodes the other component's limitation here and is removed
-   once it is fixed (#14566). The v1 change is then a documented limit, an
-   example or test moved to a supported setup, or nothing, and the report names
-   the owner's fix.
-3. **That the mechanism runs on v1.** Confirm the trigger, hook or path the
-   change relies on actually executes for a v1 PR before building on it. A
-   `pull_request_target` workflow runs from the default branch, so one added on
-   v1 never runs (#14254).
+1. **Existing output.** Reproduce the failure or read the failing path. Quote
+   the exact diagnostic, or describe the observed behavior if there is no message.
+2. **Recovery decision.** Name the safe next action the current output fails
+   to distinguish and what the user would do differently. If no safe next
+   action changes, stop without a patch or PR and report why.
+3. **Smallest fix at the owner.** Name the component that owns the failure and
+   the smallest change that makes the right action clear. Use docs alone only
+   if they close the recovery gap. If a dependency owns the code fix, report
+   it rather than adding a v1 plan check or onboarding workaround.
 
-When the smallest useful change is none, or belongs to another component, open
-no PR: report what the user sees today, the owner, and why no v1 change is
-proportionate. While repairing a PR, keep to that scope; a finding that needs
-more than the issue's smallest change goes in the report, not the diff. A PR
-closed as superseded (#13758) is normal overlap, not an approach lesson.
+Treat the issue's acceptance criteria as a scope ceiling, not a target.
+Verify that any trigger, hook or path your fix relies on runs on v1;
+`pull_request_target` uses the default branch's workflow. During repair,
+report out-of-scope findings instead of widening the diff.
 
 ## Implement at the owner
 
