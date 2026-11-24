@@ -147,11 +147,14 @@ Use pinned toolchain/lockfile inputs and matched bundle/schema/provider/images.
 
 ## Validate and follow delivery
 
-Run focused behavioral checks, then `cargo ci` before pushing. It covers native
-formatting, lint, tests/doctests, generated schema, bundle, and actual bundle
-lifecycle; cargo test alone is insufficient. Load v1's build/testing guides
-for exact prerequisites and steps. Image, docs, dependency, live Docker/kind,
-Brev and GPU checks are separate lanes selected by the changed boundary.
+Run focused behavioral checks; for operator guides, verify lifecycle and input
+claims against the exact provider schema, maintained examples, and owning docs.
+For destructive steps in those guides, check the plan without applying it.
+Run `cargo ci` before pushing. It covers native formatting, lint, tests/doctests,
+generated schema, bundle, and actual bundle lifecycle; cargo test alone is
+insufficient. Load v1's build/testing guides for exact prerequisites and steps.
+Image, docs, dependency, live Docker/kind, Brev and GPU checks are separate
+lanes selected by the changed boundary.
 Use only explicitly owned authorized live resources. Do not dispatch expensive
 qualification, publish packages/images, or change host packages/drivers/kernel
 settings without the applicable authorization.
