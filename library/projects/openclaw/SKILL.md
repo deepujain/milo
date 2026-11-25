@@ -27,9 +27,9 @@ write the current Warp Speed command does not allow.
 ## Active scope
 
 User decision, 2026-11-17: OpenClaw takes new contributions again. The
-2026-09-25 cold vault is lifted, so Train and Launch include it, issue
-selection (section 1) and the [new-contribution recipe](references/new-contribution.md)
-are active, and the target is 5 open PRs under the upstream cap of 20.
+2026-09-25 cold vault is lifted, so Train and Launch include it; use the
+[new-contribution recipe](references/new-contribution.md) for issue selection.
+The target is 5 open PRs under the upstream cap of 20.
 
 Command scope follows the [shared command contract](../../references/commands.md):
 Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
@@ -63,53 +63,6 @@ Use these ordered categories in the [shared readiness receipt](../../references/
 | Contribution and delivery | Scope and contribution-policy compliance, truthful PR body and evidence, signed delivery, and verified remote head. |
 
 Append the shared universal tail in its exact order: Branch currency, Human review, RFR Status, RFM Status, Overall Status, Next Action Item. These categories organize evidence; they do not turn mock-based tests into real behavior proof or pending automation into passed gates.
-
-## 1. Pick an issue
-
-- Prefer low-hanging, well-scoped issues from [openclaw/openclaw issues](https://github.com/openclaw/openclaw/issues).
-- Optimize for **merge probability**, not just importance. Recent merged OpenClaw PRs skew toward small, bounded fixes with clear proof, low blast radius, and little maintainer-policy ambiguity.
-- When the user asks for **size M** or **size L/XL** (or "excess"), prefer issues that will produce a medium or larger PR (e.g. multi-file, config + wiring, or non-trivial logic).
-- Prefer issues whose success criteria can be proven with focused tests or clear runtime evidence. Avoid starting issues where "done" depends on hidden maintainer judgment unless the user explicitly wants that risk.
-- Prefer high-signal issue shapes: exact error output, missing docs with a clear target audience, broken command/workflow, stale generated artifact, security hardening seam, or a small behavior gap with an obvious regression test.
-- Prefer issue labels that imply a bounded patch:
-  - `clawsweeper:queueable-fix`
-  - `clawsweeper:fix-shape-clear`
-  - `clawsweeper:source-repro`
-  - `issue-rating: 🦞 diamond lobster`
-  - `issue-rating: 🐚 platinum hermit`
-- Prefer issue shapes that match recently merged PRs:
-  - `size: XS/S/M` style fixes
-  - one subsystem, one bug, one proof path
-  - fix + narrow regression test
-  - config/schema/docs mismatches with an obvious source of truth
-  - routing/state bugs where the bad branch is easy to isolate and assert
-- Prefer issues where you can produce **real local proof** without private production access: source-level runtime probes, isolated local gateway startup, real WebSocket/client repros, local CLI subprocess repros, or platform-specific local behavior with exact commands.
-- Prefer issues whose likely diff is **source + adjacent tests**, with docs/generated artifacts added only when the behavior/config/security surface actually changes.
-- Prefer issues with **no assignee**, no maintainer-only ownership signals, and no evidence that another author is already actively carrying the fix.
-- Avoid issues labeled or shaped like:
-  - `clawsweeper:no-new-fix-pr`
-  - `clawsweeper:needs-maintainer-review`
-  - `clawsweeper:needs-product-decision`
-  - `clawsweeper:needs-security-review`
-  - `clawsweeper:needs-live-repro`
-  - `clawsweeper:needs-info`
-  - `clawsweeper:linked-pr-open`
-  - `maintainer`
-- Treat `P1` issues carefully. A `P1` with policy/security/repro ambiguity is often **less mergeable** than a crisp `P2`/`P3` with a narrow source-level fix.
-- **Avoid files** already touched by the user's open PRs (e.g. if a voice-call or pre-commit PR is open, do not touch those files).
-- **Prefer `gh` for issue and PR discovery.** Run `gh auth status` first. If auth is healthy, use:
-  - `gh issue list --repo openclaw/openclaw --state open --limit 100`
-  - `gh issue view <number> --repo openclaw/openclaw`
-  - `gh pr list --repo openclaw/openclaw --author {{you.github}} --state open`
-- **Fallback when `gh` is unavailable or unauthenticated:** use web fetch/search to inspect issues and the user's open PRs.
-- **Read the full issue before choosing it.** Check the issue body, comments, linked PRs, referenced commits, and any maintainer guidance.
-- **Do not pick an issue that already has an active PR** unless the user explicitly asks to work on that existing PR.
-- **Explicitly search PRs by issue number before picking it.** Run `gh search prs --repo openclaw/openclaw '<issue-number> in:title,body' --state open` so you do not miss already-open work that does not share the exact title.
-- **Search beyond the issue number.** Search PRs by issue number, title keywords, error text, and affected subsystem/file names before starting.
-- **Check overlapping open PRs** when the issue touches hot files or shared subsystems so we do not duplicate work or walk into avoidable conflicts.
-- If GitHub search rate limits or access issues prevent full de-duplication, say so plainly and prefer candidates with the strongest label/proof signal rather than guessing that an issue is unclaimed.
-- Fetch issue details if needed to confirm scope.
-- **Run commands yourself** where possible (git, pnpm, tests); only ask the user to run when auth or an interactive prompt is required (e.g. `git push` to their fork, or a local `pre-commit` that needs their env).
 
 ## Change scope
 
@@ -205,11 +158,3 @@ Additional rules for open-PR work:
 - For Greptile Summary comments, extract `Confidence Score: N/5` when present. Treat scores below 5/5 as a signal to read the full summary and fix the concrete findings. Do not equate GitHub's green check mark with a 5/5 Greptile score: green checks mean CI/status checks passed, while the Greptile score is review confidence.
 - When a specific review comment is clearly addressed, add a lightweight reaction on that comment (prefer `rocket` for "fixed/pushed"; `heart` is also acceptable if the user asked for that convention). Only react when the comment is **actually handled on the current branch head**. Do not use reactions as placeholders for "probably fixed" or "I plan to fix this next."
 - Do not narrate reviewer ownership in PR comments. Avoid phrases like "maintainer-requested", "reviewer-requested", "per review", or "addressed X's feedback" unless public attribution is explicitly needed. Just state the change directly.
-
-## Trigger sentence (for the user)
-
-- **"sweep"** (when the active repo/thread context identifies OpenClaw.)
-- **"Sweep my open OpenClaw MRs."**
-- **"Handle my open OpenClaw PRs."**
-- **Share the OpenClaw open-PR list URL** and the agent should treat it as the full PR sweep request.
-- New-contribution triggers are listed in [references/new-contribution.md](references/new-contribution.md).

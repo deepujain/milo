@@ -40,6 +40,21 @@ test('manifest versions invalidate old content; removed policy and read failures
  await assert.rejects(stageGuidance({...options,read:async()=>{throw Object.assign(new Error('denied'),{code:'EACCES'});}}),/denied/);
 });
 
+test('review, repair and checks omit the command table even when a saved manifest includes it',async()=>{
+ const {options}=setup();
+ const commands='/p/library/references/commands.md';
+ const delivery=await stageGuidance({...options,stage:'delivery'});
+ assert.match(delivery.prompt,/command policy/);
+ const previous={...delivery.manifest,files:{...delivery.manifest.files,[commands]:'old hash'}};
+ for(const stage of ['review','repair','checks']){
+  for(const saved of [undefined,previous]){
+   const {manifest,prompt}=await stageGuidance({...options,stage,previous:saved});
+   assert.equal(Object.hasOwn(manifest.files,commands),false,stage);
+   assert.doesNotMatch(prompt,/command policy/,stage);
+  }
+ }
+});
+
 test('server attaches refreshes to every actual turn, preserving both agent transports and saved state',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const turn=server.slice(server.indexOf('   const turn=async(c,label)=>{'),server.indexOf('   const kept=waited?'));

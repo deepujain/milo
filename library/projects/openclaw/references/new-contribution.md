@@ -1,10 +1,55 @@
 # OpenClaw new-contribution recipe
 
-Issue selection stays in the adapter's
-`## 1. Pick an issue` section; commit, push, and validation rules stay in the
-adapter because repair uses them too.
+Commit, push, and validation rules stay in the adapter because repair uses them too.
 
 When the user asks to contribute a PR, pick the next issue, or "follow the recipe", do the following in order. **Before making any code changes:** switch to main, pull from upstream, create the new branch; **then** implement the fix.
+
+## 1. Pick an issue
+
+- Prefer low-hanging, well-scoped issues from [openclaw/openclaw issues](https://github.com/openclaw/openclaw/issues).
+- Optimize for **merge probability**, not just importance. Recent merged OpenClaw PRs skew toward small, bounded fixes with clear proof, low blast radius, and little maintainer-policy ambiguity.
+- When the user asks for **size M** or **size L/XL** (or "excess"), prefer issues that will produce a medium or larger PR (e.g. multi-file, config + wiring, or non-trivial logic).
+- Prefer issues whose success criteria can be proven with focused tests or clear runtime evidence. Avoid starting issues where "done" depends on hidden maintainer judgment unless the user explicitly wants that risk.
+- Prefer high-signal issue shapes: exact error output, missing docs with a clear target audience, broken command/workflow, stale generated artifact, security hardening seam, or a small behavior gap with an obvious regression test.
+- Prefer issue labels that imply a bounded patch:
+  - `clawsweeper:queueable-fix`
+  - `clawsweeper:fix-shape-clear`
+  - `clawsweeper:source-repro`
+  - `issue-rating: 🦞 diamond lobster`
+  - `issue-rating: 🐚 platinum hermit`
+- Prefer issue shapes that match recently merged PRs:
+  - `size: XS/S/M` style fixes
+  - one subsystem, one bug, one proof path
+  - fix + narrow regression test
+  - config/schema/docs mismatches with an obvious source of truth
+  - routing/state bugs where the bad branch is easy to isolate and assert
+- Before picking an issue, name the **real behavior proof** command or steps and probe the authorized host for what they need (e.g. `docker info` and a `psql` connection for PostgreSQL; UI build capacity and a browser for Control UI). Skip candidates whose required flow cannot run; name the missing prerequisite and exact access needed in the first hand-back.
+- Prefer issues whose likely diff is **source + adjacent tests**, with docs/generated artifacts added only when the behavior/config/security surface actually changes.
+- Prefer issues with **no assignee**, no maintainer-only ownership signals, and no evidence that another author is already actively carrying the fix.
+- Avoid issues labeled or shaped like:
+  - `clawsweeper:no-new-fix-pr`
+  - `clawsweeper:needs-maintainer-review`
+  - `clawsweeper:needs-product-decision`
+  - `clawsweeper:needs-security-review`
+  - `clawsweeper:needs-live-repro`
+  - `clawsweeper:needs-info`
+  - `clawsweeper:linked-pr-open`
+  - `maintainer`
+- Treat `P1` issues carefully. A `P1` with policy/security/repro ambiguity is often **less mergeable** than a crisp `P2`/`P3` with a narrow source-level fix.
+- **Avoid files** already touched by the contributor account's open PRs (e.g. if a voice-call or pre-commit PR is open, do not touch those files).
+- **Prefer `gh` for issue and PR discovery.** Run `gh auth status` first. If auth is healthy, use:
+  - `gh issue list --repo openclaw/openclaw --state open --limit 100`
+  - `gh issue view <number> --repo openclaw/openclaw`
+  - `gh pr list --repo openclaw/openclaw --author {{you.github}} --state open`
+- **Fallback when `gh` is unavailable or unauthenticated:** use web fetch/search to inspect issues and the contributor account's open PRs.
+- **Read the full issue before choosing it.** Check the issue body, comments, linked PRs, referenced commits, and any maintainer guidance.
+- **Do not pick an issue that already has an active PR** unless the user explicitly asks to work on that existing PR.
+- **Explicitly search PRs by issue number before picking it.** Run `gh search prs --repo openclaw/openclaw '<issue-number> in:title,body' --state open` so you do not miss already-open work that does not share the exact title.
+- **Search beyond the issue number.** Search PRs by issue number, title keywords, error text, and affected subsystem/file names before starting.
+- **Check overlapping open PRs** when the issue touches hot files or shared subsystems so we do not duplicate work or walk into avoidable conflicts.
+- If GitHub search rate limits or access issues prevent full de-duplication, say so plainly and prefer candidates with the strongest label/proof signal rather than guessing that an issue is unclaimed.
+- Fetch issue details if needed to confirm scope.
+- **Run commands yourself** where possible (git, pnpm, tests); only ask the user to run when auth or an interactive prompt is required (e.g. `git push` to their fork, or a local `pre-commit` that needs their env).
 
 ## 2. Switch to main, rebase, create branch (before any code changes)
 
