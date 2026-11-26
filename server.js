@@ -58,7 +58,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {readTesting,savedTestingComparison,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
+import {retryAutoTest,readTesting,savedTestingComparison,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -4031,14 +4031,15 @@ async function autoTest() {
     if (running >= AUTO_TESTS_AT_ONCE) return;
     if (pr.state !== 'OPEN' || pr.isDraft || pr.watch || pr.issue || !pr.headRefOid || !prProject(pr)) continue;
     if (me && String(pr.author?.login || '').toLowerCase() !== me.toLowerCase()) continue;
+    const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
+    if (retryAutoTest(pr, runs, now)) delete pr.autoTest;
     if (pr.autoTest?.head === pr.headRefOid) continue;
     const e = m[pr.id], ready = pr.readiness?.head === pr.headRefOid && pr.readiness?.state === 'handoff';
     if (!ready && !(e?.state === 'waiting' && ['reviewers', 'maintainer'].includes(e.owner))) continue;
-    const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
     if (e2eCovered(pr) && !(pr.testingWhy?.head === pr.headRefOid && (typeof pr.testingWhy.covers === 'boolean' || pr.testingWhy.failed))) { explainTesting(pr, ''); continue; }
     if (testingCovered(pr)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), covered: true }; store.save(); continue; }
-    if (runs.some(r => testing(r) && now - Date.parse(r.finishedAt || 0) < 864e5)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), earlier: true }; store.save(); continue; }
+    if (runs.some(r => testing(r) && r.status === 'completed' && now - Date.parse(r.finishedAt || 0) < 864e5)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), earlier: true }; store.save(); continue; }
     try {
       const run = await startCommand({ command: 'repair', intent: 'testing', target: prProject(pr).id, prIds: [pr.id], prUrls: '', publish: false, fullAccess: true, workspace: '' });
       pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), runId: run.id }; running++; store.save();

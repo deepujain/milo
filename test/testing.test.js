@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pngSize,readTesting,savedTestingComparison,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+import {pngSize,readTesting,retryAutoTest,savedTestingComparison,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+
+test('failed testing setup is retried after cooldown without retrying completed, stopped or running tests',()=>{
+ const now=Date.parse('2026-11-26T18:00:00Z'),head='a'.repeat(40);
+ const pr={id:'pr',headRefOid:head,autoTest:{head,runId:'failed'}};
+ const run={id:'failed',intent:'testing',prIds:['pr'],head,status:'failed',error:'ENOSPC creating testing-next',startedAt:new Date(now-3600000).toISOString(),finishedAt:new Date(now-3500000).toISOString()};
+ assert.equal(retryAutoTest(pr,[run],now),true,'a test that never reached its agent is not completed evidence');
+ for(const status of ['completed','running','queued','stopped','interrupted'])assert.equal(retryAutoTest(pr,[{...run,status}],now),false,status);
+ assert.equal(retryAutoTest(pr,[{...run,finishedAt:new Date(now-60000).toISOString()}],now),false,'a crash must not create a tight retry loop');
+ assert.equal(retryAutoTest(pr,[{...run,prIds:['another']}],now),false,'another PR cannot authorize a retry');
+ assert.equal(retryAutoTest({...pr,headRefOid:'b'.repeat(40)},[run],now),false,'a new head has its own eligibility');
+ assert.equal(retryAutoTest({...pr,autoTest:{head,covered:true}},[run],now),false,'a verified coverage stamp is retained');
+ const attempts=[run,{...run,id:'second'},{...run,id:'third'}];
+ assert.equal(retryAutoTest(pr,attempts,now),false,'three attempts in a day is the limit');
+ assert.equal(retryAutoTest(pr,[...attempts.slice(0,2),{...run,id:'old',startedAt:new Date(now-2*86400000).toISOString()}],now),true,'old attempts expire');
+ assert.equal(retryAutoTest(pr,[run,{...run,id:'other-head',head:'b'.repeat(40)},{...run,id:'other-pr',prIds:['another']}],now),true);
+});
 
 test('a testing run without pictures keeps the pictures an earlier run saved, and one with pictures replaces them', async()=>{
  const root=await mkdtemp(join(tmpdir(),'warpspeed-settle-')),dir=join(root,'testing'),next=join(root,'testing-next');

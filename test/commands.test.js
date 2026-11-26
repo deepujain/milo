@@ -46,6 +46,23 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  assert.equal(commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true},list,'',known).markReady,true);
  assert.equal(commandSpec({command:'goal',target:'n',prIds:['owner/n'],publish:true},list,'',known).markReady,false,'a project that keeps draft exit for people');
 });
+test('draft-exit authority preserves review replies without letting an agent declare human readiness',()=>{
+ const scope=[{id:'rea',name:'REA',repo:'morluto/rea',draftExitOptIn:true}];
+ const prs=[{id:'p',repo:'morluto/rea',url:'https://github.com/morluto/rea/pull/7',state:'OPEN'}];
+ for(const command of ['goal','repair']){
+  const spec=commandSpec({command,target:'rea',prIds:['p'],publish:true,markReady:true},scope,'',prs);
+  const prompt=commandPrompt(spec,'/warpspeed');
+  assert.match(prompt,/review-thread replies are authorized/);
+  assert.doesNotMatch(prompt,/Do not request reviewers, comment, or merge|do not request reviewers, comment, or merge|Do not send AI-generated community replies/);
+  assert.match(prompt,/human-only readiness declaration/);
+ }
+ const repair=commandPrompt(commandSpec({command:'repair',target:'rea',prIds:['p'],publish:true,markReady:false},scope,'',prs),'/warpspeed');
+ assert.match(repair,/review-thread replies are authorized/);
+ assert.doesNotMatch(repair,/Do not send AI-generated community replies/);
+ const status=commandPrompt(commandSpec({command:'status',target:'rea'},scope),'/warpspeed');
+ assert.match(status,/Read-only status: no file edits, pushes, comments/);
+ assert.doesNotMatch(status,/review-thread replies are authorized/);
+});
 test('chain and bootstrap validate explicit repository inputs; all modes route',()=>{
  assert.throws(()=>commandSpec({command:'chain',prUrls:'https://github.com/owner/a/pull/1'},projects),/two ordered/);
  assert.throws(()=>commandSpec({command:'bootstrap',repository:'file:///tmp'},projects),/GitHub/);
