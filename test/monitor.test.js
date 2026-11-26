@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {reviewNoteHeld,monitorWait,groundedFallback} from '../lib/monitor.js';
+import {reviewNoteHeld,monitorWait,groundedFallback,reconcileMonitorLooks} from '../lib/monitor.js';
 import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
+
+test('interrupted Shepherd diagnoses do not consume the read cap after restart, including legacy look records',()=>{
+ const looks=[{at:'2026-11-26T10:00:00Z'},{at:'2026-11-26T11:00:00Z',runId:'done'},{at:'2026-11-26T12:00:00Z',runId:'cut'},{at:'2026-11-26T13:00:00Z'}];
+ const runs=[{id:'legacy',kind:'nudge',startedAt:'2026-11-26T10:00:05Z',status:'interrupted'},{id:'done',kind:'nudge',startedAt:'2026-11-26T11:00:05Z',status:'completed'},{id:'cut',kind:'nudge',startedAt:'2026-11-26T12:00:05Z',status:'interrupted'}];
+ assert.deepEqual(reconcileMonitorLooks({looks},runs),[looks[1],looks[3]]);
+ assert.deepEqual(reconcileMonitorLooks({looks},[]),looks,'missing history does not disable the cap');
+});
 
 test('a current saved repair belongs to publication recovery instead of another Shepherd diagnosis',()=>{
  const run=goal({kind:'blocked',owner:'upstream',reason:'The retry budget is exhausted'},

@@ -45,7 +45,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
-import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,sameKey,lookCap,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,reconcileMonitorLooks,sameKey,lookCap,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -4164,7 +4164,7 @@ async function monitorTick({only=null,retry=false}={}){
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
       const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent().agent,phase:'Reading the checks, job logs and reviews',progress:[]};
-      store.state.runs.unshift(diag);store.save();broadcast();
+      look.runId=diag.id;store.state.runs.unshift(diag);store.save();broadcast();
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
@@ -4175,7 +4175,7 @@ async function monitorTick({only=null,retry=false}={}){
       if(!diag.error&&cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Shepherd looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
       if(diag.error){e.looks=e.looks.filter(l=>l!==look);e.error=diag.error;closeDiag([`**Diagnosis failed:** ${diag.error}`],'failed');monitorLog(m,`Could not diagnose #${pr.number}: ${diag.error}`,pr);const health=agentHealth([diag],diag.agent);if(health){m.error=health.message;break;}continue;}
-      if(shuttingDown){diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
+      if(shuttingDown){e.looks=e.looks.filter(l=>l!==look);diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Shepherd tries again at the next check.`]);
       else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
@@ -4280,6 +4280,7 @@ async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
 // Older versions kept a wait token even after accepting a Repair. Clear those tokens on restart as well as each tick.
 {let changed=false;for(const e of Object.values(store.state.monitor?.prs||{}))if(e.waitKey&&e.diagnosis?.action!=='wait'){delete e.waitKey;if(e.state==='waiting'){e.state='stalled';e.reason=e.diagnosis?.why||e.reason;delete e.owner;}changed=true;}if(changed)store.save();}
 for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
+{let changed=false;for(const [id,e] of Object.entries(store.state.monitor?.prs||{})){const looks=reconcileMonitorLooks(e,store.state.runs.filter(r=>r.kind==='nudge'&&(r.prIds||[]).includes(id)));if(looks.length!==(e.looks||[]).length){e.looks=looks;delete e.hold;changed=true;}}if(changed)store.save();}
 setInterval(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},MONITOR_EVERY_MS).unref();
 setTimeout(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},90000).unref();
 /* Issues the account asked to take. One search an hour finds the asks; each waiting one is read every half hour. An
