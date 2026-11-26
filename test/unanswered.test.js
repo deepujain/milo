@@ -24,6 +24,16 @@ test('Repair answers an unanswered comment before calling the PR ready, and stop
  assert.equal(goalDecision({entry:ready,pr:pr([]),round:2}).stop,'rfr');
 });
 
+test('a completed reply turn waits for GitHub conversation consistency before handing back',()=>{
+ const now=Date.parse('2026-11-26T18:55:00Z'),signature='answer wujingyue on '+head.slice(0,7);
+ const args={entry:ready,pr:pr(),round:3,rounds:[{signature,ended:new Date(now-1000).toISOString()}],now};
+ assert.equal(goalDecision(args).wait,true,'a stale conversation read does not create an immediate false blocker');
+ const reply={author:{login:'me'},createdAt:'2026-11-26T18:54:31Z',body:'Addressed, thanks.'};
+ assert.equal(goalDecision({...args,pr:pr([offer,reply])}).stop,'rfr','visible replies clear the wait immediately');
+ assert.equal(goalDecision({...args,now:now+5*60000}).stop,'blocked','a reply that never appears is not waited for forever');
+ assert.equal(goalDecision({...args,rounds:[{signature,interrupted:true}]}).resume,true,'an interrupted reply remains unfinished work');
+});
+
 test('Shepherd does not accept a ready ending while a person waits for a reply',()=>{
  const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'rfr',head,reason:'green'}}};
  const c=classify({pr:pr(),runs:[run]});
