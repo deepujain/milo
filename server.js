@@ -30,7 +30,7 @@ import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
-import {parkStatuses,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification} from './lib/goal.js';
+import {parkStatuses,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from './lib/goal.js';
 import {fetchHookCommit,hookMissingCommit,hookToolEnv,hostPublicationBlocked} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
@@ -61,7 +61,7 @@ import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
 import {retryAutoTest,readTesting,savedTestingComparison,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
-import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
+import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
@@ -1167,7 +1167,7 @@ async function closedProject(repo){
  }
  return '';
 }
-async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,fromQueue=false}={}){
+async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,fromQueue=false}={}){
  const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId);
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
@@ -1235,6 +1235,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
  if(savedPublication)run.savedRepairRecovery=savedPublication.key;
  if(gateRecovery)run.gateRecovery=gateRecovery.key;
+ if(prerequisiteRecovery)run.prerequisiteRecovery=prerequisiteRecovery;
 
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -1385,7 +1386,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    const cmd=command(prompt);
    await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[`${r.retryKeys.join(',')}|${r.at}`,{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at,by:r.by}])).values()];}
-   const carried=!waited&&!savedPublication&&spec.command==='goal'&&spec.prs.length===1?store.state.runs.find(r=>r.id!==run.id&&['goal','launch'].includes(r.action)&&compatibleConversation(r,{spec,worker,prIds:run.prIds,projectIds:run.projectIds})):null;
+   const carried=!waited&&!savedPublication&&!prerequisiteRecovery&&spec.command==='goal'&&spec.prs.length===1?store.state.runs.find(r=>r.id!==run.id&&['goal','launch'].includes(r.action)&&compatibleConversation(r,{spec,worker,prIds:run.prIds,projectIds:run.projectIds})):null;
    if(carried){run.threadId=carried.threadId;run.stageManifest=carried.stageManifest;run.guidanceStage=carried.guidanceStage;run.conversationFrom=carried.id;store.save();}
    if(resumed){run.threadId=resumed.threadId;run.stageManifest=resumed.stageManifest;run.guidanceStage=resumed.guidanceStage;run.conversationFrom=resumed.id;if(resumed.openedPRs?.length)run.openedPRs=[...new Set([...(run.openedPRs||[]),...resumed.openedPRs])];store.save();}
    // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
@@ -1455,11 +1456,12 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    processes.set(run.id,null);return code;
    };
    const kept=waited?.goalStage==='rounds';
-   if(spec.command==='goal'&&spec.prs.length===1&&!kept&&!savedPublication)await goalWaitFirst(run,spec);
+   if(spec.command==='goal'&&spec.prs.length===1&&!kept&&!savedPublication&&!prerequisiteRecovery)await goalWaitFirst(run,spec);
    if(run.status==='stopped'||shuttingDown)return;
    const first=spec.command==='goal'&&spec.prs.length===1&&!kept?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
    // A diagnosed repair or verified continuation must reach its worker, even if the current head's old checks still fail.
    const direct=first&&savedPublication?{number:first.number,note:`Checking saved repair ${savedPublication.commit.slice(0,12)} before resuming publication.`,head:savedPublication.head,entry:savedPublication.entry}:
+    first&&prerequisiteRecovery?{number:first.number,note:`Recovering prepared prerequisite ${prerequisiteRecovery.commit.slice(0,12)}.`,head:prerequisiteRecovery.head,entry:prerequisiteRecovery.entry}:
     first&&gateRecovery?{number:first.number,note:'Refreshing the Advisor and its specialist artifacts.',head:gateRecovery.head,entry:gateRecovery.entry}:
     first&&!spec.direction&&!data.continuationMessage?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
@@ -2275,7 +2277,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
   const project=spec.scope?.find(p=>String(p.repo||'').toLowerCase()===String(pr.repo||'').toLowerCase()),rules=project?.localReview||'',tests=project?.localTests||'',checks=project?.checks||prProject(pr)?.checks||null;
   const next=run.prNext?.[pr.number];
-  if(next&&['upstream','nothing-to-fix','local','blocked'].includes(next.outcome)&&!publicationHookBlocker(next)&&hostPublicationBlocked(next.reason))
+  const prerequisite=preparedPrerequisite(run,pr);
+  if(!prerequisite&&next&&['upstream','nothing-to-fix','local','blocked'].includes(next.outcome)&&!publicationHookBlocker(next)&&hostPublicationBlocked(next.reason))
    run.prNext[pr.number]={...next,outcome:'tooling',reported:next.outcome};
   const pendingPublication=run.goal.savedPublication;
   if(pendingPublication&&pendingPublication.head===pr.headRefOid&&next?.outcome!=='pushed'&&!savedRepairCommit(run,pr)){
@@ -2286,7 +2289,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    }
   }
   const heldCommit=savedPublicationHold(run.prNext?.[pr.number],pr)&&savedRepairCommit(run,pr);
-  const local=heldCommit?{publication:{commit:heldCommit}}:await publishSaved(run,pr,dirs,{rules,tests,checks,worker,stopped});
+  const local=prerequisite?null:heldCommit?{publication:{commit:heldCommit}}:await publishSaved(run,pr,dirs,{rules,tests,checks,worker,stopped});
   if(stopped())return;
   const hostError=local?.pushFailed?.output.split('\n').find(hostPublicationBlocked);
   if(hostError){
@@ -2327,17 +2330,17 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const reviewRepliesAllowed=!manualGitHubMessages(pr.repo)&&!/^kubernetes(?:-sigs)?\//i.test(pr.repo)&&!policyLabels(replyPolicy).some(l=>l.id==='ai-no-replies');
   const publication=local?.publication;
   if(publication&&!publication.blocked)run.goal.savedPublication={head:pr.headRefOid,commit:publication.commit};
-  if(!publication)await settleLocalClaim(run,pr);
+  if(!publication&&!prerequisite)await settleLocalClaim(run,pr);
   const waitingOn=publication?null:await openDependency(pr);
   const shared=!publication&&failedChecks(pr).length&&!pendingChecks(pr).length?await sharedFailures(pr).catch(()=>null):null;
-  let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap}):goalDecision({rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
+  let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap}):goalDecision({prerequisite,prerequisitesAllowed:Boolean(prerequisite&&await maintainerRole(pr.repo)),prerequisiteRounds:prerequisite?store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)).flatMap(r=>r.goal?.rounds||[]):[],rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,expected:expectedGates(store.state.prs,pr),
    markReady,promotedAt:run.goal.promotedAt||0,
    e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
   if(d.verdict)run.goal.settled=true;
   // A note from the person wakes a waiting Goal, or keeps one from stopping, for a round that acts on it.
   {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
-  if(!publication&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
+  if(!publication&&!prerequisite&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
   if(d.promote&&prProject(pr)?.draftExitAssigned&&!await assignedToAuthor(pr,gh)){
    const refs=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`).join(', ');
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
@@ -2376,11 +2379,12 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),route:rw.route,at:new Date().toISOString()});
   run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
   const hints=stationHints(checks,failedChecks(pr),{tool:WS_CHECK,project:project?.id||prProject(pr)?.id||'',base:pr.baseRefName||'main',tests:pr.goalFailures?.head===pr.headRefOid?[...new Set((pr.goalFailures.items||[]).flatMap(f=>f.tests||[]))]:[]});
-  const prompt=resumePrompt({round:run.goal.round,max:cap,message:d.message+hints+githubMessageGuidance([pr.repo]),local:!publication&&Boolean((rules||tests||checks)&&run.permissions?.publish)});
+  const prompt=resumePrompt({round:run.goal.round,max:cap,message:d.message+hints+githubMessageGuidance([pr.repo]),local:!publication&&!d.prerequisite&&Boolean((rules||tests||checks)&&run.permissions?.publish),prerequisite:Boolean(d.prerequisite)});
   appendRunLog(dataDir,run.id,'prompt',prompt);
   if(await spent())return;
   const release=await agentSlot(run,stopped);if(!release)return;
-  let code;try{code=await once(run.threadId?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw,{publication:Boolean(publication)}),`Round ${run.goal.round} of ${cap}: ${run.threadId?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);}finally{release();}
+  const newPublication=d.prerequisite&&fresh;
+  let code;try{code=await once(run.threadId&&!newPublication?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw,{publication:Boolean(publication||d.prerequisite)}),`Round ${run.goal.round} of ${cap}: ${run.threadId&&!newPublication?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);}finally{release();}
   if(stopped())return;
   run.exitCode=code;
   if(code!==0&&run.spendStop&&await spent())return;
@@ -3909,6 +3913,22 @@ async function carryOnGoals() {
     const target = last && (last.projectIds?.[0] || store.state.projects.find(p => p.repo === last.scope?.[0] && !p.branchOf)?.id);
     if(store.state.monitor?.pausedProjects?.includes(target))continue;
     const exits = Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn);
+    const prepared=preparedPrerequisite(last,pr);
+    if(prepared&&last.status==='completed'&&last.goal?.end?.kind==='blocked'&&last.permissions?.publish){
+      const key=prerequisiteSignature(pr,prepared);
+      // Recovery is a separate publication operation, never an extra retry of unchanged CI.
+      // Reserve it only after admission succeeds; a crash resumes the accepted run through resumeGoal.
+      if(mine.some(r=>r.prerequisiteRecovery?.key===key||r.goal?.rounds?.some(t=>t.signature===key&&!t.interrupted)))continue;
+      if(store.state.runs.some(r=>active(r)&&r.scope?.includes(pr.repo)&&r.prerequisiteRecovery?.commit===prepared.commit))continue;
+      if(!await maintainerRole(pr.repo))continue;
+      try{
+        const recovery={...prepared,key,head:pr.headRefOid,entry:{...last.prNext[pr.number],prerequisite:prepared}};
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],publish:last.permissions.publish,merge:last.permissions.merge,markReady:last.permissions.markReady,fullAccess:last.permissions.fullAccess,standing:last.standing,next:true,direction:last.direction},null,{prerequisiteRecovery:recovery});
+        run.carriedFrom=last.id;last.carriedOn=true;store.save();broadcast();
+        event('goal',`Repair is recovering publication of prepared prerequisite ${prepared.commit.slice(0,12)} for #${pr.number}.`,pr.id);
+      }catch(e){last.carryError=e.message;store.save();}
+      continue;
+    }
     const end=last?.goal?.end,publicationEnd=end?.head===pr.headRefOid&&end?.publication;
     const candidate=end?.kind==='blocked'&&end.head===pr.headRefOid&&last.status==='completed'&&last.permissions?.publish?savedRepairCommit(last,pr):'';
     const handed=last?.prNext?.[pr.number];
@@ -3924,7 +3944,7 @@ async function carryOnGoals() {
     const hostBlocked=r=>r.goal?.end?.head===pr.headRefOid&&[r.goal.end.reason,r.prNext?.[pr.number]?.reason].some(hostPublicationBlocked);
     const atHost=!candidate&&!publicationEnd&&last?.status!=='stopped'&&last?.goal?.end?.kind==='blocked'&&last.goal.end.head===pr.headRefOid&&last.permissions?.publish&&
       !mine.some(r=>r.hostPublicationRecovery===pr.headRefOid)&&
-      (hostBlocked(last)||/^The retry budget is exhausted\b/.test(last.goal.end.reason||'')&&mine.some(hostBlocked));
+      (hostBlocked(last)||/^(?:The retry budget is exhausted|The automatic CI retry limit is reached)\b/.test(last.goal.end.reason||'')&&mine.some(hostBlocked));
     // A Goal that stopped only because it could not leave draft carries on once the project lets Warp Speed take it out.
     const atDraft = last?.goal?.end?.kind === 'draft' && pr.isDraft && exits && last.permissions?.publish;
     // A Goal that ran out of rounds was still moving; a fresh one picks up where it stopped.

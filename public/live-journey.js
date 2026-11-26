@@ -59,6 +59,20 @@ export function savedRepairCommit(run,pr){
  return commits.length===1?commits[0]:prefix;
 }
 
+// A separate prerequisite must never enter the publisher for the selected PR's branch.
+// Older receipts put only its short SHA in the reason; accept that form only with an unambiguous evidence object.
+export function preparedPrerequisite(run,pr){
+ const entry=run?.prNext?.[pr?.number];
+ if(!entry||entry.outcome!=='upstream'||entry.next!=='wait-upstream'||run.goal?.end?.head&&run.goal.end.head!==pr.headRefOid)return null;
+ const typed=entry.prerequisite?.commit;
+ if(/^[0-9a-f]{40}$/.test(typed||''))return typed===pr.headRefOid?null:{commit:typed};
+ const reason=entry.reason||'';
+ if(!/\bseparate\b/i.test(reason)||!/\b(?:unpublished|not (?:yet |been )?published)\b/i.test(reason))return null;
+ const prefixes=[...reason.matchAll(/\b[0-9a-f]{7,40}\b/gi)].map(m=>m[0].toLowerCase());
+ const commits=Object.keys(run.evidence||{}).filter(sha=>/^[0-9a-f]{40}$/.test(sha)&&sha!==pr.headRefOid&&prefixes.some(p=>sha.startsWith(p)));
+ return commits.length===1?{commit:commits[0]}:null;
+}
+
 // Recognize recoverable failures of isolated publication tooling, including saved reports.
 export function publicationHookBlocker(entry){
  const reason=String(entry?.reason||'');
@@ -163,7 +177,7 @@ export function runOutcome(run,pr){
 const clip=(s,n)=>String(s||'').replace(/\u2014/g,', ').replace(/\s+/g,' ').trim().slice(0,n);
 /* A fenced warpspeed-prs JSON array from the agent, one entry per selected PR:
    [{"number":123,"outcome":"nothing-to-fix|local|blocked|tooling|upstream","next":"retry-repair|...","owner":"you|...",
-     "reason":"...","comment":"..."}]. Unknown values are dropped; text is trimmed and never contains an em dash. */
+     "reason":"...","comment":"...","prerequisite":{"commit":"<full SHA, separate unpublished prerequisite only>"}}]. Unknown values are dropped; text is trimmed and never contains an em dash. */
 export function parsePrNext(output,numbers=[]){
   const text=String(output||''),parse=b=>{try{return JSON.parse(b);}catch{return null;}};
   // Agents sometimes fence the report as plain json; such a block counts only when it reads as PR entries.
@@ -182,6 +196,7 @@ export function parsePrNext(output,numbers=[]){
     if(OWNERS.includes(item.owner))e.owner=item.owner;
     if(item.reason)e.reason=clip(item.reason,300);
     if(e.outcome==='local'&&/^[0-9a-f]{40}$/i.test(item.localCommit||''))e.localCommit=item.localCommit.toLowerCase();
+    if(e.outcome==='upstream'&&e.next==='wait-upstream'&&/^[0-9a-f]{40}$/i.test(item.prerequisite?.commit||''))e.prerequisite={commit:item.prerequisite.commit.toLowerCase()};
     if(e.outcome==='local'&&e.next==='retry-repair'&&e.localCommit&&item.localReview==='changes-requested')e.localReview='changes-requested';
     if(['comment','close'].includes(e.next)&&item.comment)e.comment=clip(item.comment,1500);
     if(e.next==='close'&&Number.isInteger(Number(item.by))&&Number(item.by)>0)e.by=Number(item.by);

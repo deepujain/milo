@@ -95,7 +95,7 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
   assert.ok(resumePrompt({round:2,message:'m',local:true}).includes(LOCAL_GATE));
   assert.ok(!resumePrompt({round:2,message:'m'}).includes(LOCAL_GATE));
   assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\|\|p\.checks\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);
-  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\)\}\)/);
+  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&!d\.prerequisite&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\),prerequisite:Boolean\(d\.prerequisite\)\}\)/);
 });
 
 test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
