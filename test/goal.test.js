@@ -9,6 +9,27 @@ const run=(name,conclusion,status='COMPLETED')=>({__typename:'CheckRun',name,sta
 const ctx=(context,state)=>({__typename:'StatusContext',context,state,targetUrl:''});
 const ready={next:'wait-review',owner:'reviewer',reason:'CI is running'};
 
+test('a human readiness handoff does not abandon authorized technical review replies',()=>{
+ const green=pr([run('unit','SUCCESS')]);
+ const entry={outcome:'blocked',next:'none',owner:'you',reason:'Six threads remain unanswered and the human author has not declared readiness.'};
+ const openThreads={count:6,url:'https://gh/pr/1/files',items:[{title:'Preserve imported settings',url:'https://gh/thread/1'}]};
+ const args={entry,pr:green,round:1,openThreads,publish:true,reviewRepliesAllowed:true};
+ const d=goalDecision(args);
+ assert.equal(d.resume,true,'finish independent review work before handing back the human declaration');
+ assert.match(d.message,/technical review-thread replies/);
+ assert.match(d.message,/https:\/\/gh\/thread\/1/);
+ assert.match(d.message,/human-only readiness declaration/);
+ assert.match(d.message,/Do not request reviewers, change draft state, or attest to human review/);
+ const title=goalDecision({...args,pr:pr([run('unit','SUCCESS'),run('Conventional PR title',null,'IN_PROGRESS')])});
+ assert.equal(title.resume,true,'a title-check wait cannot hide independent review work');
+ assert.match(title.message,/Keep the current head stable/);
+ assert.equal(goalDecision({...args,publish:false}).stop,'blocked','local-only scope cannot post');
+ assert.equal(goalDecision({...args,reviewRepliesAllowed:false}).stop,'blocked','project communication policy remains binding');
+ assert.equal(goalDecision({...args,round:2,settled:true,rounds:[{signature:d.signature,head:green.headRefOid}]}).stop,'blocked','one correction is bounded');
+ assert.equal(goalDecision({...args,openThreads:null,settled:true}).stop,'blocked','a genuine human declaration stays with the human');
+ assert.equal(goalDecision({...args,round:12,max:12}).stop,'cap');
+});
+
 test('checks still running or queued are pending; a pending status context is too',()=>{
  assert.deepEqual(pendingChecks(pr([run('lint','SUCCESS'),run('e2e',null,'IN_PROGRESS'),ctx('CodeRabbit','PENDING'),ctx('DCO','SUCCESS')])),['e2e','CodeRabbit']);
  assert.deepEqual(failedChecks(pr([run('unit','FAILURE'),ctx('DCO','ERROR'),run('lint','SUCCESS')])).map(f=>f.name),['unit','DCO']);
@@ -790,7 +811,7 @@ test('a base that requires resolved conversations keeps a green PR out of ready 
  assert.equal(goalDecision({entry:ready,pr:green,round:1,activity:[minor]}).stop,'rfr','without the rule, a minor thread still starts nothing');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,openThreads:null}).stop,'rfr');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),facts=readFileSync(new URL('../lib/readiness-facts.js',import.meta.url),'utf8');
- assert.match(server,/const openThreads=pr\.readinessFacts\?\.threadsRequired\?await reviewThreads\(gh,pr\.repo,pr\.number\)/,'open threads are read fresh on every decision');
+ assert.match(server,/const openThreads=\(pr\.readinessFacts\?\.threadsRequired\|\|pr\.readinessFacts\?\.threads\?\.unresolved\)\?await reviewThreads\(gh,pr\.repo,pr\.number\)/,'open threads are read fresh on every decision');
  assert.match(facts,/threadsRequired:list\.some\(r=>r\.type==='pull_request'&&r\.parameters\?\.required_review_thread_resolution\)\|\|Boolean\(p\.required_conversation_resolution\?\.enabled\)/);
 });
 

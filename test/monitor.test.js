@@ -322,3 +322,12 @@ test('Shepherd posts its review note once per head, two days apart, and again on
  const answered={...pr,comments:[{author:{login:'maint'},createdAt:'2026-11-18T00:00:00Z'}]};
  assert.equal(reviewNoteHeld({pr:answered,entry:{pings},now}),'');
 });
+
+
+test('Shepherd separates old worker permissions and a human declaration from authorized technical replies',()=>{
+ const prompt=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'six unanswered review threads'},report:'The old run forbids inline replies.'});
+ assert.match(prompt,/historical evidence, not current authorization/);
+ assert.match(prompt,/read-only restriction applies to this diagnosis/);
+ assert.match(prompt,/human-only readiness declaration[\s\S]*does not block independent technical follow-through/);
+ assert.match(prompt,/Preserve any actual repository restriction on AI replies/);
+});
