@@ -29,5 +29,5 @@ test('a diagnosis that will not ground does not leave a stalled PR stuck',()=>{
  assert.equal(second.action,'goal');assert.equal(weakDirection(second,{pr:pr([])}),'','the second falls back to the general direction');
  assert.equal(groundedFallback(review,{cls:{...cls,state:'waiting'},weak}),null,'only a stalled PR');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const fall=groundedFallback\(d,\{cls,entry:e,weak\}\);if\(fall\)\{d=fall;weak=weakDirection\(d,\{pr,failures,role\}\);\}/);
+ assert.match(server,/groundedFallback\(d,\{cls,pr,quiet,entry:e,weak\}\)/,'fallback receives live independent work and project communication policy');
 });

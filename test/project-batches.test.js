@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {batchPlan,executeBatch,projectResult} from '../lib/project-batches.js';
 const projects=[{id:'a',repo:'o/a',name:'A'},{id:'b',repo:'o/b',name:'B',repairOnly:true},{id:'c',repo:'o/c',name:'C',contributionPaused:true}];
+test('disk admission defers a batch without creating a failed run or consuming the item',async()=>{
+ const batch={command:'repair',status:'running',projects:[{projectId:'a',status:'queued'}]};
+ await executeBatch(batch,{start:async()=>{throw Object.assign(Error('Disk space is reserved'),{diskHold:true,busy:true});},wait:async()=>{},save(){},stopping:()=>false});
+ assert.equal(batch.status,'paused');assert.equal(batch.projects[0].status,'paused');assert.equal(batch.projects[0].runId,undefined);assert.equal(batch.finishedAt,undefined);
+});
 test('quota holds pause batch items while allowing other projects to finish',async()=>{
  const batch={status:'running',projects:[{projectId:'held',status:'queued'},{projectId:'priority',status:'queued'}]},started=[];
  await executeBatch(batch,{start:async i=>{if(i.projectId==='held')throw Object.assign(Error('Quota protection'),{quotaHold:{until:'next month'}});started.push(i.projectId);return {id:'r',status:'completed',projectResult:{outcome:'completed',summary:'verified'}};},wait:async()=>{},save(){},stopping:()=>false});

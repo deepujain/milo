@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {reviewNoteHeld} from '../lib/monitor.js';
+import {reviewNoteHeld,monitorWait,groundedFallback} from '../lib/monitor.js';
 import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
@@ -127,9 +127,33 @@ test('the lessons cover what had to be nudged by hand', ()=>{
 
 test('a PR Shepherd judged waiting is not diagnosed again until it changes or half a day passes', ()=>{
   const now=Date.parse('2026-11-14T12:00:00Z'),cls={state:'stalled',key:'k1',reason:'head moved'};
-  assert.equal(nudgePlan({entry:{waitKey:'k1',checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'skip');
+  assert.equal(nudgePlan({entry:{waitKey:'k1',diagnosis:{action:'wait'},checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'skip');
   assert.equal(nudgePlan({entry:{waitKey:'k0',checkedAt:'2026-11-14T11:50:00Z'},cls,now}).act,'diagnose','the PR changed');
   assert.equal(nudgePlan({entry:{waitKey:'k1',checkedAt:'2026-11-13T20:00:00Z'},cls,now}).act,'diagnose','rechecked twice a day');
+});
+
+test('an obsolete wait cannot hide a newer Repair decision or an internal checkout failure',()=>{
+ const now=Date.parse('2026-11-26T19:00:00Z'),cls=classify({pr:pr(),runs:[goal({kind:'blocked',owner:'you',reason:'The checkout is missing the live head.'})]});
+ const entry={waitKey:cls.key,checkedAt:new Date(now-3600000).toISOString(),diagnosis:{action:'goal',why:'Repair the five unresolved review findings.'}};
+ assert.equal(nudgePlan({entry,cls,now}).act,'diagnose');
+ assert.equal(nudgePlan({entry:{...entry,diagnosis:undefined},cls,now}).act,'diagnose','an unattributed legacy token is rechecked');
+});
+
+test('a CI approval wait cannot suppress an independent merge conflict or technical findings',()=>{
+ const wait={action:'wait',owner:'maintainer',why:'CI needs workflow approval.',direction:'Wait for the maintainer to approve CI.'};
+ assert.match(weakDirection(wait,{pr:pr({mergeable:'CONFLICTING'})}),/conflict/i);
+ const findings=pr({readiness:{head:'a'.repeat(40),rows:[{id:'findings',state:'failed',reason:'Five open threads.'}]}});
+ assert.match(weakDirection(wait,{pr:findings}),/finding|thread/i);
+ assert.equal(weakDirection(wait,{pr:findings,quiet:true}),'','a real no-reply policy is preserved');
+ assert.equal(weakDirection(wait,{pr:pr()}),'','genuine approval-only waits remain valid');
+ const upstream={action:'wait',owner:'upstream',why:'An upstream artifact is unavailable.',direction:'Wait for the owning upstream repair.'};
+ assert.equal(weakDirection(upstream,{pr:pr({statusCheckRollup:[bad('arm64 image')]})}),'','an external failing job is not automatically repairable');
+ const target=pr({mergeable:'CONFLICTING'}),cls={state:'stalled',key:'same'};
+ const fallback=groundedFallback(wait,{pr:target,cls,weak:weakDirection(wait,{pr:target})});
+ assert.equal(fallback.action,'goal','an invalid repeated wait starts independent work in this tick');
+ assert.equal(weakDirection(fallback,{pr:target}),'');
+ assert.equal(monitorWait({waitKey:'same',diagnosis:wait},cls,{pr:target}),false);
+ assert.equal(monitorWait({waitKey:'same',diagnosis:wait},cls,{pr:pr()}),true);
 });
 
 test("Shepherd's own diagnosis does not count as an agent already on the PR", ()=>{

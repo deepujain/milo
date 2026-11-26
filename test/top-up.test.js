@@ -5,6 +5,14 @@ import {freeSlots,pickIssues,topUpSkip,executeTopUp} from '../lib/top-up.js';
 const repo='o/r',p={id:'o--r',repo,contributionLimit:3};
 const prs=[{repo,state:'OPEN'},{repo:'O/R',state:'OPEN'},{repo,state:'MERGED'},{repo:'x/y',state:'OPEN'}];
 const issue=(n,status='ready')=>({url:`https://github.com/o/r/issues/${n}`,status});
+test('top up waits for storage before picking work and resumes the same launch after space is available',async()=>{
+ const batch={status:'running',projects:[{projectId:'a',status:'queued'}]};let triages=0,launches=0,holds=0;
+ const hold=()=>Object.assign(Error('Disk space is reserved'),{diskHold:true,busy:true});
+ await executeTopUp(batch,{free:()=>1,triage:async()=>{if(++triages===1)throw hold();return {id:'t',status:'completed',issueShortlist:{issues:[issue(1)]}};},
+  launch:async()=>{if(++launches===1)throw hold();return {id:'l',status:'completed'};},wait:async()=>{},
+  waitSlot:async e=>{if(e?.diskHold){holds++;assert.match(batch.projects[0].reason,/Disk space/);}},save(){},stopping:()=>false});
+ assert.equal(holds,2);assert.equal(batch.status,'completed');assert.equal(batch.projects[0].launches.length,1);assert.equal(batch.projects[0].launches[0].runId,'l');
+});
 
 test('free slots are the limit minus open PRs, and skips name the reason', () => {
   assert.equal(freeSlots(p,prs),1);

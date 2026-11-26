@@ -772,8 +772,9 @@ function shell(){
   nav:`<nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:${NAV.length}">${navItems('bottom-item')}</nav>`};
 }
 function storageBanner(){
- if(!state.storageWarning)return '';
- return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Warp Speed cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
+ if(state.storageWarning)return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Warp Speed cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
+ if(!state.diskPressure?.blocked)return '';
+ return `<div class="callout topaz" role="status">${icon('alert')}<div><strong>Work deferred for disk space</strong><p>${esc(state.diskPressure.message)}</p><button class="button small" data-do="nav" data-page="settings">Manage storage</button></div></div>`;
 }
 function quotaBanner(){
  const h=quotaProtection(state,selectedAgent());if(!h.active)return '';
