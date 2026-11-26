@@ -26,6 +26,7 @@ test('a human readiness handoff does not abandon authorized technical review rep
  assert.equal(goalDecision({...args,publish:false}).stop,'blocked','local-only scope cannot post');
  assert.equal(goalDecision({...args,reviewRepliesAllowed:false}).stop,'blocked','project communication policy remains binding');
  assert.equal(goalDecision({...args,round:2,settled:true,rounds:[{signature:d.signature,head:green.headRefOid}]}).stop,'blocked','one correction is bounded');
+ assert.equal(goalDecision({...args,round:2,rounds:[{signature:d.signature,head:green.headRefOid,interrupted:true}]}).resume,true,'a restart does not consume an unfinished reply turn');
  assert.equal(goalDecision({...args,openThreads:null,settled:true}).stop,'blocked','a genuine human declaration stays with the human');
  assert.equal(goalDecision({...args,round:12,max:12}).stop,'cap');
 });
