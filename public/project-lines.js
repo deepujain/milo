@@ -26,3 +26,39 @@ export function projectOf(pr,projects,prs){
  if(!pr)return undefined;const base=rootBase(pr,prs);
  return projects.find(p=>p.branch&&sameRepo(p.repo,pr.repo)&&p.branch===base)||repoProject(pr.repo,projects);
 }
+// Index branches and PR stacks once per render. Use the same branch rules on just the relevant repository.
+export function indexProjectLines(projects,prs){
+ const byRepo=items=>{
+  const groups=new Map();
+  for(const item of items){
+   const key=String(item.repo||'').toLowerCase();
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(item);
+  }
+  return name=>groups.get(String(name||'').toLowerCase())||[];
+ };
+ const projectGroup=byRepo(projects),prGroup=byRepo(prs);
+ const bases=new WeakMap(),lines=new WeakMap(),owners=new WeakMap();
+ const base=pr=>{
+  if(!bases.has(pr))bases.set(pr,rootBase(pr,prGroup(pr.repo)));
+  return bases.get(pr);
+ };
+ const off=(pr,project)=>{
+  if(!pr||!project)return false;
+  if(!lines.has(project))lines.set(project,lineOf(project,projectGroup(project.repo),prGroup(project.repo)));
+  const line=lines.get(project),branch=base(pr);
+  return Boolean(line&&branch&&line!==branch);
+ };
+ return {
+  offLine:off,
+  inProject:(pr,project)=>Boolean(pr&&project&&sameRepo(pr.repo,project.repo)&&!off(pr,project)),
+  projectOf(pr){
+   if(!pr)return undefined;
+   if(!owners.has(pr)){
+    const group=projectGroup(pr.repo),branch=base(pr);
+    owners.set(pr,group.find(p=>p.branch&&p.branch===branch)||repoProject(pr.repo,group));
+   }
+   return owners.get(pr);
+  }
+ };
+}

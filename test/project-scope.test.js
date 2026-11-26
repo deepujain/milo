@@ -39,6 +39,6 @@ test('review requests and review runs belong to the project of the PR, and recei
  assert.match(server,/const earlier=[^;]*sameLine\(r,spec\.scope\[0\]\)/,'a fresh triage skips only what this project line screened before');
  assert.match(server,/\.\.\.\(only\?\['--search',only\]:\[\]\)/);
  assert.equal((server.match(/sameLine\(r,spec\.scope\[0\]\)/g)||[]).length,3,'continued triage, earlier triage and research plans stay in their project');
- assert.match(app,/function reviewRuns\(p\)\{return state\.runs\.filter\(r=>r\.kind==='review'&&runInProject\(r,p\)\);\}/);
+ assert.match(app,/function reviewRuns\(p,runs=state\.runs\)\{return runs\.filter\(r=>r\.kind==='review'&&runInProject\(r,p\)\);\}/);
  assert.match(app,/\(p\?inProject\(pr,p\):repos\.has\(pr\.repo\.toLowerCase\(\)\)\)/,'the landed count before receipts load is per project too');
 });

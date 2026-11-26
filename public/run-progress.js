@@ -166,6 +166,36 @@ export function runCoversPR(run,pr){
  if(run.prResults?.some(r=>r.prId===pr.id))return true;
  return run.status==='running'&&pr.state==='OPEN'&&(run.scope||[]).some(s=>String(s).toLowerCase()===String(pr.repo||'').toLowerCase());
 }
+// A render needs the same matching runs for status, round counts, and evidence.
+// Keep run order and let runCoversPR make the final decision for every candidate.
+export function indexRunCoverage(runs){
+ const ids=new Map(),urls=new Map(),launches=new Map(),repos=new Map(),matches=new WeakMap();
+ const repo=s=>String(s||'').toLowerCase();
+ const launchKey=(repoName,number)=>JSON.stringify([repo(repoName),number]);
+ const add=(map,key,i)=>{let list=map.get(key);if(!list)map.set(key,list=[]);list.push(i);};
+ for(const [i,run] of runs.entries()){
+  for(const id of [run.prId,...(run.prIds||[])])if(id!=null)add(ids,id,i);
+  for(const url of commandUrls(run))add(urls,url,i);
+  if(run.issueTask==='implement'){
+   const numbers=launchPRNumbers(run);
+   for(const name of run.scope||[])for(const number of numbers)add(launches,launchKey(name,number),i);
+  }
+  if(!projectRun(run))continue;
+  for(const result of run.prResults||[])if(result.prId!=null)add(ids,result.prId,i);
+  if(run.status==='running')for(const name of run.scope||[])add(repos,repo(name),i);
+ }
+ return pr=>{
+  if(pr.id==null)return runs.filter(run=>runCoversPR(run,pr));
+  if(matches.has(pr))return matches.get(pr);
+  const candidates=new Set([
+   ...(ids.get(pr.id)||[]),...(urls.get(pr.url)||[]),...(launches.get(launchKey(pr.repo,pr.number))||[]),
+   ...(pr.state==='OPEN'?(repos.get(repo(pr.repo))||[]):[]),
+  ]);
+  const result=[...candidates].sort((a,b)=>a-b).map(i=>runs[i]).filter(run=>runCoversPR(run,pr));
+  matches.set(pr,result);
+  return result;
+ };
+}
 export function prRunActivity(run,pr){
  const sig=`${run.progress?.length}|${run.status}|${run.command}|${run.report?.length}|${run.output?.length}`;
  let byPR=activityMemo.get(run);if(byPR?.sig!==sig)activityMemo.set(run,byPR={sig,map:new WeakMap()});

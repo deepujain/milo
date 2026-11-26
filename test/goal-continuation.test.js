@@ -2,14 +2,180 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {dependencyLanded,codeRabbitReceipt} from '../lib/goal.js';
+import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification} from '../lib/goal.js';
+import {hostPublicationBlocked} from '../lib/git-hooks.js';
+import {classify,askable} from '../lib/monitor.js';
+import {publicationHookBlocker,savedRepairCommit} from '../public/live-journey.js';
 const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+
+test('Shepherd carries a blocked signed repair and an incomplete Advisor once, within their original scope',async()=>{
+ const head='a'.repeat(40),commit='b'.repeat(40),repo='o/r';
+ const base={repo,state:'OPEN',headRefOid:head,statusCheckRollup:[]};
+ const fix={...base,id:'fix',number:7},review={...base,id:'review',number:8,
+  evidence:{head,linked:[{status:'completed',conclusion:'failure',missingArtifact:true,name:'Advisor',url:'https://github.com/o/r/actions/runs/42/attempts/3'}]}};
+ const permissions={publish:true,merge:false,markReady:false,fullAccess:false};
+ const hookReason='The pre-push runner lacks a self-contained isolated prek cache.';
+ const finding='The Advisor finding needs a decision on inherited recovery behavior.';
+ const done={kind:'command',action:'goal',status:'completed',permissions,scope:[repo],carriedOn:true};
+ const hook={...done,id:'old-fix',prIds:[fix.id],goal:{end:{kind:'blocked',head,publication:commit}},
+  prNext:{7:{outcome:'local',next:'wait-review',localCommit:commit,reason:hookReason}}};
+ const artifact={...done,id:'old-review',prIds:[review.id],goal:{end:{kind:'stuck',head,reason:'Overruled hand-back on aaaaaaa: Advisor'}},
+  prNext:{8:{outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:finding}}};
+ const state={prs:[fix,review],projects:[{id:'project',repo}],runs:[hook,artifact],monitor:{pausedProjects:['project']}};
+ const calls=[];
+ const context={store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:0,SANDBOX_BLOCK:/sandbox/,
+  hostPublicationBlocked,savedRepairCommit,savedPublicationHold,savedReviewNeedsRepair,legacyPublicationVerification,publicationHookBlocker,incompleteAdvisor,
+  startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {...done,status:'running'};},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ assert.equal(classify({pr:fix,runs:[hook]}).reason,hookReason);
+ assert.equal(classify({pr:review,runs:[artifact]}).owner,'maintainer');
+ await context.invoke();assert.equal(calls.length,0);
+ state.monitor.pausedProjects=[];
+ await context.invoke();assert.equal(calls.length,2);
+ assert.equal(calls[0].opts.savedPublication.key,`hook:${head}:${commit}`);
+ assert.equal(calls[0].opts.savedPublication.entry.localCommit,commit);
+ assert.equal(calls[1].opts.gateRecovery.entry.reason,finding);
+ for(const {data} of calls)for(const [key,value] of Object.entries(permissions))assert.equal(data[key],value);
+ hook.savedRepairRecovery=calls[0].opts.savedPublication.key;
+ artifact.gateRecovery=calls[1].opts.gateRecovery.key;
+ await context.invoke();assert.equal(calls.length,2);
+ const validationReason='The isolated pre-push hook rejected publication because Oxlint aborted with exit 134 on both the candidate and canonical main, and CLI typechecking could not resolve dist/lib or the OpenShell SDK.';
+ hook.prNext[7].reason=validationReason;
+ await context.invoke();assert.equal(calls.length,3);
+ assert.equal(calls[2].opts.savedPublication.key,`hook:validation-setup:${head}:${commit}`);
+ assert.equal(calls[2].opts.savedPublication.entry.reason,validationReason);
+ hook.savedRepairRecovery=calls[2].opts.savedPublication.key;
+ await context.invoke();assert.equal(calls.length,3,'the same validator setup problem is not retried again');
+ hook.prNext[7].reason='Signed repair awaits publication.';
+ hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Warp Speed could not find the reported commit in a worktree for this PR.';
+ hook.savedRepairRecovery=`verify-remote:${head}:${commit}`;
+ await context.invoke();assert.equal(calls.length,4);
+ assert.equal(calls[3].opts.savedPublication.key,`restore-object:${head}:${commit}`);
+ hook.savedRepairRecovery=calls[3].opts.savedPublication.key;
+ await context.invoke();assert.equal(calls.length,4,'the historical receipt is replayed only once');
+ delete hook.savedRepairRecovery;
+ hook.goal.end.publicationCode='saved-object';
+ await context.invoke();assert.equal(calls.length,4,'a current typed failure is not a historical receipt');
+});
+
+test('dependency lookup succeeds in a resumed Goal with no dependency, a live dependency, and a landed fix',async()=>{
+ const start=source.indexOf('async function openDependency(pr)'),end=source.indexOf('async function noteDependency(',start);
+ let states=[];const opened=new Function('depStates',source.slice(start,end)+'\nreturn openDependency;')(async()=>states);
+ const pr={repo:'o/r',headRefOid:'head'};
+ assert.equal(await opened(pr),null);
+ pr.dependsOn={head:'head',numbers:[1,2],jobs:['images']};
+ states=[{number:1,state:'closed'},{number:2,state:'open'}];
+ assert.deepEqual(await opened(pr),{head:'head',numbers:[2],jobs:['images']});
+ states[1].state='closed';assert.equal(await opened(pr),null);
+});
+
+test('startup restores an interrupted dependency lookup once, and only when no later Goal took over',()=>{
+ const start=source.indexOf('function resumeCrashed()'),end=source.indexOf('function retryGitHub()',start);
+ const failed={id:'original',action:'goal',status:'failed',goalStage:'rounds',error:'candidate is not defined',startedAt:new Date().toISOString(),prIds:['p'],permissions:{publish:true,merge:false},goal:{rounds:[{}]}};
+ const replacement={id:'new',prIds:['p'],startedAt:new Date(Date.now()+1000).toISOString()};
+ const state={runs:[failed,replacement],prs:[{id:'p',state:'OPEN'}]};
+ const recover=new Function('store','goalTurn','supersededGoal','RESUME_MAX',source.slice(start,end)+'\nreturn resumeCrashed;')(
+  {state},r=>r.action==='goal',r=>state.runs.some(x=>x!==r&&x.prIds[0]===r.prIds[0]),3);
+ recover();assert.equal(failed.resumeGoal,undefined);
+ state.runs.pop();recover();assert.equal(failed.resumeGoal,true);assert.equal(failed.goal.rounds[0].interrupted,true);
+ assert.deepEqual(failed.permissions,{publish:true,merge:false});
+ recover();assert.equal(failed.restartResumes,1);
+});
+
+test('a saved publication rejected by independent review resumes repair once and keeps its original permissions',async()=>{
+ const head='a'.repeat(40),commit='b'.repeat(40);
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:head,baseRefName:'main',dependsOn:{head,numbers:[8]}};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],savedRepairRecovery:`${head}:${commit}`,
+  permissions:{publish:true,merge:false,fullAccess:false},goal:{end:{kind:'blocked',head,publication:commit},rounds:[{head,signature:`publish saved repair ${commit}`}]},
+  prNext:{7:{outcome:'local',next:'retry-repair',localCommit:commit,reason:'Independent review blocked publication on a regression.'}}};
+ const state={prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]};
+ const calls=[];
+ const context={store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:0,SANDBOX_BLOCK:/sandbox/,hostPublicationBlocked,savedRepairCommit,savedReviewNeedsRepair,savedRepairSignature,
+  startCommand:async(data,batch,{savedPublication})=>{calls.push({data,savedPublication});const run={...last,id:'new'};state.runs.unshift(run);return run;},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(calls.length,1);
+ assert.equal(calls[0].savedPublication.key,`review:${head}:${commit}`);
+ assert.match(calls[0].data.continuationMessage,/Address the independent review findings/);
+ assert.equal(calls[0].data.merge,false);assert.equal(calls[0].data.fullAccess,false);
+ await context.invoke();assert.equal(calls.length,1);
+});
+
+test('a saved repair with an upstream publication hold waits for that dependency to land',async()=>{
+ const head='a'.repeat(40),commit='b'.repeat(40);
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:head,baseRefName:'main'};
+ const reason='The trusted hardware route in #42 must land.';
+ const last={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],
+  permissions:{publish:true,merge:false},goal:{end:{kind:'blocked',head,publication:commit}},
+  prNext:{7:{outcome:'local',next:'wait-upstream',owner:'upstream',localCommit:commit,reason}}};
+ const state={prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]};
+ const starts=[];
+ let landed=false;
+ const context={store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,
+  dependencies,dependencyLanded:async()=>landed,gh(){},hostPublicationBlocked,savedRepairCommit,savedPublicationHold,savedReviewNeedsRepair,legacyPublicationVerification,publicationHookBlocker,
+  startCommand:async(data,batch,opts)=>{starts.push({data,opts});const run={...last,id:'active',status:'running'};state.runs.unshift(run);return run;},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ const classification=classify({pr,runs:[last]});
+ assert.equal(classification.state,'waiting');assert.equal(classification.owner,'upstream');assert.equal(askable(classification),false);
+ await context.invoke();assert.equal(starts.length,0);
+ landed=true;await context.invoke();
+ assert.equal(starts.length,1);
+ assert.match(starts[0].data.continuationMessage,/#42 has landed/);
+ assert.equal(starts[0].opts.savedPublication,null,'the old hold is not reused as fresh publication authority');
+ await context.invoke();assert.equal(starts.length,1);
+});
+
+test('a legacy blocked Goal carries its exact saved commit once, even after old CI retry limits',async()=>{
+ const head='a'.repeat(40),commit='b'.repeat(40);
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:head,baseRefName:'main'};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],carriedOn:true,
+  permissions:{publish:true,merge:false,fullAccess:false},goal:{end:{kind:'blocked',head,reason:'The retry budget is exhausted'}},
+  prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:`Signed commit ${commit.slice(0,12)} passed preflight.`}},evidence:{[commit]:{}}};
+ const state={prs:[pr],projects:[{id:'project',repo:'o/r'}],monitor:{pausedProjects:['project']},runs:[last]};
+ const calls=[];let busy=true;
+ const context={store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:0,SANDBOX_BLOCK:/sandbox/,hostPublicationBlocked,savedRepairCommit,
+  startCommand:async(data,batch,{savedPublication})=>{calls.push({data,savedPublication});if(busy)throw new Error('busy');const run={...last,id:'new'};state.runs.unshift(run);return run;},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(calls.length,0);
+ state.monitor.pausedProjects=[];
+ await context.invoke();assert.equal(calls.length,1);assert.equal(state.runs.length,1);
+ busy=false;
+ await context.invoke();assert.equal(calls.length,2);
+ assert.equal(calls[1].savedPublication.commit,commit);
+ assert.equal(calls[1].savedPublication.head,head);
+ assert.equal(calls[1].savedPublication.entry.outcome,'local');
+ assert.equal(calls[1].data.fullAccess,false);
+ assert.equal(calls[1].data.merge,false);
+ await context.invoke();assert.equal(calls.length,2);
+});
+
+test('a prior host publication failure gets one recovery on that head without resuming a paused project',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main'};
+ const makeRun=(id,reason)=>({id,kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],
+  permissions:{publish:true,merge:false,fullAccess:false},startedAt:new Date().toISOString(),carriedFrom:'older',
+  goal:{end:{kind:'blocked',head:'head',reason}}});
+ const state={prs:[pr],projects:[{id:'project',repo:'o/r'}],monitor:{pausedProjects:['project']},
+  runs:[makeRun('latest','The retry budget is exhausted'),makeRun('old','pre-commit: exec: prek: not found')]};
+ const calls=[];
+ const context={store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:1,SANDBOX_BLOCK:/sandbox/,hostPublicationBlocked,savedRepairCommit,
+  startCommand:async data=>{calls.push(data);const run=makeRun('new','still blocked');state.runs.unshift(run);return run;},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(calls.length,0);
+ state.monitor.pausedProjects=[];
+ state.runs[0].goal.end.reason='A maintainer must approve this workflow run.';
+ await context.invoke();assert.equal(calls.length,0);
+ state.runs[0].goal.end.reason='The retry budget is exhausted';
+ await context.invoke();assert.equal(calls.length,1);
+ assert.match(calls[0].continuationMessage,/staged work/);
+ assert.equal(calls[0].publish,true);assert.equal(calls[0].merge,false);assert.equal(calls[0].fullAccess,false);
+ assert.equal(state.runs[0].hostPublicationRecovery,pr.headRefOid);
+ await context.invoke();assert.equal(calls.length,1);
+});
 
 test('automatic dependency continuation verifies landing and preserves scope and original authorization',async()=>{
  const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main',dependsOn:{head:'head',numbers:[8],jobs:['audit'],at:'2026-01-01'}};
  const last={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],permissions:{publish:false,merge:false,fullAccess:false,markReady:false},standing:'maintainer',direction:'Only the selected PR',goal:{end:{kind:'blocked',dependsOn:[8]}}};
  const calls=[];let merged=false,refused=false;
- const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,hostPublicationBlocked,savedRepairCommit,
   gh:async args=>JSON.stringify(args[0]==='pr'?pr:args[1].includes('/pulls/')?{merged_at:merged?'today':null,merge_commit_sha:'fix'}:{status:'ahead'}),
   startCommand:async data=>{calls.push(data);if(refused)throw new Error('busy');return {id:'new'};},broadcast(){},event(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
@@ -27,7 +193,7 @@ test('a Goal stopped on a missing CodeRabbit review carries on once that review 
  const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main',statusCheckRollup:rabbit,reviews:[],comments:[]};
  const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head',reason:'CodeRabbit has no terminal review covering head; obtain its review before RFR.'}}};
  const calls=[];
- const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,codeRabbitReceipt,
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,codeRabbitReceipt,hostPublicationBlocked,savedRepairCommit,
   gh:async()=>'{}',startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
  pr.comments=[{author:{login:'coderabbitai[bot]'},body:'Reviews paused.'}];
@@ -41,7 +207,7 @@ test('a Goal stopped before ready for review carries on once a before and after 
  const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01T00:00:00Z',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head',reason:'Advisor E2E coverage unresolved in delivery-flow.'}}};
  const tested={id:'t',kind:'command',action:'repair',intent:'testing',status:'failed',head:'head',startedAt:'2026-01-02T00:00:00Z',prIds:['p']};
  let proof={images:[],comment:'',at:null};const calls=[];
- const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[tested,last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,dataDir:'/d',
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[tested,last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,hostPublicationBlocked,savedRepairCommit,dataDir:'/d',
   testingDir:()=>'/d/testing',readTesting:async()=>proof,gh:async()=>'{}',startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){},Date:{now:()=>Date.parse('2026-01-02T01:00:00Z'),parse:Date.parse}};
  vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
  await context.invoke();assert.equal(calls.length,0,'a failed test carries nothing');
@@ -54,7 +220,7 @@ test('a Goal that named the PR it waits on carries on with that reason once it l
  const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'v1'};
  const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',owner:'upstream',head:'head',reason:"Copy #8's final reporter here once #8 merges."}}};
  const calls=[];let merged=false;
- const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,dependencies:(r,p)=>[...r.matchAll(/#(\d+)/g)].map(m=>+m[1]).filter((n,i,a)=>n!==p.number&&a.indexOf(n)===i),
+ const context={store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,hostPublicationBlocked,savedRepairCommit,dependencies:(r,p)=>[...r.matchAll(/#(\d+)/g)].map(m=>+m[1]).filter((n,i,a)=>n!==p.number&&a.indexOf(n)===i),
   gh:async args=>JSON.stringify(args[0]==='pr'?pr:args[1].includes('/pulls/')?{merged_at:merged?'today':null,merge_commit_sha:'fix'}:{status:'ahead'}),startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
  await context.invoke();assert.equal(calls.length,0,'#8 is still open');

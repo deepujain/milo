@@ -116,7 +116,7 @@ const settled=async(run,ms=5000)=>{for(const end=Date.now()+ms;run.status==='run
 test('the tidy is a read-only run of its own that changes memory only from its answer',async()=>{
  const answer='```warpspeed-memory-tidy\n'+JSON.stringify({keep:[{ids:['f0','f1'],fact:'Merged fact about the e2e job.'}],drop:[{id:'f2',reason:'stale'}],proposals:[]})+'\n```';
  let turn=answer,prompt='';const progress=[],archived=[];
- const {dataDir,store,stubs}=await serverStubs({quotaAssert(){},memoryTidying:new Set(),busyError:m=>new Error(m),spendingLimit:async()=>null,runAgent:()=>({agent:'cursor',label:'Cursor',model:'m'}),
+ const {dataDir,store,stubs}=await serverStubs({assertRunStartAllowed(){},quotaAssert(){},memoryTidying:new Set(),busyError:m=>new Error(m),spendingLimit:async()=>null,runAgent:()=>({agent:'cursor',label:'Cursor',model:'m'}),
   addProgress:(r,s,t)=>progress.push(t),processes:new Map(),broadcast(){},agentSlot:async()=>()=>{},agentRuntime:async()=>({}),exec:null,noteAgent:async()=>{},agentCommand:()=>({args:['-p','--mode','ask']}),root:'/ws',
   cleanDiagnostic:s=>s,readOnlyTurn:async x=>{prompt=x.prompt;return turn;},shuttingDown:false,archive:r=>archived.push(r.id)});
  const {tidyMemory}=load(['tidyMemory'],stubs);const project=store.state.projects[0],file=memoryFile(dataDir,project.id);

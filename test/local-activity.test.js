@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseWorktrees,parseShortstat,localActivity,worktreeActivity} from '../lib/local-activity.js';
+import {execFile} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {basename,join} from 'node:path';
+import {promisify} from 'node:util';
+import {parseWorktrees,parseShortstat,localActivity,worktreeActivity,prWorktree} from '../lib/local-activity.js';
+import {baseRemote,ownFork,verifySavedCandidate} from '../lib/push-target.js';
+import {publicationHookBlocker,savedRepairCommit} from '../public/live-journey.js';
+import {savedPublicationDecision} from '../lib/goal.js';
 
 test('shortstat parsing handles singular and missing parts', () => {
   assert.deepEqual(parseShortstat(' 1 file changed, 1 insertion(+)'),{files:1,additions:1,deletions:0});
@@ -60,4 +69,87 @@ test('receipts and runtime state agents leave in the worktree are not local work
     return {stdout:''};
   };
   assert.equal((await worktreeActivity({path:'/w',prHead:'bbb',exec})).dirty,1,'only src/a.js counts');
+});
+
+test('the publisher finds the reported signed commit in a detached worktree and hands it to guarded publication',async t=>{
+ const root=await mkdtemp(join(await realpath(tmpdir()),'warp-detached-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const checkout=join(root,'checkout'),candidate=join(root,'pr-7-repair'),key=join(root,'key'),signers=join(root,'allowed_signers');
+ const execute=promisify(execFile),calls=[];
+ const exec=async(command,args,options)=>{calls.push([command,...args]);return execute(command,args,options);};
+ const git=(path,...args)=>exec('git',['-C',path,...args]).then(r=>r.stdout.trim());
+ await git(root,'init','--quiet','--template=',checkout);
+ await git(checkout,'config','user.name','Fixture');
+ await git(checkout,'config','user.email','fixture@example.test');
+ await git(checkout,'remote','add','origin','https://github.com/me/r.git');
+ await git(checkout,'remote','add','upstream','https://github.com/o/r.git');
+ await git(checkout,'-c','commit.gpgsign=false','commit','--allow-empty','-m','Published head');
+ const head=await git(checkout,'rev-parse','HEAD');
+ await git(checkout,'worktree','add','--detach',join(root,'pr-7'),head);
+ await git(checkout,'worktree','add','--detach',candidate,head);
+ await exec('ssh-keygen',['-q','-t','ed25519','-N','','-f',key]);
+ await writeFile(signers,`fixture@example.test ${readFileSync(`${key}.pub`,'utf8')}`);
+ await git(checkout,'config','gpg.format','ssh');
+ await git(checkout,'config','user.signingkey',key);
+ await git(checkout,'config','gpg.ssh.allowedSignersFile',signers);
+ await git(candidate,'commit','-S','--allow-empty','-m','Saved repair');
+ const commit=await git(candidate,'rev-parse','HEAD');
+ await git(checkout,'worktree','add','--detach',join(root,'pr-70-old'),commit);
+ const pr={id:'fixture',number:7,repo:'o/r',state:'OPEN',headRefName:'fix/7',headRefOid:head,url:'https://github.com/o/r/pull/7'};
+ const run={permissions:{publish:true},goal:{round:1,rounds:[]},prNext:{7:{outcome:'local',reason:`Signed commit ${commit} awaits independent review.`}}};
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const publishSource=source.slice(source.indexOf('async function publishSaved'),source.indexOf('/* CI tests a PR merged with its base'));
+ const publish=new Function('exec','parseWorktrees','prWorktree','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead',`${publishSource}\nreturn publishSaved;`)(exec,parseWorktrees,prWorktree,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main'});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head);
+ const before=calls.length;
+ assert.deepEqual(await publish(run,pr,[checkout]),{publication:{commit,path:candidate}});
+ const local=await localActivity({prs:[pr],checkoutFor:async()=>checkout,exec});
+ assert.ok(local.some(item=>item.path===candidate&&item.ahead===1));
+ assert.ok(local.every(item=>!item.path.endsWith('/pr-70-old')));
+ const next=savedPublicationDecision(run,pr,{commit,path:candidate},{canResume:true,cap:4});
+ assert.equal(next.resume,true);assert.match(next.message,/independent review and guarded publication/);
+ run.goal.rounds.push({head,signature:next.signature});
+ assert.match(savedPublicationDecision(run,pr,{commit,path:candidate},{canResume:true,cap:4}).reason,/still awaits guarded publication/);
+ run.prNext[7]={outcome:'local',next:'retry-repair',localCommit:commit,localReview:'changes-requested',reason:'The archive does not preserve the selected route.'};
+ const fix=savedPublicationDecision(run,pr,{commit,path:candidate},{canResume:true,cap:4});
+ assert.equal(fix.resume,true);assert.match(fix.message,/Independent review requested changes.*independent re-review/);
+ run.goal.rounds.push({head,signature:fix.signature});
+ assert.equal(savedPublicationDecision(run,pr,{commit,path:candidate},{canResume:true,cap:4}).stop,'blocked');
+ run.prNext[7]={outcome:'local',next:'wait-upstream',owner:'upstream',localCommit:commit,reason:'The trusted hardware route in #42 must land.'};
+ assert.deepEqual(savedPublicationDecision(run,pr,{commit,path:candidate},{canResume:true,cap:4}),{
+  stop:'blocked',owner:'upstream',reason:run.prNext[7].reason,dependsOn:[42],jobs:[]
+ });
+ run.prNext[7]={outcome:'local',next:'wait-maintainer',owner:'maintainer',localCommit:commit,reason:'A maintainer must authorize the qualification runner.'};
+ assert.deepEqual(savedPublicationDecision(run,pr,{commit,path:candidate},{canResume:true,cap:4}),{
+  stop:'blocked',owner:'maintainer',reason:run.prNext[7].reason
+ });
+ run.prNext[7]={outcome:'local',next:'wait-review',localCommit:'e'.repeat(40)};
+ assert.match(savedPublicationDecision(run,pr,{commit:'e'.repeat(40),path:candidate},{canResume:true,cap:4}).signature,/^publish saved repair /);
+ // The worker rebased or moved its checkout, but its receipt names the original object.
+ await git(candidate,'checkout','--detach',head);
+ await execute('git',['-C',candidate,'commit','-S','--allow-empty','-m','An unrelated replacement tip']);
+ const replacement=await git(candidate,'rev-parse','HEAD');
+ run.goal.rounds=[];
+ run.prNext[7]={outcome:'local',next:'wait-review',localCommit:commit};
+ const movedTip=(await publish(run,pr,[checkout])).publication;
+ assert.deepEqual(movedTip,{commit,path:join(root,'pr-7'),restore:true});
+ assert.equal(await git(candidate,'rev-parse','HEAD'),replacement);
+ assert.match(savedPublicationDecision(run,pr,movedTip,{canResume:true,cap:4}).message,/fresh isolated worktree at that exact commit/);
+ assert.equal((await publish(run,{...pr,headRefOid:replacement},[checkout])).publication.code,'published-head');
+ const absent='f'.repeat(40);
+ run.prNext[7].localCommit=absent;
+ assert.equal((await publish(run,pr,[checkout])).publication.code,'saved-object');
+ await git(checkout,'worktree','remove',candidate);
+ const reason='The pre-push hook received EPERM opening .ws-tmp/prek/config-tracking.json.';
+ run.savedRepairRecovery=`hook:${head}:${commit}`;
+ run.goal.rounds=[];
+ run.prNext[7]={outcome:'tooling',reported:'local',next:'wait-review',localCommit:commit,reason};
+ const restored=(await publish(run,pr,[checkout])).publication;
+ assert.deepEqual(restored,{commit,path:checkout,restore:true});
+ const retry=savedPublicationDecision(run,pr,restored,{canResume:true,cap:4});
+ assert.match(retry.message,/fresh isolated worktree at that exact commit.*verify the installed hook and its child processes/s);
+ run.goal.rounds.push({head,signature:retry.signature});
+ assert.deepEqual(savedPublicationDecision(run,pr,restored,{canResume:true,cap:4}),{stop:'blocked',reason});
+ const moved={...pr,headRefOid:'f'.repeat(40)};
+ assert.match((await publish(run,moved,[checkout])).publication.blocked,/no longer matches/);
+ assert.ok(calls.slice(before).every(call=>!['push','commit'].includes(call[3])));
 });

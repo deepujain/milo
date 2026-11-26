@@ -43,7 +43,7 @@ test('every reviewer request goes through the gate and the one recommendation he
 test('Shepherd asks reviewers only on a ready PR, while a workflow approval ask still goes out', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const held=approval\?'':reviewGate\(pr\)\|\|reviewNoteHeld\(\{pr,entry:e\}\);if\(held\)\{monitorLog/);
-  assert.match(server,/const comment=approval\?reviewPingComment\(\{pr,kind:'approval'\}\)/,'an approval ask uses the fixed note, not free text');
+  assert.match(server,/const comment=manual\?'':approval\?reviewPingComment\(\{pr,kind:'approval'\}\)/,'an approval ask uses the fixed note, not free text');
   assert.match(server,/p\.kind==='approval'&&\(p\.head===pr\.headRefOid\|\|Date\.now\(\)-\(Date\.parse\(p\.at\)\|\|0\)<REVIEW_PING_AFTER_MS\)\)\)\{e\.waitKey=cls\.key;/,'once per head, and two days apart across heads');
   assert.match(server,/if\(ask\.kind!=='approval'&&reviewGate\(live\)\)return;/);
 });
@@ -51,4 +51,17 @@ test('Shepherd asks reviewers only on a ready PR, while a workflow approval ask 
 test('Shepherd reads held workflow runs once per head, beside whatever checks the head shows', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/\(pendingChecks\(pr\)\.length\|\|pr\.parkedRuns\?\.head!==pr\.headRefOid\)\)await parkStatuses\(pr,gh\)/);
+});
+
+test('Airflow Shepherd requests a reviewer without posting its generated note',async()=>{
+ const {manualGitHubMessages,githubCommentProblem,policyLabels}=await import('../lib/policy.js');
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const fn=source.slice(source.indexOf('async function monitorReviewAction'),source.indexOf('async function monitorAskReview'));
+ const writes=[],entry={pingDraft:{text:'A saved note'}};
+ const review=new Function('repoProject','policyLabels','manualGitHubMessages','githubCommentProblem','localReference','reviewGate','reviewNoteHeld','recommendFor','gh','monitorLog','event',`${fn}\nreturn monitorReviewAction;`)(()=>null,policyLabels,manualGitHubMessages,githubCommentProblem,()=>null,()=>'',()=>'',async()=>['reviewer'],async args=>{writes.push(args);},()=>{},()=>{});
+ await review({}, {repo:'apache/airflow',number:42,headRefOid:'a',author:{login:'author'}},entry,{key:'review'},{comment:'Generated note',why:'Awaiting review.'});
+ assert.deepEqual(writes,[['pr','edit','42','-R','apache/airflow','--add-reviewer','reviewer']]);
+ assert.equal(entry.pingDraft,undefined);
+ assert.equal(entry.state,'waiting');
 });

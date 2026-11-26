@@ -231,6 +231,19 @@ permission. Read-only investigation and local validation can proceed.
 
 ## PR or Patch Description Standard
 
+Across every project, PR descriptions, comments, reviews, replies, and
+before-and-after evidence must omit unsolicited AI-authorship disclaimers,
+Drafted-by footers, and agent signatures. Preserve the repository's required
+PR-template disclosure fields.
+
+Respect reviewer time: omit test totals, generic statements that tests, Breeze,
+lint, or CI passed, routine push/rebase updates, and timing differences without
+a meaningful impact. Keep detailed execution receipts in Warp Speed. Public
+text should explain the actual before-and-after behavior, link useful visual
+evidence, and retain material failures, limitations, and unresolved questions.
+Include reproduction commands when they help a reviewer verify the change;
+preserve required upstream template fields and specifically requested evidence.
+
 Before drafting or materially rewriting a PR or patch description, read the
 [explain-product-impact skill](../skills/explain-product-impact/SKILL.md).
 Follow the current repository template and project skill first, then use the

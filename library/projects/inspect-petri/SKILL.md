@@ -123,6 +123,11 @@ and seed-tool PRs before reworking those areas.
 
    If full tests fail for an unrelated existing issue, capture the failing tests, keep the focused feature proof, and state the residual risk plainly.
 
+   For readiness receipts, refresh job names from current workflows and checks. Before the shared status tail, report in order:
+   - **Tests and runtime**: hosted tests on both CI Python versions, separate from changed public-boundary proof.
+   - **Static and packaging**: Ruff, Pyright, package builds on both CI Python versions, and PR-title lint.
+   - **Contribution policy**: Conventional Commit title, fork/base, applicable commit identity/signature rules, and Release Please ownership of release metadata.
+
 6. **Commit and push.**
    - Commit only files for this PR.
    - Use the author `{{you.name}} <{{you.email}}>`.
@@ -167,18 +172,3 @@ and seed-tool PRs before reworking those areas.
 Prefer issues that have concrete acceptance criteria and can be proven locally. Good Inspect Petri issue shapes include audit API gaps, Inspect AI integration mismatches, target tool handling, sample metadata behavior, scorer/judge/rescore flows, multimodal message support, docs examples, and small testable seed/dimension fixes.
 
 Avoid issues that depend on hidden product direction, secrets, private eval data, or large design decisions unless the user explicitly wants that conversation.
-
-## Readiness matrix categories
-
-Use these ordered categories before the shared status tail, refreshed from
-upstream `build.yaml` and `pr-title-lint.yml` at main
-`e199ec1abcd10267c60cd7eb03035a76567d9e52`:
-
-1. **Tests and runtime**: `py-test (3.12)` and `py-test (3.14)`, plus the
-   changed public-boundary proof, distinguished from hosted tests.
-2. **Static and packaging**: `py-ruff`, `py-pyright`, and `py-build` on both
-   Python versions, plus `lint / lint` from PR-title lint.
-3. **Contribution policy**: Conventional Commit title, fork/base, applicable
-   commit identity/signature rules, and Release Please ownership of release metadata.
-
-Refresh names from current workflows and checks before each receipt.

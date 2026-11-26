@@ -115,7 +115,7 @@ test('Reload and Gather evidence are not offered as actions',()=>{
 });
 test('a read-only run never puts a PR to work in its journey',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/function prRun\(pr\)\{return state\.runs\.find\(r=>r\.kind==='command'&&!sideRun\(r\)&&/);
+ assert.match(app,/function prRun\(pr\)\{return runsForPR\(pr\)\.find\(r=>r\.kind==='command'&&!sideRun\(r\)&&/);
  assert.match(app,/const prWork=r=>!sideRun\(r\)&&/);
  assert.doesNotMatch(app,/status==='running'&&r\.prIds\?\.includes/,'every running-run lookup for a PR skips read-only runs');
 });
@@ -153,7 +153,7 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(app,/<b class="testing-side">Before <small>merge base<\/small><\/b><b class="testing-side">After <small>this PR<\/small><\/b>\$\{rows\.map\(r=>fig\(r\.before\)\+fig\(r\.after\)\)/,'side by side, each side named once');
   assert.match(app,/const sideRun=r=>Boolean\(r\.readOnly\)\|\|\['testing','evidence'\]\.includes\(r\.intent\)/);
   assert.match(app,/const prWork=r=>!sideRun\(r\)/,'a before and after test is not a repair round');
-  assert.match(app,/function prRun\(pr\)\{return state\.runs\.find\(r=>r\.kind==='command'&&!sideRun\(r\)/,'it does not move the PR journey');
+  assert.match(app,/function prRun\(pr\)\{return runsForPR\(pr\)\.find\(r=>r\.kind==='command'&&!sideRun\(r\)/,'it does not move the PR journey');
   assert.doesNotMatch(app,/r\.status==='running'&&!r\.readOnly&&r\.prIds/,'no running-run lookup treats it as work on the PR');
   assert.doesNotMatch(app.slice(app.indexOf('function testingLane'),app.indexOf('function testingLane')+2000),/act:'runEvidence'/,'the Testing lane only reports');
   assert.match(app,/intent:'testing',target:p\.id,prIds:\[pr\.id\],prUrls:'',publish:false/,'one tap starts it with posting off');
@@ -235,13 +235,13 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
  assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Warp Speed pushes it with every hook/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const local=await publishSaved\(run,pr,dirs,\{rules,tests,checks,worker,stopped\}\);/);
- assert.match(server,/\n  await settleLocalClaim\(run,pr\);\n  const waitingOn=/);
+ assert.match(server,/const local=heldCommit\?\{publication:\{commit:heldCommit\}\}:await publishSaved\(run,pr,dirs,\{rules,tests,checks,worker,stopped\}\);/);
+ assert.match(server,/\n  if\(!publication\)await settleLocalClaim\(run,pr\);\n  const waitingOn=/);
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('const dropCheckout='));
  for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
  assert.doesNotMatch(fn,/--no-verify|--force(?!-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\})/,'hooks always run, and the only forced push is a lease on the PR head');
  assert.match(fn,/const work=dirty\?await cleanCheckout\(d,head\)/,'stray edits in the worktree do not strand a signed commit');
- for(const use of [/runPreflight\(\{dir:work,/,/reviewLocally\(\{run,worker,dir:work,/,/'-C',work,'push'/,/finally\{if\(work!==d\)await dropCheckout\(d,work\);\}/])assert.match(fn,use);
+ for(const use of [/runPreflight\(\{dir:work,/,/reviewLocally\(\{run,worker,dir:work,/,/publishGit\(work,\['push',/,/finally\{if\(work!==d\)await dropCheckout\(d,work\);\}/])assert.match(fn,use);
 });
 
 test('testing rebuilds an expired pinned tool from the job that produces it instead of giving up or swapping versions',async()=>{

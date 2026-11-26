@@ -436,6 +436,11 @@ Do not report success until all of these are true:
   issue and PR titles and bodies, descriptions, comments, reviews, inline
   threads, replies, commit messages, and release text. Check the final text
   immediately before publishing.
+- Apply the [shared public-text rules](../references/contribution-quality.md#pr-or-patch-description-standard)
+  to every project's descriptions and comments, including before-and-after
+  evidence: no unsolicited AI disclaimers, Drafted-by footers, agent signatures,
+  routine test totals or passing-check summaries, or immaterial timing claims.
+  Preserve required upstream template fields and useful behavioral evidence.
 - Outbound GitHub prose is posted as the user, so it speaks in their voice. Never
   name, @-mention or sign as the user in it (no "Accountable maintainer: @user"),
   and do not describe their role ("maintainer review", "as maintainer"). Write

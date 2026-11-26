@@ -110,7 +110,7 @@ test('a landed PR\'s timeline stops at its landing and says how long it took', a
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const now=done\?endAt:Date\.now\(\)/);
   assert.match(app,/t1=Math\.max\(now,\.\.\.rows\.map\(r=>r\.to\),t0\+36e5\)\+\(done\?TL_AFTER:TL_AHEAD\)/,'a landed PR shows 15 minutes past its landing, or past the Self-improve after it, not the hour ahead');
-  assert.match(app,/if\(done&&!pr\.issue\)rows\.push\(\.\.\.state\.runs\.filter\(r=>r\.kind==='command'&&!prWork\(r\)/,'Self-improve after landing gets its own rows');
+  assert.match(app,/if\(done&&!pr\.issue\)rows\.push\(\.\.\.runsForPR\(pr\)\.filter\(r=>r\.kind==='command'&&!prWork\(r\)/,'Self-improve after landing gets its own rows');
   assert.match(app,/Landed in <b>\$\{tlDur\(endAt-began\)\}<\/b>/);
   assert.match(app,/const since=Math\.min\(Date\.parse\(d\.since\|\|0\)\|\|0,done&&Number\.isFinite\(began\)\?began:Infinity\)/,'a landed PR starts where its issue work started');
   assert.match(app,/const tlHome=id=>tlLanded\.has\(id\)\?\{z:1,left:0,follow:true\}/,'and opens fitted, start to landing');
@@ -215,7 +215,7 @@ test('timeline rows are repair rounds with pushes and stops as events, and a new
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const stopOf=\(l,segs\)=>\{const k=\['ci','images','advisor','rabbit','e2e'\]\.find\(k=>\(k==='e2e'\?e2eOf\(l\):l\.stations\?\.\[k\]\)==='failed'\)/);
   assert.match(app,/\/\^Round \(\\d\+\) of \(\\d\+\): \(\?:resumed\|started\)\/\.exec\(String\(p\.text\|\|''\)\)/,'a resumed or started Goal round starts a row');
-  assert.match(app,/r\.startedAt&&\(r\.agentStartedAt\|\|r\.status==='running'\)&&runCoversPR\(r,pr\)/,'a run where no agent started gets no row');
+  assert.match(app,/runsForPR\(pr\)\.filter\(r=>r\.kind==='command'&&prWork\(r\)&&r\.startedAt&&\(r\.agentStartedAt\|\|r\.status==='running'\)/,'a run where no agent started gets no row');
   assert.match(app,/for\(const l of laps\)\{const t=Date\.parse\(l\.at\),segs=hostedOf\(l\),stop=stopOf\(l,segs\);within\(t\)\?\.pushes\.push/,'a push is an event in the round that made it');
   assert.match(app,/const ahead=station<trouble,keep=o=>ahead\?Object\.fromEntries\(Object\.entries\(o\|\|\{\}\)\.filter\(\(\[k\]\)=>Number\(k\)<=station\)\):o;/);
   assert.match(app,/loop:ahead\?null:loop,\.\.\.\(ahead&&\{round:pr\.headRefOid\}\)/);

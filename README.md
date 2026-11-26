@@ -4,14 +4,14 @@
 
 ![Warp Speed](docs/screenshots/warpspeed.png)
 
-**AI Agentic Engineering.**
+**Software Factory.**
 
 Warp Speed brings your projects, pull requests and engineering skills into one
 place. It helps you pick the next contribution, review and repair changes, and
 follow each PR to main with evidence from GitHub.
 
-Use it two ways: a **web interface** to see and manage your work, and **chat
-commands** to do the work with your coding agent. Both share one skill library.
+Use the **web interface** or **Mac app** to see and manage your work. Use **chat
+commands** to do the work with your coding agent. They share one skill library.
 
 | | Web interface | Chat commands |
 | --- | --- | --- |
@@ -21,6 +21,22 @@ commands** to do the work with your coding agent. Both share one skill library.
 
 Warp Speed has no model subscription of its own. Work runs on the agent and
 account you already use, and counts against that allowance.
+
+## Mac app
+
+The Mac app connects to the same local Warp Speed engine and opens the full
+interface. Inside Workspace's **Journey** tab, **Native view** opens a live
+track, station details and an open-work chart based on the same PR state.
+
+With the engine running, build and open the app from this checkout:
+
+```sh
+./macos/build-app.sh
+open 'macos/dist/Warp Speed.app'
+```
+
+See [Mac app architecture and verification](macos/README.md) for the code layout,
+feature coverage and distribution requirements.
 
 ## Web interface
 

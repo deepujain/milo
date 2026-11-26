@@ -117,7 +117,7 @@ test('a PR description rule holds new PRs to the repository\'s DCO line',()=>{
 
 test('every Goal round names the local command for each failed check, and the agent gets ws-check',()=>{
  assert.match(server,/const hints=stationHints\(checks,failedChecks\(pr\),\{tool:WS_CHECK,/);
- assert.match(server,/message:d\.message\+hints,local:Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\)/);
+ assert.match(server,/message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\)/);
  assert.match(server,/preflightPrompt\(spec\.scope,WS_CHECK\)/);
  assert.match(preflightPrompt([{repo:'o/r',checks:{preflight:[],stations:[{check:'lint',run:'npm run lint'}]}}],'/t.mjs'),/Local commands for its CI checks: lint: `npm run lint`[\s\S]*node \/t\.mjs <project> station/);
 });

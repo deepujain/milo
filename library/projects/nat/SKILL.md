@@ -32,7 +32,14 @@ Read current `AGENTS.md`, `skills/nat-user-rules/SKILL.md`,
 and the skill selected by the repository task-routing table before editing.
 The root `CONTRIBUTING.md` points to the detailed guide.
 
+- Use authenticated `gh`; sandbox DNS errors are not authentication failures.
+  See the bootstrap report and learning log for verified access paths.
+- Refresh contributor limits, issue ownership, open PRs, base SHA, checks, and
+  reviews before each run and publication. The default target/cap is 5, subject
+  to lower upstream limits. Refresh this profile when packaging, plugin
+  contracts, supported Python versions, CI, or maintainer guidance changes.
 - Target `develop`; use the upstream PR template and an issue reference.
+- Ask a maintainer for required labels; the contributor account could not set them.
 - Read the complete issue body and comments before claiming work. Authors may
   already have a fix even when no assignee or linked PR appears.
 - Search issue numbers, distinctive behavior/error phrases, and changed files
@@ -109,45 +116,24 @@ Use the real CLI, schema, server, dependency-resolution, or workflow boundary
 for the changed behavior. Sphinx builds matter for Python docstrings too:
 malformed RST in AutoAPI broke an otherwise tested accepted MCP fix.
 
-## PR Repair categories (ordered)
+For PR Repair, use these rows in order before the shared output contract's universal tail:
 
-Use these exact rows before the universal tail from the shared output contract:
-
-1. **Contribution policy**: DCO, Branch Checker, Label Checker; category and
-   breaking/non-breaking labels, valid base and sign-off.
+1. **Contribution policy**: DCO sign-off, Branch Checker (valid base), Label Checker (category and breaking/non-breaking labels).
 2. **Static checks**: `CI Pipeline / Check` (pre-commit, copyright, Vale, paths).
-3. **Package tests**: `CI Pipeline / Test` on amd64 and arm64, Python 3.11/3.12/3.13.
-4. **Documentation and packaging**: `CI Pipeline / Documentation`,
-   `CI Pipeline / Build Wheels`, `pr-builder / run`.
+3. **Package tests**: `CI Pipeline / Test` (amd64/arm64, Python 3.11/3.12/3.13).
+4. **Documentation and packaging**: `CI Pipeline / Documentation`, `CI Pipeline / Build Wheels`, `pr-builder / run`.
 5. **Automated review**: CodeRabbit and each valid current-head finding.
-6. **Runner authorization**: copy-pr-bot validation and maintainer `/ok to test`
-   approval for the current revision; no CI rollup is not evidence of a pass.
+6. **Runner authorization**: copy-pr-bot validation and maintainer `/ok to test` for the current revision; missing CI is not a pass.
 
-Append Branch currency, Human review, RFR Status, RFM Status, Overall Status,
-and Next Action Item exactly as defined by the shared contract.
-RFR means a non-draft PR with relevant local proof and no contributor-owned
-repair outstanding; external gates must still be explicit. RFM additionally
-requires current required CI, labels, approved code-owner review, and resolved
-blocking findings. These are adapter definitions, not upstream labels.
+CI runs on pushes to `pull-request/**`, `develop`, `main`, and release branches.
+External heads are mirrored only after vetting; contributors cannot substitute
+their own `/ok to test`. Code owners default to `@nvidia/nat-developers`; root
+lockfile and dataset changes also require dependency-owner review.
 
-CI is push-triggered on `pull-request/**`, develop, main, and release branches.
-External PR heads are mirrored only after vetting. Do not comment `/ok to test`
-as a substitute for maintainer authority. The code-owner defaults to
-`@nvidia/nat-developers`; root lockfile and dataset changes add dependency-owner
-review. CodeRabbit success does not replace human approval.
-
-## Access and refresh
-
-The GitHub connector returned organization SAML denial on the bootstrap host;
-authenticated `gh` succeeded outside its network sandbox. Public HTTPS clone
-succeeded. Authenticated HTTPS fork push and PR creation were verified (see the learning log).
-Contributor label updates were denied; request required labels from a maintainer.
-Do not infer an authentication failure from a sandbox DNS error.
-
-Refresh live contributor limits, issue ownership, open PRs, base SHA, checks,
-and review state before each run and publication. Default target/cap is 5 unless
-upstream imposes a lower limit. Refresh this profile after changes to packaging,
-plugin contracts, supported Python versions, CI, or maintainer guidance.
+Adapter statuses (not upstream labels): RFR requires a non-draft PR, relevant
+local proof, and no outstanding contributor-owned repair; report external gates.
+RFM also requires current required CI, labels, code-owner approval (not CodeRabbit
+success), and no unresolved blocking findings.
 
 Trigger phrases: `Warp Speed setup nat`, `Warp Speed repair nat`,
 `Warp Speed launch nat`, `Warp Speed learn nat`, `Warp Speed status nat`, `Warp Speed train nat`,

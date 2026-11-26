@@ -27,7 +27,7 @@ test('Shepherd is always on for every open PR: no switch for it, its projects or
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects|Turn off/);
  assert.doesNotMatch(server,/data\.prOn|data\.repoOn|typeof data\.on==='boolean'/);
- assert.match(server,/if\(shuttingDown\|\|monitorBusy\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
+ assert.match(server,/if\(shuttingDown\|\|monitorBusy\|\|devDraining\(\)\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
  assert.match(server,/delete e\.paused;delete e\.off;/);
 });
 

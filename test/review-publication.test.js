@@ -378,3 +378,12 @@ test('a held approval never posts an approving first line, and a hold a fixed ru
   assert.equal(real.recommendation,'comment');assert.match(real.comment,/^Not approved yet: regression shows a defect/);assert.equal(real.approvedComment,'LGTM.');
   assert.equal(recheckHeld({...saved,posted:{event:'COMMENT'}}).held,saved.held,'a posted review stays as GitHub has it');
 });
+
+test('saved Airflow reviews and legacy footers cannot be published', async () => {
+ const airflow=fakeGh();
+ await assert.rejects(post({run:{scope:['apache/airflow']},acknowledged:true},airflow),e=>e instanceof PostError&&e.status===403);
+ assert.deepEqual(airflow.posted(),[]);
+ const other=fakeGh();
+ await assert.rejects(post({body:'A real finding.\n\n---\nDrafted-by: OpenAI Codex (no human review before posting)'},other),e=>e instanceof PostError&&e.status===400);
+ assert.deepEqual(other.posted(),[]);
+});

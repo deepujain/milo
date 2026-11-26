@@ -7,7 +7,7 @@ import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import net from 'node:net';
 import http from 'node:http';
-import {createSupervisor,serverFile} from '../scripts/dev.js';
+import {checkReloadBusy,createSupervisor,serverFile} from '../scripts/dev.js';
 import {ignoredPath,watchPublic,reloadEvent,busyCount} from '../lib/dev.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=1000)=>{for(const end=Date.now()+ms;Date.now()<end;await sleep(5))if(fn())return true;return false;};
@@ -103,9 +103,43 @@ test('dev endpoint and dev events are absent without WARPSPEED_DEV',async()=>{
  const s=await startServer({});
  try{
   const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,404);
+  const drain=await fetch(`http://127.0.0.1:${s.port}/api/dev/drain`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(drain.status,404);
   const events=await s.firstEvents();assert.match(events,/"connected"/);assert.doesNotMatch(events,/dev-/);
   const js=await fetch(`http://127.0.0.1:${s.port}/dev-reload.js`);assert.equal(js.status,200);
  }finally{await s.stop();}
+});
+
+test('reload requests drain the dev server without turning its busy status read into a drain',async()=>{
+ const s=await startServer({WARPSPEED_DEV:'1'});
+ const base=`http://127.0.0.1:${s.port}`;
+ const post=(path,data={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ try{
+  assert.equal((await fetch(base+'/api/dev/busy')).status,200);
+  assert.equal((await post('/api/commands')).status,400,'the invalid command reaches ordinary validation after a status read');
+  assert.deepEqual(await checkReloadBusy(s.port),{busy:false,runs:0,batch:null});
+  for(const path of ['/api/commands','/api/project-runs','/api/top-up']){
+   const response=await post(path);
+   assert.equal(response.status,503);
+   assert.match((await response.json()).error,/active runs to finish before reloading/);
+  }
+  assert.equal((await fetch(base+'/api/state')).status,200);
+  s.child.kill('SIGUSR2');
+  assert.equal(await new Promise(resolve=>s.child.once('exit',resolve)),0);
+ }finally{await s.stop();}
+});
+
+test('a new supervisor can read the busy state of a server without a drain endpoint',async()=>{
+ const requests=[];
+ const server=http.createServer((req,res)=>{
+  requests.push(`${req.method} ${req.url}`);
+  if(req.url==='/api/dev/drain'){res.writeHead(404);res.end();return;}
+  res.end(JSON.stringify({busy:true,runs:1,batch:null}));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{
+  assert.deepEqual(await checkReloadBusy(server.address().port),{busy:true,runs:1,batch:null});
+  assert.deepEqual(requests,['POST /api/dev/drain','GET /api/dev/busy']);
+ }finally{await new Promise(resolve=>server.close(resolve));}
 });
 
 test('dev mode exposes the busy endpoint and a boot id on the event stream',async()=>{

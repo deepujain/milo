@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectOf,inProject,lineOf,rootBase,repoProject} from '../public/project-lines.js';
+import {projectOf,inProject,offLine,lineOf,rootBase,repoProject,indexProjectLines} from '../public/project-lines.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 import {batchPlan} from '../lib/project-batches.js';
 
@@ -28,6 +28,21 @@ test('before the default branch is known, the main line is the most common base 
  const prs=[pr(1,'next'),pr(2,'next'),pr(3,'next'),pr(4,'trunk')];
  assert.equal(lineOf(bare,list,prs),'trunk');
  assert.equal(lineOf(next,list,prs),'next');
+});
+
+test('the render index preserves project ownership and scope for stacked PRs and inferred branches',()=>{
+ const bare={...main,defaultBranch:undefined};
+ const list=[bare,next,other];
+ const prs=[pr(1,'trunk','base'),pr(2,'base'),pr(3,'next','feature','ACME/Widget'),pr(4,'feature'),
+  pr(5,'feature','gadget','acme/gadget'),pr(6,'untracked'),pr(7,'main','outside','acme/outside')];
+ const indexed=indexProjectLines(list,prs);
+ for(const pull of prs){
+  assert.equal(indexed.projectOf(pull),projectOf(pull,list,prs));
+  for(const project of list){
+   assert.equal(indexed.inProject(pull,project),inProject(pull,project,list,prs));
+   assert.equal(indexed.offLine(pull,project),offLine(pull,project,list,prs));
+  }
+ }
 });
 
 test('all-project runs leave branch projects out; a chosen branch project or its PR scopes the run to it',()=>{

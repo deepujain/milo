@@ -49,6 +49,57 @@ export function upstreamWait(pr,entry){
  return {label:'Waiting on upstream fix',reason,refs};
 }
 
+// Keep the commit identity when an older Goal mislabeled the handoff or a hook stopped publication.
+export function savedRepairCommit(run,pr){
+ const entry=run?.prNext?.[pr.number];
+ if(!entry||entry.outcome!=='local'&&!(entry.reported==='local'&&['nothing-to-fix','tooling'].includes(entry.outcome)))return '';
+ const prefix=entry.localCommit||/\bsigned\s+(?:commit|merge(?: commit)?)\s+(?:as\s+)?`?([0-9a-f]{7,40})\b/i.exec(entry.reason||'')?.[1]?.toLowerCase();
+ if(!prefix||pr.headRefOid?.startsWith(prefix))return '';
+ const commits=Object.keys(run.evidence||{}).filter(sha=>sha.length===40&&sha.startsWith(prefix));
+ return commits.length===1?commits[0]:prefix;
+}
+
+// Recognize recoverable failures of isolated publication tooling, including saved reports.
+export function publicationHookBlocker(entry){
+ const reason=String(entry?.reason||'');
+ if(!/\b(?:prek|pre-push)\b/i.test(reason))return '';
+ if(/\bOxlint\b[^.]*\b(?:134|SIGABRT)\b[^.]*\b(?:main|base)\b/i.test(reason)&&
+    /\btypecheck\w*\b.*(?:dist\/lib|OpenShell SDK)/i.test(reason))return 'validation-setup';
+ if(/config-tracking\.json/i.test(reason)&&/\bEPERM\b|Operation not permitted/i.test(reason))return 'cache-write';
+ if(/\bisolat(?:ed|ion)\b/i.test(reason)&&/\b(?:lacks?|empty|missing|unavailable|no self-contained)\b/i.test(reason)&&/\bcache\b/i.test(reason))return 'offline-cache';
+ return '';
+}
+
+export const missingSpecialistArtifact=gate=>Boolean(gate?.missingArtifact||
+ /\bENOENT\b[^\n]*[\\/]pr-review-specialists[\\/]pr-review-specialist-[\w-]+-\d+\b/i.test(gate?.blockers?.message||''));
+
+export function reviewGateHandoff(pr,run){
+ const end=run?.goal?.end,entry=run?.prNext?.[pr?.number],ev=pr?.evidence;
+ if(!end||end.head!==pr.headRefOid||ev?.ciError||ev?.head!==pr.headRefOid||
+    pr.mergeable==='CONFLICTING'||failingChecks(pr).length||hostedRunning(pr))return null;
+ const legacy=end.kind==='stuck'&&/^Overruled hand-back on /i.test(end.reason||'');
+ if(!end.reviewGate&&(!legacy||entry?.next!=='wait-maintainer'||!entry.reason))return null;
+ const gate=(ev.linked||[]).find(g=>g.status==='completed'&&String(g.conclusion).toLowerCase()==='failure'&&
+  (end.reviewGate?(end.reviewGate===g.url):/\bAdvisor\b/i.test(g.name)&&legacy));
+ if(!gate||!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+(?:\/attempts\/\d+)?$/.test(gate.url||''))return null;
+ const incomplete=missingSpecialistArtifact(gate);
+ const reason=legacy?(incomplete?'The latest Advisor attempt could not read a required specialist artifact.':entry.reason):end.reason;
+ const blockers=gate.blockers,outputs=gate.specialists?.outputs||{};
+ const targets=incomplete?[]:[...new Set((blockers?.e2e?.areas||[]).flatMap(area=>
+   (outputs[area]?.unresolved||[]).map(item=>item.job)).filter(job=>/^[a-z0-9][a-z0-9-]+$/i.test(job||'')))];
+ const finding=!incomplete&&(blockers?.areas||[]).flatMap(area=>outputs[area]?.findings||[])
+   .find(item=>/^P[01]$/i.test(item.severity||'')&&item.title);
+ const summary=[targets.length===1&&`Needs a supported E2E workflow for ${targets[0]}.`,finding?.title].filter(Boolean).join(' ')||reason;
+ return {url:gate.url,reason,summary,owner:legacy?'maintainer':end.owner||'upstream',incomplete};
+}
+
+// The saved commit and the permission to proceed are separate parts of a repair handoff.
+export function savedPublicationBlocker(entry){
+ if(entry?.outcome!=='local'||!entry.reason)return '';
+ if(entry.next==='wait-upstream'&&entry.owner==='upstream'||entry.next==='wait-maintainer'&&entry.owner==='maintainer')return entry.owner;
+ return '';
+}
+
 // Users and teams GitHub lists as requested reviewers, by login or team name.
 export function requestedReviewers(pr){
   return [...new Set((pr?.reviewRequests||[]).map(r=>r?.login||r?.name||r?.slug).filter(Boolean))];
@@ -130,6 +181,8 @@ export function parsePrNext(output,numbers=[]){
     if(PR_NEXTS.includes(item.next))e.next=item.next;
     if(OWNERS.includes(item.owner))e.owner=item.owner;
     if(item.reason)e.reason=clip(item.reason,300);
+    if(e.outcome==='local'&&/^[0-9a-f]{40}$/i.test(item.localCommit||''))e.localCommit=item.localCommit.toLowerCase();
+    if(e.outcome==='local'&&e.next==='retry-repair'&&e.localCommit&&item.localReview==='changes-requested')e.localReview='changes-requested';
     if(['comment','close'].includes(e.next)&&item.comment)e.comment=clip(item.comment,1500);
     if(e.next==='close'&&Number.isInteger(Number(item.by))&&Number(item.by)>0)e.by=Number(item.by);
     if(e.next==='approve-gpu'){const g=item.gpu||{},price=Number(g.price);

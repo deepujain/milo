@@ -63,8 +63,6 @@ export const LOOPS={
 
 // Aura is Normal's calm keys, a touch brighter, under its glass.
 LOOPS.aura={...LOOPS.normal,title:'Glass keys',bpm:80,filter:3400};
-// Sketchbook is Crayon's toy band, a little slower, like a doodle in a cafe.
-LOOPS.sketchbook={...LOOPS.crayon,title:'Ink and paper',bpm:Math.round((LOOPS.crayon.bpm||100)*.9)};
 export const MUSIC_STYLES=Object.keys(LOOPS);
 // The cat's sounds are part of the music: short phrases on the playing style's own lead and tap voices, in its scale,
 // starting on the next sixteenth of the beat, and kept light. They only sound while the music plays.
@@ -73,8 +71,7 @@ export const CUES={
   crayon:{lead:'toy',tap:'block',scale:[72,74,76,79,81,84,86,88]},
   halloween:{lead:'harpsi',tap:'bone',scale:[69,72,74,76,79,81,84,86]},
   normal:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]},
-  aura:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]},
-  sketchbook:{lead:'toy',tap:'block',scale:[72,74,76,79,81,84,86,88]}
+  aura:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]}
 };
 // [sixteenths after the first, scale degree ('h' picks it from the height asked for, 'tap' is the tap voice), length in
 // sixteenths, gain].

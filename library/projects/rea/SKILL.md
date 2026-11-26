@@ -100,11 +100,13 @@ npm run check:fast
 npm run check
 ```
 
-- `test:local -- <paths>` runs source tests without building. `test:focused`
+- `test:local -- <paths>` runs source tests without building; `test:focused`
   prepares required artifacts. `check:changed` uses the merge base with
   `origin/main`; explicitly select registration, bridge, and generated-data
-  boundary tests that import-graph selection may miss.
-- Before review run relevant tests and `check`; add `docs:check` for changed
+  boundary tests that import-graph selection may miss. Assert diagnostic proof
+  and health as structured fields; test contractual prose through its owning
+  formatter or constant rather than duplicating it in downstream tests.
+- Before review run `check`; add `docs:check` for changed
   contracts/generated metadata. `check:pr` is the optional full local gate for
   broad changes or CI diagnosis; CI owns deterministic suite and coverage.
 - After adding or moving tests run `verify:test-discovery`. Module-boundary
@@ -139,27 +141,23 @@ public issues for vulnerabilities, private binaries, provider projects, or secre
 
 ## PR readiness categories
 
-Derive selected lanes from the current `.github/workflows/ci.yml` and its change
-classifier; retain this order before the shared readiness tail:
+Use the current `.github/workflows/ci.yml` and its change classifier for lane
+membership. Keep this order before the shared readiness tail:
 
 1. **Change selection and title**: Classify changes; Conventional PR title.
-2. **Static checks**: typecheck/lint, test discovery, formatting.
-3. **Build and deterministic tests**: Build package; selected Test shards;
-   Test (coverage + timing); source-built conformance fixtures.
-4. **Package and platform boundaries**: applicable native package baselines,
-   Windows native controls/capability lane, Apple artifacts, reconstruction readiness.
-5. **Docs and workflow validation**: Docs Generation; Validate workflows.
-6. **Selected capability lanes**: browser, binary layout, EVM, JavaScript recovery,
-   recorded crash, web network/runtime/source maps, NativeAOT, website as selected.
-7. **CI required**: aggregate checks every selected lane via `scripts/ci/required.mjs`.
-8. **Automated and human findings**: inspect current-head bot/human threads;
-   the sampled PRs show Codex review on opening for review or draft promotion.
-   No mandatory bot approval or human approval count was established by bootstrap.
+2. **Static checks**
+3. **Build and deterministic tests**
+4. **Package and platform boundaries**
+5. **Docs and workflow validation**: include Validate workflows when applicable.
+6. **Selected capability lanes**
+7. **CI required**: `scripts/ci/required.mjs` aggregates selected lanes.
+8. **Automated and human findings**: inspect current-head bot/human threads.
+   Bootstrap observed Codex review on opening for review or draft promotion.
 
-RFR requires non-draft status, applicable checks and addressed valid findings on
-one head. RFM additionally requires current live approval and merge gates.
-Branch protection was not probed; do not invent required approvals or report
-unselected/untested lanes as passed.
+RFR requires non-draft status, applicable checks, and addressed valid findings
+on one head. RFM also requires current approvals and merge gates. Bootstrap did
+not verify required approvals or branch protection. Do not invent approval
+requirements or report unselected/untested lanes as passed.
 
 ## Trigger phrases
 

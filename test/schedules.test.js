@@ -65,7 +65,12 @@ test('the one-minute check starts what is due and records what happened',async()
  const now=local(2026,11,10,9,0),due=new Date(now-1).toISOString(),started=[];
  const store={state:{schedules:[{id:'a',kind:'status',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'b',kind:'repair',projectId:'P',publish:false,cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'c',kind:'triage',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due}]},save(){}};
  const startCommand=async d=>{started.push(d);if(d.command==='repair')throw Object.assign(new Error('An agent is already working on NVIDIA/NemoClaw.'),{busy:true});if(d.issueTask)throw new Error('This project is untracked.');return {id:'run-1'};};
- const {scheduleTick}=new Function('store','startCommand','scheduleData','dueSchedules','recordFire','shuttingDown','broadcast',src+'return {scheduleTick};')(store,startCommand,scheduleData,dueSchedules,recordFire,false,()=>{});
+ let draining=true;
+ const {scheduleTick}=new Function('store','startCommand','scheduleData','dueSchedules','recordFire','shuttingDown','broadcast','devDraining',src+'return {scheduleTick};')(store,startCommand,scheduleData,dueSchedules,recordFire,false,()=>{},()=>draining);
+ await scheduleTick(now);
+ assert.equal(started.length,0);
+ assert.ok(store.state.schedules.every(s=>s.nextAt===due&&s.history.length===0),'a reload preserves work that is due');
+ draining=false;
  await scheduleTick(now);
  assert.deepEqual(started.map(d=>d.command+(d.issueTask?`/${d.issueTask}`:'')),['status','repair','status/discover']);
  const [a,b,c]=store.state.schedules;
@@ -73,7 +78,7 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.equal(b.history[0].waiting,true);assert.equal(Date.parse(b.nextAt),now+300000);
  assert.equal(c.history[0].error,'This project is untracked.');assert.ok(Date.parse(c.nextAt)>now+864e5-60000);
  assert.match(server,/setInterval\(\(\)=>\{void scheduleTick\(\)\.then\(reviewRulesTick\)\.catch/);
- assert.match(server,/throw shuttingDown\?new Error\('Warp Speed is shutting down\.'\):busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
+ assert.match(server,/else if\(processes.size>=maxAgents\(\)\)throw busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 
 test('the Schedules tab of a project lists each schedule with its next time, last runs and pause switch',()=>{

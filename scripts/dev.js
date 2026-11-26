@@ -14,8 +14,17 @@ export function serverFile(file,serverPublic=[]){
   return rel==='server.js'||rel.startsWith('lib/')||serverPublic.includes(rel);
 }
 
-// Restarts the server after code changes, but only when it reports no active agent runs.
-// The server re-checks on SIGUSR2 and refuses to exit if a run started after the busy check.
+// Each poll asks the dev server to hold new runs while the accepted work finishes.
+// An older server can still report busy until its first reload.
+export async function checkReloadBusy(port){
+  const base=`http://127.0.0.1:${port}/api/dev`;
+  const drain=await fetch(`${base}/drain`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(2000)});
+  const r=drain.status===404?await fetch(`${base}/busy`,{signal:AbortSignal.timeout(2000)}):drain;
+  if(!r.ok)throw new Error(String(r.status));
+  return r.json();
+}
+
+// The server re-checks on SIGUSR2 and refuses to exit if protected work is still active.
 export function createSupervisor({spawnServer,checkBusy,log=console.log,debounceMs=300,pollMs=3000,exitWaitMs=5000}){
   let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null;
   const alive=()=>Boolean(child&&!child.exited);
@@ -42,6 +51,10 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
           lastWaiting='unknown';return schedule(pollMs);
         }
         const n=busyCount(status);
+        if(status.storageWarning){
+          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Warp Speed to save its state');
+          lastWaiting='storage';return schedule(pollMs);
+        }
         if(status.busy||n){
           if(lastWaiting!==n)log(`[dev] Restart pending: waiting for ${plural(n||1,'run')} to finish`);
           lastWaiting=n;return schedule(pollMs);
@@ -79,7 +92,7 @@ function main(){
   const serverPublic=serverImports();
   const supervisor=createSupervisor({
     spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
-    checkBusy:async()=>{const r=await fetch(`http://127.0.0.1:${port}/api/dev/busy`,{signal:AbortSignal.timeout(2000)});if(!r.ok)throw new Error(String(r.status));return r.json();},
+    checkBusy:()=>checkReloadBusy(port),
   });
   const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,rel.startsWith('public/')?serverImports():[]))supervisor.change(rel);};
   const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib'))),watch(join(root,'public'),onFile(join(root,'public')))];

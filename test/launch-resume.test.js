@@ -14,7 +14,7 @@ test('a launch that stopped before saving anything stays on Live where it was wo
  assert.ok(!halted({...run,savedWork:{commit:'abc'}}),'saved work shows as saved, ready to publish');
  assert.ok(!halted({...run,abandonedAt:'now'}),'a dropped launch leaves Live');
  assert.ok(!halted({...run,issueTask:'assess'}),'research stays in the Research tab');
- assert.match(app,/if\(run\.abandonedAt\|\|run\.status!=='running'&&!run\.savedWork&&!launchHalted\(run\)\)continue;/);
+ assert.match(app,/if\(run\.abandonedAt\|\|run\.status!=='running'&&!saved&&!halted\)continue;/);
  assert.match(app,/find\(x=>x\.stage&&x\.stage!=='result'\)/,'it stays at the stage it reached, not at the stop line');
  assert.match(app,/Stopped after an hour of silence':run\.status==='stopped'\?'Stopped':'Stopped on an error'/);
 });

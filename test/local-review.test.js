@@ -1,10 +1,11 @@
-import {pushTarget,ownFork} from '../lib/push-target.js';
+import {pushTarget,ownFork,baseRemote} from '../lib/push-target.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage,pushFailedMessage} from '../lib/local-review.js';
 import {resumePrompt} from '../lib/goal.js';
 import {evidenceFor} from '../lib/evidence.js';
+import {savedRepairCommit} from '../public/live-journey.js';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const nemoclaw=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
@@ -66,12 +67,13 @@ test('a coverage-only local receipt returns to repair before the production push
   if(args.includes('rev-parse'))return {stdout:head};
   if(args.includes('log'))return {stdout:'G'};
   if(args.includes('ls-remote'))return {stdout:remote+' refs/heads/feature'};
+  if(args.at(-1)==='remote')return {stdout:'upstream'};
   if(args.includes('get-url'))return {stdout:'git@github.com:o/r.git'};
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('exec','parseWorktrees','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues',src+'return publishSaved;')(
-  exec,()=>[],{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[]);
+ const publish=new Function('exec','parseWorktrees','savedRepairCommit','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues',src+'return publishSaved;')(
+  exec,()=>[],savedRepairCommit,{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[]);
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);
@@ -93,7 +95,7 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
   assert.ok(resumePrompt({round:2,message:'m',local:true}).includes(LOCAL_GATE));
   assert.ok(!resumePrompt({round:2,message:'m'}).includes(LOCAL_GATE));
   assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\|\|p\.checks\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);
-  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints,local:Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\)\}\)/);
+  assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\)\}\)/);
 });
 
 test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
@@ -110,7 +112,7 @@ test('a review-fix turn resumes the same conversation without using a Goal round
   const block=server.slice(server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){')));
   assert.match(block,/local:true/);
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
-  assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message,local:true\}\)/);
+  assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:message\+githubMessageGuidance\(\[pr\.repo\]\),local:true\}\)/);
   assert.match(block,/continue;/);
   assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='warpspeed'&&!r\.retryKeys\?\.length&&!r\.local&&!r\.interrupted\);/);
 });
@@ -134,8 +136,8 @@ test('NemoClaw reruns failed tests with its CLI shard command, on the commit mer
   assert.equal(localTestCommand('Local tests: `npm test`'),'','a command must name where the files go');
   assert.match(server,/const files=pr\.goalFailures\?\.head===pr\.headRefOid\?/,'only failures on the head the commit replaces');
   const fn=server.slice(server.indexOf('const dropCheckout='),server.indexOf('async function reviewLocally'));
-  assert.match(fn,/'merge','--quiet','--no-commit','--no-ff',`origin\/\$\{base\}`/,'the merge is never committed, so no hook runs');
-  assert.match(fn,/'diff','--name-only','--diff-filter=U'/,'a conflicted merge is no test tree');
+  assert.match(fn,/'merge','--quiet','--no-commit','--no-ff',baseSha/,'the merge is never committed, so no hook runs');
+  assert.match(fn,/catch\{await dropCheckout\(d,tree\);return null;\}/,'a conflicted merge is no test tree');
   assert.match(server,/finally\{release\(\);if\(tree\)await dropCheckout\(d,tree\);\}/,'the throwaway checkout is always removed');
 });
 

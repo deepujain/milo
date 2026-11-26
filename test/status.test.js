@@ -73,7 +73,7 @@ test('the Pull requests row and PR Journey show the run without opening it',()=>
  assert.match(app,/style="left:\$\{stationX\(JS\.queue\)\};top:\$\{JL_Y\}px"/);
  assert.match(app,/<div class="jl-caption" aria-live="polite"><h3><\/h3><p><\/p><\/div>[\s\S]*?\$\{isLive&&entry&&!entry\.issue\?jlInstruments\(entry\.pr,entry\.run\):''\}\n  \$\{tl\}/,'spend and the agent\'s notes under the journey\'s status sentence');
  const k=app.indexOf('\nfunction prInstruments(')+1,isrc=app.slice(k,app.indexOf('\n}\n',k)+3),cover=(r,pr)=>r.prIds?.includes(pr.id);
- const inst=(runs,run)=>new Function('state','sideRun','runCoversPR','prRunning',isrc+'return prInstruments;')({runs},()=>false,cover,()=>run)({id:'p'});
+ const inst=(runs,run)=>new Function('sideRun','runsForPR','prRunning',isrc+'return prInstruments;')(()=>false,pr=>runs.filter(r=>cover(r,pr)),()=>run)({id:'p'});
  const meter={kind:'command',prIds:['p'],status:'completed',spendMeter:{usd:3}},status={kind:'command',prIds:['p'],status:'completed',agentStatus:{done:'x'}},goal={kind:'command',prIds:['p'],status:'completed',goal:{done:{rubric:['a']}}};
  assert.deepEqual(inst([meter,status,goal]),{meter,status:undefined,done:goal},'idle: spend and done keep the last run that had them; the agent\'s Next would be stale');
  const live={kind:'command',prIds:['p'],status:'running'};

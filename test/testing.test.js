@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,mkdtemp,readdir,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pngSize,readTesting,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+import {pngSize,readTesting,savedTestingComparison,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
 
 test('a testing run without pictures keeps the pictures an earlier run saved, and one with pictures replaces them', async()=>{
  const root=await mkdtemp(join(tmpdir(),'warpspeed-settle-')),dir=join(root,'testing'),next=join(root,'testing-next');
@@ -36,6 +36,31 @@ test('testing evidence lists before before after, keeps the problem and the comm
 test('a PR with no testing folder has no evidence', async()=>{
  const t=await readTesting(join(tmpdir(),'warpspeed-testing-missing-'+Date.now()));
  assert.deepEqual([t.images,t.problem,t.comment,t.at],[[],'','',null]);
+});
+
+test('a saved comparison uses only a complete pair belonging to this PR and exact head',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'warpspeed-testing-evidence-'));
+ const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head},id='run';
+ const before=Buffer.alloc(24);before.writeUInt32BE(0x89504e47,0);before.write('IHDR',12);before.writeUInt32BE(40,16);before.writeUInt32BE(20,20);
+ const after=Buffer.from(before);after[23]=19;
+ const dir=join(root,'evidence',id),names=[`${head.slice(0,12)}-0.png`,`${head.slice(0,12)}-1.png`];
+ const shots=[{kept:names[0],label:'Before: canvas crop'},{kept:names[1],label:'After: app cursor rendered at its hotspot'}];
+ const run={id,status:'completed',prIds:[pr.id],evidence:{[head]:{shots}}};
+ try{
+  await mkdir(dir,{recursive:true});await writeFile(join(dir,names[0]),before);
+  assert.equal(await savedTestingComparison(root,pr,[run]),null,'one available image is not a comparison');
+  await writeFile(join(dir,names[1]),before);
+  assert.equal(await savedTestingComparison(root,pr,[run]),null,'identical frames do not show a change');
+  await writeFile(join(dir,names[1]),after);
+  const comparison=await savedTestingComparison(root,pr,[run]);
+  assert.equal(comparison.head,head);
+  assert.deepEqual(comparison.images.map(f=>[f.name,f.label,f.width,f.height]),[
+   ['7-before.png',shots[0].label,40,20],['7-after.png',shots[1].label,40,19]
+  ]);
+  assert.deepEqual(comparison.images[1].body,after);
+  assert.equal(await savedTestingComparison(root,{...pr,headRefOid:'b'.repeat(40)},[run]),null);
+  assert.equal(await savedTestingComparison(root,pr,[{...run,prIds:['other']}]),null);
+ }finally{await rm(root,{recursive:true,force:true});}
 });
 
 test('only plain image names can be served from the folder', ()=>{

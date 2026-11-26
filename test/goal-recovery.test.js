@@ -76,6 +76,9 @@ test('cause and input identity retain exhausted audit retries across unrelated h
  next.headRefOid='b'.repeat(40);next.goalFailures.head=next.headRefOid;
  const exhausted=goalDecision({pr:next,entry:{outcome:'pushed',next:'wait-review'},round:2,rounds});
  assert.equal(exhausted.stop,'blocked');assert.match(exhausted.reason,/inputs are unchanged/);assert.equal(exhausted.rerun,undefined);
+ const tooling={outcome:'tooling',next:'retry-repair',reason:'The host needs a missing receipt commit before signing.'};
+ const held=goalDecision({pr:next,entry:tooling,round:2,rounds,shared:{checks:{selector:[8,9]}}});
+ assert.equal(held.stop,'blocked');assert.equal(held.reason,tooling.reason);assert.equal(held.rerun,undefined);
  const changed=pr();await refreshFailures(changed,fixture({blobs:[['package-lock.json','new-lock'],['src/app.js','code']]}).gh);
  assert.equal(goalDecision({pr:changed,entry:ready,round:2,rounds}).rerun.length,1);
  const different=pr();await refreshFailures(different,fixture({log:'##[error] npm audit failed GHSA-dddd-eeee-ffff'}).gh);
@@ -186,4 +189,25 @@ test('mixed CI and crashed Advisor retries keep full-workflow selection and its 
  const later={...gate,name:'PR Advisor head renamed',url:gate.url+'/attempts/3'};
  const again=goalDecision({pr:p,entry,round:1,gates:[later],rounds:[{signature:d.signature,retryKeys:d.retryKeys,at:'2020-01-01',by:'warpspeed'}]});
  assert.equal(again.rerun?.some(t=>t.id==='43')||false,false);
+});
+
+test('an incomplete partial Advisor attempt gets one full rerun, then a current finding can go to a maintainer',()=>{
+ const p=pr({statusCheckRollup:[{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'}]});
+ const reason='Base and PR both refuse recovery and preserve the session.';
+ const entry={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason};
+ const url='https://github.com/o/r/actions/runs/42/attempts/3';
+ const gate={name:'Advisor after CI PR #7',status:'completed',conclusion:'failure',url,
+  blockers:{count:null,message:"ENOENT: no such file or directory, lstat '/home/runner/_temp/pr-review-specialists/pr-review-specialist-architecture-standard-work-3'"},
+  specialists:{total:9,outputs:{recovery:{findings:[{title:'Previously reported P1'}]}}}};
+ const rounds=[{head,signature:'Advisor after CI'},{head,signature:'Advisor after CI'}];
+ const args={pr:p,entry,round:3,rounds,gates:[gate],now:Date.parse('2026-11-25T19:00:00Z')};
+ const d=goalDecision(args);
+ assert.deepEqual(d.rerun,[{id:'42',name:'Advisor after CI',full:true}]);
+ const retried={head,signature:d.signature,retryKeys:d.retryKeys,by:'warpspeed',at:'2026-11-25T18:50:00Z'};
+ const again=goalDecision({...args,rounds:[...rounds,retried]});
+ assert.equal(again.reviewGate,url);assert.equal(again.owner,'upstream');assert.match(again.reason,/still lacks same-attempt specialist artifacts/);
+ const complete={...gate,url:url.replace(/3$/,'4'),blockers:{count:1,areas:['operability-recovery']}};
+ const handoff=goalDecision({...args,rounds:[...rounds,retried],gates:[complete]});
+ assert.deepEqual(handoff,{stop:'blocked',owner:'maintainer',reviewGate:complete.url,reason});
+ assert.equal(goalDecision({...args,gates:[{...complete,conclusion:'success'}]}).rerun,undefined);
 });

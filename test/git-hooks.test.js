@@ -1,7 +1,74 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { parseHookConfig, gitHooks } from '../lib/git-hooks.js';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { promisify } from 'node:util';
+import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked } from '../lib/git-hooks.js';
+
+test('host publication runs hooks with the worktree tools as a fallback to the host PATH',()=>{
+  const env=hookToolEnv(['/pr-worktree','/checkout','/pr-worktree'],{PATH:'/usr/bin'});
+  assert.deepEqual(env.PATH.split(delimiter),['/usr/bin','/pr-worktree/node_modules/.bin','/checkout/node_modules/.bin']);
+  assert.equal(hostPublicationBlocked('pre-commit: line 13: exec: prek: not found'),true);
+  assert.equal(hostPublicationBlocked('The host must fetch missing receipt commit 3acbec263ff0 before validation.'),true);
+  assert.equal(hostPublicationBlocked('The build-sandbox-images job failed on the PR.'),false);
+});
+
+test('host hook recovery checks the exact Git object and fetches only from the PR repository',async()=>{
+  const sha='a'.repeat(40);
+  assert.equal(hookMissingCommit(`Could not validate Pi receipt source parity: git exited 128 (fatal: bad object ${sha})`),sha);
+  assert.equal(hookMissingCommit('generic test failure at aaaaaaa'),'');
+  const calls=[];
+  let present=false;
+  const exec=async(tool,args)=>{
+    assert.equal(tool,'git');
+    assert.deepEqual(args.slice(0,2),['-C','/pr']);
+    if(args[2]==='cat-file'){
+      assert.equal(args.at(-1),`${sha}^{commit}`);
+      if(!present)throw new Error('missing');
+    }else{
+      calls.push(args.slice(-2));
+      if(args.at(-1)==='refs/pull/8/head')present=true;
+    }
+  };
+  const gh=async args=>JSON.stringify(args[1].includes('/pulls?')?[{number:8}]:{sha});
+  assert.equal(await fetchHookCommit('/pr','o/r',sha,exec,gh),true);
+  assert.deepEqual(calls,[['https://github.com/o/r.git',sha],['https://github.com/o/r.git','refs/pull/8/head']]);
+  present=false;calls.length=0;
+  assert.equal(await fetchHookCommit('/pr','o/r',sha,exec,async()=>JSON.stringify({sha:'other'})),false);
+  assert.deepEqual(calls,[]);
+});
+
+test('a staged commit runs its real hook after the host provides the worktree tool and receipt object',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'warp-hook-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const source=join(dir,'source'),work=join(dir,'work');
+  const exec=promisify(execFile);
+  const git=(where,args,env=process.env)=>exec('git',['-C',where,...args],{env});
+  const init=path=>git(dir,['init','--quiet','--template=',path]);
+  await init(source);await init(work);
+  const commit=(where,env)=>git(where,['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-m','Fixture'],env);
+  await git(source,['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','--allow-empty','-m','Receipt source']);
+  const sha=(await git(source,['rev-parse','HEAD'])).stdout.trim();
+  await git(work,['config',`url.${source}.insteadOf`,'https://github.com/example/fixture.git']);
+  await writeFile(join(work,'repair.txt'),'staged repair\n');
+  await git(work,['add','repair.txt']);
+  const hooks=join(work,'.git','hooks'),bin=join(work,'node_modules','.bin');
+  await git(work,['config','core.hooksPath',hooks]);
+  await mkdir(hooks,{recursive:true});await mkdir(bin,{recursive:true});
+  await writeFile(join(hooks,'pre-commit'),'#!/bin/sh\nexec fixture-prek\n',{mode:0o755});
+  await writeFile(join(bin,'fixture-prek'),`#!/bin/sh\ngit cat-file -e '${sha}^{commit}' 2>/dev/null && exit 0\nprintf 'fatal: bad object %s\\n' '${sha}' >&2\nexit 1\n`,{mode:0o755});
+  const host={...process.env,PATH:'/usr/bin:/bin'};
+  await assert.rejects(commit(work,host),/fixture-prek: not found/);
+  const env=hookToolEnv([work],host);
+  await assert.rejects(commit(work,env),error=>hookMissingCommit(error.stderr)===sha);
+  assert.equal(await fetchHookCommit(work,'example/fixture',sha,exec,async()=>JSON.stringify({sha})),true);
+  await commit(work,env);
+  assert.equal((await git(work,['show','HEAD:repair.txt'])).stdout,'staged repair\n');
+  assert.equal((await git(work,['status','--porcelain'])).stdout,'?? node_modules/\n');
+});
 
 const CONFIG=`default_stages:
   - pre-commit # stage-less hooks run while committing
@@ -129,7 +196,7 @@ test('Images takes the image jobs inside a CI workflow, as the timeline does; a 
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const mine=\[\.\.\.fam\]\.map\(\(\[f,l\]\)=>l\.filter\(img\)\.length\*2>l\.length\?\[f,images\?l:\[\]\]:\[f,l\.filter\(x=>img\(x\)===images\)\]\)\.filter\(\(\[,l\]\)=>l\.length\);/);
   assert.match(app,/repushed=\(lapsCache\.get\(pr\.id\)\?\.data\?\.laps\?\.length\|\|0\)>1,before=from&&!last&&!repushed\?JS\.push:0;/);
-  assert.match(app,/\|\|state\.runs\.find\(r=>r\.issueTask==='implement'&&r\.agentStartedAt&&runCoversPR\(r,pr\)\);/,'the Launch that opened the PR keeps Issue, Repair and Commit lit after it ends, found by the PRs it opened when it kept no PR ids');
+  assert.match(app,/\|\|runsForPR\(pr\)\.find\(r=>r\.issueTask==='implement'&&r\.agentStartedAt\);/,'the Launch that opened the PR keeps Issue, Repair and Commit lit after it ends, found by the PRs it opened when it kept no PR ids');
 });
 
 test('stations re-read the PR once the timeline shows a result newer than their readiness', () => {
@@ -254,7 +321,7 @@ test('a PR whose same failure came back three rounds running is shown as looping
 
 test('the PR workspace stops the Repair running on a PR from its timeline and its readiness panel', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /const prRunning=pr=>state\.runs\.find\(r=>\['running','queued'\].includes\(r\.status\)&&!sideRun\(r\)&&runCoversPR\(r,pr\)\);/);
+  assert.match(app, /const prRunning=pr=>runsForPR\(pr\)\.find\(r=>\['running','queued'\].includes\(r\.status\)&&!sideRun\(r\)\);/);
   assert.match(app, /class="button ghost small jl-tl-halt" data-do="stopRun" data-id="\$\{esc\(r\.id\)\}"[^>]*>\$\{icon\('stop'\)\}Stop Repair<\/button>`:''\)\(!pr\.issue&&prRunning\(pr\)\)/, 'on the Agent Timeline');
   assert.match(app, /Every check below runs on the head it pushes\.<\/p><\/div>\$\{\(r=>r\?`<button type="button" class="button ghost small" data-do="stopRun"/, 'on Repair in progress');
 });

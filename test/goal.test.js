@@ -247,7 +247,7 @@ test('a hand-back given while the head is still evaluated waits for the results,
  assert.equal(goalDecision({entry:disputed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor}).resume,true,'the first dispute of a finding is sent back once');
  const again=goalDecision({entry:disputed,pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,past:[{head:'fff9999aaaa',signature:over.signature.replace('abc1234','fff9999')}]});
  assert.equal(again.stop,'blocked','sent back over the same finding on an earlier head or Goal, the dispute goes to the maintainer');
- assert.equal(again.owner,'maintainer');assert.match(again.reason,/disputes PR Advisor.* on abc1234 .*same finding on fff9999\. Unchanged Advisor false positive/);
+ assert.equal(again.owner,'maintainer');assert.equal(again.reason,disputed.reason);assert.equal(again.reviewGate,failedAdvisor[0].url);
  assert.equal(goalDecision({entry:{...disputed,owner:'reviewer'},pr:pr([run('unit','SUCCESS')]),round:2,now,gates:failedAdvisor,past:[{head:'fff9999aaaa',signature:over.signature}]}).resume,true,'a hand-back that asks no maintainer is still overruled on a new head');
  assert.equal(goalDecision({entry:disputed,pr:pr([run('unit','FAILURE')]),round:2,now,gates:failedAdvisor,past:[{head:'fff9999aaaa',signature:over.signature}]}).resume,true,'a failing CI check is still the agent\'s to fix');
  const runners={outcome:'blocked',next:'wait-maintainer',owner:'maintainer',reason:'HTTP 403 listing repository runners prevents verifying an approved WSL execution environment; repository policy requires stopping until access is corrected.'};
@@ -269,9 +269,9 @@ test('a rerun queued before a wait-review hand-back is waited for, and a green d
  assert.equal(goalDecision({entry:{...handed,outcome:'nothing-to-fix'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  assert.equal(goalDecision({entry:{...handed,outcome:'blocked'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/await settleLocalClaim\(run,pr\);\n  const waitingOn=await openDependency\(pr\);\n.*\n  let d=goalDecision/,'a local claim is checked against the worktrees before each decision');
+ assert.match(server,/if\(!publication\)await settleLocalClaim\(run,pr\);\n  const waitingOn=publication\?null:await openDependency\(pr\);\n.*\n  let d=publication\?savedPublicationDecision/,'a local claim is checked against the worktrees before each decision');
  assert.match(server,/t\.ahead===0&&!t\.dirty\)\)return;\n  run\.prNext\[pr\.number\]=\{\.\.\.entry,outcome:'nothing-to-fix',reported:'local'\}/);
- assert.match(server,/atReview = last\?\.goal\?\.end\?\.kind === 'blocked' && handed\?\.next === 'wait-review'/m,'a Goal that ended on such a hand-back is carried on');
+ assert.match(server,/atReview = !candidate&&!publicationEnd&&last\?\.goal\?\.end\?\.kind === 'blocked' && handed\?\.next === 'wait-review'/m,'a Goal that ended on such a hand-back is carried on');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/if\(worktree&&worktree\.ahead===0&&!worktree\.dirty\)return false;/,'Live does not say fixed locally when the worktree is on the pushed head');
  assert.match(app,/if\(keptLocal\(last,pr,worktree\)\)\{/);
@@ -294,7 +294,7 @@ test('CI failing the same way on other open PRs is tied to its fix instead of re
  const mixed=goalDecision({entry,pr:pr([run(name,'FAILURE'),run('lint','FAILURE')]),round:2,shared:{checks:{[name]:[13651,13662],lint:[]},dep:null}});
  assert.match(mixed.message,/Also failing right now on other open PRs, so outside this PR; do not repair or rerun them: PR build/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const direct=first\?goalDirect\(first\)\|\|await goalShared\(first\):null;/);
+ assert.match(server,/first&&!spec\.direction&&!data\.continuationMessage\?goalDirect\(first\)\|\|await goalShared\(first\):null;/);
  assert.match(server,/dependencyComment\(\{ jobs: d\.jobs, head: pr\.headRefOid, open, ci: d\.ci \}\)/,'a shared outage names its fix once on the PR');
 });
 
@@ -313,7 +313,7 @@ test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal with
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e:{state:'failed',members:[{name:job,state:'failed'},{name:'other',state:'failed'}]},waitingOn}).reason,d.reason,'a job the fix does not cover is still worked on');
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e,waitingOn:{...waitingOn,head:'fff0000'}}).reason,d.reason,'a new head is evaluated again');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const waitingOn=await openDependency\(pr\);\n.*\n  let d=goalDecision\(\{rabbitChallenge:Boolean\(prProject\(pr\)\?\.rabbitChallenge\),waitingOn,shared,/);
+ assert.match(server,/const waitingOn=publication\?null:await openDependency\(pr\);\n.*\n  let d=publication\?savedPublicationDecision[^\n]+:goalDecision\(\{rabbitChallenge:Boolean\(prProject\(pr\)\?\.rabbitChallenge\),waitingOn,shared,/);
  assert.match(server,/atReview = [^\n]*!\['tooling', 'upstream'\]\.includes\(handed\.outcome\) && !dep && !last\.goal\.end\.dependsOn\?\.length/,'a Goal waiting on a fix elsewhere is not carried on before it closes');
 });
 
@@ -544,9 +544,12 @@ test('a Goal started while checks run and nothing failed waits for them before s
  assert.equal(goalPrewait(pr([ok]),{e2eRunning:true}),'Waiting for the dispatched E2E on 1fb8f39','a running E2E is waited for, not handed to an agent');
  assert.equal(goalPrewait(pr([bad]),{e2eRunning:true}),'','a failure is still the agent\'s');
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.command==='goal'&&spec\.prs\.length===1&&!kept\)await goalWaitFirst\(run,spec\);\n   if\(run\.status==='stopped'\|\|shuttingDown\)return;\n   const first=[^\n]*\n   const direct=[^\n]*\n[^\n]*\n[^\n]*\n   let code=direct\|\|kept\?0:await once\(continued,/,'the wait comes before the agent starts');
- assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
- assert.match(server,/if\(direct\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
+ const wait=server.indexOf('await goalWaitFirst(run,spec);');
+ const direct=server.indexOf('const direct=first&&savedPublication',wait);
+ const startAgent=server.indexOf('await once(continued,',direct);
+ assert.ok(wait>=0&&direct>wait&&startAgent>direct,'the wait comes before the agent starts');
+ assert.match(server,/code=await once\(run\.threadId\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+,\{publication:Boolean\(publication\)\}\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
+ assert.match(server,/if\(direct&&\(!direct\.head\|\|scoped\.some\(pr=>pr\.number===direct\.number&&pr\.headRefOid===direct\.head\)\)\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function goalPoll\(pr,run\)\{\n const sig=pollSignature\(pr\),g=run\?\.goal\|\|\{\},full=g\.pollSig!==sig\|\|Date\.now\(\)-\(g\.pollFullAt\|\|0\)>=POLL_FULL_MS;\n try\{await liveReadiness\(pr,false,\{only:\{evidence:full,facts:full\}\}\);/,'a poll spends REST reads only when the checks moved or ten minutes passed');
  // A failing read and a changed wait reason are told on the run, so a long wait is never silent.
@@ -693,7 +696,7 @@ test('a PR keeps the dependency its comment names for that head, and its next st
  assert.match(app,/if\(pr\.dependsOn\?\.head===pr\.headRefOid&&!pr\.dependsOn\.carried&&pr\.dependsOn\.numbers\?\.length\)return null;/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/dependsOn: keptDependency\(pr, result\)/);
- assert.match(server,/if \(!atDependency && !atLaunch && \(!last \|\|/);
+ assert.match(server,/if \(!atSaved && !atHost && !atGate && !atDependency && !atLaunch && \(!last \|\|/);
 });
 
 test('a Goal takes a draft out of draft once its draft-exit gates pass, whatever fails after',()=>{

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync,existsSync,writeFileSync} from 'node:fs';
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createStore} from '../lib/store.js';
@@ -52,6 +54,82 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test('a full disk leaves the last checkpoint intact while coalescing and retrying the latest state',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
+ const file=join(dir,'state.json'),warnings=[];
+ const store=createStore(dir,{onStorageChange:warning=>warnings.push(warning)});
+ const write=fs.writeFileSync;
+ let full=true,attempts=0;
+ t.mock.timers.enable({apis:['setTimeout']});
+ t.mock.method(fs,'writeFileSync',(path,text,options)=>{
+  if(path===file+'.tmp'){
+   attempts++;
+   if(full){
+    write(path,'{"partial":',options);
+    throw Object.assign(new Error('no space left on device'),{code:'ENOSPC'});
+   }
+  }
+  return write(path,text,options);
+ });
+ syncBuiltinESMExports();
+ try{
+  store.state.settings.workspace='/first';store.save();
+  t.mock.timers.tick(250);
+  assert.equal(attempts,1);
+  assert.match(store.storageWarning,/volume is full/);
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).settings.workspace,'');
+  assert.equal(existsSync(file+'.tmp'),false,'the failed write leaves no partial checkpoint');
+  assert.equal(JSON.parse(store.serialized()).settings.workspace,'/first');
+  store.state.settings.workspace='/latest';store.save();
+  assert.equal(JSON.parse(store.refresh()).settings.workspace,'/latest');
+  t.mock.timers.tick(14999);
+  assert.equal(attempts,1,'reads and new saves do not break the retry delay');
+  const rev=store.rev;
+  full=false;
+  t.mock.timers.tick(1);
+  assert.equal(attempts,2);
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).settings.workspace,'/latest');
+  assert.equal(store.storageWarning,null);
+  assert.deepEqual(warnings,[warnings[0],null]);
+  assert.equal(JSON.parse(store.delta(rev,'"storageWarning":null')).set.storageWarning,null,'clients can clear a storage warning without another data change');
+  store.refresh();
+  assert.equal(attempts,2,'an unchanged refresh does not rewrite the checkpoint');
+ }finally{
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  rmSync(dir,{recursive:true,force:true});
+ }
+});
+
+test('a progress sidecar quota failure leaves the full output inline and allows a later retry',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
+ const store=createStore(dir),long=cmd(`cat big.log\n${out(500)}\nExit: 0`);
+ const run={id:'run',progress:[long]};
+ store.state.runs.push(run);store.save();
+ const rename=fs.renameSync;
+ let full=true;
+ t.mock.method(fs,'renameSync',(from,to)=>{
+  if(full&&to===join(dir,'progress','run.json'))throw Object.assign(new Error('disk quota exceeded'),{code:'EDQUOT'});
+  return rename(from,to);
+ });
+ syncBuiltinESMExports();
+ try{
+  store.settleProgress(run);
+  assert.equal(existsSync(join(dir,'progress','run.json.tmp')),false);
+  assert.deepEqual(store.fullProgress(run),[long]);
+  assert.equal(store.flush(),true);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).runs[0].progress,[long]);
+  full=false;
+  store.settleProgress(run);store.flush();
+  assert.equal(run.progressFile,true);
+  assert.deepEqual(store.fullProgress(run),[long]);
+ }finally{
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  rmSync(dir,{recursive:true,force:true});
+ }
+});
+
 test('a reader holding a revision gets only the runs, PRs and keys that changed, and merges to the full state',()=>{
  const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  try{
@@ -71,6 +149,8 @@ test('a reader holding a revision gets only the runs, PRs and keys that changed,
   delete store.state.celebrations;store.save();
   const less=mergeState(next,JSON.parse(store.delta(delta.rev)));
   assert.ok(!('celebrations' in less),'a removed key leaves the page');
+  assert.equal(less.prs,next.prs,'an unrelated update keeps the PR list reference');
+  assert.equal(less.runs,next.runs,'an unrelated update keeps the run list reference');
   const at=store.rev;store.state.prs.length=0;store.save();
   assert.deepEqual(mergeState(less,JSON.parse(store.delta(at))).prs,[],'a removed PR leaves the page');
  }finally{rmSync(dir,{recursive:true,force:true});}

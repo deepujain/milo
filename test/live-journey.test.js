@@ -2,12 +2,64 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
-import {upstreamWait,localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,LIVE_QUIET} from '../public/live-journey.js';
+import {upstreamWait,localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,reviewGateHandoff,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 import {rejectedDispatch,advisorUncovered,repairItems} from '../public/readiness.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
 const pr=(id,updated)=>({id,number:id,updatedAt:ago(updated)});
+
+test('a maintainer handoff shows the current Advisor finding and required E2E before the old agent diagnosis',()=>{
+ const head='a'.repeat(40),url='https://github.com/o/r/actions/runs/42/attempts/3';
+ const reason='The runner inventory could not be read.';
+ const title='The new physical qualification case has no workflow selector.';
+ const gate={status:'completed',conclusion:'failure',url,blockers:{count:1,areas:['delivery'],e2e:{count:2,areas:['delivery','verification']}},
+  specialists:{outputs:{
+   delivery:{findings:[{severity:'P1',title}],unresolved:[{job:'physical-qualification'}]},
+   verification:{unresolved:[{job:'physical-qualification'}]},
+   previous:{findings:[{severity:'P0',title:'Prior attempt only'}],unresolved:[{job:'previous-qualification'}]}
+  }}};
+ const pull={number:7,headRefOid:head,statusCheckRollup:[],evidence:{head,linked:[gate]}};
+ const run={goal:{end:{kind:'blocked',head,reviewGate:url,owner:'maintainer',reason}}};
+ const handoff=reviewGateHandoff(pull,run);
+ assert.equal(handoff.summary,`Needs a supported E2E workflow for physical-qualification. ${title}`);
+ assert.equal(handoff.reason,reason);assert.equal(handoff.owner,'maintainer');assert.equal(handoff.url,url);
+ gate.missingArtifact=true;
+ assert.equal(reviewGateHandoff(pull,run).summary,reason,'incomplete attempts do not make their artifacts authoritative');
+ gate.url=url.replace(/3$/,'4');
+ assert.equal(reviewGateHandoff(pull,run),null,'a later attempt invalidates the old handoff');
+});
+
+test('the first implementation builds a PR and follow-up agents repair it',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=/function activePRLabel\(run,pr\)\{[\s\S]*?\n\}/.exec(app)[0];
+ const activePRLabel=new Function(`${source};return activePRLabel;`)();
+ assert.match(app,/const status=working\?activePRLabel\(working,pr\):/);
+ const launch={kind:'command',action:'launch',issueTask:'implement',startedAt:ago(2*h)};
+ const opened={...pr(7,h),createdAt:ago(h)};
+ const repair={kind:'command',action:'goal',monitorNudge:'shepherd',carriedFrom:'first-run',startedAt:ago(0)};
+ assert.equal(activePRLabel(launch,opened),'Building');
+ assert.equal(activePRLabel({...launch,startedAt:ago(0)},opened),'Repairing');
+ assert.equal(activePRLabel({...launch,issueShortlist:{issues:[{pr:{number:7,action:'continued'}}]}},pr(7,h)),'Repairing');
+ assert.equal(activePRLabel(repair,opened),'Repairing');
+ assert.equal(activePRLabel({kind:'nudge',action:'nudge'},opened),'Diagnosing');
+ assert.equal(activePRLabel({...repair,goal:{state:'waiting'}},opened),'Waiting on GitHub');
+});
+
+test('a local handoff can identify its exact commit independently of its reason',async()=>{
+ const {savedRepairCommit}=await import('../public/live-journey.js');
+ const commit='b'.repeat(40),head='a'.repeat(40),target={number:7,headRefOid:head};
+ const report=(outcome,localCommit)=>parsePrNext(`\`\`\`warpspeed-prs\n${JSON.stringify([{number:7,outcome,localCommit,reason:'Needs independent review.'}])}\n\`\`\``,[7]);
+ assert.equal(savedRepairCommit({prNext:report('local',commit)},target),commit);
+ assert.equal(savedRepairCommit({prNext:report('local',commit)},{...target,headRefOid:commit}),'');
+ assert.equal(report('tooling',commit)[7].localCommit,undefined);
+ assert.equal(report('local','invalid')[7].localCommit,undefined);
+ assert.equal(savedRepairCommit({prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:`The hook needs receipt source commit ${commit}.`}}},target),'');
+ const legacy={prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:'Signed merge bbbbbbbbbbbb awaits review.'}},evidence:{[commit]:{}}};
+ assert.equal(savedRepairCommit(legacy,target),commit);
+ const review=parsePrNext(`\`\`\`warpspeed-prs\n${JSON.stringify([{number:7,outcome:'local',next:'retry-repair',localCommit:commit,localReview:'changes-requested'}])}\n\`\`\``,[7]);
+ assert.equal(review[7].localReview,'changes-requested');
+});
 
 test('a worktree is in motion for 2 h after activity; older unpushed work is saved, not moving', ()=>{
   assert.equal(localInMotion(null,now),false);
@@ -126,7 +178,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(app,/liveEntries\(project,\{all:true\}\)/,'the compact Live journey includes idle open PRs');
   assert.match(app,/Idle for \$\{span\}\. /,'idle captions say how long the PR has been idle');
-  assert.match(app,/<strong>Journey<\/strong><\/header>/,'the PR chips already say how many are open and moving');
+  assert.match(app,/class="jl-compact-head"[^\n]*<strong>Journey<\/strong>/,'the Journey header leaves counts to the PR chips');
   assert.match(app,/tabs\.push\(\['live','activity','Journey',shown\.length\|\|''\]\)/,'the PR Journey tab counts the PRs on the journey, like Pull requests');
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
@@ -413,6 +465,7 @@ test('both PR tables have a Screenshot button that pictures the table without it
   assert.match(app,/const SHOT_BUTTON=`<button[^`]*data-do="tableShot" data-shot-hide[^`]*Screenshot<\/button>`/);
   assert.equal(app.match(/\$\{SHOT_BUTTON\}|\?SHOT_BUTTON:/g)?.length,2,'the project PR table and the all-projects PR table');
   assert.match(app,/tableShot:t=>\{const table=t\.closest\('\.list-toolbar'\)\?\.parentElement;if\(table\)shoot\(/);
+  assert.match(app,/^import \{capturePage\} from '\.\/share-shot\.js';$/m,'the renderer is available before Screenshot is clicked');
 });
 
 test('a PR in motion links its readiness table instead of repeating the verdict from before the run', async ()=>{
@@ -569,7 +622,8 @@ test('the agent can name an E2E lane that fails outside the PR, only with the Gi
 test('open PRs are one sortable table: one status per PR, and who acts next is a column, not a section', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const cols=/function prColumns[\s\S]*?\n}\n/.exec(app)[0];
-  assert.match(cols,/^function prColumns\(pr,gid,order\)\{\n const f=liveEntries\(projectOf\(pr\),\{all:true\}\)/,'the station and its status come from the PR journey frame');
+  assert.match(cols,/^function prColumns\(pr,gid,order\)\{\n const f=livePRFrame\(pr\)/,'the station and its status come from the PR journey frame');
+  assert.match(app,/return target&&liveEntry\(target\)\.frame;/,'the table uses the same frame builder as Journey');
   assert.equal((cols.match(/data-k="Status"/g)||[]).length,1,'one status column');
   for(const k of ['Round','Station','Duration','Next'])assert.match(cols,new RegExp(`data-k="${k}"`));
   assert.match(cols,/keys:\{pr:pr\.number,round:[^}]*next:order\}/,'every column can sort');

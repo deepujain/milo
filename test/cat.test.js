@@ -66,7 +66,7 @@ test('the cat is orbit Whiskers, loaded through the import map, out in the Game 
   const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
   assert.equal(map['orbit/whiskers'],'/orbit/src/whiskers/index.js');assert.equal(map['orbit/whiskers/physics'],'/orbit/src/whiskers/cat-physics.js');assert.equal(map['orbit/record'],'/orbit/src/record.js');
   assert.ok(html.indexOf('type="importmap"')<html.indexOf('type="module"'),'the map comes before any module');
-  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/aura\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/orbit\/themes\/sketchbook\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Warp Speed colours and its own cat tweaks win');
+  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/aura\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Warp Speed colours and its own cat tweaks win');
   assert.match(app,/Promise\.all\(\[import\('orbit\/whiskers'\),import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)\]\)\.then\(\(\[m,game\]\)=>m\.startWhiskers\(\{\.\.\.CAT_OPTIONS,game,reducedMotion,show:\(\)=>pageStyle\(\)==='game',music,/,'only the page style decides, its sounds are the page music, and a missing game still brings the cat out');
   assert.match(app,/import\('orbit\/record'\)\.then\(/);
   assert.match(server,/'\/cat-scenes\.js':'cat-scenes\.js'/);

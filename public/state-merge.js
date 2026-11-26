@@ -12,7 +12,8 @@ export function mergeState(cur,delta){
   const fresh=new Map(delta[k].items.map(x=>[x.id,x])),old=new Map((cur[k]||[]).map(x=>[x.id,x]));
   const list=delta[k].ids.map(id=>fresh.get(id)||old.get(id));
   if(list.some(x=>!x))return null;
-  next[k]=list;
+  const previous=cur[k];
+  next[k]=previous?.length===list.length&&list.every((item,i)=>item===previous[i])?previous:list;
  }
  return next;
 }

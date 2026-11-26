@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {addProgress,agentProgress,journeySteps,reportTracker,runReport,isCommandEntry,sameCheck} from '../public/run-progress.js';
+import {addProgress,agentProgress,journeySteps,reportTracker,runReport,isCommandEntry,sameCheck,indexRunCoverage,runCoversPR} from '../public/run-progress.js';
 test('stage tracking follows explicit announcements and can return to review',()=>{
  const run={action:'goal',status:'running'};addProgress(run,'prepare','Checkout ready');
  agentProgress(run,'[WARPSPEED_STAGE:review] Reading diff.');
@@ -37,4 +37,27 @@ test('a check rerun with its output sent to a log counts as the same check, so i
  assert.equal(sameCheck("/bin/zsh -lc 'npx --no-install vitest run --project cli a.test.ts b.test.ts | tee out.log'"),run);
  assert.notEqual(sameCheck("/bin/zsh -lc 'npx --no-install vitest run --project cli a.test.ts'"),run,'a narrower test run is a different check');
  assert.equal(sameCheck("/bin/zsh -lc 'npm run build && npm test'"),"/bin/zsh -lc 'npm run build && npm test'");
+});
+
+
+test('indexed run coverage preserves the full matching contract and server order',()=>{
+ const pr={id:'pr-7',repo:'Org/one',number:7,state:'OPEN',createdAt:'2026-11-20T00:00:00Z',url:'https://github.com/Org/one/pull/7'};
+ const runs=[
+  {id:'same-number-elsewhere',scope:['Other/one'],issueTask:'implement',openedPRs:[7],startedAt:'2026-11-19T00:00:00Z'},
+  {id:'project-active',scope:['org/ONE'],status:'running'},
+  {id:'named-url',command:'Warp Speed goal '+pr.url},
+  {id:'explicit',prIds:[pr.id]},
+  {id:'completed-project',prResults:[{prId:pr.id}],status:'completed'},
+  {id:'launch-after-older-pr',issueTask:'implement',openedPRs:[7],scope:['ORG/one'],startedAt:'2026-11-21T00:00:00Z'},
+  {id:'owns-launch',issueTask:'implement',openedPRs:[7],scope:['ORG/one'],startedAt:'2026-11-19T00:00:00Z'},
+  {id:'continued',issueTask:'implement',scope:['org/one'],startedAt:'2026-11-21T00:00:00Z',issueShortlist:{issues:[{pr:{number:7,action:'continued'}}]}},
+  {id:'duplicate-sources',prId:pr.id,prIds:[pr.id],command:pr.url},
+  {id:'results-for-other-target',prIds:['other'],prResults:[{prId:pr.id}]},
+  {id:'review-no-target',reviewTask:'review',scope:['org/one'],status:'running'},
+ ];
+ const find=indexRunCoverage(runs);
+ assert.deepEqual(find(pr).map(r=>r.id),['project-active','named-url','explicit','completed-project','owns-launch','continued','duplicate-sources']);
+ for(const candidate of [pr,{...pr,state:'MERGED'}, {...pr,id:'pr-8',number:8,url:pr.url.replace('/7','/8')}]){
+  assert.deepEqual(find(candidate),runs.filter(run=>runCoversPR(run,candidate)));
+ }
 });

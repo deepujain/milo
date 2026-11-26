@@ -129,15 +129,12 @@ or Hugo on PATH; Docker daemon was available. No Go test, docs build or cluster
 conformance is claimed passed. Provision missing tools during real work and
 record implementation/version/flags/results before calling a patch ready.
 
-## Ordered readiness checks
-
-Use these project-owned categories before the shared RFR, RFM, Overall Status,
-and Next Action Item tail: Human review and AI policy; Discussed scope / GEP;
+Readiness categories, in order: Human review and AI policy; Discussed scope / GEP;
 CLA and identity; Generated artifacts and API compatibility; Focused tests;
 Prow verify and test; CEL/CRD/VAP matrix; Kube API lint; Documentation build and
 links; Implementation conformance; Owner review and current-head feedback;
 Base integration. Mark contextual checks not applicable with evidence.
+
 Read actual current-head statuses and checks, including Prow from
 `kubernetes/test-infra/config/jobs/kubernetes-sigs/gateway-api`, not just Actions.
-Missing member authorization is pending, not green. Learn records source-linked
-lessons; Setup configures only; Launch must respect the human publication gate.
+Missing member authorization is pending, not green.

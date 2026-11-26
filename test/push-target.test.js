@@ -21,12 +21,12 @@ test('the agent is told which refs Warp Speed fetched for it, and to not fetch i
 
 test('Warp Speed fetches each PR\'s base before the agent starts and pushes to the PR\'s own branch repository', async ()=>{
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/await exec\('git',\['-C',d,'fetch','--quiet','--no-tags','origin',p\.baseRefName\]/);
+  assert.match(server,/await git\(d,\['fetch','--quiet','--no-tags',remote,p\.baseRefName\]\)/);
   assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
-  assert.match(server,/'diff','--output=\/dev\/null',p\.headRefOid,`refs\/remotes\/origin\/\$\{p\.baseRefName\}`\]/,'a partial clone gets the contents a rebase needs before the agent starts');
-  assert.match(server,/remote=pushTarget\(await git\(d,\['remote','get-url','origin'\]\),pr\.repo,headRepo\);if\(!remote\)continue;/);
+  assert.match(server,/'diff','--output=\/dev\/null',p\.headRefOid,base\]/,'a partial clone gets the contents a rebase needs before the agent starts');
+  assert.match(server,/remote=pushTarget\(baseUrl,pr\.repo,headRepo,baseRemoteName\);if\(!remote\)continue;/);
   assert.match(server,/\['ls-remote',remote,/);
-  assert.match(server,/'push',\.\.\.rebased\?.*?remote,`HEAD:refs\/heads\/\$\{pr\.headRefName\}`/);
+  assert.match(server,/'push',\.\.\.rebased\?.*?remote,`\$\{head\}:refs\/heads\/\$\{pr\.headRefName\}`/);
   assert.match(server,/spendingLimit\(run,'',\{ahead:true\}\)/,'a Goal stops before a turn that would pass its dollar limit');
 });
 
@@ -41,4 +41,28 @@ test('only a branch on a fork the signed-in account owns may be rebased, and the
   assert.match(server,/if\(!own\)throw e;/);
   assert.match(server,/marks\.some\(m=>m!=='G'\)\)continue;/,'every rebased commit is signed');
   assert.match(server,/rebased\?\[`--force-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\}`\]:\[\]/);
+});
+
+test('saved rebases use the upstream repository and stop if the fork, base or signatures no longer verify', async () => {
+  const old='a'.repeat(40), candidate='b'.repeat(40), base='c'.repeat(40), prior='d'.repeat(40);
+  const pr={repo:'apache/airflow',baseRefName:'main',headRefName:'fix/42',headRefOid:old};
+  const {verifySavedCandidate}=await import('../lib/push-target.js');
+  let liveHead=old, liveBase=base, signature='G';
+  const git=async (_path,args)=>{
+    if(args[0]==='remote')return args.length===1?'origin\nmirror\nupstream':{origin:'https://github.com/me/airflow.git',mirror:'https://other.example/apache/airflow.git',upstream:'git@github.com:apache/airflow.git'}[args[2]];
+    if(args[0]==='rev-parse')return candidate;
+    if(args[0]==='log')return args.at(-1)===candidate?'G':signature;
+    if(args[0]==='merge-base'&&args[1]==='--is-ancestor')throw new Error('not an ancestor');
+    if(args[0]==='merge-base')return prior;
+    if(args[0]==='ls-remote'){assert.deepEqual(args,['ls-remote','--refs','upstream','refs/heads/main']);return liveBase?`${liveBase}\trefs/heads/main`:'';}
+    if(args[0]==='cat-file')return args.at(-1)===base?'commit':'';
+    throw new Error(`Unexpected git call ${args}`);
+  };
+  const verify=(headRepo='me/airflow')=>verifySavedCandidate({git,path:'/repair',pr,commit:candidate,headRepo,own:ownFork(pr.repo,headRepo,'me'),readHead:async()=>liveHead});
+  assert.deepEqual((await verify()).rebase,{base,headRepo:'me/airflow',branch:'fix/42',needsRefresh:true});
+  assert.equal((await verify('other/airflow')).code,'unowned-rebase');
+  liveHead=candidate;assert.equal((await verify()).code,'published-head');liveHead=old;
+  liveBase='';assert.equal((await verify()).code,'base-unverified');liveBase='f'.repeat(40);
+  assert.equal((await verify()).code,'base-unverified');liveBase=base;
+  signature='G\nN';assert.equal((await verify()).code,'signature');
 });

@@ -9,6 +9,17 @@ const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILU
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
 
+test('a current saved repair belongs to publication recovery instead of another Shepherd diagnosis',()=>{
+ const run=goal({kind:'blocked',owner:'upstream',reason:'The retry budget is exhausted'},
+  {permissions:{publish:true},prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:'Signed commit bbbbbbbbbbbb passed preflight.'}}});
+ const target=pr({statusCheckRollup:[bad('images')]});
+ const cls=classify({pr:target,runs:[run]});
+ assert.equal(cls.state,'stalled');assert.match(cls.reason,/saved locally at bbbbbbb/);
+ assert.equal(nudgePlan({cls}).act,'skip');
+ const changed=classify({pr:{...target,headRefOid:'c'.repeat(40)},runs:[run]});
+ assert.equal(nudgePlan({cls:changed}).act,'diagnose');
+});
+
 test('a Goal that stopped on its own problem is stalled; one that ended ready for review is waiting on reviewers', ()=>{
   assert.equal(classify({pr:pr(),runs:[goal({kind:'stuck',reason:'Advisor after CI came back'})]}).state,'stalled');
   assert.match(classify({pr:pr(),runs:[goal({kind:'stuck',reason:'Advisor after CI came back'})]}).reason,/kept hitting the same problem: Advisor after CI came back/);
