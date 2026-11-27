@@ -911,6 +911,7 @@ async function moveStorage(project,location){
   }
   await moveProjectStorage({repo,home,checkout:store.state.settings.workspaces[repo],destination:worktreeHome(external.root,repo),location,exec:tidyExec,checkpoint:storageCheckpoint});
   cleanupScan=null;void diskRefresh();event('storage',`${project.name} moved to ${location==='external'?'external':'internal'} storage. Git and saved paths verified.`);
+  void diskAdmission.refresh().then(()=>monitorTick()).catch(()=>{});
  }catch(e){const move=store.state.storageMoves?.[repo];if(move){move.error=e.message;store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}else event('storage',`${project.name} storage move could not start: ${e.message}`);}
  finally{storageMoving=false;cleaningProjects.delete(repo);broadcast();setTimeout(()=>void autoStorageTick(),1000).unref();}})();
  void work;return {moving:true};
