@@ -4,9 +4,28 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,savedPublicationDecision,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from '../lib/goal.js';
 import {hostPublicationBlocked} from '../lib/git-hooks.js';
-import {classify,askable} from '../lib/monitor.js';
+import {classify,askable,shepherdDependency} from '../lib/monitor.js';
 import {publicationHookBlocker,savedRepairCommit,preparedPrerequisite} from '../public/live-journey.js';
 const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+
+test('a dependency found by Shepherd resumes Repair after verified landing without a second diagnosis',async()=>{
+ const head='head',key='head|REVIEW_REQUIRED|MERGEABLE|0|images|blocked|';
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:head,baseRefName:'main',reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE',statusCheckRollup:[{name:'images',status:'COMPLETED',conclusion:'FAILURE'}]};
+ const entry={state:'waiting',owner:'upstream',key,waitKey:key,diagnosis:{action:'wait',direction:'Watch o/r#8 for merge. The package URL is missing.'}};
+ const last={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],permissions:{publish:true,merge:false,fullAccess:false},goal:{end:{kind:'blocked',owner:'upstream',head,reason:'The retry budget is exhausted.'}}};
+ const state={prs:[pr,{id:'parent',number:8,repo:'o/r',state:'OPEN',headRefOid:'parent-head'}],projects:[{id:'project',repo:'o/r'}],runs:[last],monitor:{prs:{p:entry}}};
+ const starts=[];let landed=false,admit=false;
+ const context={preparedPrerequisite,prerequisiteSignature,shepherdDependency,store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,
+  dependencies,dependencyLanded:async(_pr,numbers)=>{assert.deepEqual(Array.from(numbers),[8]);return landed;},gh(){},hostPublicationBlocked,savedRepairCommit,
+  startCommand:async data=>{if(!admit)throw Error('no room');starts.push(data);const run={...last,id:'new',status:'running'};state.runs.unshift(run);return run;},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ await context.invoke();assert.equal(starts.length,0);
+ landed=true;await context.invoke();assert.equal(entry.dependencyCarried,undefined,'a denied admission does not consume continuation');
+ admit=true;await context.invoke();assert.equal(starts.length,1);
+ assert.equal(starts[0].publish,true);assert.equal(starts[0].merge,false);assert.equal(starts[0].fullAccess,false);
+ assert.match(starts[0].continuationMessage,/has landed/);assert.equal(entry.dependencyCarried,'head:8');
+ state.runs[0].status='completed';await context.invoke();assert.equal(starts.length,1,'the same recorded wait cannot start a loop');
+});
 
 test('Shepherd carries a blocked signed repair and an incomplete Advisor once, within their original scope',async()=>{
  const head='a'.repeat(40),commit='b'.repeat(40),repo='o/r';

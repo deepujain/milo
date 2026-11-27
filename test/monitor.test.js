@@ -1,13 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {reviewNoteHeld,monitorWait,groundedFallback,reconcileMonitorLooks} from '../lib/monitor.js';
+import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks} from '../lib/monitor.js';
 import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
+
+test('Shepherd dependency recovery uses only current waits on tracked PRs in the same repo',()=>{
+ const target=pr({statusCheckRollup:[bad('images')]}),key=`${target.headRefOid}|REVIEW_REQUIRED|MERGEABLE|0|images|blocked|`;
+ const entry={state:'waiting',owner:'upstream',key,waitKey:key,diagnosis:{action:'wait',direction:'Watch o/r#8 for merge. Earlier #9 reproduced it.'}};
+ const parents=[{repo:'o/r',number:8,state:'OPEN'},{repo:'o/r',number:9,state:'OPEN'}];
+ const dep=shepherdDependency(target,entry,parents);assert.deepEqual(dep.numbers,[8]);assert.deepEqual(dep.jobs,['images']);
+ assert.equal(shepherdDependency(target,{...entry,dependencyCarried:dep.key},parents),null);
+ assert.equal(shepherdDependency({...target,headRefOid:'new'},entry,parents),null);
+ assert.equal(shepherdDependency({...target,statusCheckRollup:[bad('images'),bad('unit')]},entry,parents),null);
+ assert.equal(shepherdDependency(target,entry,[]),null);
+ assert.equal(shepherdDependency(target,entry,[{...parents[0],state:'CLOSED'}]),null);
+ assert.equal(shepherdDependency(target,{...entry,diagnosis:{action:'wait',direction:'Wait for other/repo#8 to land.'}},parents),null);
+ assert.equal(shepherdDependency(target,{...entry,owner:'reviewers'},parents),null);
+ assert.deepEqual(shepherdDependency(target,entry,[{...parents[0],state:'MERGED'}]).numbers,[8]);
+});
 
 test('interrupted Shepherd diagnoses do not consume the read cap after restart, including legacy look records',()=>{
  const looks=[{at:'2026-11-26T10:00:00Z'},{at:'2026-11-26T11:00:00Z',runId:'done'},{at:'2026-11-26T12:00:00Z',runId:'cut'},{at:'2026-11-26T13:00:00Z'}];
