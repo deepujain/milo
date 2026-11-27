@@ -6798,20 +6798,20 @@ function prColumns(pr,gid,order){
  const localBlock=end?.kind==='blocked'&&run.prNext?.[pr.number]?.outcome==='tooling';
  const nx=prNext(pr),active=runsForPR(pr).filter(r=>r.status==='running'&&!sideRun(r));
  const working=active.find(r=>r.kind!=='nudge')||active[0],wait=!working&&!saved&&!localBlock&&upstreamWait(pr,state.monitor?.prs?.[pr.id]);
- const dependencies=publicationHold?latestEnd.dependsOn:end?.dependsOn;
+ const dependencies=publicationHold?latestEnd.dependsOn:end?.owner==='upstream'&&end.head===pr.headRefOid&&failingChecks(pr).every(c=>end.jobs?.includes(c.name))&&!hs?.blockers?.length?end.dependsOn:null;
  const refs=!saved&&dependencies?.length?dependencies.map(number=>({repo:pr.repo,number})):wait?.refs||[];
  const deps=refs.map(ref=>`<a href="https://github.com/${esc(ref.repo)}/pull/${esc(ref.number)}" target="_blank" rel="noopener noreferrer" title="The upstream fix this PR is waiting for.">${ref.repo===pr.repo?'':esc(ref.repo)}#${esc(ref.number)} ${icon('external')}</a>`).join(' and ');
  const failed=failingChecks(pr);
  const waitingFor=working?.goal?.state==='waiting'?working.goal.waitingFor:'';
  const activeDetail=waitingFor||(failed.length?`${plural(failed.length,'check')} failed on published head`:f?stationStatus(f):'');
- const hookDetail=hook==='validation-setup'?'The isolated runner failed lint on main and needs the SDK and build outputs.':hook==='cache-write'?'The pre-push hook could not write its validation cache.':hook?'The isolated pre-push hook needs a complete validation cache.':'';
- const next=working?esc(clipText(activeDetail,140)):wait?deps?`Waiting for ${deps} to land`:esc(clipText(wait.reason.split(/\.\s/)[0],140)):deps?`Next round when ${deps} lands`:gate?`<a href="${esc(gate.url)}" target="_blank" rel="noopener noreferrer">Advisor run ${icon('external')}</a> · ${esc(clipText(gate.summary,130))}`:hookDetail||esc(clipText(why,saved||localBlock?140:70));
- const nextOwner=!working&&gate?(gate.incomplete?'GitHub':'Maintainer'):!working&&saved?'Warp Speed':gid==='motion'&&!nx.running&&nx.owner==='CI'?'GitHub':PR_NEXT_COL[gid]||'–';
+ const hookDetail=hook==='git-transport-guidance'?'The saved repair needs publication under corrected Git transport guidance.':hook==='validation-setup'?'The isolated runner failed lint on main and needs the SDK and build outputs.':hook==='cache-write'?'The pre-push hook could not write its validation cache.':hook?'The isolated pre-push hook needs a complete validation cache.':'';
+ const next=working?esc(clipText(activeDetail,140)):wait?deps?`Waiting for ${deps} to land`:esc(clipText(wait.reason.split(/\.\s/)[0],140)):deps?`Waiting for ${deps} to land`:gate?`<a href="${esc(gate.url)}" target="_blank" rel="noopener noreferrer">Advisor run ${icon('external')}</a> · ${esc(clipText(gate.summary,130))}`:hookDetail||esc(clipText(why,saved||localBlock?140:70));
+ const nextOwner=!working&&gate?(gate.incomplete?'GitHub':'Maintainer'):!working&&saved?'Warp Speed':!working&&deps?'Upstream':gid==='motion'&&!nx.running&&nx.owner==='CI'?'GitHub':PR_NEXT_COL[gid]||'–';
  // The station is the one the status is about: the first that failed, else where the journey stands.
  const st=f?failedStations(f)[0]??f.station:-1,at=f&&JOURNEY_STATIONS[st],said=f?stationStatus(f):'';
  // A failure the Goal traced to the base branch on this head is not this PR failing: it waits on the base like the others.
  const outside=f&&/\bfailed\b/i.test(said)&&(end?.head===pr.headRefOid&&/outside this PR/i.test(end.reason||'')||/failures outside this PR/i.test(nextAction(pr).label||''));
- const status=working?activePRLabel(working,pr):publicationHold||(hook?'Pre-push setup blocked':saved?latestEnd.publication?'Publication blocked':'Repair saved locally':gate?gate.incomplete?'Advisor incomplete':'Waiting on maintainer':localBlock?'Repair blocked':wait?wait.label:outside?`fails on ${pr.baseRefName||'main'} too`:at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said);
+ const status=working?activePRLabel(working,pr):publicationHold||(hook?hook==='git-transport-guidance'?'Publication recovery needed':'Pre-push setup blocked':saved?latestEnd.publication?'Publication blocked':'Repair saved locally':gate?gate.incomplete?'Advisor incomplete':'Waiting on maintainer':localBlock?'Repair blocked':wait?wait.label:deps?'Waiting on upstream fix':outside?`fails on ${pr.baseRefName||'main'} too`:at&&said.startsWith(`${at[1]} `)?said.slice(at[1].length+1):said);
  const end2=box&&!live?Date.parse(run.finishedAt||run.updatedAt):Date.now(),took=box?end2-Date.parse(last.a):-1;
  const none='<span class="mc-none">–</span>',tc=testCell(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;

@@ -14,7 +14,7 @@ export function serverFile(file,serverPublic=[]){
   return rel==='server.js'||rel.startsWith('lib/')||serverPublic.includes(rel);
 }
 
-// Each poll asks the dev server to hold new runs while the accepted work finishes.
+// Each poll requests a reload. The server drains agents after storage is safe.
 // An older server can still report busy until its first reload.
 export async function checkReloadBusy(port){
   const base=`http://127.0.0.1:${port}/api/dev`;
@@ -65,6 +65,10 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
         if(status.storageWarning){
           if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Warp Speed to save its state');
           lastWaiting='storage';return schedule(pollMs);
+        }
+        if(status.storageBusy){
+          if(lastWaiting!=='moving')log('[dev] Restart pending: waiting for storage work to finish; agents can continue');
+          lastWaiting='moving';return schedule(pollMs);
         }
         if(status.busy||n){
           if(lastWaiting!==n)log(`[dev] Restart pending: waiting for ${plural(n||1,'run')} to finish`);

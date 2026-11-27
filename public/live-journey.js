@@ -77,6 +77,7 @@ export function preparedPrerequisite(run,pr){
 // Recognize recoverable failures of isolated publication tooling, including saved reports.
 export function publicationHookBlocker(entry){
  const reason=String(entry?.reason||'');
+ if(/\bgh[- ]only\b/i.test(reason)&&/\b(?:restriction|prevents?|prohibits?|forbids?|blocks?)\b/i.test(reason)&&/\b(?:fetch|push|transport)\b/i.test(reason))return 'git-transport-guidance';
  if(/(?:\/private)?\/etc\/gitconfig\b/i.test(reason)&&/\b(?:denied|EPERM|EACCES)\b|Operation not permitted|Permission denied/i.test(reason))return 'git-config-probe';
  if(!/\b(?:prek|pre-push)\b/i.test(reason))return '';
  if(/\bOxlint\b[^.]*\b(?:134|SIGABRT)\b[^.]*\b(?:main|base)\b/i.test(reason)&&
@@ -112,7 +113,7 @@ export function reviewGateHandoff(pr,run){
 // The saved commit and the permission to proceed are separate parts of a repair handoff.
 export function savedPublicationBlocker(entry){
  if(entry?.outcome!=='local'||!entry.reason)return '';
- if(publicationHookBlocker(entry)==='git-config-probe')return '';
+ if(['git-config-probe','git-transport-guidance'].includes(publicationHookBlocker(entry)))return '';
  if(entry.next==='wait-upstream'&&entry.owner==='upstream'||entry.next==='wait-maintainer'&&entry.owner==='maintainer')return entry.owner;
  return '';
 }

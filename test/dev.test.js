@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -8,7 +10,7 @@ import {spawn} from 'node:child_process';
 import net from 'node:net';
 import http from 'node:http';
 import {checkReloadBusy,createSupervisor,serverFile} from '../scripts/dev.js';
-import {ignoredPath,watchPublic,reloadEvent,busyCount} from '../lib/dev.js';
+import {ignoredPath,watchPublic,reloadEvent,busyCount,createReloadHold} from '../lib/dev.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=1000)=>{for(const end=Date.now()+ms;Date.now()<end;await sleep(5))if(fn())return true;return false;};
 
@@ -22,6 +24,53 @@ function fakeServer({refuse=()=>false}={}){
  return {spawned,spawnServer};
 }
 const opts={debounceMs:10,pollMs:15,exitWaitMs:60};
+
+test('repeated reload polls during storage work leave Shepherd and Repair admission open',()=>{
+ let now=1000;const hold=createReloadHold({now:()=>now});
+ hold.request({busy:true,runs:1});assert.equal(hold.draining(),true);
+ for(let i=0;i<30;i++){
+  now+=3000;hold.request({busy:true,runs:0,storageBusy:true});
+  assert.equal(hold.pending(),true,'another automatic move must not start before reload');
+  assert.equal(hold.draining(),false,'a long storage move must not freeze unrelated repair');
+ }
+ hold.request({busy:true,runs:1});assert.equal(hold.draining(),true,'drain non-resumable work once storage is safe');
+ now+=30001;assert.equal(hold.pending(),false);assert.equal(hold.draining(),false,'an abandoned supervisor cannot leave scheduling paused');
+});
+
+test('an unsaved storage warning releases the agent drain while keeping reload pending',()=>{
+ const hold=createReloadHold();hold.request({busy:false});assert.equal(hold.draining(),true);
+ hold.request({busy:true,storageWarning:{code:'ENOSPC'}});
+ assert.equal(hold.pending(),true);assert.equal(hold.draining(),false);
+});
+
+test('the server drain route keeps real run admission open during storage, then closes it for reload',()=>{
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const declarations=/(?:let devDrainUntil=0;|const devReload=createReloadHold\(\);)\nconst devDraining=[^\n]+/.exec(source)[0];
+ const admission=/function assertRunStartAllowed\(accepted=false\)\{[\s\S]*?\n\}/.exec(source)[0];
+ const start=source.indexOf("if(dev && url.pathname==='/api/dev/drain'");
+ const route=source.slice(start,source.indexOf("if(url.pathname==='/api/harness'",start));
+ const status={busy:true,runs:0,batch:null,storageBusy:true};
+ const context={createReloadHold,Date,dev:true,shuttingDown:false,url:{pathname:'/api/dev/drain'},req:{method:'POST'},res:{},
+  devBusy:()=>({...status}),json:(_res,_code,data)=>data,busyError:message=>Object.assign(new Error(message),{busy:true})};
+ vm.runInNewContext(`${declarations}\n${admission}\nfunction request(){${route}}\nglobalThis.request=request;globalThis.admit=assertRunStartAllowed;`,context);
+ for(let i=0;i<3;i++){assert.equal(context.request().storageBusy,true);assert.doesNotThrow(()=>context.admit());}
+ status.storageBusy=false;status.runs=1;context.request();
+ assert.throws(()=>context.admit(),e=>e.devReload===true,'accepted work drains after storage is safe');
+ assert.doesNotThrow(()=>context.admit(true),'already accepted work can finish');
+ status.storageBusy=true;context.request();assert.doesNotThrow(()=>context.admit(),'a storage operation also releases an existing drain');
+});
+
+test('supervisor waits for storage without misreporting a nonexistent agent',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];let moving=true;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>moving?{busy:true,runs:0,storageBusy:true}:{busy:false,runs:0},log:m=>logs.push(m),...opts});
+ try{
+  s.start();s.change('server.js');
+  assert.ok(await until(()=>logs.some(l=>l.includes('storage work to finish'))));await sleep(40);
+  assert.deepEqual(spawned[0].signals,[]);assert.equal(logs.length,1);
+  assert.doesNotMatch(logs[0],/1 run/);moving=false;
+  assert.ok(await until(()=>spawned.length===2));
+ }finally{await s.stop();}
+});
 
 test('supervisor defers restart while runs are active, then restarts once idle',async()=>{
  const {spawned,spawnServer}=fakeServer(),logs=[];

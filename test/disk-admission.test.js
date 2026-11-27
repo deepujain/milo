@@ -48,6 +48,17 @@ test('disk holds belong to Warp, preserve failing CI, and clear on recovery or h
  assert.equal(nextAction(pr).label,'Investigate CI failures');
 });
 
+test('Shepherd can diagnose a failed PR while another repair holds the available build headroom',async()=>{
+ const measured={projects:[{repo:'o/r',checkout:GiB,trees:[{number:7,bytes:GiB},{number:8,bytes:GiB}]}]};
+ const guard=createDiskAdmission({probe:async()=>40*GiB,measurements:async()=>measured});
+ await guard.reserve('active',{...write,prs:[{repo:'o/r',number:7}]});
+ const waiting={...write,prs:[{repo:'o/r',number:8}]};
+ await assert.rejects(guard.reserve('waiting',waiting),e=>e.diskHold);
+ await guard.check({...waiting,command:'read',readOnly:true});
+ assert.equal(guard.status.reservedBytes,12*GiB,'diagnosis cannot borrow or replace the running repair claim');
+ await assert.rejects(guard.reserve('waiting',waiting),e=>e.diskHold,'an actual repair must still pass full admission');
+});
+
 test('external jobs reserve build space on their drive while preserving internal log headroom',async()=>{
  let local=64*GiB,external=500*GiB;
  const guard=createDiskAdmission({probe:async paths=>paths.includes('/external')?external:local,paths:()=>['/internal']});

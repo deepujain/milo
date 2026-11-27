@@ -108,7 +108,7 @@ import { createStore } from './lib/store.js';
 import {queueSettingsText, discoverProjects, lineQualifiers, refusesContributions, setContributionCap,setProjectMode } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
-import { watchPublic, reloadEvent } from './lib/dev.js';
+import { watchPublic, reloadEvent, createReloadHold } from './lib/dev.js';
 import { catSpeech } from './lib/cat-speech.js';
 const exec = promisify(execFile);
 const REVIEW_SKILL = process.env.WARPSPEED_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
@@ -296,8 +296,8 @@ function backfillAgentNext(){
 const clients = new Set(), processes = new Map(), keyProxy = createKeyProxy();
 let shuttingDown = false;
 let activeBatch=null;
-let devDrainUntil=0;
-const devDraining=()=>Date.now()<devDrainUntil;
+const devReload=createReloadHold();
+const devDraining=()=>devReload.draining();
 // A project run holds only its projects that have not finished yet; other projects stay free to run.
 const BATCH_PENDING=['queued','running'];
 function batchHolding({projectId,repo}={}){
@@ -918,15 +918,15 @@ async function moveStorage(project,location){
 }
 let autoStorageBusy=false;
 async function autoStorageTick(){
- if(autoStorageBusy||storageMoving||shuttingDown||devDraining())return;
+ if(autoStorageBusy||storageMoving||shuttingDown||devReload.pending())return;
  autoStorageBusy=true;
  try{
   const candidates=coldStorageCandidates(store.state);if(!candidates.length)return;
-  const external=await externalStatus(store.state.settings.externalStorage);if(!external.connected||shuttingDown||devDraining())return;
+  const external=await externalStatus(store.state.settings.externalStorage);if(!external.connected||shuttingDown||devReload.pending())return;
   for(const project of candidates){
    const home=worktreeHome(worktreeBase(),project.repo),checkout=store.state.settings.workspaces?.[project.repo.toLowerCase()];
    if(root===checkout||root.startsWith(home+'/')||cleaningProjects.has(project.repo.toLowerCase())||idleProjectBusy(project.repo,home)||!await stat(checkout).then(s=>s.isDirectory(),()=>false))continue;
-   if(shuttingDown||devDraining())return;
+   if(shuttingDown||devReload.pending())return;
    await moveStorage(project,'external');break;
   }
  }catch(e){event('storage',`Automatic external storage waits: ${e.message}`);}
@@ -2586,8 +2586,8 @@ server.on('request',async(req,res)=>{
     if(dev && url.pathname==='/api/dev/busy' && req.method==='GET')return json(res,200,devBusy());
     if(dev && url.pathname==='/api/dev/drain' && req.method==='POST'){
       // If the supervisor disappears, this hold expires without touching project settings.
-      devDrainUntil=Date.now()+30000;
-      return json(res,200,devBusy());
+      const status=devBusy();devReload.request(status);
+      return json(res,200,status);
     }
     if(url.pathname==='/api/harness' && req.method==='GET'){
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
@@ -4105,7 +4105,7 @@ async function carryOnGoals() {
       !last.goal.rounds?.some(r=>r.head===pr.headRefOid&&r.signature===savedRepairSignature(candidate)&&!r.interrupted);
     const hookSaved=candidate&&publicationEnd===candidate&&!repairSaved&&publicationHookBlocker(handed);
     const verifySaved=candidate&&publicationEnd===candidate&&!repairSaved&&!hookSaved&&legacyPublicationVerification(end);
-    const recovery=candidate&&`${verifySaved?`${verifySaved}:`:repairSaved?'review:':hookSaved==='validation-setup'?'hook:validation-setup:':hookSaved==='git-config-probe'?'hook:git-config-probe-v1:':hookSaved?'hook:':''}${pr.headRefOid}:${candidate}`;
+    const recovery=candidate&&`${verifySaved?`${verifySaved}:`:repairSaved?'review:':hookSaved==='validation-setup'?'hook:validation-setup:':hookSaved==='git-config-probe'?'hook:git-config-probe-v1:':hookSaved==='git-transport-guidance'?'hook:git-transport-guidance-v1:':hookSaved?'hook:':''}${pr.headRefOid}:${candidate}`;
     const atSaved=!publicationHold&&recovery&&(!publicationEnd||repairSaved||hookSaved||verifySaved)&&!mine.some(r=>r.savedRepairRecovery===recovery);
     if(!atSaved&&!publicationHold&&(candidate||publicationEnd)){diagnosePublication(last);continue;}
     // Give a previously blocked host publication one attempt using the supported hook environment, even if earlier runs used the repair allowance.
@@ -4328,7 +4328,7 @@ async function monitorTick({only=null,retry=false}={}){
       try{await storageAssert({scope:[prProject(pr)||{repo:pr.repo}]});if(pr.executionHold?.kind==='storage')delete pr.executionHold;}catch(err){if(!err.storageHold)throw err;Object.assign(e,{state:'held',owner:'warpspeed',reason:err.message});pr.executionHold={kind:'storage',head:pr.headRefOid,owner:'warpspeed',reason:err.message};continue;}
       if(e.diskHold){
        if(busy||['landed','closed'].includes(cls.state))setDiskHold(pr,e);
-       else try{await diskAdmission.check(diskSpec({command:'goal',scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
+       else try{await diskAdmission.check(diskSpec({command:'read',readOnly:true,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
        catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
       }
       for(const n of e.nudges||[]){if(n.outcome)continue;const o=nudgeOutcome({nudge:n,run:store.state.runs.find(r=>r.id===n.runId),pr});if(!o)continue;n.outcome={...o,at:new Date(now).toISOString()};if(o.win){e.wins=(e.wins||0)+1;m.wins=(m.wins||0)+1;monitorLog(m,`Win on #${pr.number}: ${o.text}`,pr,true);}}
@@ -4351,7 +4351,8 @@ async function monitorTick({only=null,retry=false}={}){
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
       if(devDraining())break;
-      try{await diskAdmission.check(diskSpec({command:'goal',scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
+      // Diagnosis reads GitHub and saved reports. Reserve build headroom only if it actually starts Repair.
+      try{await diskAdmission.check(diskSpec({command:'read',readOnly:true,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
       catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
       if(!only){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
       const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
@@ -4568,7 +4569,7 @@ process.on('SIGTERM', shutdown);
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
 // A Goal turn carries on after a restart (shutdown marks it to resume), so only runs that cannot hold a code reload.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; return { busy: runs > 0 || storageMoving || autoStorageBusy || finishedCleaning || cleaningProjects.size>0 || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; const storageBusy=storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0; return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

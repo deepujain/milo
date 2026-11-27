@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {failingChecks,upstreamWait,savedRepairCommit,savedPublicationBlocker,publicationHookBlocker,reviewGateHandoff} from '../public/live-journey.js';
 import {headState,headSignature,rowStation} from '../public/readiness.js';
 import {prSignals,currentPRStatus,nextAction} from '../public/pr-status.js';
 
@@ -10,6 +12,29 @@ const pr=(rows,{checks=[check('build','SUCCESS')],state='handoff',evidence}={})=
 const rabbit=(state,n=0,advice=0)=>state==null?{state:null,failed:0,advice:0,reviewed:false}:{state,failed:n,advice,reviewed:state!=='running'};
 const ROWS={ci:{id:'checks:ci',kind:'checks',state:'passed'},img:{id:'checks:images',kind:'checks',state:'passed'},cr:{id:'coderabbit',kind:'review',state:'passed'},human:{id:'human',kind:'review',state:'pending'}};
 const green=[ROWS.ci,ROWS.img,ROWS.cr,ROWS.human];
+
+test('the PR row names its current dependency and keeps independent new failures visible',()=>{
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-27T10:00:00Z',goal:{end:{kind:'blocked',owner:'upstream',head:'h',dependsOn:[42],jobs:['images'],reason:'Images need #42 to land.'}}};
+ const box={no:2,text:'blocked'},frame={roundBox:box,station:0,tone:'red'};
+ const target={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'h',statusCheckRollup:[check('images','FAILURE')]};
+ let active=[];
+ const context={state:{monitor:{prs:{}}},PASSED_END:new Set(),PR_NEXT_COL:{idle:'Others'},MOTION_TONE:{red:'red'},JOURNEY_STATIONS:[['images','Images']],
+  failingChecks,upstreamWait,savedRepairCommit,savedPublicationBlocker,publicationHookBlocker,reviewGateHandoff,
+  livePRFrame:()=>frame,roundBox:()=>box,prStarts:()=>[{run,a:'2026-11-27T09:00:00Z'}],headNow:()=>({verdict:{kind:'fail'},blockers:[]}),
+  runsForPR:()=>[...active,run],sideRun:()=>false,prNext:()=>({}),failedStations:()=>[0],stationStatus:()=> 'Images failed',nextAction:()=>({label:''}),
+  headWhy:()=> 'Images failed',testCell:()=>({rank:-1,html:''}),activePRLabel:()=> 'Repairing',
+  badge:text=>`<b>${text}</b>`,esc:s=>String(s),clipText:s=>String(s||''),icon:()=>'',plural:(n,s)=>`${n} ${s}`,duration:()=>'',nextActs:()=>''};
+ vm.runInNewContext(/function prColumns[\s\S]*?\n}\n/.exec(app)[0]+'\nglobalThis.render=prColumns;',context);
+ const row=context.render(target,'idle',0);
+ assert.equal(row.keys.status,'Waiting on upstream fix');assert.match(row.html,/https:\/\/github.com\/o\/r\/pull\/42/);
+ assert.match(row.html,/Waiting for .*#42.* to land/);assert.match(row.html,/>Upstream</);
+ assert.equal(target.statusCheckRollup[0].conclusion,'FAILURE','the GitHub check remains failed');
+ const independent={...target,statusCheckRollup:[...target.statusCheckRollup,check('unit','FAILURE')]};
+ assert.equal(context.render(independent,'idle',0).keys.status,'failed','a new failure cannot hide behind the dependency');
+ const older={...target,headRefOid:'new'};
+ assert.equal(context.render(older,'idle',0).keys.status,'failed','a dependency receipt cannot outlive its head');
+ active=[{status:'running',action:'goal'}];assert.equal(context.render(target,'idle',0).keys.status,'Repairing');
+});
 
 /* Every state a head can be in, read once. Each view (station, Clock and Rounds headers, chart column, chip) takes its
    head status and counts from this reading, so the views agree in every case below by construction. */

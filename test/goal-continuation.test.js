@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from '../lib/goal.js';
+import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,savedPublicationDecision,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from '../lib/goal.js';
 import {hostPublicationBlocked} from '../lib/git-hooks.js';
 import {classify,askable} from '../lib/monitor.js';
 import {publicationHookBlocker,savedRepairCommit,preparedPrerequisite} from '../public/live-journey.js';
@@ -61,6 +61,26 @@ test('Shepherd carries a blocked signed repair and an incomplete Advisor once, w
  assert.equal(calls[4].opts.savedPublication.key,`hook:git-config-probe-v1:${head}:${commit}`);
  hook.savedRepairRecovery=calls[4].opts.savedPublication.key;
  await context.invoke();assert.equal(calls.length,5,'same corrected hook environment does not loop');
+ hook.prNext[7]={outcome:'local',next:'none',owner:'you',localCommit:commit,reason:'The gh-only restriction prevents the required SSH base fetch and hook-running push guarded by the exact published SHA.'};
+ await context.invoke();assert.equal(calls.length,6,'corrected transport guidance gets one fresh publication recovery');
+ assert.equal(calls[5].opts.savedPublication.key,`hook:git-transport-guidance-v1:${head}:${commit}`);
+ hook.savedRepairRecovery=calls[5].opts.savedPublication.key;
+ await context.invoke();assert.equal(calls.length,6,'an unchanged transport refusal does not loop');
+});
+
+test('saved publication recovery corrects API guidance without weakening Git publication gates',()=>{
+ const commit='b'.repeat(40),head='a'.repeat(40),reason='The gh-only restriction prevents the required SSH base fetch and hook-running push guarded by the exact published SHA.';
+ const run={savedRepairRecovery:`hook:git-transport-guidance-v1:${head}:${commit}`,prNext:{7:{outcome:'local',reason}},goal:{round:1,rounds:[]}};
+ const pr={number:7,headRefOid:head,url:'https://github.com/o/r/pull/7'};
+ assert.equal(publicationHookBlocker(run.prNext[7]),'git-transport-guidance');
+ assert.equal(publicationHookBlocker({reason:'SSH push was rejected: permission denied (publickey).'}),'','real transport access errors are not policy ambiguity');
+ const d=savedPublicationDecision(run,pr,{commit,path:'/saved'},{canResume:true,cap:12});
+ assert.equal(d.resume,true);assert.match(d.message,/authenticated gh for GitHub API/);
+ assert.match(d.message,/authorized Git fetch and guarded git push/);
+ assert.match(d.message,/grants no additional publication authority/);
+ assert.match(d.message,/installed hooks and credential isolation/);
+ run.goal.rounds.push({head,signature:d.signature});
+ assert.equal(savedPublicationDecision(run,pr,{commit,path:'/saved'},{canResume:true,cap:12}).stop,'blocked');
 });
 
 test('dependency lookup succeeds in a resumed Goal with no dependency, a live dependency, and a landed fix',async()=>{
