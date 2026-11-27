@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs,{mkdtempSync,readFileSync,writeFileSync,rmSync,statSync} from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStore} from '../lib/store.js';
+
+function fixture(t){const dir=mkdtempSync(join(tmpdir(),'ws-run-details-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir;}
+const long='Useful evidence and commands.\n'.repeat(1000);
+
+test('historical bodies leave live state without losing full reports, logs or issue results',t=>{
+ const dir=fixture(t),run={id:'history',status:'completed',output:long+'FINAL',report:long+'REPORT',issueShortlist:{issues:[{url:'https://github.com/o/r/issues/7',status:'ready'}]},progress:[{kind:'message',stage:'review',at:'2026-11-27',text:long}]};
+ writeFileSync(join(dir,'state.json'),JSON.stringify({runs:[run]}));
+ let store=createStore(dir),live=JSON.parse(store.serialized()).runs[0];
+ assert.equal(live.detailsFile,true);assert.ok(live.output.length<1000&&live.progress[0].text.length<500);
+ assert.equal(store.state.runs[0].output,run.output);assert.equal(store.state.runs[0].report,run.report);
+ assert.deepEqual(store.fullProgress(store.state.runs[0]),run.progress);assert.deepEqual(live.issueShortlist,run.issueShortlist);
+ assert.equal(statSync(join(dir,'run-details',`history-${live.detailsVersion}.json`)).mode&0o777,0o600);
+ store=createStore(dir);
+ assert.deepEqual(store.fullRun(store.state.runs[0]),{output:run.output,report:run.report,progress:run.progress});
+});
+
+test('resuming an archived run checkpoints its current mutable body inline, including after cache eviction',t=>{
+ const dir=fixture(t),store=createStore(dir),run={id:'resume',status:'completed',output:long,progress:[{kind:'message',text:'old'}]};
+ store.state.runs.push(run);store.save();store.flush();
+ run.status='running';run.output+=' resumed';run.progress.push({kind:'message',text:'new'});
+ for(let i=0;i<20;i++)store.state.runs.push({id:`other-${i}`,status:'completed',output:'x'.repeat(1024*1024)});
+ store.save();store.flush();
+ const saved=JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).runs[0];
+ assert.equal(saved.detailsFile,undefined);assert.ok(saved.output.endsWith(' resumed'));assert.equal(saved.progress.at(-1).text,'new');
+ const reopened=createStore(dir),restored=reopened.state.runs[0];assert.equal(restored.status,'interrupted');
+ assert.ok(restored.output.endsWith(' resumed'));assert.equal(restored.progress.at(-1).text,'new');
+});
+
+test('edits to an archived report and its progress survive a new checkpoint and reopen',t=>{
+ const dir=fixture(t),store=createStore(dir),run={id:'edit',status:'completed',report:long,progress:[{text:'before'}]};
+ store.state.runs.push(run);store.save();store.flush();
+ run.report+=' corrected';run.progress.push({text:'after'});store.save();store.flush();
+ const restored=createStore(dir).state.runs[0];assert.ok(restored.report.endsWith(' corrected'));assert.equal(restored.progress.at(-1).text,'after');
+});
+
+test('a prior checkpoint still resolves its original body after a later body version was saved',t=>{
+ const dir=fixture(t),store=createStore(dir),run={id:'atomic',status:'completed',report:long};
+ store.state.runs.push(run);store.save();store.flush();
+ const previous=readFileSync(join(dir,'state.json'),'utf8'),version=JSON.parse(previous).runs[0].detailsVersion;
+ run.report+=' next version';store.save();store.flush();
+ assert.notEqual(JSON.parse(store.serialized()).runs[0].detailsVersion,version);
+ writeFileSync(join(dir,'state.json'),previous);
+ const reopened=createStore(dir);assert.equal(reopened.fullRun(reopened.state.runs[0]).report,long);
+});
+
+test('Self-improve controls retain the complete structured report in live state, including older previews',t=>{
+ const dir=fixture(t),store=createStore(dir),report=long+'```warpspeed-learn\n{"findings":[{"problem":"retry loop"}]}\n```';
+ store.state.runs.push({id:'self',intent:'self-improve',status:'completed',output:long,report});store.save();store.flush();
+ const saved=JSON.parse(store.serialized());assert.equal(saved.runs[0].report,report);assert.ok(saved.runs[0].output.length<1000);
+ saved.runs[0].report='Old preview…';writeFileSync(join(dir,'state.json'),JSON.stringify(saved));
+ assert.equal(JSON.parse(createStore(dir).serialized()).runs[0].report,report);
+});
+
+test('an archive write failure preserves inline history and a later save retries migration',t=>{
+ const dir=fixture(t),store=createStore(dir),rename=fs.renameSync;let full=true;
+ t.mock.method(fs,'renameSync',(from,to)=>{if(full&&String(to).includes('/run-details/'))throw Object.assign(new Error('full'),{code:'ENOSPC'});return rename(from,to);});syncBuiltinESMExports();
+ try{
+  store.state.runs.push({id:'retry',status:'completed',output:long});store.save();assert.equal(store.flush(),true);
+  const inline=JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).runs[0];assert.equal(inline.detailsFile,undefined);assert.equal(inline.output,long);
+  full=false;store.save();store.flush();assert.equal(JSON.parse(store.serialized()).runs[0].detailsFile,true);assert.equal(store.fullRun(store.state.runs[0]).output,long);
+ }finally{t.mock.restoreAll();syncBuiltinESMExports();}
+});
+
+test('delta state stays small when an archived run changes and body updates remain retrievable',t=>{
+ const dir=fixture(t),store=createStore(dir),run={id:'delta',status:'completed',report:long};
+ store.state.runs.push(run);store.save();store.serialized();const rev=store.rev;
+ run.report+=' fixed';store.save();const d=JSON.parse(store.delta(rev));
+ assert.ok(JSON.stringify(d).length<4000);assert.equal(d.runs.items[0].detailsFile,true);assert.ok(store.fullRun(run).report.endsWith(' fixed'));
+ run.issueShortlist={issues:[{status:'ready'}]};store.save();store.serialized();
+ run.issueShortlist.issues[0].status='blocked';store.save();
+ assert.equal(JSON.parse(store.serialized()).runs[0].issueShortlist.issues[0].status,'blocked','cached body encoding must not hide nested metadata edits');
+});

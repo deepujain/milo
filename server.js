@@ -35,8 +35,8 @@ import {fetchHookCommit,hookMissingCommit,hookToolEnv,hostPublicationBlocked} fr
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
-import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan} from './lib/checkouts.js';
-import {findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
+import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
+import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
 import {createDiskAdmission} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -1098,7 +1098,7 @@ async function autoCleanup(){
  s.autoCleanupAt=new Date().toISOString();store.save();
  const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
  const safe=scan.offers.filter(o=>!o.keep&&!runningIn(o.path));if(!safe.length)return;
- const r=await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec});
+ const r=await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo)});
  if(r.removed.length)event('cleanup',`Disk cleanup deleted ${r.removed.length} worktree${r.removed.length>1?'s':''} with nothing left to lose, freeing ${(r.freed/2**30).toFixed(1)} GB.${r.failed.length?` ${r.failed.length} could not be deleted.`:''}`);
 }
 setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
@@ -1116,7 +1116,7 @@ async function finishedCleanup(){
  const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,exec:tidyExec});
  const gone=scan.offers.filter(o=>(o.state==='MERGED'||o.state==='CLOSED')&&!o.keep),safe=gone.filter(o=>!using(o.path));
  finishedHeld=safe.length<gone.length;
- const r=safe.length?await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec:tidyExec}):{removed:[],freed:0};
+ const r=safe.length?await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec:tidyExec,lookup:cleanupLookup(gh),busy:(repo,path)=>using(path)||writeBusy(repo)}):{removed:[],freed:0};
  if(r.removed.length)await diskForget(r.removed.map(x=>x.path));
  const dirs=new Map();const add=(dir,name)=>dirs.set(dir,[...(dirs.get(dir)||[]),name]);
  for(const x of r.removed)add(dirname(x.path),basename(x.path));
@@ -1340,6 +1340,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    if(run.userCommitMessage)prompt+=commitMessageBrief(run,spec.publish);
    if(!spec.readOnly&&!scratch)prompt+=SCRATCH_PROMPT;
    if(data.continuationMessage)prompt+='\nWARPSPEED CONTINUATION: '+data.continuationMessage;
+   if(spec.command==='goal')prompt+='\nThis Goal already owns the selected PR. Repair it within this run; do not call Warp Speed APIs to launch another Repair or Goal for the same PR. That duplicate cannot acquire your current slot. Report the exact signed local commit and saved checkout when handing publication to the host; the host discovers both linked worktrees and PR-scoped standalone checkouts.';
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
    {const one=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
@@ -1832,6 +1833,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   const entry=run.prNext?.[pr.number];
   if(!run.permissions?.publish||!entry||!['local','tooling','blocked','nothing-to-fix'].includes(entry.outcome)||!pr.headRefName||!pr.headRefOid)return;
   const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
+  dirs=[...new Set([...(dirs||[]),...await prCheckouts({home:worktreeHome(worktreeBase(),pr.repo),repo:pr.repo,number:pr.number,exec})])];
   // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
   // Resolve the base and head repositories independently; contributor checkouts can have their fork as origin.
   let headRepo='',own=false;try{headRepo=await headRepoOf(pr,run.goal);own=ownFork(pr.repo,headRepo,await githubIdentity());}catch{}
@@ -2485,6 +2487,11 @@ const server = http.createServer(async(req,res)=>{
       const run=store.state.runs.find(r=>r.id===prog[1]);if(!run)return json(res,404,{error:'Run not found.'});
       return json(res,200,{progress:store.fullProgress(run)});
     }
+    const detail=url.pathname.match(/^\/api\/runs\/([\w-]+)\/details$/);
+    if(detail&&req.method==='GET'){
+      const run=store.state.runs.find(r=>r.id===detail[1]);if(!run)return json(res,404,{error:'Run not found.'});
+      return json(res,200,{...store.fullRun(run),detailsVersion:run.detailsVersion});
+    }
     const dl=url.pathname.match(/^\/api\/runs\/([\w-]+)\/(log|report)\.txt$/);
     if(dl&&req.method==='GET'){
       const run=store.state.runs.find(r=>r.id===dl[1]);if(!run)return json(res,404,{error:'Run not found.'});
@@ -2633,13 +2640,13 @@ const server = http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
       const sizes=new Map((((await diskRead())?.projects)||[]).flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes])));
-      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
       return json(res,200,cleanupScan);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='POST'){
       const data=await body(req);
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
-      const offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec});
+      const offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo),discardChanges:data.discardChanges===true});
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
       if(result.removed.length){await diskForget(result.removed.map(r=>r.path));event('cleanup',`Deleted ${result.removed.map(r=>basename(r.path)).join(', ')}, freeing ${(result.freed/2**30).toFixed(1)} GB.`);}
       return json(res,200,{...result,offers:cleanupScan.offers});

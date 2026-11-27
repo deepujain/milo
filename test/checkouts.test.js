@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm,realpath} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,realpath,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {resolveCheckout} from '../lib/checkouts.js';
+import {resolveCheckout,prCheckouts} from '../lib/checkouts.js';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 test('discovers existing linked worktrees by upstream without cloning or changing files',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'warpspeed-checkout-'));
  try{
@@ -41,4 +43,19 @@ test('a fresh clone goes under the worktree folder next to the project worktrees
   const ex2=async(cmd,args)=>{if(cmd==='gh')throw Error('must not clone');if(args[0]==='-C'&&has.has(args[1])&&args.at(-1)==='origin')return {stdout:'https://github.com/other/repo'};throw Error('no remote');};
   assert.equal((await resolveCheckout({repo:'other/repo',dataDir:join(dir,'state'),worktrees:wt,searchRoots:[],exec:ex2})).directory,await realpath(old));
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('saved publication finds a standalone PR repair that git worktree list cannot see, without accepting foreign folders',async()=>{
+ const base=await realpath(await mkdtemp(join(tmpdir(),'ws-publication-checkouts-'))),home=join(base,'o','r'),exec=promisify(execFile);
+ const env={...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_AUTHOR_NAME:'t',GIT_AUTHOR_EMAIL:'t@t',GIT_COMMITTER_NAME:'t',GIT_COMMITTER_EMAIL:'t@t'};
+ const git=(dir,...a)=>exec('git',['-C',dir,...a],{env});
+ const make=async(path,repo)=>{await mkdir(path,{recursive:true});await git(path,'init','-q','-b','main');await git(path,'remote','add','origin',`https://github.com/${repo}`);await writeFile(join(path,'a'),'a');await git(path,'add','a');await git(path,'commit','-qm','fixture');return path;};
+ try{
+  const checkout=await make(join(home,'checkout'),'o/r'),linked=join(home,'pr-867');await git(checkout,'worktree','add','-q','-b','repair',linked);
+  const standalone=await make(join(home,'pr-867-3'),'o/r');await make(join(home,'pr-867-foreign'),'other/repo');await make(join(home,'pr-868'),'o/r');
+  const outside=await make(join(base,'outside'),'o/r');await symlink(outside,join(home,'pr-867-escape'));
+  assert.ok(!(await git(checkout,'worktree','list','--porcelain')).stdout.includes(standalone),'the old lookup misses a standalone clone');
+  assert.deepEqual((await prCheckouts({home,repo:'o/r',number:867,exec})).sort(),[linked,standalone].sort());
+  assert.deepEqual(await prCheckouts({home,repo:'o/r',number:0,exec}),[]);
+ }finally{await rm(base,{recursive:true,force:true});}
 });

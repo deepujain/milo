@@ -72,8 +72,8 @@ test('a coverage-only local receipt returns to repair before the production push
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('exec','parseWorktrees','savedRepairCommit','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues',src+'return publishSaved;')(
-  exec,()=>[],savedRepairCommit,{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[]);
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues',src+'return publishSaved;')(
+  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[]);
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);

@@ -25,12 +25,23 @@ export async function checkReloadBusy(port){
 }
 
 // The server re-checks on SIGUSR2 and refuses to exit if protected work is still active.
-export function createSupervisor({spawnServer,checkBusy,log=console.log,debounceMs=300,pollMs=3000,exitWaitMs=5000}){
-  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null;
+export function createSupervisor({spawnServer,checkBusy,log=console.log,debounceMs=300,pollMs=3000,exitWaitMs=5000,crashDelayMs=1000,crashLimit=5,stableMs=60000}){
+  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null,crashes=0;
   const alive=()=>Boolean(child&&!child.exited);
   function start(){
     const proc=spawnServer();child=proc;
-    proc.once('exit',(code,signal)=>{proc.exited=true;if(proc===child&&!proc.restarting&&!stopping)log(`[dev] Server exited (${signal||code}). Fix the error and save; Warp Speed restarts on the next change.`);});
+    const began=Date.now();
+    const exited=(code,signal)=>{
+      if(proc.exited)return;proc.exited=true;
+      if(proc!==child||proc.restarting||stopping)return;
+      if(Date.now()-began>=stableMs)crashes=0;
+      if(++crashes>crashLimit){log(`[dev] Server exited (${signal||code}). Stopped after ${crashLimit} automatic recovery attempts. Fix the error and save to retry.`);return;}
+      const delay=Math.min(30000,crashDelayMs*2**(crashes-1));
+      log(`[dev] Server exited (${signal||code}). Recovering in ${(delay/1000).toFixed(1)}s (${crashes} of ${crashLimit}).`);
+      pending.push(`recovery after ${signal||code}`);schedule(delay);
+    };
+    proc.once('exit',exited);
+    proc.once('error',error=>exited(error.code||'spawn error',null));
     return proc;
   }
   function waitExit(proc,ms){
@@ -76,7 +87,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
     start,
     get child(){return child;},
     get pending(){return [...pending];},
-    change(file){if(stopping)return;pending.push(file);schedule(debounceMs);},
+    change(file){if(stopping)return;crashes=0;pending.push(file);schedule(debounceMs);},
     async stop(signal='SIGTERM'){
       stopping=true;clearTimeout(timer);
       if(alive()){child.kill(signal);await waitExit(child,exitWaitMs+1000);}

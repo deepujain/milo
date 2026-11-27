@@ -46,14 +46,20 @@ if(name==='gh') {
  for(const name of ['gh','git','codex','cursor-agent'])await writeFile(join(bin,name),tool,{mode:0o755});
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');
- await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({runs:[{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
+ const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
+ await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
+ const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
  try {
  for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await sleep(20);
  assert.match(output,/Warp Speed is ready/);
+ const history=(await request('/api/state')).data.runs.find(r=>r.id==='history-body');
+ assert.equal(history.detailsFile,true);assert.ok(history.report.length<1000);
+ assert.equal((await request('/api/runs/history-body/details')).data.report,savedReport);
+ assert.match(await (await fetch(base+'/api/runs/history-body/report.txt')).text(),/FINAL EVIDENCE/);
+ assert.equal((await request('/api/runs/history-body/progress')).data.progress[0].text,savedReport);
  assert.equal((await request('/api/settings',{}, {Origin:'https://untrusted.test'})).status,403);
  assert.equal((await request('/.warpspeed/state.json')).status,404);
  assert.equal((await request('/api/prs',{url:'https://untrusted.test/repo/pull/7'})).status,400);

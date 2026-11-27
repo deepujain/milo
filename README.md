@@ -130,7 +130,9 @@ step and a readiness table under the same stations as Live.
 ### Activity
 
 Every run on one timeline, filtered by project and state. Expand a run for its
-journey, report and **Stop**, or download its report and full log.
+journey, report and **Stop**, or download its report and full log. Finished runs
+keep previews in live state and load their full history when opened. Reports,
+logs and structured issue results remain available in full.
 
 ![Activity page](docs/screenshots/activity.png)
 
@@ -139,6 +141,12 @@ journey, report and **Stop**, or download its report and full log.
 - **Skills:** browse Warp Speed's guidance and each project's adapter and skills.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
+
+In **Settings → Project storage**, Overview shows an Orbit usage bar, Breakdown
+maps the folders, and Cleanup lists worktrees without an open PR. Check GitHub,
+select folders and confirm deletion there. Open PRs and active work are kept;
+local changes need explicit confirmation. Branches and saved commits remain
+recoverable after their worktree is removed.
 
 Project mode and open PR slots are sent to workers as current runtime settings,
 including Research and resumed turns. They override stale local bootstrap pause
@@ -245,6 +253,11 @@ npm run dev      # hot reload; waits for running agents before restarting
 npm run check
 python3 -m unittest discover -s library/tests -p 'test_*.py'
 ```
+
+`npm run dev` automatically restarts the server after an unexpected exit,
+including SIGKILL. Recovery backs off and stops after five rapid failed attempts;
+a source change starts a fresh attempt. Normal reloads wait for protected work
+and unsaved state, and interrupted Goals retain their continuation.
 
 See [page responsibilities](docs/page-contracts.md) before changing navigation
 or adding controls.

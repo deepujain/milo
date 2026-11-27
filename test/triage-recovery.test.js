@@ -43,7 +43,7 @@ let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
  const adapter=join(dir,'adapter.md');await writeFile(adapter,'# Fixture project\nBootstrap: contributions paused. Explicit decision required before resuming.\n');
  await writeFile(join(data,'state.json'),JSON.stringify({projects:[{id:'fixture',repo:'owner/fixture',name:'Fixture',adapter,contributionPaused:false,repairOnly:false,contributionLimit:5}],settings:{agent:'codex'},monitor:{on:false,authority:true}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_CODEX_BIN:join(bin,'codex'),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',PORT:String(port)},stdio:['ignore','pipe','pipe']});let log='';child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d);
+ const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_CODEX_BIN:join(bin,'codex'),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',PORT:String(port)},stdio:['ignore','pipe','pipe']});let log='';child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d);
  const api=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}`+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await r.json();assert.ok(r.ok,JSON.stringify(json));return json;};
  try{
   for(let i=0;i<300&&!log.includes('Warp Speed is ready');i++)await sleep(30);assert.match(log,/Warp Speed is ready/);

@@ -397,15 +397,15 @@ const diskWhen=d=>d.busy?'measuring now':`measured ${relative(d.at)}`;
    colored by whether it is in use or old. Old ones are selected by clicking them, then deleted one at a time. */
 function diskMap(){
  if(Date.now()-diskAsked>120000&&!ui.cleanup?.run){diskAsked=Date.now();askDisk();}
- const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{},breakdown=ui.diskView==='breakdown';
+ const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{},breakdown=ui.diskView==='breakdown',cleanup=ui.diskView==='cleanup';
  if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
  if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
  const offers=new Map((c.offers||[]).map(o=>[o.path,o])),old=c.offers||[],picked=c.picked||new Set(),run=c.run;
- const kindOf=t=>t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:t.kind==='done'?'closed':'leftover';
+ const kindOf=t=>{const o=offers.get(t.path);return o?.verified?o.number?'closed':'leftover':t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:t.kind==='done'?'closed':'leftover';};
  const total=all.reduce((n,p)=>n+diskTotal(p),0),cache=all.reduce((n,p)=>n+(p.cache||0),0);
  const folder=(t,x,y,w,h)=>{const k=t.small?(t.inUse?'open':t.lumpKind||'leftover'):kindOf(t),o=offers.get(t.path),on=picked.has(t.path),label=t.project?t.project:t.kind==='clone'?'Checkout':t.small?`${t.small} small`:t.number?`#${t.number}`:t.name;
   const paths=t.small?t.paths.filter(x=>offers.has(x)):o?[t.path]:[],sel=paths.length&&paths.every(x=>picked.has(x)),can=paths.length&&!run;
-  const why=t.small?`${t.project?`${t.name}: `:''}${t.small} ${t.project?'folders':'small folders'}, ${sizeText(t.bytes)}${paths.length?'. Click to select the ones that can go.':''}`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',diskGone(k)?`${o?DISK_WHY[o.state]||DISK_KIND[k][0]:DISK_KIND[k][0]}. ${o?.keep?`${o.keep}, which is lost when deleted.`:o?'Nothing in it is lost when deleted.':c.offers?'Changed in the last two hours while an agent works in this project, so it is kept for now.':'Checking whether it can be deleted.'}`:k==='clone'?'Main checkout. Every PR folder is made from it, so it is never deleted.':DISK_KIND[k][0],can?(sel?'Click to unselect.':'Click to select.'):''].filter(Boolean).join('\n');
+  const why=t.small?`${t.project?`${t.name}: `:''}${t.small} ${t.project?'folders':'small folders'}, ${sizeText(t.bytes)}${paths.length?'. Click to select the ones that can go.':''}`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',diskGone(k)?`${o?DISK_WHY[o.state]||DISK_KIND[k][0]:DISK_KIND[k][0]}. ${o?.keep?`${o.keep}. Review before deleting.`:o?'Saved commits stay when this folder is deleted.':c.offers?'Kept because it may belong to an open PR, active work, or could not be verified.':'Checking whether it can be deleted.'}`:k==='clone'?'Main checkout. Every PR folder is made from it, so it is never deleted.':DISK_KIND[k][0],can?(sel?'Click to unselect.':'Click to select.'):''].filter(Boolean).join('\n');
   return `<div class="disk-tile is-${k}${can?' can-pick':''}${sel?' is-picked':''}${diskGone(k)&&c.offers&&!paths.length?' is-waiting':''}${w>15&&h>10?'':' is-small'}" ${can?`data-do="diskPick" data-paths="${esc(paths.join('\n'))}" role="button" tabindex="0"`:''} title="${esc(why)}" style="${diskPos(x,y,w,h)};--c:${DISK_KIND[k][1]}"><span class="disk-face">${w>15&&h>10?`<b>${esc(label)}</b><small>${esc(sizeText(t.bytes))}</small>`:''}</span>${sel&&w>8&&h>8?`<i class="disk-check">${icon('check')}</i>`:''}</div>`;};
  const boxes=breakdown?treemap(all.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p})=>{
   const head=`<span class="disk-group-head"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(sizeText(p.value))}</small></span>`;
@@ -420,25 +420,26 @@ function diskMap(){
   return `<div class="disk-group" style="${diskPos(x,y,w,h)}">${head}</div>${treemap(items,iw,ih).map(r=>folder(r.item,ix+r.x,iy+r.y,r.w,r.h)).join('')}`;
  }).join(''):'';
  const legend=`<ul class="disk-legend">${Object.entries(DISK_KIND).map(([,[l,col]])=>`<li style="--c:${col}"><i></i>${esc(l)}</li>`).join('')}</ul>`;
- const chosen=old.filter(o=>picked.has(o.path)),bytes=chosen.reduce((n,o)=>n+(o.bytes||0),0),lost=chosen.filter(o=>o.keep).length,all0=old.reduce((n,o)=>n+(o.bytes||0),0);
+ const chosen=old.filter(o=>picked.has(o.path)),bytes=chosen.reduce((n,o)=>n+(o.bytes||0),0),lost=chosen.filter(o=>o.keep).length;
  const safe=old.filter(o=>!o.keep),freeable=safe.reduce((n,o)=>n+(o.bytes||0),0);
  const totals={closed:0,leftover:0};
  for(const p of all)for(const t of p.trees){const k=kindOf(t);if(diskGone(k))totals[k]+=t.bytes;}
  const usageRows=[{label:'In use',value:Math.max(0,total-totals.closed-totals.leftover),color:'var(--sapphire)'},{label:'Closed PRs',value:totals.closed,color:'var(--topaz)'},{label:'Leftovers',value:totals.leftover,color:'var(--muted)'}].filter(r=>r.value>0);
  const usage=breakdownStrip({rows:usageRows,format:sizeText});
- const tabs=`<div class="disk-tabs" role="group" aria-label="Storage view"><button type="button" data-do="diskView" data-view="overview" aria-pressed="${!breakdown}">Overview</button><button type="button" data-do="diskView" data-view="breakdown" aria-pressed="${breakdown}">Breakdown</button></div>`;
- const waiting=all.reduce((n,p)=>n+p.trees.filter(t=>diskGone(kindOf(t))&&!offers.has(t.path)).length,0);
- const act=run?'':c.busy==='scan'||!c.offers?`<span class="hint">Checking which folders can go…</span>`
-  :old.length?`${chosen.length<old.length?`<button type="button" class="link-button" data-do="diskPickAll" data-on="1">Select all closed and leftover (${esc(sizeText(all0))})</button>`:''}${chosen.length?`<button type="button" class="link-button" data-do="diskPickAll">Clear</button>`:''}<button type="button" class="button primary danger" data-do="diskClean" ${chosen.length?'':'disabled'}>${icon('trash')}${!chosen.length?'Click folders to select them':c.confirming?`Confirm: delete ${plural(chosen.length,'folder')}`:`Delete ${plural(chosen.length,'folder')} · frees ${sizeText(bytes)}`}</button>`
+ const tabs=`<div class="disk-tabs" role="group" aria-label="Storage view">${[['overview','Overview'],['breakdown','Breakdown'],['cleanup','Cleanup']].map(([view,label])=>`<button type="button" data-do="diskView" data-view="${view}" aria-pressed="${view===(ui.diskView||'overview')}">${label}${view==='cleanup'&&old.length?` <span>${old.length}</span>`:''}</button>`).join('')}</div>`;
+ const act=run?'':c.error?'<button type="button" class="button ghost" data-do="cleanupScan">Check again</button>':c.busy==='scan'||!c.offers?`<span class="hint">Checking which folders can go…</span>`
+  :old.length?`${chosen.length<safe.length?`<button type="button" class="link-button" data-do="diskPickSafe">Select safe folders</button>`:''}${chosen.length?`<button type="button" class="link-button" data-do="diskPickAll">Clear</button>`:''}<button type="button" class="button primary danger" data-do="diskClean" ${chosen.length?'':'disabled'}>${icon('trash')}${!chosen.length?'Select folders to delete':c.confirming?`Confirm: delete ${plural(chosen.length,'folder')}`:`Delete ${plural(chosen.length,'folder')} · frees ${sizeText(bytes)}`}</button>`
   :'<span class="hint">No closed or leftover folders to delete.</span>';
- const summaryAct=run?'':c.busy==='scan'||!c.offers?'<span class="hint">Checking what can be freed…</span>':chosen.length?act:safe.length?`<button type="button" class="button primary" data-do="diskFree">${icon('trash')}${freeable?`Free up ${esc(sizeText(freeable))}`:`Clean up ${plural(safe.length,'folder')}`}</button>`:old.length?'<button type="button" class="button ghost" data-do="diskView" data-view="breakdown">Review folders</button>':'<span class="hint">No unused folders to clean up.</span>';
+ const summaryAct=run?'':c.error?act:c.busy==='scan'||!c.offers?'<span class="hint">Checking what can be freed…</span>':chosen.length?act:`${old.length?`<button type="button" class="button ghost" data-do="diskView" data-view="cleanup">Review ${plural(old.length,'folder')}</button>`:''}${safe.length?`<button type="button" class="button primary" data-do="diskFree">${icon('trash')}${freeable?`Free up ${esc(sizeText(freeable))}`:`Clean up ${plural(safe.length,'folder')}`}</button>`:''}`;
+ const cleanupList=`<div class="disk-cleanup"><div class="disk-cleanup-heading"><span class="hint">${c.busy?'Checking open PRs on GitHub…':c.checkedAt?`Open PRs checked ${relative(c.checkedAt)}`:'Check GitHub before deleting folders.'}</span><button type="button" class="link-button" data-do="cleanupScan" ${c.busy||run?'disabled':''}>Check again</button></div>${old.length?`<ul class="disk-cleanup-list">${old.map(o=>`<li><button type="button" class="disk-cleanup-row${picked.has(o.path)?' is-picked':''}" data-do="diskPick" data-paths="${esc(o.path)}" aria-pressed="${picked.has(o.path)}" ${run||c.busy?'disabled':''}><span class="disk-cleanup-check">${picked.has(o.path)?icon('check'):''}</span><span class="disk-cleanup-info"><strong>${esc(o.repo)} <span>/${esc(o.path.split('/').pop())}</span></strong><small class="${o.keep?'has-changes':''}">${esc(o.keep||`${DISK_WHY[o.state]||'No open PR'}. Saved commits stay.`)}</small></span><b>${esc(sizeText(o.bytes))}</b></button></li>`).join('')}</ul>`:!c.busy&&c.offers&&!c.error?'<p class="hint">No worktrees without an open PR are available to delete.</p>':''}</div>`;
  const progress=run?`<div class="disk-progress"><div class="disk-progress-bar"><i style="width:${Math.round(100*run.done/Math.max(1,run.total))}%"></i></div><span>${run.done<run.total?`Deleting ${esc(run.current||'')} · ${run.done} of ${run.total}`:`Deleted ${plural(run.done-run.failed.length,'folder')}`} · ${esc(sizeText(run.freed))} freed${run.failed.length?` · ${plural(run.failed.length,'folder')} could not be deleted`:''}</span></div>`:'';
- const note=run?'':c.confirming?`Branches stay.${lost?` ${plural(lost,'selected folder has','selected folders have')} uncommitted changes or commits that are not pushed, and those are lost.`:''} Click again to delete.`
-  :c.offers&&waiting?`${plural(waiting,'folder was','folders were')} changed in the last two hours while an agent works in ${waiting===1?'its':'their'} project, so ${waiting===1?'it is':'they are'} kept for now.`:'';
+ const note=run?'':c.confirming?`Branches and saved commits stay.${lost?` ${plural(lost,'selected folder has','selected folders have')} local changes that will be deleted.`:''} Click again to delete.`
+  :c.error?`Cleanup check failed: ${c.error}`:c.errors?.length?`${plural(c.errors.length,'folder could','folders could')} not be checked on GitHub and ${c.errors.length===1?'was':'were'} kept. Check again to retry.`:'';
+ const available=c.error?'Cleanup unavailable':!c.offers?'':freeable?`${sizeText(freeable)} ready to free`:old.length?'Local changes need review':c.errors?.length?'Some folders could not be checked':'No unused worktrees found';
  return `<div class="disk-wrap">${fxCard({title:'Project storage',cls:'is-wide',
   head:`${fxNum(total/2**30,{dp:1,suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" aria-label="Measure storage again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
   caption:`Across ${plural(all.length,'project')} · ${diskWhen(d)}`,
-  chart:`${tabs}${breakdown?`<div class="disk-map">${boxes}</div>`:`<div class="disk-summary" style="${usageRows.map((r,i)=>`--pc-${i+1}:${r.color}`).join(';')}">${usage}</div>`}<div class="disk-foot">${breakdown?legend:`<span class="hint">${c.offers?`${freeable?`${esc(sizeText(freeable))} can be freed`:'No space ready to free'}${cache?` · ${esc(sizeText(cache))} in build output and caches`:''}`:''}</span>`}<div class="row-actions disk-actions">${breakdown?act:summaryAct}</div></div>${progress}${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
+  chart:`${tabs}${cleanup?cleanupList:breakdown?`<div class="disk-map">${boxes}</div>`:`<div class="disk-summary" style="${usageRows.map((r,i)=>`--pc-${i+1}:${r.color}`).join(';')}">${usage}</div>`}<div class="disk-foot">${breakdown?legend:`<span class="hint">${esc(available)}${!cleanup&&cache&&c.offers?` · ${esc(sizeText(cache))} in build output and caches`:''}</span>`}<div class="row-actions disk-actions">${breakdown||cleanup?act:summaryAct}</div></div>${progress}${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
 }
 // Drops deleted folders from the last measurement so the map matches what is on disk.
 function diskForget(paths){
@@ -705,7 +706,7 @@ app.addEventListener('scroll',event=>{
   if(pane.scrollTop>0)scrolledPanes.add(pane);else scrolledPanes.delete(pane);
  }
 },true);
-function render(){withRenderReads(drawPage);}
+function render(){withRunDetails('page',()=>withRenderReads(drawPage));}
 function drawPage(){
  if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
  const scrolled=[...scrolledPanes].filter(e=>app.contains(e)&&e.scrollTop>0).map(e=>[scrollPath(e),e.scrollTop]);
@@ -1939,8 +1940,10 @@ function reviewMissed(x,body){
  return `<div class="review-missed"><p><strong>Not in the comment yet (${missed.length}).</strong> The review raised these earlier; add any the author can act on.</p><ul>${missed.map(c=>`<li><b>${esc(c.station)}: ${esc(c.name)}</b>${c.detail?` ${esc(c.detail)}`:''}</li>`).join('')}</ul></div>`;
 }
 const runDownloads=run=>`<span class="run-downloads">${contextButton(run)}<a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/report.txt" download title="The agent report as a text file">${icon('download')}Report .txt</a><a class="button ghost small" href="/api/runs/${encodeURIComponent(run.id)}/log.txt" download title="Every message, command and output the agent produced, as a text file">${icon('download')}Full log .txt</a></span>`;
-function runResult(run,report=runReport(run),scoped=false){
+function runResult(run,report,scoped=false){
+ run=detailedRun(run);report??=runReport(run);
  if(run.status==='running')return runLiveLine(run);
+ if(run.detailsFile)return `<p class="hint">${run.detailError?'Could not load the saved report. Refresh to retry.':'Loading saved report…'}</p>${runDownloads(run)}`;
  const explain=runAction(run)==='explain';
  if(report)return `<section class="run-result"><div class="run-result-head"><h4>${explain?'What this PR does':'Agent report'}</h4>${runDownloads(run)}</div><div class="markdown">${markdown(report.replace(/^\s*https:\/\/github\.com\/\S+\/pull\/\d+[ \t]*\n/,''))}</div></section>`;
  const missing=scoped&&runReport(run)?'The report does not mention this PR.':run.status==='completed'?`The agent finished without writing ${explain?'an explanation':'a report'}.`:`The agent stopped before writing ${explain?'an explanation':'a report'}.`;
@@ -1948,6 +1951,32 @@ function runResult(run,report=runReport(run),scoped=false){
 }
 /* A finished run's state keeps each command's first line; opening its output reads the full progress once. */
 const fullProgress=new Map();
+const runDetails=new Map(),runDetailViews={page:new Set(),modal:new Set()};
+let runDetailReads=null;
+function trimRunDetails(){
+ for(const [id,body] of runDetails){if(runDetails.size<=20)break;if(body&&!runDetailViews.page.has(id)&&!runDetailViews.modal.has(id))runDetails.delete(id);}
+}
+// Keep displayed bodies while bounding the history left behind by navigation and collapsed rows.
+function withRunDetails(view,draw){
+ const previous=runDetailReads,used=new Set();runDetailReads=used;
+ try{return draw();}finally{runDetailReads=previous;runDetailViews[view]=used;trimRunDetails();}
+}
+function detailedRun(run){
+ if(!run?.detailsFile)return run;
+ runDetailReads?.add(run.id);
+ let hit=runDetails.get(run.id);
+ if(hit&&hit.detailsVersion!==run.detailsVersion){runDetails.delete(run.id);hit=null;}
+ if(hit?.error)return {...run,detailError:hit.error};
+ if(hit){runDetails.delete(run.id);runDetails.set(run.id,hit);return {...run,...hit,detailsFile:false};}
+ if(!runDetails.has(run.id)){
+  runDetails.set(run.id,null);
+  api(`/api/runs/${encodeURIComponent(run.id)}/details`).then(body=>{
+   runDetails.set(run.id,body);trimRunDetails();
+   renderSoon();refreshModal();
+  },e=>{runDetails.set(run.id,{error:e.message,detailsVersion:run.detailsVersion});renderSoon();refreshModal();});
+ }
+ return run;
+}
 function loadFullProgress(id){
  if(fullProgress.has(id))return;
  fullProgress.set(id,null);
@@ -1962,7 +1991,7 @@ const clockTime=at=>new Date(at).toLocaleTimeString('en-US',{hour:'2-digit',minu
 function agentLogEntry(run,entry,key,{clock=true}={}){
  const log=fullEntry(run,entry),waiting=log.slim;
  const text=tightLog(log.text),lines=text.split('\n'),time=`<time datetime="${esc(log.at||'')}"${clock?` title="${esc(exactTime(log.at))}"`:''}>${esc(clock?clockTime(log.at):exactTime(log.at))}</time>`;
- if(!isCommandEntry(run,log)||!waiting&&lines.length<=6&&text.length<=600)return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
+ if(!waiting&&(!isCommandEntry(run,log)||lines.length<=6&&text.length<=600))return `<div class="log-entry">${time}<pre>${esc(text)}</pre></div>`;
  const head=lines[0].length>200?lines[0].slice(0,200)+'...':lines[0];
  const open=isOpen(key);if(open&&waiting)loadFullProgress(run.id);
  return `<div class="log-entry is-command">${time}<pre>${esc(head)}</pre><details class="log-more" data-key="${esc(key)}" ${waiting?`data-full-run="${esc(run.id)}"`:''} ${open?'open':''}><summary>Show full output${waiting?'':` (${lines.length} ${lines.length===1?'line':'lines'})`}</summary><pre>${waiting?'Loading the full output…':esc(text)}</pre></details></div>`;
@@ -2116,6 +2145,7 @@ function blockCallout(run){
  return `<div class="callout topaz run-blocked" role="status">${icon('alert')}<div><strong>${b.access?'GitHub access needed':'Blocked · nothing pushed'}</strong><p>${esc(b.reason||'The agent reported every selected PR as blocked.')}</p>${b.access?'<p>The agent stopped instead of switching access methods. Authorize the NVIDIA organization’s single sign-on for the GitHub connection the agent used (Codex’s GitHub connector, or Configure SSO on your gh token), then retry.</p>':''}</div></div>`;
 }
 function runBody(run){
+ run=detailedRun(run);
  const running=run.status==='running';
  return `${journeyStrip(run)}
  <div class="run-meta"><code>${esc(run.command||runTitle(run))}</code><span>Started ${esc(exactTime(run.startedAt))}</span>${run.finishedAt?`<span>Took ${duration(run.startedAt,run.finishedAt)}</span>`:running?`<span>Running for ${duration(run.startedAt)}</span>`:''}${run.lastActivityAt&&running?`<span>Last activity ${relative(run.lastActivityAt)}</span>`:''}${run.permissions?`<span>${run.permissions.publish?'Push allowed':'Local only'}${run.permissions.merge?' · landing allowed':''}${run.permissions.markReady?' · may mark drafts ready':''}${run.permissions.fullAccess?' · full access':''}</span>`:''}${runAgentLabel(run)?`<span>${esc(runAgentLabel(run))}</span>`:''}</div>
@@ -2633,6 +2663,7 @@ function issueStage(p,url){
  return v?.status==='ready'?['Researched · good to launch','green']:v?.status==='blocked'?[`Researched · ${failedGate(v,p.repo)||triageReasonLabel(v.reason)}`,'muted']:['Researched','muted'];
 }
 function issueRunDetails(run,p){
+ run=detailedRun(run);
  const running=run.status==='running',out=run.output||'',live=running&&run.issueTask==='discover'&&!run.issueShortlist;
  const own=run.issueShortlist?.issues||(live?[...liveIssues(out,p.repo),...skippedEntries(run.issuePool?.skipped,p.repo)]:[]),ownUrls=new Set(own.map(i=>i.url));
  const chain=new Set(run.triageChain||[]),carried=state.runs.filter(r=>chain.has(r.id)).flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&!ownUrls.has(i.url)&&ownUrls.add(i.url)).map(i=>({...i,carried:true}));
@@ -3236,6 +3267,7 @@ function reviewReadiness(x){
  return `<div class="review-policy review-readiness"><p class="review-policy-head">Readiness: has all Advisor feedback been addressed, and have the recommended E2E tests run and passed on this head?</p><ul>${adv}${e2e}</ul></div>`;
 }
 function reviewRunDetails(run,number){
+ run=detailedRun(run);
  const res=run.reviewResults,running=run.status==='running',out=run.output||'';
  const row=x=>{const rec=reviewRec(x),key=`rc-${run.id}-${x.number}`;
   const act=x.posted?`<p class="review-posted">${icon('check')}${x.posted.event==='APPROVE'?'Approved':'Commented'} on GitHub ${esc(relative(x.posted.at))} · <a href="${esc(x.posted.url)}" target="_blank" rel="noopener noreferrer">View review</a></p>`:'';
@@ -3482,7 +3514,7 @@ async function loadHistory(force=false){
 function prDetail(id){
  const draw=()=>{
   const pr=state.prs.find(p=>p.id===id);if(!pr)return '<p>This PR is no longer available.</p>';
-  const p=projectOf(pr),st=currentPRStatus(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id),reviews=reviewActivity(pr),checks=projectChecks(pr),live=(r=>r?.status==='running'?r:null)(prRun(pr));
+  const p=projectOf(pr),st=currentPRStatus(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id).map(detailedRun),reviews=reviewActivity(pr),checks=projectChecks(pr),live=(r=>r?.status==='running'?r:null)(prRun(pr));
   const e=evidenceCache.get(id);
   return `<header class="drawer-head">${p?projectLogo(p,'md'):''}<div><small>${esc(p?.name||pr.repo)} · #${pr.number}</small><h2 id="dialog-title">${esc(pr.title)}</h2><div class="drawer-meta">${badge(pr.acceptance?'Credited upstream':st.label,pr.acceptance?'green':st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}<code>${esc(pr.headRefOid?.slice(0,7)||'')}</code><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a></div></div></header>
   <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Warp Speed suggest and run work on this PR again':'Another agent owns this PR: Warp Speed shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>  ${live?runInstruments(live):''}
@@ -7552,7 +7584,7 @@ function refreshModal(){
  if(!modal.open||!modalRender)return;
  const body=modal.querySelector('.modal-body'),top=body?.scrollTop||0;
  const focus=body?.contains(document.activeElement)&&document.activeElement.id,{selectionStart:from,selectionEnd:to}=focus?document.activeElement:{};
- if(body){body.innerHTML=modalRender();body.scrollTop=top;}
+ if(body){body.innerHTML=withRunDetails('modal',modalRender);body.scrollTop=top;}
  const back=focus&&document.getElementById(focus);
  if(back){back.focus();if(from!=null)try{back.setSelectionRange(from,to);}catch{}}
 }
@@ -7560,7 +7592,7 @@ function openOnboarding(){
  openModal(onboardingDialog(),{kind:'wide onboarding-dialog',label:'onboarding-title',render:onboardingDialog});
  document.getElementById('onboarding-repository')?.focus();
 }
-modal.addEventListener('close',()=>{modalRender=null;});
+modal.addEventListener('close',()=>{modalRender=null;runDetailViews.modal.clear();trimRunDetails();});
 modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
 
 const cursorFileURL=path=>'cursor://file'+String(path).split('/').map(encodeURIComponent).join('/');
@@ -8174,20 +8206,21 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    toast(failed.length?`Moved ${plural(done,'folder')}. ${plural(failed.length,'folder')} could not move: ${failed[0].error}`:`Moved ${plural(done,'folder')}. Every project now lives in its own folder.`,failed.length?'error':'');}
   catch(e){ui.tidy={...t,busy:false,confirming:false};toast(e.message,'error');}
   render();},
- cleanupScan:async(_,{pickNone=false}={})=>{ui.cleanup={...ui.cleanup,busy:'scan'};render();
-  try{const r=await api('/api/cleanup');ui.cleanup={...r,picked:new Set(pickNone?[]:r.offers.filter(o=>!o.keep).map(o=>o.path))};diskAsked=Date.now();askDisk();}
-  catch(e){ui.cleanup={...ui.cleanup,busy:null};toast(e.message,'error');}
+ cleanupScan:async(_,{pickNone=false}={})=>{if(ui.cleanup?.run||ui.cleanup?.busy)return;ui.cleanup={...ui.cleanup,busy:'scan',error:null};render();
+  try{const r=await api('/api/cleanup');if(!r.checkedAt)throw new Error('Server update pending. Cleanup becomes available after active runs finish.');ui.cleanup={...r,picked:new Set(pickNone?[]:r.offers.filter(o=>!o.keep).map(o=>o.path))};diskAsked=Date.now();askDisk();}
+  catch(e){ui.cleanup={...ui.cleanup,busy:null,error:e.message,offers:[],picked:new Set(),checkedAt:null};toast(e.message,'error');}
   render();},
- diskView:t=>{ui.diskView=t.dataset.view==='breakdown'?'breakdown':'overview';render();document.querySelector(`.disk-tabs [data-view="${ui.diskView}"]`)?.focus({preventScroll:true});},
+ diskView:t=>{ui.diskView=['breakdown','cleanup'].includes(t.dataset.view)?t.dataset.view:'overview';render();document.querySelector(`.disk-tabs [data-view="${ui.diskView}"]`)?.focus({preventScroll:true});},
  diskFree:()=>{const c=ui.cleanup;if(!c?.offers||c.run)return;ui.cleanup={...c,picked:new Set(c.offers.filter(o=>!o.keep).map(o=>o.path)),confirming:false};actions.diskClean();},
- diskRefresh:()=>{ui.disk={...ui.disk,busy:true};render();askDisk(true);},
+ diskRefresh:()=>{ui.disk={...ui.disk,busy:true};render();askDisk(true);actions.cleanupScan(null,{pickNone:true});},
+ diskPickSafe:()=>{const c=ui.cleanup;if(!c?.offers||c.run)return;ui.cleanup={...c,picked:new Set(c.offers.filter(o=>!o.keep).map(o=>o.path)),confirming:false};render();},
  diskPick:t=>{const c=ui.cleanup;if(!c?.offers||c.run)return;const paths=t.dataset.paths.split('\n'),p=new Set(c.picked),on=paths.every(x=>p.has(x));for(const x of paths)on?p.delete(x):p.add(x);ui.cleanup={...c,picked:p,confirming:false};render();},
  diskPickAll:t=>{const c=ui.cleanup;if(!c?.offers||c.run)return;ui.cleanup={...c,picked:new Set(t.dataset.on?c.offers.map(o=>o.path):[]),confirming:false};render();},
  diskClean:async()=>{const c=ui.cleanup;if(!c?.offers||c.run)return;const queue=c.offers.filter(o=>c.picked.has(o.path));if(!queue.length)return;
   if(!c.confirming){ui.cleanup={...c,confirming:true};render();return;}
   const run={total:queue.length,done:0,freed:0,failed:[],current:''};ui.cleanup={...c,confirming:false,run};render();
   for(const o of queue){run.current=o.number?`#${o.number}`:o.title;render();
-   try{const r=await api('/api/cleanup',{paths:[o.path]});run.freed+=r.freed;run.failed.push(...r.failed);diskForget(r.removed.map(x=>x.path));
+   try{const r=await api('/api/cleanup',{paths:[o.path],discardChanges:!!o.keep});run.freed+=r.freed;run.failed.push(...r.failed);diskForget(r.removed.map(x=>x.path));
     const p=new Set(ui.cleanup.picked);p.delete(o.path);ui.cleanup={...ui.cleanup,offers:r.offers,picked:p,run};}
    catch(e){run.failed.push({path:o.path,error:e.message});}
    run.done++;render();}
@@ -8196,7 +8229,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  cleanupRun:async()=>{const c=ui.cleanup,paths=c.offers.filter(o=>c.picked.has(o.path)).map(o=>o.path);
   if(!c.confirming){ui.cleanup={...c,confirming:true};render();return;}
   ui.cleanup={...c,busy:'run',confirming:false};render();
-  try{const r=await api('/api/cleanup',{paths});ui.cleanup={...c,busy:null,confirming:false,offers:r.offers,picked:new Set([...c.picked].filter(p=>r.offers.some(o=>o.path===p)))};diskForget(r.removed.map(x=>x.path));
+  try{const r=await api('/api/cleanup',{paths,discardChanges:c.offers.some(o=>paths.includes(o.path)&&o.keep)});ui.cleanup={...c,busy:null,confirming:false,offers:r.offers,picked:new Set([...c.picked].filter(p=>r.offers.some(o=>o.path===p)))};diskForget(r.removed.map(x=>x.path));
    toast(r.failed.length?`Deleted ${plural(r.removed.length,'worktree')} (${sizeText(r.freed)}). ${plural(r.failed.length,'worktree')} could not be deleted: ${r.failed[0].error}`:`Deleted ${plural(r.removed.length,'worktree')} and freed ${sizeText(r.freed)}.`,r.failed.length?'error':'');}
   catch(e){ui.cleanup={...c,busy:null,confirming:false};toast(e.message,'error');}
   render();},

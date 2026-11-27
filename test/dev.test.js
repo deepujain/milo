@@ -68,6 +68,42 @@ test('supervisor restarts a crashed server on the next change without a busy che
  await s.stop();assert.deepEqual(spawned[1].signals,['SIGTERM']);
 });
 
+test('supervisor recovers SIGKILL without a file change and never asks the dead child if it is busy',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];let checks=0;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>{checks++;return {busy:true,runs:1};},log:m=>logs.push(m),...opts,crashDelayMs:10});
+ s.start();spawned[0].emit('exit',null,'SIGKILL');
+ assert.ok(await until(()=>spawned.length===2));assert.equal(checks,0);
+ assert.match(logs[0],/SIGKILL.*Recovering/);assert.deepEqual(spawned[0].signals,[]);
+ await s.stop();await sleep(30);assert.equal(spawned.length,2,'stopping does not restart the service');
+});
+
+test('supervisor bounds a crash loop and accepts a corrected file after the limit',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];
+ const s=createSupervisor({spawnServer,checkBusy:async()=>({busy:false}),log:m=>logs.push(m),...opts,crashDelayMs:5,crashLimit:2});
+ s.start();
+ for(let i=0;i<3;i++){spawned[i].emit('exit',1,null);if(i<2)assert.ok(await until(()=>spawned.length===i+2));}
+ await sleep(50);assert.equal(spawned.length,3);assert.match(logs.at(-1),/Stopped after 2 automatic recovery attempts/);
+ s.change('server.js');assert.ok(await until(()=>spawned.length===4));await s.stop();
+});
+
+test('manual stop cancels a queued crash recovery',async()=>{
+ const {spawned,spawnServer}=fakeServer();
+ const s=createSupervisor({spawnServer,checkBusy:async()=>({busy:false}),log:()=>{},...opts,crashDelayMs:40});
+ s.start();spawned[0].emit('exit',null,'SIGABRT');await s.stop();await sleep(70);assert.equal(spawned.length,1);
+});
+
+test('a real SIGKILL restarts the child without a source change',async()=>{
+ const children=[];
+ const s=createSupervisor({spawnServer:()=>{
+  const child=spawn(process.execPath,['-e',"console.log('ready');setInterval(()=>{},1000)"],{stdio:['ignore','pipe','pipe']});
+  child.stdout.on('data',d=>{if(String(d).includes('ready'))child.ready=true;});children.push(child);return child;
+ },checkBusy:async()=>{throw new Error('a dead server has no busy state');},log:()=>{},...opts,crashDelayMs:10});
+ try{
+  s.start();assert.ok(await until(()=>children[0]?.ready,3000));children[0].kill('SIGKILL');
+  assert.ok(await until(()=>children[1]?.ready,3000));assert.notEqual(children[0].pid,children[1].pid);assert.equal(children[0].signalCode,'SIGKILL');
+ }finally{await s.stop();}
+});
+
 test('dev file filters ignore state, tests, dependencies and editor temp files',()=>{
  for(const f of ['.warpspeed/state.json','test/dev.test.js','node_modules/x/index.js','lib/.store.js.swp','lib/store.js~','lib/4913','lib/.#store.js','public/styles.css.tmp'])assert.ok(ignoredPath(f),f);
  assert.ok(serverFile('server.js'));assert.ok(serverFile('lib/store.js'));assert.ok(serverFile('public/run-progress.js',['public/run-progress.js']));

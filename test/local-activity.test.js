@@ -8,6 +8,7 @@ import {basename,join} from 'node:path';
 import {promisify} from 'node:util';
 import {parseWorktrees,parseShortstat,localActivity,worktreeActivity,prWorktree} from '../lib/local-activity.js';
 import {baseRemote,ownFork,verifySavedCandidate} from '../lib/push-target.js';
+import {prCheckouts} from '../lib/checkouts.js';
 import {publicationHookBlocker,savedRepairCommit} from '../public/live-journey.js';
 import {savedPublicationDecision} from '../lib/goal.js';
 
@@ -99,7 +100,7 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  const run={permissions:{publish:true},goal:{round:1,rounds:[]},prNext:{7:{outcome:'local',reason:`Signed commit ${commit} awaits independent review.`}}};
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const publishSource=source.slice(source.indexOf('async function publishSaved'),source.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('exec','parseWorktrees','prWorktree','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead',`${publishSource}\nreturn publishSaved;`)(exec,parseWorktrees,prWorktree,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main'});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head);
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','prWorktree','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead',`${publishSource}\nreturn publishSaved;`)(prCheckouts,()=>root,()=>root,exec,parseWorktrees,prWorktree,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main'});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head);
  const before=calls.length;
  assert.deepEqual(await publish(run,pr,[checkout]),{publication:{commit,path:candidate}});
  const local=await localActivity({prs:[pr],checkoutFor:async()=>checkout,exec});
