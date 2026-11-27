@@ -165,7 +165,7 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(app,/noVisibleChange\(pr,t\)\)return \[\{\.\.\.plainLane\('q-testing','Testing','camera','skip','no visible change'/,'a CI or test-only PR is not shown as a failed test');
   assert.match(app,/const main=a\.kind==='testing'\?testBtn:/);
   assert.match(app,/data-do="openTesting" data-id="\$\{id\}">\$\{icon\('file'\)\}<span>View test result<\/span>/,'the action bar opens a saved test result next to Test again');
-  assert.match(app,/function livePick\(e,on,attrs\)\{const s=prReady\(e\.pr\)&&!e\.frame\.roundBox\?'Passed':chipStatus/,'a ready PR chip says Passed, not the station it stopped at');
+  assert.match(app,/function livePick\(e,on,attrs\)\{const s=isReadyNow\(e\.pr\)&&!e\.frame\.roundBox\?'Passed':chipStatus/,'the chip uses current handoff readiness, including human-owned holds');
   assert.match(app,/key=f=>f\.name\.replace\(\/-\(before\|after\)\(\?=\[-\.\]\)\/,''\)/,'the Testing window pairs each before picture with its after picture');
   assert.match(app,/<b class="testing-side">Before <small>merge base<\/small><\/b><b class="testing-side">After <small>this PR<\/small><\/b>\$\{rows\.map\(r=>fig\(r\.before\)\+fig\(r\.after\)\)/,'side by side, each side named once');
   assert.match(app,/const sideRun=r=>Boolean\(r\.readOnly\)\|\|\['testing','evidence'\]\.includes\(r\.intent\)/);

@@ -45,7 +45,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
-import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,reconcileMonitorLooks,sameKey,lookCap,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl} from './lib/launch-handoff.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
@@ -2042,7 +2042,7 @@ async function mergedCheckout(d,head,base,remote){
 }
 // A separate read-only agent turn in the repair worktree; the findings it reports, or null when it gave none.
 async function reviewLocally({run,worker,dir,prompt,stopped}){
- const last=await readOnlyTurn({run,worker,dir,prompt,stopped});return last==null?null:parseLocalReview(last);
+ const last=await readOnlyTurn({run,worker,dir,prompt,stopped,localOnly:true});return last==null?null:parseLocalReview(last);
 }
 // One read-only agent turn apart from the run's conversation; its last message, or null when it could not run.
 /* Once per head, a read-only turn writes why the E2E that covered a PR tests its fix. Returns true while it is writing. */
@@ -2069,12 +2069,12 @@ function explainTesting(pr,problem){
  })();
  return true;
 }
-async function readOnlyTurn({run,worker,dir,prompt,stopped}){
+async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
  quotaAssertRun({...run,agent:worker.agent});
  try{
   const scope=store.state.projects.filter(p=>run.projectIds?.length?run.projectIds.includes(p.id):!p.branchOf&&(run.scope||[]).includes(p.repo));
   prompt+=queueSettingsText(scope);
-  const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true});
+  const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true,localOnly});
   run.agent=worker.agent;run.model=worker.model;
   appendRunLog(dataDir,run.id,'prompt',prompt);
   return await readAgentReply({binary:runtime.binary,args:cmd.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onEvent:(m,child)=>countTurn(run,worker,m,child)});
@@ -3898,6 +3898,7 @@ async function restoreTurns() {
 setTimeout(() => { void restoreTurns(); }, 5000).unref();
 async function carryOnGoals() {
   if (shuttingDown) return;
+  const diagnosePublication=run=>{if(!run.publicationNeedsDiagnosis){run.publicationNeedsDiagnosis=true;store.save();}};
   // A Goal that stopped on work in other PRs, named in its reason, continues once they land.
   const waitedOn=(last,pr,hold=null)=>{
     const end=last?.goal?.end,wait=hold||end;
@@ -3918,7 +3919,7 @@ async function carryOnGoals() {
       const key=prerequisiteSignature(pr,prepared);
       // Recovery is a separate publication operation, never an extra retry of unchanged CI.
       // Reserve it only after admission succeeds; a crash resumes the accepted run through resumeGoal.
-      if(mine.some(r=>r.prerequisiteRecovery?.key===key||r.goal?.rounds?.some(t=>t.signature===key&&!t.interrupted)))continue;
+      if(mine.some(r=>r.prerequisiteRecovery?.key===key||r.goal?.rounds?.some(t=>t.signature===key&&!t.interrupted))){diagnosePublication(last);continue;}
       if(store.state.runs.some(r=>active(r)&&r.scope?.includes(pr.repo)&&r.prerequisiteRecovery?.commit===prepared.commit))continue;
       if(!await maintainerRole(pr.repo))continue;
       try{
@@ -3939,7 +3940,7 @@ async function carryOnGoals() {
     const verifySaved=candidate&&publicationEnd===candidate&&!repairSaved&&!hookSaved&&legacyPublicationVerification(end);
     const recovery=candidate&&`${verifySaved?`${verifySaved}:`:repairSaved?'review:':hookSaved==='validation-setup'?'hook:validation-setup:':hookSaved==='git-config-probe'?'hook:git-config-probe-v1:':hookSaved?'hook:':''}${pr.headRefOid}:${candidate}`;
     const atSaved=!publicationHold&&recovery&&(!publicationEnd||repairSaved||hookSaved||verifySaved)&&!mine.some(r=>r.savedRepairRecovery===recovery);
-    if(!atSaved&&!publicationHold&&(candidate||publicationEnd))continue;
+    if(!atSaved&&!publicationHold&&(candidate||publicationEnd)){diagnosePublication(last);continue;}
     // Give a previously blocked host publication one attempt using the supported hook environment, even if earlier runs used the repair allowance.
     const hostBlocked=r=>r.goal?.end?.head===pr.headRefOid&&[r.goal.end.reason,r.prNext?.[pr.number]?.reason].some(hostPublicationBlocked);
     const atHost=!candidate&&!publicationEnd&&last?.status!=='stopped'&&last?.goal?.end?.kind==='blocked'&&last.goal.end.head===pr.headRefOid&&last.permissions?.publish&&
@@ -4172,13 +4173,14 @@ async function monitorTick({only=null,retry=false}={}){
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
       const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
+      delete e.retryAt;
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
       if(devDraining())break;
       try{await diskAdmission.check(diskSpec({command:'goal',scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));delete e.diskHold;}
       catch(err){if(!err.diskHold)throw err;e.diskHold=err.message;e.state='held';e.reason=err.message;continue;}
-      if(!only){const cap=lookCap(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap;continue;}}
+      if(!only){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
       const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       e.diagnosing=true;store.save();broadcast();
@@ -4220,7 +4222,7 @@ async function monitorTick({only=null,retry=false}={}){
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,direction:`Warp Speed's Shepherd found this PR stalled (${cls.reason}) and diagnosed the next step: ${d.direction}`});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,direction:d.direction});
         delete e.waitKey;delete e.diskHold;
         if(room?.left)run.budgetUsd=room.left;
         run.monitorNudge=diag.id;run.carriedFrom=last?.id;nudged++;diag.startedRun=run.id;
@@ -4300,7 +4302,7 @@ async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
 // Older versions kept a wait token even after accepting a Repair. Clear those tokens on restart as well as each tick.
 {let changed=false;for(const e of Object.values(store.state.monitor?.prs||{}))if(e.waitKey&&e.diagnosis?.action!=='wait'){delete e.waitKey;if(e.state==='waiting'){e.state='stalled';e.reason=e.diagnosis?.why||e.reason;delete e.owner;}changed=true;}if(changed)store.save();}
 for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')Object.assign(r,{status:'interrupted',error:'Local service stopped.',finishedAt:r.finishedAt||new Date().toISOString()});
-{let changed=false;for(const [id,e] of Object.entries(store.state.monitor?.prs||{})){const looks=reconcileMonitorLooks(e,store.state.runs.filter(r=>r.kind==='nudge'&&(r.prIds||[]).includes(id)));if(looks.length!==(e.looks||[]).length){e.looks=looks;delete e.hold;changed=true;}}if(changed)store.save();}
+{let changed=false;for(const [id,e] of Object.entries(store.state.monitor?.prs||{})){if(e.diagnosing){delete e.diagnosing;changed=true;}const looks=reconcileMonitorLooks(e,store.state.runs.filter(r=>r.kind==='nudge'&&(r.prIds||[]).includes(id)));if(looks.length!==(e.looks||[]).length){e.looks=looks;delete e.hold;delete e.retryAt;changed=true;}}if(store.state.monitor?.checking){delete store.state.monitor.checking;changed=true;}if(changed)store.save();}
 setInterval(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},MONITOR_EVERY_MS).unref();
 setTimeout(()=>{void monitorTick().catch(err=>console.error('Shepherd:',err.message));},90000).unref();
 /* Issues the account asked to take. One search an hour finds the asks; each waiting one is read every half hour. An

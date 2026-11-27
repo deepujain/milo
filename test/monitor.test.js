@@ -308,7 +308,7 @@ test('a mergeable state GitHub is still computing does not undo a wait, and Shep
   assert.equal(sameKey('h||MERGEABLE|1||blocked|t','g||MERGEABLE|1||blocked|t'),false);
   assert.equal(sameKey(undefined,'h'),false);
   const now=Date.parse('2026-11-17T04:00:00Z'),looks=Array.from({length:LOOKS_PER_HEAD_DAY},(_,i)=>({head:'h',at:new Date(now-i*600000).toISOString()}));
-  assert.match(lookCap({looks},'h',now),/4 times today/);
+  assert.match(lookCap({looks},'h',now),/4 times in 24 hours/);
   assert.equal(lookCap({looks},'g',now),'');
   assert.equal(lookCap({looks:looks.map(l=>({...l,at:'2026-11-15T00:00:00Z'}))},'h',now),'');
   const keyed=looks.map(l=>({...l,key:'h|APPROVED|MERGEABLE'}));

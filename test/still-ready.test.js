@@ -4,9 +4,13 @@ import {readFileSync} from 'node:fs';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
-test('the Ready for review box counts only PRs still open, out of draft and not stalled',()=>{
- assert.match(app,/const stillReady=p=>p\.state==='OPEN'&&!p\.isDraft&&state\.monitor\?\.prs\?\.\[p\.id\]\?\.state!=='stalled';/);
- assert.match(app,/const isReadyNow=p=>!p\.isDraft&&READY_LABELS\.has\(nextAction\(p\)\.label\)&&stillReady\(p\);/);
+test('the Ready for review box excludes closed, draft, stalled and held PRs',()=>{
+ const state={monitor:{prs:{p:{state:'waiting'}}}};
+ const ready=new Function('state',app.match(/const stillReady=p=>[^\n]*/)[0]+';return stillReady;')(state);
+ const pr={id:'p',state:'OPEN',isDraft:false};
+ assert.equal(ready(pr),true);
+ for(const status of ['stalled','held','needs-you']){state.monitor.prs.p.state=status;assert.equal(ready(pr),false);}
+ state.monitor.prs.p.state='waiting';assert.equal(ready({...pr,isDraft:true}),false);assert.equal(ready({...pr,state:'MERGED'}),false);
 });
 
 test('a failure the Goal traced to the base branch reads as failing there too, in amber, not red',()=>{

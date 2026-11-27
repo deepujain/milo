@@ -2,6 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
+test('local pre-push reviewers keep connector tools and network out of the local review boundary',()=>{
+ const local=agentCommand({readOnly:true,localOnly:true,cwd:'/w',prompt:'Review the local candidate.'});
+ assert.ok(local.args.includes('apps._default.enabled=false'));
+ assert.equal(local.args.filter(a=>a.startsWith('permissions.warpspeed-read.network.enabled=')).at(-1),'permissions.warpspeed-read.network.enabled=false');
+ const online=agentCommand({readOnly:true,cwd:'/w',prompt:'Read GitHub with gh.'});
+ assert.ok(!online.args.includes('apps._default.enabled=false'));
+ assert.ok(online.args.includes('permissions.warpspeed-read.network.enabled=true'));
+});
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
  assert.ok(cursorWriteBlocked('disabled the Run Everything option'));

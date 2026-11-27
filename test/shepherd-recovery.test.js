@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import * as monitor from '../lib/monitor.js';
+import {preparedPrerequisite,savedRepairCommit,publicationHookBlocker} from '../public/live-journey.js';
+import {prerequisiteSignature,legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold} from '../lib/goal.js';
+import {nextAction,agentStateKey} from '../public/pr-status.js';
+
+const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const head='a'.repeat(40),commit='b'.repeat(40);
+const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:head,isDraft:false,statusCheckRollup:[]};
+const completed={id:'old',kind:'command',action:'goal',status:'completed',prIds:['p'],scope:['o/r'],permissions:{publish:true,merge:false},goal:{end:{kind:'blocked',head},rounds:[]}};
+
+function carry(state){
+ const calls=[];
+ const context={store:{state,save(){}},shuttingDown:false,preparedPrerequisite,prerequisiteSignature,savedRepairCommit,publicationHookBlocker,
+  legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,maintainerRole:async()=>'maintain',
+  SANDBOX_BLOCK:/sandbox/,CARRY_DAY:864e5,CARRY_MAX:3,
+  startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {id:'new'};},broadcast(){},event(){}};
+ vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals()'),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ return {calls,invoke:context.invoke};
+}
+
+test('exhausted prerequisite publication transfers ownership back to bounded Shepherd diagnosis',async()=>{
+ const last=structuredClone(completed);
+ last.prNext={7:{outcome:'upstream',next:'wait-upstream',reason:'The separate prerequisite remains unpublished after review.',prerequisite:{commit}}};
+ last.prerequisiteRecovery={key:prerequisiteSignature(pr,{commit})};
+ const state={prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]};
+ const c=carry(state);await c.invoke();
+ assert.equal(c.calls.length,0,'the exhausted operation is not blindly repeated');
+ assert.equal(last.publicationNeedsDiagnosis,true,'a stalled publication must retain a recovery owner');
+ const cls=monitor.classify({pr,runs:[last],role:'maintain'});
+ assert.equal(monitor.nudgePlan({cls}).act,'diagnose');
+ state.monitor={pausedProjects:['project']};delete last.publicationNeedsDiagnosis;
+ await c.invoke();assert.equal(last.publicationNeedsDiagnosis,undefined,'paused projects remain untouched');
+});
+
+test('a typed saved-object failure reaches diagnosis without bypassing commit verification',async()=>{
+ const last=structuredClone(completed);
+ last.goal.end={kind:'blocked',head,publication:commit,publicationCode:'saved-object',reason:'The exact reported commit could not be found in a verified checkout for this PR.'};
+ last.prNext={7:{outcome:'local',next:'wait-review',localCommit:commit,reason:'The host must recover this saved repair before review.'}};
+ const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]});await c.invoke();
+ assert.equal(c.calls.length,0);assert.equal(last.publicationNeedsDiagnosis,true);
+ assert.equal(monitor.nudgePlan({cls:monitor.classify({pr,runs:[last]})}).act,'diagnose');
+});
+
+test('a generic legacy verification receipt receives one guarded verification turn, then diagnosis',async()=>{
+ const last=structuredClone(completed);
+ last.goal.end={kind:'blocked',head,publication:commit,reason:'Saved repair bbbbbbbbbbbb. Warp Speed could not verify the saved commit, its signature, or the expected remote branch state for publication.'};
+ last.prNext={7:{outcome:'local',next:'wait-review',localCommit:commit,reason:'The signed candidate awaits publication.'}};
+ const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]});await c.invoke();
+ assert.equal(c.calls.length,1);assert.match(c.calls[0].opts.savedPublication.key,/^verify-remote:/);
+ last.savedRepairRecovery=c.calls[0].opts.savedPublication.key;
+ await c.invoke();assert.equal(c.calls.length,1);assert.equal(last.publicationNeedsDiagnosis,true);
+});
+
+test('a changed publication blocker on an unchanged head is a new diagnosis problem',()=>{
+ const last=structuredClone(completed);
+ last.publicationNeedsDiagnosis=true;
+ last.goal.end={kind:'blocked',head,publication:commit,reason:'The exact candidate is missing from its checkout.'};
+ last.prNext={7:{outcome:'local',next:'retry-repair',localCommit:commit,reason:'The candidate could not be located.'}};
+ const before=monitor.classify({pr,runs:[last]});
+ last.goal.end.reason='The candidate is recovered; its independent review requested a code correction.';
+ const after=monitor.classify({pr,runs:[last]});
+ assert.notEqual(before.key,after.key);
+ const looks=Array.from({length:4},()=>({head,key:before.key,at:new Date().toISOString()}));
+ assert.equal(monitor.lookHold({looks},head,Date.now(),after.key),null);
+});
+
+test('a service restart clears interrupted diagnosis flags and refunds their retry holds',()=>{
+ const at=new Date().toISOString();
+ const entry={diagnosing:true,hold:'Read allowance used',retryAt:at,looks:[{at,head,runId:'diagnosis'}]};
+ const state={monitor:{checking:true,prs:{p:entry}},runs:[{id:'diagnosis',kind:'nudge',status:'running',prIds:['p'],startedAt:at}]};
+ const start=server.indexOf("for(const r of store.state.runs)if(r.kind==='nudge'&&r.status==='running')");
+ vm.runInNewContext(server.slice(start,server.indexOf('setInterval(()=>{void monitorTick()',start)),{store:{state,save(){}},reconcileMonitorLooks:monitor.reconcileMonitorLooks});
+ assert.equal(state.runs[0].status,'interrupted');
+ assert.equal(entry.diagnosing,undefined);assert.equal(state.monitor.checking,undefined);
+ assert.equal(entry.looks.length,0);assert.equal(entry.retryAt,undefined);assert.equal(entry.hold,undefined);
+});
+
+test('a full-length grounded direction reaches Repair without a prefix exceeding the launch limit',async()=>{
+ const start=server.indexOf("const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:''");
+ const statement=server.slice(start,server.indexOf(';',start)+1);
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ const invoke=new AsyncFunction('startCommand','target','pr','last','d','cls',statement+'return run;');
+ const direction='Read the current review and preserve the signed candidate. '+ 'x'.repeat(3920)+' Publish only after guarded validation.';
+ const d=monitor.parseMonitor('```warpspeed-monitor\n'+JSON.stringify({action:'goal',direction})+'\n```');
+ assert.equal(d.direction.length,4000);
+ await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,{reason:'r'.repeat(600)});
+});
+
+test('retry holds expire at the first available rolling allowance, without raising the cap',()=>{
+ const now=Date.parse('2026-11-27T05:00:00Z');
+ const looks=Array.from({length:5},(_,i)=>({head,key:'k',at:new Date(now-(5-i)*3600000).toISOString()}));
+ const hold=monitor.lookHold({looks},head,now,'k');
+ assert.equal(hold.retryAt,new Date(now+20*3600000).toISOString());
+ assert.equal(monitor.lookHold({looks},head,Date.parse(hold.retryAt),'k'),null);
+ assert.equal(monitor.lookHold({looks},head,now,'new-problem'),null);
+ const headLooks=[...looks.slice(0,4).map(l=>({...l,key:'other'})),...looks.slice(1).map(l=>({...l,at:new Date(now-3600000).toISOString()}))];
+ const both=monitor.lookHold({looks:headLooks},head,now,'k');
+ assert.equal(both.retryAt,new Date(now+23*3600000).toISOString(),'both per-head and per-problem allowances must be available');
+});
+
+test('a ready automation summary cannot place a current human-owned handoff in the dashboard RFR bucket',()=>{
+ const p={...pr,readiness:{head,state:'handoff',detail:'Every automated check passed.'}};
+ p.readiness.key=agentStateKey(p);
+ const state={monitor:{prs:{p:{state:'waiting',owner:'you',reason:'Complete the required personal author declaration.'}}}};
+ const needsYou=p=>state.monitor.prs[p.id]?.owner==='you';
+ const source=app.match(/const stillReady=p=>[^\n]*/)[0]+'\n'+app.match(/const READY_LABELS=[^\n]*/)[0]+'\n'+app.match(/const isReadyNow=p=>[^\n]*/)[0];
+ const ready=new Function('state','nextAction','needsYou',source+'\nreturn isReadyNow;')(state,nextAction,needsYou);
+ assert.equal(ready(p),false);
+ state.monitor.prs.p.owner='reviewers';assert.equal(ready(p),true,'an ordinary reviewer wait remains RFR');
+ state.monitor.prs.p.state='held';assert.equal(ready(p),false,'a retry hold is not review readiness');
+});

@@ -973,7 +973,7 @@ function swimLanes(){
  /* A slot is coloured by its PR as Shepherd last judged it: green ready for review, blue being repaired, red stalled with
     nothing working on it, amber blocked on someone else (workflow approval, /ok-to-test, a review), grey waiting. */
  const slotOf=(pr,sib)=>{const e=state.monitor?.prs?.[pr.id],rd=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
-  const k=prReady(pr)?'rfr':live.has(pr.id)||e?.state==='working'?'fix':e?.state==='stalled'?'bad':rd?.state==='blocked'?(e?.state==='waiting'?'held':'bad'):'wait';
+  const k=isReadyNow(pr)?'rfr':live.has(pr.id)||e?.state==='working'?'fix':e?.state==='stalled'?'bad':rd?.state==='blocked'?(e?.state==='waiting'?'held':'bad'):'wait';
   const why={rfr:'ready for review',fix:'being repaired',bad:`failed${rd?.detail?`: ${rd.detail}`:''}`,held:`waits: ${e?.reason||rd?.detail||''}`,wait:'waiting'}[k];
   return `<i class="on is-${k}${sib?' sib':''}" title="${esc(`#${pr.number} ${why}`.slice(0,300))}"></i>`;};
  const lane=x=>{const {l,st,p}=x,all=used(x),sibs=l.shares?.length?state.projects.filter(q=>q.id!==p.id&&q.queueTracked!==false&&q.repo.toLowerCase()===p.repo.toLowerCase()):[];
@@ -996,7 +996,7 @@ function swimLanes(){
    now, ready for review now (repaired), or stalled short of it. Each tile notes the total now and shows its PRs. */
 const OVERNIGHT_RANGES=[['night','Overnight'],['week','1 week'],['month','1 month']];
 // Ready for review counts what is ready now: a PR that merged is Landed, and one closed, back in draft or stalled is not ready.
-const stillReady=p=>p.state==='OPEN'&&!p.isDraft&&state.monitor?.prs?.[p.id]?.state!=='stalled';
+const stillReady=p=>p.state==='OPEN'&&!p.isDraft&&!['stalled','held','needs-you'].includes(state.monitor?.prs?.[p.id]?.state);
 const READY_LABELS=new Set(['Await required review','Await a reviewer']);
 const flowChip=(p,w)=>{const q=projectOf(p);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="${esc(p.id)}" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}${w?`\n${w(p)}`:''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></button>`;};
 // A row of tiles: [key, tone, icon, label, PRs, note, why a PR is there, extra], each showing its count and its PRs.
@@ -1016,7 +1016,7 @@ function stalledBar(stalled){
 }
 // A launch that opened the PR is still its run; other issue tasks cover only the PRs they name.
 const isRunningPR=p=>activeRuns().some(r=>(r.issueTask&&r.issueTask!=='implement'?r.prId===p.id||(r.prIds||[]).includes(p.id):runCoversPR(r,p)));
-const isReadyNow=p=>!p.isDraft&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
+const isReadyNow=p=>!p.isDraft&&!needsYou(p)&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
 /* Shepherd at a glance: every open PR it watches, the PRs a Shepherd-started agent took to ready for review, those of
    them that landed, and the watched PRs Shepherd marked stalled. */
 // A PR that is not ready and whose next step is a maintainer's or reviewer's (approving CI, a rerun, a required approval).
@@ -1058,6 +1058,9 @@ function prFlow(){
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
  const touched=open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
  const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p));
+ const repairHolds=open.filter(p=>!shepherdPaused(projectOf(p))).map(p=>state.monitor?.prs?.[p.id]).filter(e=>e?.state==='held');
+ const retryHolds=repairHolds.filter(e=>Date.parse(e.retryAt)>Date.now()).sort((a,b)=>a.retryAt.localeCompare(b.retryAt)),diskHolds=repairHolds.filter(e=>e.diskHold);
+ const repairNote=diskHolds.length?`${plural(diskHolds.length,'repair')} deferred for disk space`:state.diskPressure?.blocked?'Some work is waiting for disk space':retryHolds.length?`${plural(retryHolds.length,'retry')} held · eligible ${dayLabel(retryHolds[0].retryAt)} ${clock(retryHolds[0].retryAt)}`:'';
  const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
@@ -1065,7 +1068,7 @@ function prFlow(){
  // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
  const shown=ui.showCost,hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
- const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
+ const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,repairNote,null],
   ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
@@ -3959,6 +3962,7 @@ const WAIT_ON={reviewers:'reviewers',reviewer:'reviewers','':'reviewers',maintai
 // Ready for review as GitHub shows it now: open, out of draft, every check finished and none failed.
 function nudgeReady(pr){
  if(!pr||pr.state!=='OPEN'||pr.isDraft)return false;
+ if(needsYou(pr)||['stalled','held','needs-you'].includes(state.monitor?.prs?.[pr.id]?.state))return false;
  // A readiness read of this head decides; the rollup only stands in when there is none.
  if(pr.readiness?.head===pr.headRefOid)return prReady(pr);
  const checks=pr.statusCheckRollup||[];
@@ -3992,7 +3996,7 @@ function monitorWorkspace(){
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${shepherdPaused(e.q)?badge('Paused','muted'):e.diagnosing?badge('Diagnosing','purple'):e.ready?badge('Ready for review','green'):e.state==='waiting'?badge(`Waiting on ${WAIT_ON[e.owner||'']||e.owner}`,'muted'):badge(label,tone)}${(pt=>pt?`<br><span class="nudge-points${pt>0?' is-earned':' is-spent'}">${pt>0?'+':'−'}${Math.abs(pt)} pts</span>`:'')((e.nudges||[]).reduce((a,n)=>a+(nudgePoints(n)||0),0))}</td>
-   <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}</small>`:''}</td>
+   <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}${e.retryAt?` Eligible again: ${esc(when(e.retryAt))}.`:''}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
   ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}${rows.length?`<div class="mon-prs"><div class="mon-prs-bar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>k==='ready'?e.ready:!e.ready&&(e.state===k||k==='stalled'&&e.state==='needs-you'));
@@ -5718,7 +5722,10 @@ const RUN_VERBS={repair:'Repairing',goal:'Pursuing goal',autopilot:'On autopilot
    when it hands the PR to you, the same rule the Needs you count reads. */
 function shepherdNext(pr,n){
  const e=state.monitor?.on!==false&&pr.state==='OPEN'&&!pr.watch&&state.monitor?.prs?.[pr.id];
- if(!e||e.done||needsYou(pr)||(n.owner!=='You'&&n.action!=='request-review'))return n;
+ if(!e||e.done)return n;
+ if(needsYou(pr))return {...n,owner:'You',label:n.owner==='You'?n.label:'Needs your action',detail:e.reason||n.detail};
+ if(e.retryAt)return {...n,owner:'Warp Speed',label:'Repair waiting for retry',detail:`${e.reason||n.detail} ${e.hold||''} Eligible again: ${new Date(e.retryAt).toLocaleString()}.`,action:null};
+ if(n.owner!=='You'&&n.action!=='request-review')return n;
  const who=shepherdOwner(pr),wait=e.state==='waiting',name={maintainer:'Maintainer',reviewers:'Reviewers'}[who]||'Others';
  return {...n,action:null,shepherd:true,owner:wait?name:'warpspeed',label:wait?`Shepherd waits on ${name.toLowerCase()}`:'Shepherd carries it',detail:e.reason||n.detail};
 }
@@ -6816,7 +6823,7 @@ const loopBanner=pr=>{const l=prLoop(pr);if(!l)return '';
  return `<div class="jl-tl-loop" role="status"><span class="jl-tl-loop-icon">${icon('cycle')}</span><p><b>Looping</b>${esc(loopText(l))}. More rounds of the same repair are unlikely to clear it.</p>${l.run?`<button type="button" class="button small danger" data-do="stopRun" data-id="${esc(l.run.id)}" title="Stop the running Repair on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop the loop</button>`:'<small>No Repair is running on it now.</small>'}</div>`;};
 // An outside push's chip takes its status's color, as its timeline header does, not the journey's verdict on the head.
 const BOX_TONE={run:'amethyst',fail:'ruby',pass:'emerald',wait:'topaz'};
-function livePick(e,on,attrs){const s=prReady(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<span class="jl-pick-wrap"><button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}${pickTest(e.pr)}</button>${pickMenu(e.pr)}</span>`;}
+function livePick(e,on,attrs){const s=isReadyNow(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<span class="jl-pick-wrap"><button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}${pickTest(e.pr)}</button>${pickMenu(e.pr)}</span>`;}
 // The chip's testing mark: running, pictures saved, or a test that saved no pictures.
 function pickTest(pr){
  if(pr.issue)return '';
@@ -7360,7 +7367,7 @@ function desktopJourney(projectId, selectedID) {
  });
  const rows=entries.map(({pr,frame,issue,landing,closed,running})=>({
   id:pr.id,number:String(pr.number),title:pr.title||'',repo:pr.repo||'',station:frame.station,stationLabel:JOURNEY_STATIONS[frame.station][1],
-  status:prReady(pr)&&!frame.roundBox?'Passed':chipStatus(frame),tone:frame.tone||'muted',
+  status:isReadyNow(pr)&&!frame.roundBox?'Passed':chipStatus(frame),tone:frame.tone||'muted',
   kind:issue?'issue':landing?'merged':closed?'closed':'open',running:Boolean(running),watching:Boolean(pr.watch),
  }));
  return {version:1,loaded,connected:stream.readyState===EventSource.OPEN,theme,style,palette:desktopPalette(theme,style),projects,projectID:p?.id||'',

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const src=/const prReady=pr=>[^\n]*/.exec(app)[0]+'\n'+/function nudgeReady\(pr\)\{[\s\S]*?\n\}\n/.exec(app)[0];
-const nudgeReady=new Function(`${src};return nudgeReady;`)();
+const nudgeReady=new Function('needsYou','state',`${src};return nudgeReady;`)(()=>false,{});
 const pr=(over={})=>({state:'OPEN',isDraft:false,headRefOid:'h',statusCheckRollup:[{status:'COMPLETED',conclusion:'SUCCESS'}],...over});
 
 test('Shepherd files a PR under ready for review only when its gates passed',()=>{
@@ -165,7 +165,12 @@ test('the dashboard shows AGI for PRs: PRs opened since counting began that reac
 
 test('the Next column follows Shepherd: a step is yours only when it hands it to you, and its own repairs and review asks show no button',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/function shepherdNext\(pr,n\)\{[\s\S]{0,200}if\(!e\|\|e\.done\|\|needsYou\(pr\)\|\|\(n\.owner!=='You'&&n\.action!=='request-review'\)\)return n;[\s\S]{0,300}return \{\.\.\.n,action:null,shepherd:true,owner:wait\?name:'warpspeed'/);
+ const shepherdNext=new Function('state','needsYou','shepherdOwner',app.match(/function shepherdNext\(pr,n\)\{[\s\S]*?\n\}/)[0]+';return shepherdNext;');
+ const entry={state:'waiting',owner:'you',reason:'Complete the personal readiness declaration.'};
+ const state={monitor:{prs:{p:entry}}},pr={id:'p',state:'OPEN'};
+ const next=shepherdNext(state,()=>entry.owner==='you',()=>entry.owner);
+ assert.equal(next(pr,{owner:'Reviewer / maintainer',label:'Await a reviewer'}).label,'Needs your action');
+ entry.owner='reviewers';assert.equal(next(pr,{owner:'You',action:'request-review'}).owner,'Reviewers');
  assert.match(app,/if\(!run\)return shepherdNext\(pr,nextAction\(pr\)\);/);
  assert.match(app,/const n=shepherdNext\(pr,nextAction\(pr\)\);\n if\(n\.action==='repair'/,'the live caption offers the same step');
 });
