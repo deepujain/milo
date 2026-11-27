@@ -4570,8 +4570,8 @@ process.on('SIGTERM', shutdown);
 // and SIGUSR2 as a restart request that is refused while any agent run is active.
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
-// A Goal turn carries on after a restart (shutdown marks it to resume), so only runs that cannot hold a code reload.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; const storageBusy=storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0; return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+// Waiting Goals resume after a reload. Active turns must finish: interrupting a guarded push loses its write result.
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child); }).length; const storageBusy=storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0; return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {
