@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePR, summarizePR, canCelebrate } from '../lib/domain.js';
+import { parsePR, summarizePR, canCelebrate, mergePR } from '../lib/domain.js';
 import { createStore } from '../lib/store.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,6 +24,18 @@ test('approval is not presented as merge authorization',()=>{
  const s=summarizePR({state:'OPEN',reviewDecision:'APPROVED'});assert.equal(s.merged,false);assert.match(s.status,/gates to verify/);
 });
 test('closed unmerged PR is not a success',()=>{assert.equal(summarizePR({state:'CLOSED'}).stage,'closed');});
+test('cached snapshots cannot reopen a merge or replace a newer head, while real reopen and CI updates still apply',()=>{
+ const merged={state:'MERGED',updatedAt:'2026-11-27T18:01:10Z',mergedAt:'2026-11-27T18:01:10Z',headRefOid:'final'};
+ for(const state of ['OPEN','CLOSED'])assert.equal(mergePR(merged,{state,mergedAt:null,headRefOid:'old',observedAt:'2099-01-01'}),merged);
+ assert.equal(mergePR(merged,{state:'MERGED',mergedAt:null}).mergedAt,merged.mergedAt);
+ const current={state:'OPEN',updatedAt:'2026-11-27T18:00:00Z',headRefOid:'new'};
+ assert.equal(mergePR(current,{state:'OPEN',updatedAt:'2026-11-27T17:00:00Z',headRefOid:'old'}),current);
+ const closed={state:'CLOSED',updatedAt:'2026-11-27T18:00:00Z'};
+ assert.equal(mergePR(closed,{state:'OPEN',updatedAt:closed.updatedAt}),closed);
+ assert.equal(mergePR(closed,{state:'OPEN',updatedAt:'2026-11-27T18:01:00Z'}).state,'OPEN');
+ assert.equal(mergePR({state:'CLOSED'},{state:'OPEN',updatedAt:'2026-11-27T18:01:00Z'}).state,'OPEN');
+ assert.equal(mergePR(current,{state:'OPEN',updatedAt:current.updatedAt,statusCheckRollup:[{conclusion:'SUCCESS'}]}).statusCheckRollup[0].conclusion,'SUCCESS');
+});
 test('restart persists events and interrupts orphaned agent runs',()=>{
  const dir=mkdtempSync(join(tmpdir(),'warpspeed-test-'));
  try{let store=createStore(dir);store.state.runs.push({id:'one',status:'running'});store.event('test','recorded');store=createStore(dir);assert.equal(store.state.runs[0].status,'interrupted');assert.equal(store.state.events[0].message,'recorded');}finally{rmSync(dir,{recursive:true,force:true});}

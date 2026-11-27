@@ -57,7 +57,7 @@ test('the open-PR sync rereads comments only for PRs GitHub updated since their 
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/export const commentsStale=\(pr,row\)=>!pr\.commentsAt\|\|/);
   assert.match(server,/talked\.slice\(0,COMMENT_READS_PER_SYNC\)/);
-  assert.match(server,/commentsAt: result\.updatedAt/,'a full reload records when its comments were read');
+  assert.match(server,/commentsAt:\s*result\.updatedAt/,'a full reload records when its comments were read');
 });
 
 test('one refused ssh holds Brev tests back for three days, not for good', ()=>{

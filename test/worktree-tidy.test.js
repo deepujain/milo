@@ -132,6 +132,6 @@ test('a finished PR leaves no scratch files or plain copies, while git folders, 
  assert.deepEqual(gone.map(p=>p.split('/').pop()).sort(),['pr-12 abc123','pr-12-before','pr-12.pr.md','pr-12.tmp']);
  for(const f of ['pr-12-round1','pr-123','pr-12-busy'])assert.ok(existsSync(join(dir,f)),f);
  const server=execFileSync('cat',[new URL('../server.js',import.meta.url).pathname],{encoding:'utf8'});
- assert.match(server,/if\(finishedSeen&&!finishedHeld&&done\.every\(p=>finishedSeen\.has\(p\.id\)\)\)return;/,'it scans only when a PR newly finished');
+ assert.match(server,/if\(finishedSeen&&!finishedHeld&&done\.every\(p=>finishedSeen\.has\(finishedKey\(p\)\)\)\)return;/,'it scans only when a PR newly finished');
  assert.match(server,/const gone=scan\.offers\.filter\(o=>\(o\.state==='MERGED'\|\|o\.state==='CLOSED'\)&&!o\.keep\)/,'only closed or merged PR worktrees with nothing to lose');
 });

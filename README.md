@@ -143,10 +143,14 @@ logs and structured issue results remain available in full.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
 In **Settings → Project storage**, Overview shows an Orbit usage bar, Breakdown
-maps the folders, and Cleanup lists worktrees without an open PR. Check GitHub,
+maps the folders, and Cleanup lists unused worktrees and projects without open PRs.
+It offers clean managed checkouts and ignored build caches after live GitHub
+verification; user checkouts, active work, local files and unpublished commits
+are protected. Removed checkouts are downloaded again when needed. Check GitHub,
 select folders and confirm deletion there. Open PRs and active work are kept;
 local changes need explicit confirmation. Branches and saved commits remain
-recoverable after their worktree is removed.
+recoverable after their worktree is removed. Merges trigger cleanup promptly;
+failed or busy cleanup retries automatically. Reports and pictures remain in history.
 
 Project mode and open PR slots are sent to workers as current runtime settings,
 including Research and resumed turns. They override stale local bootstrap pause

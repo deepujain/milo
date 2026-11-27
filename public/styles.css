@@ -3638,3 +3638,5 @@ a.nudge-item{text-decoration:none}
  .provider-budgets>footer { padding:12px 16px; }
  .project-tokenomics-head .toolbar { width:100%; }
 }
+
+.disk-idle-projects{margin-top:20px}.disk-idle-projects h4{margin:0}.disk-idle-row{display:flex;align-items:center;gap:12px;padding:13px 14px}.disk-idle-row>b{flex-shrink:0;font-size:13px;font-variant-numeric:tabular-nums}

@@ -38,6 +38,8 @@ import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,tran
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
+import {findIdleProjects,removeIdleResources} from './lib/idle-projects.js';
+import {forgetStorage} from './public/storage-usage.js';
 import {createDiskAdmission} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees,prWorktree} from './lib/local-activity.js';
@@ -99,7 +101,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir, tmpdir } from 'node:os';
 import { scanChatTouches } from './lib/chat-touches.js';
-import { parsePR, summarizePR, canCelebrate, safePath } from './lib/domain.js';
+import { parsePR, summarizePR, canCelebrate, safePath, mergePR } from './lib/domain.js';
 import { createStore } from './lib/store.js';
 import {queueSettingsText, discoverProjects, lineQualifiers, refusesContributions, setContributionCap,setProjectMode } from './lib/projects.js';
 import * as projectLines from './public/project-lines.js';
@@ -231,13 +233,20 @@ function livePRs(){
 }
 // What the Live tab names: requested reviewers and each check's name, result and link.
 const liveNames=pr=>JSON.stringify([(pr.reviewRequests||[]).map(r=>r.login||r.name),(pr.statusCheckRollup||[]).map(c=>[c.name||c.context,c.conclusion||c.state||c.status,c.detailsUrl||c.targetUrl||''])]);
+function updatePR(pr,patch,extra={}){
+  const latest=store.state.prs.find(p=>p.id===pr.id)||pr,next=mergePR(latest,patch),was=latest.state;
+  if(next!==latest)Object.assign(latest,next,extra,{summary:summarizePR(next)});
+  if(pr!==latest)Object.assign(pr,latest);
+  if(was!==latest.state&&['MERGED','CLOSED'].includes(latest.state))queueFinishedCleanup();
+  return latest;
+}
 function applyLiveStatus(items){
   let changed=false;
   for(const [id,patch] of items){
     const i=store.state.prs.findIndex(p=>p.id===id);if(i<0)continue;
-    const old=store.state.prs[i],next={...old,...patch};next.summary=summarizePR(next);
+    const old={...store.state.prs[i]},next=mergePR(store.state.prs[i],patch);if(next===store.state.prs[i])continue;next.summary=summarizePR(next);
     if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
-    next.observedAt=new Date().toISOString();store.state.prs[i]=next;changed=true;
+    next.observedAt=new Date().toISOString();updatePR(store.state.prs[i],next);changed=true;
     if(canCelebrate(old,next)&&!store.state.celebrations.some(c=>c.prId===id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:id,title:next.title,at:next.mergedAt});store.event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,id);void assignLanded(next).catch(()=>{});}
     else if(old.headRefOid&&next.headRefOid!==old.headRefOid)store.event('push',`New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`,id);
   }
@@ -343,7 +352,12 @@ const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOi
 // carries a changelog entry, and whether it is behind its base.
 const COMMENT_READS_PER_SYNC=10;
 export const commentsStale=(pr,row)=>!pr.commentsAt||(Date.parse(row.updatedAt||0)||0)>(Date.parse(pr.commentsAt)||0);
-async function fetchPR(pr) { const result = JSON.parse(await gh(['pr','view', String(pr.number), '-R', pr.repo, '--json', `${fields},comments,files,mergeStateStatus`])); return { ...pr, ...result, commentsAt: result.updatedAt, refPRs: await refPRs(pr.repo, result), dependsOn: keptDependency(pr, result), summary: summarizePR(result), observedAt: new Date().toISOString(), error: null }; }
+async function fetchPR(pr) {
+ const result=JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json',`${fields},comments,files,mergeStateStatus`]));
+ const refs=await refPRs(pr.repo,result),latest=store.state.prs.find(p=>p.id===pr.id)||pr;
+ const next=mergePR(latest,{...result,commentsAt:result.updatedAt,refPRs:refs,dependsOn:keptDependency(latest,result)});
+ return {...next,summary:summarizePR(next),observedAt:next===latest?latest.observedAt:new Date().toISOString(),error:null};
+}
 // GitHub writes an issue and a pull request the same way, #number, so each one a description names is looked up once.
 const refKinds = new Map();
 async function refPRs(repo, result) {
@@ -408,12 +422,13 @@ async function refresh() {
     await Promise.all([syncQueue(),syncQueue()]);
     for (const old of [...store.state.prs].filter(p=>!projectRepos.has(p.repo.toLowerCase())&&p.state==='OPEN')) {
       try {
+        const was={...old};
         const next = await fetchPR(old);
-        store.state.prs[store.state.prs.findIndex(p=>p.id===old.id)] = next;
-        if (canCelebrate(old, next) && !store.state.celebrations.some(c=>c.prId===old.id)) {
+        updatePR(old,next);
+        if (canCelebrate(was, next) && !store.state.celebrations.some(c=>c.prId===old.id)) {
           store.state.celebrations.push({ id: crypto.randomUUID(), prId: old.id, title: next.title, at: next.mergedAt });
           event('merged', `#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`, old.id); void assignLanded({...old,...next}).catch(()=>{});
-        } else if (next.headRefOid !== old.headRefOid) event('push', `New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`, old.id);
+        } else if (next.headRefOid !== was.headRefOid) event('push', `New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`, old.id);
       } catch { old.error = 'GitHub could not be refreshed. Showing the last observed state.'; }
     }
     store.save(); broadcast();
@@ -575,7 +590,7 @@ async function refreshCredit(project,login) {
   const enriched=[];
   for(const row of rows)enriched.push({...row,acceptance:await acceptanceCredit(project.repo,row,gh)});
   const observedAt=new Date().toISOString();
-  for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'goal',observedAt,error:null,summary:summarizePR(row)};if(old)Object.assign(old,pr);else store.state.prs.push(pr);}
+  for(const row of enriched){const old=store.state.prs.find(p=>p.url===row.url);const pr={...old,...row,id:old?.id||crypto.randomUUID(),repo:project.repo,mode:old?.mode||'goal',observedAt,error:null,summary:summarizePR(row)};if(old)updatePR(old,pr);else store.state.prs.push(pr);}
   project.mergedCount=enriched.filter(p=>p.mergedAt||p.acceptance).length;delete project.linesMerged;
   project.creditedCount=enriched.filter(p=>p.acceptance).length;
   project.historyObservedAt=observedAt;project.historyIncomplete=false;
@@ -628,7 +643,7 @@ async function syncProject(project) {
     for(const row of rows){
       const existing=store.state.prs.find(p=>p.url===row.url);seen.add(row.url);
       const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null,maintainer:role||undefined};
-      if(existing)Object.assign(existing,pr);else store.state.prs.push(pr);
+      if(existing)updatePR(existing,pr);else store.state.prs.push(pr);
       if(commentsStale(existing||pr,row))talked.push(existing||pr);
     }
     // The list leaves out comments, so a PR GitHub updated since its comments were read rereads only those.
@@ -640,7 +655,7 @@ async function syncProject(project) {
     }catch{}
     // Missing from the open queue is not proof of a merge. Refresh those PRs explicitly.
     for(const previous of store.state.prs.filter(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.state==='OPEN'&&!seen.has(p.url))) {
-      try{const was={...previous},next=Object.assign(previous,await fetchPR(previous));
+      try{const was={...previous},next=updatePR(previous,await fetchPR(previous));
         if(canCelebrate(was,next)&&!store.state.celebrations.some(c=>c.prId===next.id)){store.state.celebrations.push({id:crypto.randomUUID(),prId:next.id,title:next.title,at:next.mergedAt});event('merged',`#${next.number} landed on ${next.baseRefName}. Confirmed by GitHub.`,next.id);void assignLanded(next).catch(()=>{});}
       }catch{previous.error='Could not verify whether this PR closed. Showing its last observed state.';}
     }
@@ -842,6 +857,8 @@ const runningIn=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace=
 const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
 // The last disk-cleanup scan; only worktrees it offered can be removed.
 let cleanupScan=null;
+const cleaningProjects=new Set();
+const idleProjectBusy=(repo,path)=>resolve(path)===root||store.state.runs.some(r=>['running','queued'].includes(r.status)&&((r.scope||[]).some(s=>s.toLowerCase()===repo.toLowerCase())||r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`))));
 const tidyExec=(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o});
 async function tidyPlans(){
   const running=store.state.runs.filter(r=>processes.has(r.id)&&r.workspace).map(r=>r.workspace);
@@ -849,7 +866,7 @@ async function tidyPlans(){
     try{
       const plan=await planTidy({repo,checkout,worktrees:worktreeBase(),prs:store.state.prs.filter(p=>p.repo.toLowerCase()===repo),exec:tidyExec});
       const paths=[plan.home,plan.repoDir,plan.main?.from,...plan.moves.map(m=>m.was)].filter(Boolean),inside=(p,d)=>p===d||p.startsWith(d+'/');
-      return {...plan,busy:writeBusy(repo)||running.some(w=>paths.some(p=>inside(w,p)||inside(p,w)))};
+      return {...plan,busy:cleaningProjects.has(repo.toLowerCase())||writeBusy(repo)||running.some(w=>paths.some(p=>inside(w,p)||inside(p,w)))};
     }catch(e){return {repo,error:String(e.stderr||e.message).trim().split('\n').pop(),moves:[],kept:[]};}
   }));
 }
@@ -857,6 +874,7 @@ function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
  if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
+ if([...want].some(r=>cleaningProjects.has(r)))throw busyError('Project storage is being cleaned. Try again when it finishes.');
  const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls,issueTask));
  if(!clash)return;
  const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
@@ -881,7 +899,7 @@ async function startRun(pr, action) {
   const latest = await fetchPR(pr);
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
   assertRunStartAllowed();
-  store.state.prs[store.state.prs.findIndex(p=>p.id===pr.id)] = latest;
+  updatePR(pr,latest);
   assertAgentSlot([pr.repo],[pr.id]);
   const worker=runAgent(undefined,action==='fix'?'repair':'review');
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
@@ -986,7 +1004,7 @@ async function closeUnanswered(data){
   if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id))){skip('An agent is working on it.');continue;}
   if(store.state.prQueue?.items?.some(i=>i.prId===pr.id&&i.status==='queued')){skip('It is queued for an agent. Stop the queue first.');continue;}
   let fresh;try{fresh=await fetchPR(pr);}catch(e){skip(`Could not reload it from GitHub. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);continue;}
-  Object.assign(pr,fresh);
+  updatePR(pr,fresh);
   if(!unanswered(pr)){skip(pr.state==='OPEN'?'It had activity since it was listed.':'No longer open.');continue;}
   const comment=text&&data.summary===true&&effortSummary(pr)?`${text}\n\n${effortSummary(pr)}`:text;
   try{await rawGh(['pr','close',String(pr.number),'-R',pr.repo,...(comment?['--comment',comment]:[])]);}
@@ -1106,36 +1124,50 @@ setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
    worktrees with nothing to lose, then the scratch files and plain copies named after them. A worktree with uncommitted
    changes or commits that are not on the PR waits in Disk use. The scan runs only when a PR has newly finished, or
    when one waited on an agent last time. */
-let finishedSeen=null,finishedHeld=false;
+let finishedSeen=null,finishedHeld=false,finishedCleaning=false,finishedTimer=null;
+const finishedKey=p=>`${p.id}:${p.state}:${p.updatedAt||p.closedAt||p.mergedAt||''}`;
+function queueFinishedCleanup(){
+ clearTimeout(finishedTimer);finishedTimer=setTimeout(()=>{finishedTimer=null;void finishedCleanup().catch(e=>console.error('Finished cleanup:',e.message));},1500);finishedTimer.unref();
+}
 async function finishedCleanup(){
- if(shuttingDown)return;
+ if(shuttingDown||finishedCleaning)return;
  const s=store.state.settings,done=store.state.prs.filter(p=>p.state==='MERGED'||p.state==='CLOSED');
- if(finishedSeen&&!finishedHeld&&done.every(p=>finishedSeen.has(p.id)))return;
- finishedSeen=new Set(done.map(p=>p.id));
+ if(finishedSeen&&!finishedHeld&&done.every(p=>finishedSeen.has(finishedKey(p))))return;
+ finishedCleaning=true;finishedHeld=true;
+ const seen=new Set(done.map(finishedKey));
+ try{
  const using=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`)||path.startsWith(`${r.workspace}/`)));
  const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,exec:tidyExec});
  const gone=scan.offers.filter(o=>(o.state==='MERGED'||o.state==='CLOSED')&&!o.keep),safe=gone.filter(o=>!using(o.path));
- finishedHeld=safe.length<gone.length;
- const r=safe.length?await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec:tidyExec,lookup:cleanupLookup(gh),busy:(repo,path)=>using(path)||writeBusy(repo)}):{removed:[],freed:0};
+ finishedHeld=safe.length<gone.length||Boolean(scan.errors?.length);
+ const r=safe.length?await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec:tidyExec,lookup:cleanupLookup(gh),busy:(repo,path)=>using(path)||writeBusy(repo)}):{removed:[],failed:[],freed:0};
+ finishedHeld=finishedHeld||Boolean(r.failed?.length);
  if(r.removed.length)await diskForget(r.removed.map(x=>x.path));
  const dirs=new Map();const add=(dir,name)=>dirs.set(dir,[...(dirs.get(dir)||[]),name]);
  for(const x of r.removed)add(dirname(x.path),basename(x.path));
- for(const [repo,checkout] of Object.entries(s.workspaces||{}))for(const p of done.filter(p=>String(p.repo).toLowerCase()===repo.toLowerCase()))add(dirname(checkout),`pr-${p.number}`);
- let loose=0;for(const [dir,names] of dirs)loose+=(await dropLeftovers({dir,names,inUse:using})).length;
+ // Loose copies can outlive a worktree, but a reopened PR must be checked before its files are touched.
+ for(const [repo,checkout] of Object.entries(s.workspaces||{})){
+  const dir=dirname(checkout),entries=await readdir(dir).catch(()=>[]);
+  for(const p of done.filter(p=>String(p.repo).toLowerCase()===repo.toLowerCase())){
+   const name=`pr-${p.number}`;if(!entries.some(e=>e===name||e.startsWith(name+'.')||e.startsWith(name+'-')||e.startsWith(name+' ')))continue;
+   try{const live=JSON.parse(await gh(['pr','view',String(p.number),'-R',repo,'--json','state']));if(['MERGED','CLOSED'].includes(live.state))add(dir,name);else finishedHeld=true;}catch{finishedHeld=true;}
+  }
+ }
+ let loose=0;for(const [dir,names] of dirs)loose+=(await dropLeftovers({dir,names,inUse:path=>{const held=using(path);if(held)finishedHeld=true;return held;},onFailure:()=>{finishedHeld=true;}})).length;
  const nums=[...new Set(safe.filter(o=>r.removed.some(x=>x.path===o.path)).map(o=>`#${o.number}`))];
  if(nums.length||loose)event('cleanup',`${nums.length?`Deleted the worktrees of ${nums.join(', ')}, closed or merged, freeing ${(r.freed/2**30).toFixed(1)} GB`:'Deleted'}${loose?`${nums.length?', and ':' '}${loose} scratch file${loose>1?'s':''} and cop${loose>1?'ies':'y'} they left`:''}.`);
+ finishedSeen=seen;
+ }catch(e){finishedHeld=true;throw e;}finally{finishedCleaning=false;}
 }
-setInterval(()=>{void finishedCleanup().catch(()=>{});},1800000);
+setInterval(()=>{void finishedCleanup().catch(e=>console.error('Finished cleanup:',e.message));},60000);
+setTimeout(queueFinishedCleanup,30000).unref();
 // Measuring every worktree takes minutes, so the sizes are kept on disk and measured again in the background.
 const DISK_STALE_MS=6*3600000,diskFile=()=>join(dataDir,'disk-usage.json');let diskBusy=false;
 const diskRead=()=>readFile(diskFile(),'utf8').then(JSON.parse,()=>null);
 // Deleted folders leave the kept measurement at once, so the map matches the disk without measuring again.
-async function diskForget(paths){
- const disk=await diskRead(),gone=new Set(paths);if(!disk?.projects)return;
- for(const p of disk.projects){const out=(p.trees||[]).filter(t=>gone.has(t.path));if(!out.length)continue;
-  p.trees=p.trees.filter(t=>!gone.has(t.path));
-  for(const t of out){const g=t.kind==='open'||t.kind==='busy'?'active':'older';p[g]-=t.bytes;p[`${g}Trees`]--;p.cache-=t.cache||0;}}
- await writeFile(diskFile(),JSON.stringify(disk));
+async function diskForget(removed){
+ const disk=await diskRead();if(!disk?.projects)return;
+ await writeFile(diskFile(),JSON.stringify(forgetStorage(disk,removed)));
 }
 async function diskRefresh(){
  diskBusy=true;
@@ -1251,7 +1283,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
     run.prIds=targets.map(p=>p.id);run.prResults=[];
     for(const pr of targets){
      if(run.status==='stopped'||shuttingDown)return;
-     try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});delete pr.error;
+     try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);updatePR(pr,fresh,{evidence});delete pr.error;
       const message=`${pr.url}\n${pr.state}${pr.isDraft?' · Draft':''} · Review: ${pr.reviewDecision||'Not reported'}. Latest GitHub checks and reviews loaded.`;
       run.output+=message+'\n\n';addProgress(run,'checks',message);run.prResults.push({prId:pr.id,status:'refreshed'});
      }catch(e){pr.error=cleanDiagnostic(e.message);run.prResults.push({prId:pr.id,status:'failed',error:pr.error});addProgress(run,'checks',pr.url+'\n'+pr.error);}
@@ -1520,7 +1552,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    run.prResults=[];
    const outcomes=parsePrOutcomes(run.output,scoped.map(p=>p.number));if(outcomes)run.prOutcomes=outcomes;
    if(spec.prs.length)run.prNext=goalNext(spec,parsePrNext(run.output,scoped.map(p=>p.number)))||undefined;
-   for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);Object.assign(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed',head:pr.headRefOid,...await headChange(run,pr)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(spec.prs.length)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
+   for(const pr of scoped){try{const fresh=await fetchPR(pr);const evidence=await fetchEvidence(fresh,gh);updatePR(pr,fresh,{evidence});run.prResults.push({prId:pr.id,status:'refreshed',head:pr.headRefOid,...await headChange(run,pr)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(spec.prs.length)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;run.prResults.push({prId:pr.id,status:'failed',error:pr.error});}}
    const refreshFailures=run.prResults.filter(r=>r.error);
    if(refreshFailures.length){run.error=`${refreshFailures.length} of ${scoped.length} PRs could not refresh. ${refreshFailures[0].error}`;if(spec.command==='status')run.status='failed';}
    store.save();broadcast();
@@ -1572,7 +1604,7 @@ async function launchedGoal(run,spec){
  const tracked=url=>store.state.prs.find(p=>p.url.toLowerCase()===url.toLowerCase());
  const me=await githubIdentity().catch(()=>identityCache?.login||'');
  for(const n of launchPRNumbers(run)){const url=`https://github.com/${spec.scope[0].repo}/pull/${n}`;let pr=tracked(url);
-  if(!pr){const fresh=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'}),known=tracked(url);pr=known?Object.assign(known,{...fresh,id:known.id,mode:known.mode||'goal'}):fresh;if(!known&&launchOwnsPR(run,pr,me))store.state.prs.push(pr);}
+  if(!pr){const fresh=await fetchPR({...parsePR(url),id:crypto.randomUUID(),mode:'goal'}),known=tracked(url);pr=known?updatePR(known,{...fresh,id:known.id,mode:known.mode||'goal'}):fresh;if(!known&&launchOwnsPR(run,pr,me))store.state.prs.push(pr);}
   if(!launchOwnsPR(run,pr,me))continue;own.push(pr);}
  run.openedPRs=own.map(p=>p.number);
  // Several PRs cannot share one conversation's rounds: each gets its own Goal once the launch ends (carryOnGoals).
@@ -1581,7 +1613,7 @@ async function launchedGoal(run,spec){
  const [pr]=own;
  const refresh=async(first=false)=>{
   run.prNext={...run.prNext,...parsePrNext(run.output,[pr.number])};
-  try{const fresh=await fetchPR(pr);Object.assign(pr,fresh,{evidence:await fetchEvidence(fresh,gh)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(!first)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;}
+  try{const fresh=await fetchPR(pr);updatePR(pr,fresh,{evidence:await fetchEvidence(fresh,gh)});stampRepairPush(pr,[run,...store.state.runs.filter(r=>r!==run)]);if(!first)recordAgentNext(run,pr);}catch(error){pr.error='Post-run refresh failed: '+error.message;}
   store.save();broadcast();
  };
  run.prIds=[...new Set([...(run.prIds||[]),pr.id])];
@@ -1622,7 +1654,7 @@ async function goalPoll(pr,run){
  const sig=pollSignature(pr),g=run?.goal||{},full=g.pollSig!==sig||Date.now()-(g.pollFullAt||0)>=POLL_FULL_MS;
  try{await liveReadiness(pr,false,{only:{evidence:full,facts:full}});if(run?.goal){delete run.goal.pollError;if(full){run.goal.pollSig=pollSignature(store.state.prs.find(p=>p.id===pr.id)||pr);run.goal.pollFullAt=Date.now();}}}
  catch(error){
-  try{Object.assign(pr,await fetchPR(pr));}catch{}
+  try{updatePR(pr,await fetchPR(pr));}catch{}
   const msg=String(error?.stderr||error?.message||error).split('\n')[0].slice(0,200),was=run?.goal?.pollError;
   if(run?.goal&&(was?.msg!==msg||Date.now()-was.at>30*60000)){run.goal.pollError={msg,at:Date.now()};addProgress(run,'checks',`Could not read this PR's checks from GitHub (${msg}). Warp Speed keeps the last results it read and tries again every ${GOAL_POLL_MS/60000} minutes.`);store.save();broadcast();}
  }
@@ -2012,7 +2044,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     run.prNext[pr.number]={...entry,outcome:'pushed',reported:entry.outcome};
     Object.assign(evidenceFor(run,head),{pushed:new Date().toISOString(),pr:pr.number,repo:pr.repo});
     addProgress(run,'delivery',`Warp Speed pushed ${rebased?'the rebase ':''}${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
-    try{Object.assign(pr,await fetchPR(pr));}catch{}
+    try{updatePR(pr,await fetchPR(pr));}catch{}
     store.save();broadcast();return;
     }finally{if(work!==d)await dropCheckout(d,work);}
   }
@@ -2348,7 +2380,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
   }
   if(d.promote){
-   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);Object.assign(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:noteDraftDenied(pr.repo,e)?`GitHub lets only ${pr.repo}'s members take a PR out of draft, so this one stays a draft; Warp Speed opens new PRs there ready for review.`:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
+   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);updatePR(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:noteDraftDenied(pr.repo,e)?`GitHub lets only ${pr.repo}'s members take a PR out of draft, so this one stays a draft; Warp Speed opens new PRs there ready for review.`:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
    if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
@@ -2551,7 +2583,7 @@ const server = http.createServer(async(req,res)=>{
       const rows=JSON.parse(await gh(args));
       if(!Array.isArray(rows))throw new Error('Invalid GitHub history response');
       const observedAt=new Date().toISOString();
-      for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null};if(existing)Object.assign(existing,pr);else store.state.prs.push(pr);}
+      for(const row of rows){const existing=store.state.prs.find(p=>p.url===row.url);const pr={...existing,...row,id:existing?.id||crypto.randomUUID(),repo:project.repo,mode:existing?.mode||'goal',summary:summarizePR(row),observedAt,error:null};if(existing)updatePR(existing,pr);else store.state.prs.push(pr);}
       // Loading historical merges must never produce merge celebrations.
       project.historyObservedAt=observedAt;
       if(since)project.historySince=[project.historySince,since].filter(Boolean).sort()[0];
@@ -2639,16 +2671,28 @@ const server = http.createServer(async(req,res)=>{
       store.save();broadcast();return json(res,200,store.state.settings);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
-      const sizes=new Map((((await diskRead())?.projects)||[]).flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes])));
+      const measured=((await diskRead())?.projects)||[],sizes=new Map(measured.flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes])));
       cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+      const idle=await findIdleProjects({workspaces:store.state.settings.workspaces||{},projects:store.state.projects,worktrees:worktreeBase(),gh,exec:tidyExec,busy:idleProjectBusy,sizes:new Map(measured.map(p=>[store.state.settings.workspaces?.[p.repo.toLowerCase()],p.checkout]))});
+      cleanupScan={...cleanupScan,idleProjects:idle.idleProjects,offers:[...cleanupScan.offers,...idle.offers],errors:[...(cleanupScan.errors||[]),...idle.errors]};
       return json(res,200,cleanupScan);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='POST'){
       const data=await body(req);
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
-      const offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),result=await removeWorktrees({remove:(data.paths||[]).map(String),offers,exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo),discardChanges:data.discardChanges===true});
+      const paths=(data.paths||[]).map(String),offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),idle=offers.filter(o=>['checkout','cache'].includes(o.kind)&&paths.includes(o.path));
+      const repos=new Set(idle.map(o=>o.repo.toLowerCase()));
+      if([...repos].some(r=>cleaningProjects.has(r)))throw new Error('This project is already being cleaned.');
+      for(const repo of repos)cleaningProjects.add(repo);
+      let result;
+      try{
+       const a=await removeWorktrees({remove:paths.filter(p=>!idle.some(o=>o.path===p)),offers:offers.filter(o=>!o.kind),exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo),discardChanges:data.discardChanges===true});
+       const b=await removeIdleResources({remove:idle.map(o=>o.path),offers:idle,workspaces:store.state.settings.workspaces||{},projects:store.state.projects,worktrees:worktreeBase(),gh,exec:tidyExec,busy:idleProjectBusy});
+       result={removed:[...a.removed,...b.removed],failed:[...a.failed,...b.failed],freed:a.freed+b.freed};
+       for(const o of b.removed)if(o.kind==='checkout'&&store.state.settings.workspaces?.[o.repo]===o.path)delete store.state.settings.workspaces[o.repo];
+      }finally{for(const repo of repos)cleaningProjects.delete(repo);}
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
-      if(result.removed.length){await diskForget(result.removed.map(r=>r.path));event('cleanup',`Deleted ${result.removed.map(r=>basename(r.path)).join(', ')}, freeing ${(result.freed/2**30).toFixed(1)} GB.`);}
+      if(result.removed.length){await diskForget(result.removed);event('cleanup',`Deleted ${result.removed.map(r=>basename(r.path)).join(', ')}, freeing ${(result.freed/2**30).toFixed(1)} GB.`);}
       return json(res,200,{...result,offers:cleanupScan.offers});
     }
     const memRoute=/^\/api\/memory\/([\w.-]+)(\/tidy)?$/.exec(url.pathname);
@@ -2869,8 +2913,8 @@ const server = http.createServer(async(req,res)=>{
       if(!pr)return json(res,404,{error:'PR not found.'});
       const {fresh,evidence}=await evidenceMemo(pr.id,async()=>{const fresh=await fetchPR(pr);return {fresh,evidence:await fetchEvidence(fresh,gh)};});
       const latest=store.state.prs.find(p=>p.id===pr.id);
-      if(latest.headRefOid===pr.headRefOid){Object.assign(latest,fresh,{evidence});store.save();}
-      return json(res,200,{...fresh,evidence});
+      if(latest.headRefOid===pr.headRefOid){updatePR(latest,fresh,{evidence});store.save();}
+      return json(res,200,{...latest,evidence:latest.evidence||evidence});
     }
     const handsOff=req.method==='POST'&&/^\/api\/prs\/([\w-]+)\/(?:ready|request-review|rerun-gate|comment)$/.exec(url.pathname);
     if(handsOff&&store.state.prs.find(p=>p.id===handsOff[1])?.watch)return json(res,409,{error:'This PR is watched: an agent outside Warp Speed owns it. Stop watching to act on it from Warp Speed.'});
@@ -3269,7 +3313,7 @@ const server = http.createServer(async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
@@ -3439,7 +3483,7 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr;
   const gateNames=expectedGates(store.state.prs,{...pr,baseRefName:fresh.baseRefName||pr.baseRefName});
   const defaultBranch=await branch;
-  const view={...latest,...fresh,evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));
+  const view={...mergePR(latest,fresh),evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));
   const stacked=stackedParent(view).catch(()=>null);
   const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo)),suggest:suggestedFor});
   const facts=part?(part.moved||only.facts?await loadFacts():await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts)):cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
@@ -3451,9 +3495,10 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const parent=await stacked;
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
-  Object.assign(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
+  updatePR(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
-  return {pr:{...latest},readiness:r};
+  const current=store.state.prs.find(p=>p.id===pr.id)||latest;
+  return {pr:{...current},readiness:current.state!==view.state||current.headRefOid!==view.headRefOid?readiness(current,current.readinessFacts||{}):r};
 }
 // A repository whose other PRs run dispatched E2E expects it here too, so a head with none reads as unrun, not as clear.
 // Dispatched E2E elsewhere in the same project, not the repository: another branch's project can test a different way.
@@ -4402,7 +4447,7 @@ process.on('SIGTERM', shutdown);
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
 // A Goal turn carries on after a restart (shutdown marks it to resume), so only runs that cannot hold a code reload.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; return { busy: runs > 0 || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; return { busy: runs > 0 || finishedCleaning || cleaningProjects.size>0 || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

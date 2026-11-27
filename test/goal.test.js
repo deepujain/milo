@@ -717,7 +717,7 @@ test('a PR keeps the dependency its comment names for that head, and its next st
  assert.match(status,/if\(dep&&\(gate==='dispatch'\|\|gate\.startsWith\('checks:'\)\)\)\{[^]*?label:`Waiting on \$\{list\}`/);
  assert.match(app,/if\(pr\.dependsOn\?\.head===pr\.headRefOid&&!pr\.dependsOn\.carried&&pr\.dependsOn\.numbers\?\.length\)return null;/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/dependsOn: keptDependency\(pr, result\)/);
+ assert.match(server,/dependsOn:\s*keptDependency\(latest,\s*result\)/);
  assert.match(server,/if \(!atSaved && !atHost && !atGate && !atDependency && !atLaunch && \(!last \|\|/);
 });
 
