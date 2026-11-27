@@ -99,14 +99,17 @@ export const PAGE_SCRIPTS={
   {heading:'Guide',say:'So the Guide is the map. Every action here can also be run from chat.'}
  ]},
  settings:{title:'Warp Speed Settings',steps:[
-  {heading:'Settings',say:'This is Settings: your connections, the AI agent, where your code lives, and how the pages look.'},
-  {heading:'Connections',say:'Connections checks that GitHub and both agents are signed in.'},
+  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'This is Settings, grouped into projects and storage, agents and allowance, and personal choices.'},
+  {heading:'Project priorities',say:'Home projects come first. Other projects are ranked by recent maintainer replies, reviews and merged PRs. Cold queues come last, and you can override the ranking.'},
+  {heading:'External storage',say:'External storage holds cold projects on a separate drive. Moves preserve saved work and verify the copy before freeing the original space. Disconnected projects wait for their drive.'},
+  {heading:'Local storage',say:'Local storage shows an Orbit usage bar and the existing cleanup controls. Advanced folder locations stay tucked away until you need them.'},
+  {heading:'Connections',press:'[data-do="settingsTab"][data-value="agents"]',restore:false,say:'Connections checks that GitHub and both agents are signed in.'},
   {heading:'AI agent',say:'AI agent picks which agent Warp Speed starts for reviews, repairs and research, with its model and effort.'},
-  {heading:'Where your code lives',say:'Where your code lives sets the one worktree folder for every project, lists each checkout, and cleans up worktrees of merged and closed PRs.'},
-  {heading:'You',say:'You is who the agents commit, sign off and filter PRs as.'},
+  {heading:'Provider allowance',say:'Provider allowance protects your Home projects when the account reports low quota. Disk recovery focus is separate and stays on until you turn it off.'},
+  {heading:'You',press:'[data-do="settingsTab"][data-value="general"]',restore:false,say:'You is who the agents commit, sign off and filter PRs as.'},
   {heading:'Appearance',say:'Appearance sets light or dark and the page style. Record films the page in whichever style is on.'},
   {heading:'Skill library',say:'Skill library is where the shared skills and the project guidance live.'},
-  {heading:'Settings',say:'So Settings holds the choices every run follows.'}
+  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'Settings keeps priorities, storage and agent choices in one place, with the same engine serving the web and Mac app.'}
  ]}
 };
 

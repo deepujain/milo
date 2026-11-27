@@ -14,6 +14,17 @@ export function quotaPriority(project,settings={}){
 export function orderQuotaProjects(projects,settings={}){
  return [...projects].sort((a,b)=>Number(quotaPriority(b,settings))-Number(quotaPriority(a,settings)));
 }
+// Resource focus is independent of provider quota and survives monthly resets.
+// A plain status refresh is cheap; issue discovery and research are new work even
+// though they use the status command. Only existing priority PR work is admitted.
+export function priorityWorkBlock(settings={},spec={}){
+ if(!settings.priorityRepairOnly)return null;
+ if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask)return null;
+ const priority=spec.scope?.length&&spec.scope.every(p=>quotaPriority(p,settings));
+ const existing=!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));
+ if(priority&&existing)return null;
+ return {message:'Priority PR repair focus: only existing PR work in priority projects can run. New contributions and other projects are paused. Change this in Settings when ready.'};
+}
 export function quotaProtection(state,agent,now=Date.now()){
  const q=quotaSettings(state.settings),saved=state.quotaBudget?.[agent]||{};
  if(!q.enabled)return {active:false,agent};

@@ -1,3 +1,4 @@
+import {orderProjects,projectPriority} from './project-priority.js';
 import {forgetStorage} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority} from './quota-policy.js';
@@ -374,12 +375,11 @@ function projectFolders(){
   return `<li><strong>${esc(repo)}</strong><span class="folder-status ${st.tone}">${esc(st.text)}</span></li>`;}).join('');
  const n=Object.keys(dirs).length;
  const summary=!t.plans?t.error?`Could not check the folders: ${t.error}`:'Checking…':ready.length?`${plural(ready.length,'project')} of ${n} ${ready.length===1?'is':'are'} out of place. Tidy moves ${plural(folders,'folder')} and keeps git linked.`:`All ${plural(n,'project')} in place.`;
- return `<div class="project-folders">
+ return `${diskMap()}<details class="priority-details" data-key="folder-organization" ${isOpen('folder-organization')?'open':''}><summary>Folder organization</summary><div class="project-folders">
   <div class="setting-row"><span><strong>Project folders</strong><small>${esc(summary)}</small></span>${ready.length?`<button type="button" class="button ${t.confirming?'primary':'ghost'}" data-do="tidyRun" ${t.busy?'disabled':''}>${icon('folder')}${t.busy?'Moving folders…':t.confirming?`Confirm: move ${plural(folders,'folder')}`:'Tidy folders'}</button>`:''}</div>
   ${t.confirming?`<p class="hint folder-confirm">Click again to move them. Close editors and terminals open in these folders first.</p>`:''}
   ${rows?`<ul class="folder-list">${rows}</ul>`:''}
-  ${diskMap()}
- </div>`;
+ </div></details>`;
 }
 /* Project storage opens as an Orbit usage bar. The detailed folder map stays available in Breakdown. */
 let diskAsked=0,diskTimer=null,diskScanned=false;
@@ -7514,23 +7514,65 @@ function quotaSettingsPanel(){
  const known=o&&Number.isFinite(o.remainingPercent)&&Date.now()-Date.parse(o.at)<10*60000&&(!o.resetsAt||Date.parse(o.resetsAt)>Date.now());
  const allowance=known?`${o.remainingPercent}% remaining${o.windowMinutes?` · ${o.windowMinutes>=1440?`${Math.round(o.windowMinutes/1440)} day`:`${Math.round(o.windowMinutes/60*10)/10} hour`} window`:''}`:'Remaining allowance unavailable';
  const manual=q.manual[agent]?.until&&Date.parse(q.manual[agent].until)>Date.now();
- const projects=[...state.projects].filter(p=>p.queueTracked!==false).sort((a,b)=>Number(quotaPriority(b,state.settings))-Number(quotaPriority(a,state.settings))||a.name.localeCompare(b.name));
- return `<section class="panel" id="settings-quota"><header class="panel-head"><h3>Quota and project priorities</h3><button type="button" class="button ghost small" data-do="quotaRefresh">${icon('refresh')}Check quota</button></header>
-  <div class="quota-summary"><strong>${h.active?'Priority projects only':'All eligible projects can run'}</strong><span>${esc(AGENT_NAMES[agent])} · ${esc(allowance)}</span><p>${h.active?`Other projects are held until ${esc(new Date(h.until).toLocaleDateString())}.`:'When allowance is low, reserve it for the projects you choose below.'} Explicit project pauses stay in place.</p></div>
+  return `<section class="panel" id="settings-quota"><header class="panel-head"><h3>Provider allowance</h3><button type="button" class="button ghost small" data-do="quotaRefresh">${icon('refresh')}Check quota</button></header>
+  <div class="quota-summary"><strong>${state.settings?.priorityRepairOnly?'Priority PR repair focus':h.active?'Priority projects only':'All eligible projects can run'}</strong><span>${esc(AGENT_NAMES[agent])} · ${esc(allowance)}</span><p>${state.settings?.priorityRepairOnly?'Only existing PR work in priority projects can run. New contributions stay paused until you turn focus off.':h.active?`Other projects are held until ${esc(new Date(h.until).toLocaleDateString())}.`:'When allowance is low, reserve it for the projects you choose below.'} Explicit project pauses stay in place.</p></div>
   <label class="setting-row switch-setting"><span><strong>Protect priority capacity</strong><small>Automatically hold other projects when remaining allowance is low or quota is exhausted.</small></span><input type="checkbox" role="switch" data-change="quotaEnabled" ${q.enabled?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   <div class="setting-row"><span><strong>Low allowance threshold</strong><small>Use the provider’s reported allowance. Token totals and estimated spending do not determine this percentage.</small></span><label class="quota-threshold"><input class="field narrow" type="number" min="1" max="99" step="1" data-change="quotaThreshold" value="${q.threshold}" aria-label="Low allowance threshold">%</label></div>
   <label class="setting-row switch-setting"><span><strong>Manual priority-only mode</strong><small>Use this when the provider cannot report remaining allowance. Holds last until the first day of next month.</small></span><input type="checkbox" role="switch" data-change="quotaConserve" ${manual?'checked':''}><span class="switch" aria-hidden="true"></span></label>
-  <div class="quota-project-head"><strong>Priority projects</strong><small>${projects.filter(p=>quotaPriority(p,state.settings)).length} selected · both NemoClaw lines are selected by default</small></div>
-  <div class="quota-projects">${projects.map(p=>`<label><input type="checkbox" data-change="quotaProject" value="${esc(p.id)}" ${quotaPriority(p,state.settings)?'checked':''}><span><strong>${esc(p.name)}</strong><small>${esc(p.branch||p.repo)}</small></span></label>`).join('')}</div>
   <p class="hint pad settings-foot">Quota is tracked separately for Codex and Cursor. In-progress turns finish safely; held work resumes after reset. Priority does not bypass a provider’s hard limit.</p>
  </section>`;
+}
+let storageAsked=false,storageTimer;
+function loadProjectStorage(){
+ if(storageAsked)return;storageAsked=true;
+ api('/api/storage').then(data=>{
+  ui.projectStorage=data;renderSoon();clearTimeout(storageTimer);
+  if(data.moving||Object.values(data.moves||{}).some(m=>!['completed','cancelled'].includes(m.phase)))storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings')render();},3000);
+ },e=>{ui.projectStorage={error:e.message};renderSoon();});
+}
+function projectPriorityPanel(){
+ loadProjectStorage();
+ const storage=ui.projectStorage||{},external=storage.external||{},moves=storage.moves||{},placements=storage.placements||{};
+ const rows=orderProjects(state.projects.filter(p=>p.queueTracked!==false),state);
+ const row=p=>{
+  const rank=projectPriority(p,state),saved=placements[p.repo.toLowerCase()],move=moves[p.repo.toLowerCase()],moving=move&&!['completed','cancelled'].includes(move.phase),out=saved?.location==='external';
+  const current=rank.tier==='home'?'home':state.settings.projectPriorities?.[p.id]||'auto';
+  const options=[['auto','Automatic'],['home','Home'],['active','Active'],['cold','Cold']];
+  const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
+  const canMove=external.connected&&rank.tier!=='home'&&state.settings.workspaces?.[p.repo.toLowerCase()]&&!p.branchOf;
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',active:rank.known?'Active':'Unknown',cold:'Cold'}[rank.tier],{home:'purple',active:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?esc(move.phase):out?(external.connected?'External drive':'Drive disconnected'):'Internal disk'}${canMove&&!moving?`<button type="button" class="link-button" data-do="storageMove" data-id="${esc(p.id)}" data-location="${out?'internal':'external'}">${out?'Move to internal':'Move to drive'}</button>`:''}</span></li>`;
+ };
+ const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
+ const chart=(label,free,total)=>`<div class="storage-volume"><span><strong>${esc(label)}</strong><small>${storageSize(free)} free</small></span>${breakdownStrip({rows:[{label:'Used',value:Math.max(0,total-free),color:'var(--sapphire)'},{label:'Free',value:free,color:'var(--line)'}],format:storageSize})}</div>`;
+ return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?'Home PR recovery':'Ranked scheduling','purple')}</header>
+ <label class="setting-row switch-setting"><span><strong>Focus on home PR repairs</strong><small>Only existing PRs in Home projects run. New contributions and other projects wait until you turn this off.</small></span><input type="checkbox" role="switch" data-change="priorityRepairOnly" ${state.settings.priorityRepairOnly?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+ <details class="priority-details" data-key="priority-help" ${isOpen('priority-help')?'open':''}><summary>How automatic priority works</summary><p>Home always comes first. Recent maintainer replies or reviews within 14 days, or merges within 30 days, keep a project Active. A fully observed quiet queue waiting at least two weeks becomes Cold. Bots and your own replies do not count. Missing history stays Unknown. Pauses and contribution limits still apply.</p></details>
+ ${[['home','Home'],['active','Active and unknown'],['cold','Cold']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
+ <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
+ ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for cold projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
+ <p class="hint pad settings-foot">Home projects stay internal. Move other projects from the list above. Warp Speed verifies the copy and Git links before freeing the original space; existing backups are kept.</p></section>`;
 }
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
- return `${pageHeader('Settings','Connections, the AI agent, where your code lives, and how the page looks.')}
+ const tab=ui.settingsTab||'projects';
+ const tabs=[['projects','Projects and storage'],['agents','Agents and allowance'],['general','Personal']];
+ return `${pageHeader('Settings','Priorities, storage, agents and appearance.')}
+ <nav class="settings-tabs" aria-label="Settings sections">${tabs.map(([id,label])=>`<button type="button" data-do="settingsTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <div class="settings-stack">
+ ${tab==='projects'?`${projectPriorityPanel()}
+  <section class="panel" id="settings-code"><header class="panel-head"><h3>Local storage</h3></header>
+   ${projectFolders()}
+   <details class="priority-details" data-key="worktree-location" ${isOpen('worktree-location')?'open':''}><summary>Worktree folder</summary>
+   <form id="settings-form" class="settings-form">
+    <label class="field-label" for="settings-worktrees">Worktree folder</label>
+    <div class="field-with-button"><input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees"><button class="button primary" type="submit">Save</button></div>
+    <p class="hint">Each project gets its own folder here, named after its owner and repository. Its clone lives in checkout, and every run gets a folder beside it named after its PR or issue.</p>
+    <p class="error-text" role="alert" data-form-error></p>
+   </form></details>
+  </section>
+`:tab==='agents'?`
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    <div class="settings-connections-grid">
     ${conn('github','GitHub',gh?.connected,!gh?'Checking sign-in…':gh.connected?gh.login:'Run gh auth login in your terminal',!gh?'Checking…':gh.connected?'Connected':'Not connected')}
@@ -7547,15 +7589,7 @@ function settingsPage(){
    ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
   ${quotaSettingsPanel()}
-  <section class="panel" id="settings-code"><header class="panel-head"><h3>Where your code lives</h3></header>
-   <form id="settings-form" class="settings-form">
-    <label class="field-label" for="settings-worktrees">Worktree folder</label>
-    <div class="field-with-button"><input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees"><button class="button primary" type="submit">Save</button></div>
-    <p class="hint">Each project gets its own folder here, named after its owner and repository. Its clone lives in checkout, and every run gets a folder beside it named after its PR or issue.</p>
-    <p class="error-text" role="alert" data-form-error></p>
-   </form>
-   ${projectFolders()}
-  </section>
+ `:`
   <div id="settings-you">${profileCard()}</div>
   <section class="panel" id="settings-appearance"><header class="panel-head"><h3>Appearance</h3></header>
    ${row('Theme','Auto is light from 7 AM to 7 PM. Saved on this device.',segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme))}
@@ -7564,7 +7598,7 @@ function settingsPage(){
   </section>
   <section class="panel" id="settings-skills"><header class="panel-head"><h3>Skill library</h3><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></header>
    <p class="hint pad settings-foot">Skills and project guidance that agents and chat commands share.</p>
-  </section>
+  </section>`}
  </div>`;
 }
 
@@ -8238,6 +8272,10 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   render();},
  agentSettings:()=>{modal.close();go('settings');},
  herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
+ settingsTab:t=>{ui.settingsTab=t.dataset.value;render();},
+ storageRefresh:()=>{storageAsked=false;render();},
+ storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
+ storageMove:async t=>{try{await api('/api/storage/move',{projectId:t.dataset.id,location:t.dataset.location});storageAsked=false;render();toast('Moving project storage. Existing files stay until verification finishes.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close(),
@@ -8281,9 +8319,12 @@ const changes={
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
  herdr:async t=>{try{state.settings=await api('/api/settings',{herdr:t.checked});render();toast(t.checked?'New runs open in Herdr.':'New runs no longer open Herdr tabs.');}catch(e){toast(e.message,'error');t.checked=!t.checked;}},
  reducedMotion:async t=>{try{state.settings=await api('/api/settings',{reducedMotion:t.checked});render();}catch(e){toast(e.message,'error');}},
+ externalVolume:t=>{ui.externalVolume=t.value;},
+ priorityTier:async t=>{const id=t.id.replace('project-priority-','');const ids=new Set(quotaSettings(state.settings).priorityProjects);t.value==='home'?ids.add(id):ids.delete(id);try{state.settings=await api('/api/settings',{quotaProtection:{priorityProjects:[...ids]},projectPriority:{id,tier:t.value==='home'?'auto':t.value}});render();toast('Project priority saved.');}catch(e){toast(e.message,'error');render();}},
  quotaEnabled:t=>saveQuotaProtection({enabled:t.checked}),
  quotaThreshold:t=>saveQuotaProtection({threshold:Number(t.value)}),
  quotaConserve:t=>saveQuotaProtection({conserve:t.checked}),
+ priorityRepairOnly:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.checked});render();toast(t.checked?'Priority PR repair focus is on.':'Priority PR repair focus is off.');}catch(e){toast(e.message,'error');render();}},
  quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),

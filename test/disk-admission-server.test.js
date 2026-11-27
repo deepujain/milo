@@ -31,7 +31,8 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
  const project={id:'example--repo',name:'Fixture',repo:'example/repo',provider:'github'};
  const pr={id:'p',repo:project.repo,number:7,url:'https://github.com/example/repo/pull/7',state:'OPEN',author:{login:'fixture'},headRefOid:'abc123',baseRefName:'main',body:'Fixture',statusCheckRollup:[]};
- await writeFile(join(data,'state.json'),JSON.stringify({projects:[project],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'}],runs:[],settings:{workspaces:{'example/repo':workspace}}}));
+ const other={id:'other--repo',repo:'other/repo',name:'Other',provider:'github'};
+ await writeFile(join(data,'state.json'),JSON.stringify({projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/WarpSpeed',id:'fixture'},projectStorage:{[other.repo]:{location:'external'}}}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,PATH:bin+':'+process.env.PATH,DISK_FIXTURE:free,CALL_LOG:calls},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
@@ -43,6 +44,24 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
    const r=await request(path,body);assert.equal(r.status,507,JSON.stringify(r.data));assert.equal(r.data.deferred,true);assert.match(r.data.error,/disk space/i);
   }
   const blocked=(await request('/api/state')).data;assert.equal(blocked.runs.length,0);assert.equal(blocked.diskPressure.blocked,true);
+  assert.equal((await request('/api/settings',{priorityRepairOnly:'yes'})).status,400);
+  const focused=await request('/api/settings',{priorityRepairOnly:true,quotaProtection:{priorityProjects:[project.id]}});
+  assert.equal(focused.status,200);assert.equal(focused.data.priorityRepairOnly,true);
+  for(const [path,body] of [
+   ['/api/commands',{command:'status',target:project.id,issueTask:'discover',issueUrls:[]}],
+   ['/api/commands',{command:'launch',target:project.id}],
+   ['/api/commands',{command:'train',target:project.id}],
+   ['/api/commands',{command:'goal',target:other.id,prIds:['other']}],
+   ['/api/prs/other/run',{action:'review'}]
+  ]){const r=await request(path,body);assert.equal(r.status,409,JSON.stringify(r.data));assert.match(r.data.error,/Priority PR repair focus/);}
+  await request('/api/settings',{priorityRepairOnly:false});
+  const offline=await request('/api/commands',{command:'goal',target:other.id,prIds:['other']});
+  assert.equal(offline.status,409);assert.match(offline.data.error,/External project storage is unavailable/);
+  await request('/api/settings',{priorityRepairOnly:true});
+  const schedule=await request('/api/schedules',{projectId:project.id,kind:'triage',cadence:{every:'hours',hours:1}});
+  assert.equal(schedule.status,200,JSON.stringify(schedule.data));
+  const scheduled=await request(`/api/schedules/${schedule.data.id}/run`,{});
+  assert.equal(scheduled.status,409);assert.match(scheduled.data.error,/Priority PR repair focus/,'scheduled work uses the same gate');
   await writeFile(free,String(50*2**30));
   const sweep=await request('/api/commands',{command:'repair',target:project.id});
   assert.equal(sweep.status,507,'a project repair reserves both worktrees, not only its first PR');
@@ -54,6 +73,12 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   for(let i=0;i<400;i++){state=(await request('/api/state')).data;if(state.runs.find(r=>r.id===started.data.id)?.finishedAt)break;await new Promise(r=>setTimeout(r,20));}
   const run=state.runs.find(r=>r.id===started.data.id);assert.equal(run.status,'completed',JSON.stringify(run));
   assert.equal(state.diskPressure.reservedBytes,0);assert.equal(state.diskPressure.blocked,false);
+  await writeFile(join(data,'disk-usage.json'),JSON.stringify({projects:[{repo:project.repo,checkout:2**30,trees:[{number:7,bytes:2*2**30},{number:99,bytes:80*2**30}]}]}));
+  await writeFile(free,String(44*2**30));
+  const repair=await request('/api/commands',{command:'goal',target:project.id,prIds:['p']});
+  assert.equal(repair.status,202,JSON.stringify(repair.data));
+  const recovering=(await request('/api/state')).data;
+  assert.equal(recovering.diskPressure.reservedBytes,12*2**30,'the existing PR repair fits while preserving the 20 GiB reserve');
  }finally{
   const ended=once(child,'close');child.kill('SIGTERM');await ended;await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
  }

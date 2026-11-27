@@ -267,6 +267,7 @@ export function nextAction(pr,{agent:useAgent=true}={}){
  const {ci,codeRabbit}=prSignals(pr);
  if(pr.state!=='OPEN')return {owner:'None',label:landed(pr)?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
+ if(['disk','storage'].includes(pr.executionHold?.kind)&&pr.executionHold.head===pr.headRefOid)return {owner:'Warp Speed',label:pr.executionHold.kind==='disk'?'Repair waiting for disk space':'Repair waiting for project storage',detail:pr.executionHold.reason,action:null};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  const agent0=useAgent&&currentAgentNext(pr);
  // A verdict to wait while GitHub reports a conflict missed it; only a local resolution, a repair retry, or a close

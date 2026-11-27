@@ -43,7 +43,7 @@ test('the Tokenomics narration takes about two minutes and presses nothing, sinc
   const f=scriptFor('factory'),words=scriptWords(f);
   assert.ok(words>=240&&words<=290,`${words} words read in about two minutes`);
   assert.equal(f.steps[2].heading,'Tokenomics');assert.equal(f.steps.at(-1).heading,'Tokenomics','it starts and ends at the top');
-  for(const [page,script] of Object.entries(PAGE_SCRIPTS))if(page!=='journey')assert.ok(script.steps.every(s=>!s.press),`${page} presses nothing`);
+  for(const [page,script] of Object.entries(PAGE_SCRIPTS))if(!['journey','settings'].includes(page))assert.ok(script.steps.every(s=>!s.press),`${page} presses nothing`);
   assert.doesNotMatch(APP,/factoryCosts/,'costs always show; there is no button to hide them');
   assert.equal(scriptFor('nowhere'),null);
 });

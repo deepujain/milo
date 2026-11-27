@@ -1,3 +1,4 @@
+import {projectPriority} from '../public/project-priority.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -63,10 +64,10 @@ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 test('the one-minute check starts what is due and records what happened',async()=>{
  const i=server.indexOf('\nasync function scheduleTick(')+1,src=server.slice(i,server.indexOf('\n}\n',i)+3);
  const now=local(2026,11,10,9,0),due=new Date(now-1).toISOString(),started=[];
- const store={state:{schedules:[{id:'a',kind:'status',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'b',kind:'repair',projectId:'P',publish:false,cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'c',kind:'triage',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due}]},save(){}};
+ const store={state:{projects:[],schedules:[{id:'a',kind:'status',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'b',kind:'repair',projectId:'P',publish:false,cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'c',kind:'triage',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due}]},save(){}};
  const startCommand=async d=>{started.push(d);if(d.command==='repair')throw Object.assign(new Error('An agent is already working on NVIDIA/NemoClaw.'),{busy:true});if(d.issueTask)throw new Error('This project is untracked.');return {id:'run-1'};};
  let draining=true;
- const {scheduleTick}=new Function('store','startCommand','scheduleData','dueSchedules','recordFire','shuttingDown','broadcast','devDraining',src+'return {scheduleTick};')(store,startCommand,scheduleData,dueSchedules,recordFire,false,()=>{},()=>draining);
+ const {scheduleTick}=new Function('store','startCommand','scheduleData','dueSchedules','recordFire','shuttingDown','broadcast','devDraining','projectPriority',src+'return {scheduleTick};')(store,startCommand,scheduleData,dueSchedules,recordFire,false,()=>{},()=>draining,projectPriority);
  await scheduleTick(now);
  assert.equal(started.length,0);
  assert.ok(store.state.schedules.every(s=>s.nextAt===due&&s.history.length===0),'a reload preserves work that is due');

@@ -140,7 +140,18 @@ logs and structured issue results remain available in full.
 
 - **Skills:** browse Warp Speed's guidance and each project's adapter and skills.
 - **Guide:** previews of each workflow and copyable chat commands.
-- **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
+- **Settings:** Projects and storage, Agents and allowance, and Personal sections.
+
+Home projects have first priority. Other queues use observed maintainer responses,
+reviews and merges to rank Active projects ahead of Cold ones; incomplete history
+stays Unknown, and rankings can be overridden. Home PR repair focus pauses all
+new contributions and other projects until turned off, independently of quota resets.
+
+Settings can use a connected external drive for non-home projects. Moves verify
+file checksums and Git worktrees before freeing the original copy, preserve saved
+paths, and recover from interruption. Drive identity is checked before work starts;
+disconnected projects wait without cloning another copy internally. Existing backups
+remain outside Warp Speed's dedicated folder. Home projects stay internal.
 
 In **Settings → Project storage**, Overview shows an Orbit usage bar and Breakdown
 maps the folders. **Free up space** checks and removes safe unused files in one click.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
-import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,nextQuotaMonth,updateQuotaSettings,orderQuotaProjects} from '../public/quota-policy.js';
+import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,nextQuotaMonth,updateQuotaSettings,orderQuotaProjects,priorityWorkBlock} from '../public/quota-policy.js';
 import {codexQuota,readCodexQuota} from '../lib/provider-quota.js';
 import {agentHealth} from '../public/agent-health.js';
 import {lookCap} from '../lib/monitor.js';
@@ -10,6 +10,20 @@ import {lookCap} from '../lib/monitor.js';
 const now=new Date(2026,10,22,8).getTime(),at=new Date(now).toISOString();
 const classic={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw'},v1={id:'nvidia--nemoclaw--v1',repo:'NVIDIA/NemoClaw'},rea={id:'morluto--rea',repo:'morluto/rea'};
 const low=()=>({settings:{},quotaBudget:{codex:{observation:{at,remainingPercent:15}}},runs:[],monitor:{pausedProjects:['pytorch--pytorch']}});
+test('repair focus admits both home lines, blocks new work and other projects independently of quota',()=>{
+ const settings={priorityRepairOnly:true,quotaProtection:{enabled:false}};
+ for(const p of [classic,v1])for(const command of ['goal','repair','chain','autopilot','review','deep','fix'])assert.equal(priorityWorkBlock(settings,{command,scope:[p]}),null);
+ for(const spec of [
+  {command:'goal',scope:[rea]}, {command:'repair',scope:[classic,rea]}, {command:'repair',scope:[]},
+  {command:'launch',scope:[classic]}, {command:'train',scope:[v1]}, {command:'learn',scope:[classic]},
+  {command:'bootstrap'}, ...['discover','assess','implement'].map(issueTask=>({command:issueTask==='implement'?'launch':'status',scope:[classic],issueTask}))
+ ])assert.match(priorityWorkBlock(settings,spec).message,/Priority PR repair focus/);
+ assert.equal(priorityWorkBlock(settings,{command:'status',scope:[rea]}),null,'lightweight GitHub refresh stays available');
+ assert.equal(priorityWorkBlock(settings,{command:'status',scope:[classic],reviewTask:'review'}),null);
+ assert.ok(priorityWorkBlock(settings,{command:'status',scope:[rea],reviewTask:'review'}));
+ assert.equal(priorityWorkBlock({...settings,priorityRepairOnly:false},{command:'launch',scope:[rea]}),null);
+ assert.ok(priorityWorkBlock({...settings,quotaProtection:{priorityProjects:[classic.id]}},{command:'goal',scope:[v1]}),'branch priority stays exact');
+});
 test('both NemoClaw lines receive default priority; a single-line override stays exact',()=>{
  assert.equal(quotaSettings().threshold,20);
  for(const p of [classic,v1])assert.equal(quotaPriority(p),true);
