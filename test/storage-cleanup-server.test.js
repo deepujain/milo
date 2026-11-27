@@ -47,8 +47,8 @@ else console.log('{}');
   assert.equal(disk.older,0);assert.equal(disk.cache,0);assert.deepEqual(disk.trees,[]);
   assert.match((await git(checkout,'branch','--list','issue-7')).stdout,/issue-7/);
   const idleScan=await request('/api/cleanup');assert.equal(idleScan.offers.find(o=>o.path===idle).kind,'checkout');
-  const idleRemoved=await request('/api/cleanup',{paths:[idle]});assert.equal(idleRemoved.removed[0].kind,'checkout');assert.equal(existsSync(idle),false);
-  assert.equal(JSON.parse(await readFile(join(data,'disk-usage.json'),'utf8')).projects[1].checkout,0);
-  assert.equal((await request('/api/state')).settings.workspaces['o/idle'],undefined);
+  const idleRemoved=await request('/api/cleanup',{safe:true});assert.equal(idleRemoved.removed[0].kind,'checkout');assert.equal(existsSync(join(idle,'source')),false);assert.equal(existsSync(join(idle,'.git')),true);
+  assert.equal(JSON.parse(await readFile(join(data,'disk-usage.json'),'utf8')).projects[1].checkout,idleRemoved.removed[0].retainedBytes);
+  assert.equal((await request('/api/state')).settings.workspaces['o/idle'],idle);
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(root,{recursive:true,force:true});}
 });

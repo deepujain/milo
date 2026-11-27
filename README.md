@@ -142,16 +142,15 @@ logs and structured issue results remain available in full.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
-In **Settings → Project storage**, Overview shows an Orbit usage bar, Breakdown
-maps the folders. Cleanup controls sit above the unused-file list in both views,
-with protected projects grouped under an expandable summary.
-It offers clean managed checkouts and ignored build caches after live GitHub
-verification; user checkouts, active work, local files and unpublished commits
-are protected. Removed checkouts are downloaded again when needed. Check GitHub,
-select folders and confirm deletion there. Open PRs and active work are kept;
-local changes need explicit confirmation. Branches and saved commits remain
-recoverable after their worktree is removed. Merges trigger cleanup promptly;
-failed or busy cleanup retries automatically. Reports and pictures remain in history.
+In **Settings → Project storage**, Overview shows an Orbit usage bar and Breakdown
+maps the folders. **Free up space** checks and removes safe unused files in one click.
+It clears ignored rebuildable dependencies from inactive managed checkouts and PR
+folders, including projects with open PRs. Clean projects without open PRs can release
+their working files while keeping Git objects, branches, unpublished commits, hooks
+and reflogs. Warp Speed restores missing source files when the checkout is used again.
+Active work, local source changes, unknown personal files and user checkouts stay.
+Discarding local source changes still requires explicit confirmation. Merges trigger
+cleanup promptly, failed or busy cleanup retries, and reports and pictures stay in history.
 
 Project mode and open PR slots are sent to workers as current runtime settings,
 including Research and resumed turns. They override stale local bootstrap pause

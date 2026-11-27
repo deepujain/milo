@@ -38,7 +38,7 @@ import {agentResumeCommand,cursorWorkspace,CODEX_WRITE_EFFORT,CODEX_EFFORTS,tran
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
-import {findIdleProjects,removeIdleResources} from './lib/idle-projects.js';
+import {findIdleProjects,findBuildCaches,removeIdleResources} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
 import {createDiskAdmission} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -856,10 +856,24 @@ const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 const runningIn=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace===path);
 const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
 // The last disk-cleanup scan; only worktrees it offered can be removed.
-let cleanupScan=null;
+let cleanupScan=null,cleanupScanning=null;
 const cleaningProjects=new Set();
 const idleProjectBusy=(repo,path)=>resolve(path)===root||store.state.runs.some(r=>['running','queued'].includes(r.status)&&((r.scope||[]).some(s=>s.toLowerCase()===repo.toLowerCase())||r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`))));
 const tidyExec=(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o});
+async function scanCleanup(){
+ if(cleanupScanning)return cleanupScanning;
+ cleanupScanning=(async()=>{
+  const measured=((await diskRead())?.projects)||[],sizes=new Map(measured.flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes]))),workspaces=store.state.settings.workspaces||{};
+  const [trees,idle,caches]=await Promise.all([
+   findCleanup({checkouts:Object.values(workspaces),folders:[worktreeBase(),dataDir],prs:store.state.prs,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:tidyExec}),
+   findIdleProjects({workspaces,projects:store.state.projects,worktrees:worktreeBase(),gh,exec:tidyExec,busy:idleProjectBusy,sizes:new Map(measured.map(p=>[workspaces[p.repo.toLowerCase()],p.checkout]))}),
+   findBuildCaches({workspaces,worktrees:worktreeBase(),exec:tidyExec,busy:idleProjectBusy})
+  ]);
+  const projects=idle.offers.filter(o=>o.kind==='checkout'),all=[...trees.offers,...idle.offers,...caches.offers].filter(o=>o.kind!=='cache'||!projects.some(p=>o.path.startsWith(p.path+'/')));
+  cleanupScan={...trees,idleProjects:idle.idleProjects,offers:[...new Map(all.map(o=>[o.path,o])).values()].sort((a,b)=>b.bytes-a.bytes),errors:[...(trees.errors||[]),...idle.errors]};return cleanupScan;
+ })();
+ try{return await cleanupScanning;}finally{cleanupScanning=null;}
+}
 async function tidyPlans(){
   const running=store.state.runs.filter(r=>processes.has(r.id)&&r.workspace).map(r=>r.workspace);
   return Promise.all(Object.entries(store.state.settings.workspaces||{}).map(async([repo,checkout])=>{
@@ -2671,29 +2685,26 @@ const server = http.createServer(async(req,res)=>{
       store.save();broadcast();return json(res,200,store.state.settings);
     }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
-      const measured=((await diskRead())?.projects)||[],sizes=new Map(measured.flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes])));
-      cleanupScan=await findCleanup({checkouts:Object.values(store.state.settings.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
-      const idle=await findIdleProjects({workspaces:store.state.settings.workspaces||{},projects:store.state.projects,worktrees:worktreeBase(),gh,exec:tidyExec,busy:idleProjectBusy,sizes:new Map(measured.map(p=>[store.state.settings.workspaces?.[p.repo.toLowerCase()],p.checkout]))});
-      cleanupScan={...cleanupScan,idleProjects:idle.idleProjects,offers:[...cleanupScan.offers,...idle.offers],errors:[...(cleanupScan.errors||[]),...idle.errors]};
-      return json(res,200,cleanupScan);
+      return json(res,200,await scanCleanup());
     }
     if(url.pathname==='/api/cleanup'&&req.method==='POST'){
       const data=await body(req);
+      if(data.safe===true)await scanCleanup();
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
-      const paths=(data.paths||[]).map(String),offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),idle=offers.filter(o=>['checkout','cache'].includes(o.kind)&&paths.includes(o.path));
-      const repos=new Set(idle.map(o=>o.repo.toLowerCase()));
+      const paths=data.safe===true?cleanupScan.offers.filter(o=>!o.keep).map(o=>o.path):(data.paths||[]).map(String),offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),idle=offers.filter(o=>['checkout','cache'].includes(o.kind)&&paths.includes(o.path));
+      const repos=new Set(offers.filter(o=>paths.includes(o.path)).map(o=>o.repo.toLowerCase()));
       if([...repos].some(r=>cleaningProjects.has(r)))throw new Error('This project is already being cleaned.');
       for(const repo of repos)cleaningProjects.add(repo);
       let result;
       try{
-       const a=await removeWorktrees({remove:paths.filter(p=>!idle.some(o=>o.path===p)),offers:offers.filter(o=>!o.kind),exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo),discardChanges:data.discardChanges===true});
+       const a=await removeWorktrees({remove:paths.filter(p=>!idle.some(o=>o.path===p)),offers:offers.filter(o=>!o.kind),exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo),discardChanges:data.discardChanges===true,preserveIgnored:data.safe===true||data.discardChanges!==true});
        const b=await removeIdleResources({remove:idle.map(o=>o.path),offers:idle,workspaces:store.state.settings.workspaces||{},projects:store.state.projects,worktrees:worktreeBase(),gh,exec:tidyExec,busy:idleProjectBusy});
        result={removed:[...a.removed,...b.removed],failed:[...a.failed,...b.failed],freed:a.freed+b.freed};
-       for(const o of b.removed)if(o.kind==='checkout'&&store.state.settings.workspaces?.[o.repo]===o.path)delete store.state.settings.workspaces[o.repo];
+       for(const o of b.removed)if(o.kind==='checkout'&&!o.keepGit&&store.state.settings.workspaces?.[o.repo]===o.path)delete store.state.settings.workspaces[o.repo];
       }finally{for(const repo of repos)cleaningProjects.delete(repo);}
       cleanupScan={...cleanupScan,offers:cleanupScan.offers.filter(o=>!result.removed.some(r=>r.path===o.path))};
       if(result.removed.length){await diskForget(result.removed);event('cleanup',`Deleted ${result.removed.map(r=>basename(r.path)).join(', ')}, freeing ${(result.freed/2**30).toFixed(1)} GB.`);}
-      return json(res,200,{...result,offers:cleanupScan.offers});
+      return json(res,200,{...result,offers:cleanupScan.offers,idleProjects:(cleanupScan.idleProjects||[]).map(p=>result.removed.some(o=>o.kind==='checkout'&&o.path===p.path)?{...p,dormant:true,reason:'Working files removed; Git history saved',reclaimable:0}:p),checkedAt:cleanupScan.checkedAt});
     }
     const memRoute=/^\/api\/memory\/([\w.-]+)(\/tidy)?$/.exec(url.pathname);
     if(memRoute){
