@@ -56,6 +56,11 @@ test('Shepherd carries a blocked signed repair and an incomplete Advisor once, w
  delete hook.savedRepairRecovery;
  hook.goal.end.publicationCode='saved-object';
  await context.invoke();assert.equal(calls.length,4,'a current typed failure is not a historical receipt');
+ hook.prNext[7]={...hook.prNext[7],next:'wait-upstream',owner:'upstream',reason:'The isolated pre-push Git process is denied access to /etc/gitconfig.'};
+ await context.invoke();assert.equal(calls.length,5,'local environment failure is not treated as an upstream dependency hold');
+ assert.equal(calls[4].opts.savedPublication.key,`hook:git-config-probe-v1:${head}:${commit}`);
+ hook.savedRepairRecovery=calls[4].opts.savedPublication.key;
+ await context.invoke();assert.equal(calls.length,5,'same corrected hook environment does not loop');
 });
 
 test('dependency lookup succeeds in a resumed Goal with no dependency, a live dependency, and a landed fix',async()=>{

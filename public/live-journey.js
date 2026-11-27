@@ -65,17 +65,19 @@ export function preparedPrerequisite(run,pr){
  const entry=run?.prNext?.[pr?.number];
  if(!entry||entry.outcome!=='upstream'||entry.next!=='wait-upstream'||run.goal?.end?.head&&run.goal.end.head!==pr.headRefOid)return null;
  const typed=entry.prerequisite?.commit;
- if(/^[0-9a-f]{40}$/.test(typed||''))return typed===pr.headRefOid?null:{commit:typed};
+ const recovery=publicationHookBlocker(entry)==='git-config-probe'?{recovery:'git-config-probe-v1'}:{};
+ if(/^[0-9a-f]{40}$/.test(typed||''))return typed===pr.headRefOid?null:{commit:typed,...recovery};
  const reason=entry.reason||'';
  if(!/\bseparate\b/i.test(reason)||!/\b(?:unpublished|not (?:yet |been )?published)\b/i.test(reason))return null;
  const prefixes=[...reason.matchAll(/\b[0-9a-f]{7,40}\b/gi)].map(m=>m[0].toLowerCase());
  const commits=Object.keys(run.evidence||{}).filter(sha=>/^[0-9a-f]{40}$/.test(sha)&&sha!==pr.headRefOid&&prefixes.some(p=>sha.startsWith(p)));
- return commits.length===1?{commit:commits[0]}:null;
+ return commits.length===1?{commit:commits[0],...recovery}:null;
 }
 
 // Recognize recoverable failures of isolated publication tooling, including saved reports.
 export function publicationHookBlocker(entry){
  const reason=String(entry?.reason||'');
+ if(/(?:\/private)?\/etc\/gitconfig\b/i.test(reason)&&/\b(?:denied|EPERM|EACCES)\b|Operation not permitted|Permission denied/i.test(reason))return 'git-config-probe';
  if(!/\b(?:prek|pre-push)\b/i.test(reason))return '';
  if(/\bOxlint\b[^.]*\b(?:134|SIGABRT)\b[^.]*\b(?:main|base)\b/i.test(reason)&&
     /\btypecheck\w*\b.*(?:dist\/lib|OpenShell SDK)/i.test(reason))return 'validation-setup';
@@ -110,6 +112,7 @@ export function reviewGateHandoff(pr,run){
 // The saved commit and the permission to proceed are separate parts of a repair handoff.
 export function savedPublicationBlocker(entry){
  if(entry?.outcome!=='local'||!entry.reason)return '';
+ if(publicationHookBlocker(entry)==='git-config-probe')return '';
  if(entry.next==='wait-upstream'&&entry.owner==='upstream'||entry.next==='wait-maintainer'&&entry.owner==='maintainer')return entry.owner;
  return '';
 }

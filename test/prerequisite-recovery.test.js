@@ -51,6 +51,25 @@ test('prepared prerequisite gets one publication turn, independent of old CI ret
  assert.equal(prerequisiteDecision({...args,round:12}).stop,'cap');
 });
 
+test('a corrected Git probe environment gets one distinct recovery, never an unchanged retry',()=>{
+ const blocked={...entry,prerequisite:{commit},reason:'The separate prerequisite remains unpublished because pre-push build Git is denied access to /etc/gitconfig.'};
+ const candidate=preparedPrerequisite({...run,prNext:{7:blocked}},pr);
+ assert.deepEqual(candidate,{commit,recovery:'git-config-probe-v1'});
+ const original=prerequisiteSignature(pr,{commit});
+ const rounds=[{head,signature:original}];
+ const args={pr,candidate,entry:blocked,publish:true,allowed:true,round:2,max:12,rounds};
+ const d=prerequisiteDecision(args);
+ assert.equal(d.resume,true);
+ assert.notEqual(d.signature,original);
+ assert.match(d.message,/ws-hook-isolation\.mjs/);
+ assert.match(d.message,/all GIT_\* variables removed/);
+ assert.match(d.message,/remote branch and PR refs unchanged/);
+ assert.equal(prerequisiteDecision({...args,rounds:[...rounds,{head,signature:d.signature}]}).stop,'blocked');
+ assert.equal(prerequisiteDecision({...args,publish:false}).resume,undefined);
+ assert.equal(prerequisiteDecision({...args,allowed:false}).resume,undefined);
+ assert.equal(prerequisiteSignature(pr,{commit,recovery:'untrusted-other-allowance'}),original);
+});
+
 test('Shepherd keeps the publication instruction at the end of a grounded direction',()=>{
  const direction='Read the failed build logs. '+('The pinned input returns 404. '.repeat(62))+'Publish the prepared prerequisite as a separate PR after validation.';
  const d=parseMonitor('```warpspeed-monitor\n'+JSON.stringify({action:'goal',direction,why:'Build prerequisite is prepared.'})+'\n```');
@@ -114,6 +133,13 @@ test('actual Shepherd continuation preserves authority, pauses, admission failur
  await context.invoke();assert.equal(calls.length,2,'no duplicate active worker');
  state.runs[0].status='completed';
  await context.invoke();assert.equal(calls.length,2,'no repeated publication of unchanged candidate');
+ const blocked='The separate prerequisite is unpublished: isolated pre-push Git is denied access to /etc/gitconfig.';
+ state.runs[0].prNext={7:{...entry,reason:blocked,prerequisite:{commit}}};
+ await context.invoke();assert.equal(calls.length,3,'the proven environment correction has its own bounded recovery');
+ assert.equal(calls[2].opts.prerequisiteRecovery.recovery,'git-config-probe-v1');
+ await context.invoke();assert.equal(calls.length,3,'only one corrected worker is active');
+ state.runs[0].status='completed';
+ await context.invoke();assert.equal(calls.length,3,'the corrected environment cannot loop on the same failure');
  const cls=classify({pr,runs:[last],role:'maintain'});
  assert.equal(cls.publication,true);
  assert.equal(nudgePlan({cls}).act,'skip','dedicated continuation owns this work, no diagnosis loop');

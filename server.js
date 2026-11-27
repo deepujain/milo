@@ -3937,7 +3937,7 @@ async function carryOnGoals() {
       !last.goal.rounds?.some(r=>r.head===pr.headRefOid&&r.signature===savedRepairSignature(candidate)&&!r.interrupted);
     const hookSaved=candidate&&publicationEnd===candidate&&!repairSaved&&publicationHookBlocker(handed);
     const verifySaved=candidate&&publicationEnd===candidate&&!repairSaved&&!hookSaved&&legacyPublicationVerification(end);
-    const recovery=candidate&&`${verifySaved?`${verifySaved}:`:repairSaved?'review:':hookSaved==='validation-setup'?'hook:validation-setup:':hookSaved?'hook:':''}${pr.headRefOid}:${candidate}`;
+    const recovery=candidate&&`${verifySaved?`${verifySaved}:`:repairSaved?'review:':hookSaved==='validation-setup'?'hook:validation-setup:':hookSaved==='git-config-probe'?'hook:git-config-probe-v1:':hookSaved?'hook:':''}${pr.headRefOid}:${candidate}`;
     const atSaved=!publicationHold&&recovery&&(!publicationEnd||repairSaved||hookSaved||verifySaved)&&!mine.some(r=>r.savedRepairRecovery===recovery);
     if(!atSaved&&!publicationHold&&(candidate||publicationEnd))continue;
     // Give a previously blocked host publication one attempt using the supported hook environment, even if earlier runs used the repair allowance.
