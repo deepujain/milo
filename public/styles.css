@@ -3321,7 +3321,9 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-summary .pc-legend{gap:8px 22px}
 .disk-summary .pc-legend em{display:none}
 .disk-tabs button span{margin-left:3px;color:var(--muted);font-variant-numeric:tabular-nums}
-.disk-cleanup-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.disk-cleanup{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.disk-cleanup-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.disk-cleanup-state{display:grid;gap:4px;font-size:13px}.disk-cleanup-state small{color:var(--muted);font-weight:400}
 .disk-cleanup-list{list-style:none;margin:12px 0 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .disk-cleanup-list li+li{border-top:1px solid var(--line)}
 .disk-cleanup-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
@@ -3335,7 +3337,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-cleanup-info strong span,.disk-cleanup-info small{color:var(--muted);font-weight:400}
 .disk-cleanup-info .has-changes{color:var(--topaz)}
 .disk-cleanup-row>b{flex-shrink:0;font-size:13px;font-variant-numeric:tabular-nums}
-@media (max-width:600px){.disk-wrap{padding-inline:12px}.disk-foot .disk-actions{width:100%}.disk-actions .button{white-space:normal}}
+@media (max-width:600px){.disk-wrap{padding-inline:12px}.disk-actions{width:100%;flex-wrap:wrap}.disk-actions .button{white-space:normal}}
 .disk-map{position:relative;width:100%;aspect-ratio:2/1;margin-top:16px}
 .disk-group{position:absolute;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--muted) 7%,var(--surface))}
 .disk-group-head{position:absolute;left:9px;right:9px;top:6px;display:flex;gap:6px;align-items:baseline;overflow:hidden;white-space:nowrap;font-size:12px;line-height:1.2}
@@ -3639,4 +3641,4 @@ a.nudge-item{text-decoration:none}
  .project-tokenomics-head .toolbar { width:100%; }
 }
 
-.disk-idle-projects{margin-top:20px}.disk-idle-projects h4{margin:0}.disk-idle-row{display:flex;align-items:center;gap:12px;padding:13px 14px}.disk-idle-row>b{flex-shrink:0;font-size:13px;font-variant-numeric:tabular-nums}
+.disk-idle-projects{margin-top:16px}.disk-idle-projects summary{cursor:pointer;color:var(--muted);font-size:13px}.disk-idle-projects summary span{margin-left:10px;font-variant-numeric:tabular-nums}.disk-kept{color:var(--muted);font-size:11px}.disk-idle-row{display:flex;align-items:center;gap:12px;padding:13px 14px}.disk-idle-row>b{flex-shrink:0;font-size:13px;font-variant-numeric:tabular-nums}

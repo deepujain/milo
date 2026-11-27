@@ -143,7 +143,8 @@ logs and structured issue results remain available in full.
 - **Settings:** GitHub connection, agent and model, theme and style, checkout paths.
 
 In **Settings → Project storage**, Overview shows an Orbit usage bar, Breakdown
-maps the folders, and Cleanup lists unused worktrees and projects without open PRs.
+maps the folders. Cleanup controls sit above the unused-file list in both views,
+with protected projects grouped under an expandable summary.
 It offers clean managed checkouts and ignored build caches after live GitHub
 verification; user checkouts, active work, local files and unpublished commits
 are protected. Removed checkouts are downloaded again when needed. Check GitHub,
