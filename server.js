@@ -1,5 +1,5 @@
 import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
-import {orderProjects,projectPriority} from './public/project-priority.js';
+import {orderProjects,projectPriority,coldStorageCandidates} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
@@ -115,6 +115,13 @@ const REVIEW_SKILL = process.env.WARPSPEED_REVIEW_SKILL || join(homedir(), '.cod
 const root = dirname(fileURLToPath(import.meta.url));
 const ORBIT = join(root,'node_modules','orbit');
 const WS_CHECK = join(root,'scripts','ws-check.mjs');
+// Claim the listener before opening state or recovering moves. A second dev
+// supervisor must not mark live runs interrupted or alter an in-flight copy.
+const port = Number(process.env.PORT || 4317);
+const starting=(req,res)=>{res.writeHead(503,{'Retry-After':'1'});res.end('Warp Speed is starting.');};
+const server=http.createServer(starting);
+try{await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',fail);ok();});});}
+catch(e){if(e.code==='EADDRINUSE'){console.error(`Warp Speed is already running at http://localhost:${port}. This instance did not open its state.`);process.exit(1);}throw e;}
 if(!existsSync(ORBIT)) console.warn('orbit is missing, so page styles and Record are off. Run npm install.');
 if(!process.env.WARPSPEED_DATA_DIR)migrateOldInstall(root,{log:m=>console.log(m)});
 const dataDir = resolve(process.env.WARPSPEED_DATA_DIR || stateDir(root));
@@ -299,7 +306,6 @@ function batchHolding({projectId,repo}={}){
  return b.projects.some(i=>BATCH_PENDING.includes(i.status)&&(i.projectId===projectId||repo&&String(i.repo).toLowerCase()===String(repo).toLowerCase()))?b:null;
 }
 const batchHeldMessage=b=>`This project is part of the running ${b.command} across projects. Its actions unlock when its turn finishes; other projects can run now.`;
-const port = Number(process.env.PORT || 4317);
 let refreshing = false;
 const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
 let quotaProbe;
@@ -884,13 +890,16 @@ for(const move of Object.values(store.state.storageMoves||{}).filter(m=>!['compl
  catch(e){move.error=e.message;store.save();}
 }
 async function moveStorage(project,location){
+ assertRunStartAllowed();
  const repo=project.repo.toLowerCase(),home=worktreeHome(worktreeBase(),repo),checkout=store.state.settings.workspaces?.[repo];
  if(storageMoving||cleaningProjects.has(repo)||idleProjectBusy(repo,home))throw busyError('This project is in use. Its storage can move when its agents finish.');
  if(location==='external'&&store.state.projects.some(p=>p.repo.toLowerCase()===repo&&quotaPriority(p,store.state.settings)))throw Error('Home projects stay on the internal disk.');
  if(!checkout)throw Error('This project has no local checkout to move.');
  if(root===checkout||root.startsWith(home+'/'))throw Error('Warp Speed cannot move its running source.');
- const external=await assertExternal(store.state.settings.externalStorage);
  storageMoving=true;cleaningProjects.add(repo);
+ let external;
+ try{external=await assertExternal(store.state.settings.externalStorage);assertRunStartAllowed(true);}
+ catch(e){storageMoving=false;cleaningProjects.delete(repo);throw e;}
  const work=(async()=>{try{
   const old=store.state.storageMoves?.[repo];if(old&&!['completed','cancelled'].includes(old.phase))await recoverStorageMove(old,{exec:tidyExec,checkpoint:storageCheckpoint});
   if(location==='external'){
@@ -903,9 +912,23 @@ async function moveStorage(project,location){
   await moveProjectStorage({repo,home,checkout:store.state.settings.workspaces[repo],destination:worktreeHome(external.root,repo),location,exec:tidyExec,checkpoint:storageCheckpoint});
   cleanupScan=null;void diskRefresh();event('storage',`${project.name} moved to ${location==='external'?'external':'internal'} storage. Git and saved paths verified.`);
  }catch(e){const move=store.state.storageMoves?.[repo];if(move){move.error=e.message;store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}else event('storage',`${project.name} storage move could not start: ${e.message}`);}
- finally{storageMoving=false;cleaningProjects.delete(repo);broadcast();}})();
+ finally{storageMoving=false;cleaningProjects.delete(repo);broadcast();setTimeout(()=>void autoStorageTick(),1000).unref();}})();
  void work;return {moving:true};
 }
+let autoStorageBusy=false;
+async function autoStorageTick(){
+ if(autoStorageBusy||storageMoving||shuttingDown||devDraining())return;
+ autoStorageBusy=true;
+ try{
+  const candidates=coldStorageCandidates(store.state);if(!candidates.length)return;
+  const external=await externalStatus(store.state.settings.externalStorage);if(!external.connected||shuttingDown||devDraining())return;
+  const project=candidates.find(p=>!cleaningProjects.has(p.repo.toLowerCase())&&!idleProjectBusy(p.repo,worktreeHome(worktreeBase(),p.repo)));
+  if(project)await moveStorage(project,'external');
+ }catch(e){event('storage',`Automatic external storage waits: ${e.message}`);}
+ finally{autoStorageBusy=false;}
+}
+setInterval(()=>void autoStorageTick(),60000).unref();
+setTimeout(()=>void autoStorageTick(),15000).unref();
 setInterval(()=>{if(storageMoving||shuttingDown)return;const pending=Object.values(store.state.storageMoves||{}).filter(m=>!['completed','cancelled'].includes(m.phase));if(!pending.length)return;storageMoving=true;void (async()=>{try{await assertExternal(store.state.settings.externalStorage);for(const move of pending)await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}finally{storageMoving=false;}})();},60000).unref();
 const idleProjectBusy=(repo,path)=>resolve(path)===root||store.state.runs.some(r=>['running','queued'].includes(r.status)&&((r.scope||[]).some(s=>s.toLowerCase()===repo.toLowerCase())||r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`))));
 const tidyExec=(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o});
@@ -2541,7 +2564,8 @@ async function liveActivity(){
 }
 function json(res, status, data) { res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
 async function body(req) { let raw=''; for await(const part of req) { raw+=part; if(raw.length>16384) throw new Error('Request is too large.'); } return raw?JSON.parse(raw):{}; }
-const server = http.createServer(async(req,res)=>{
+server.removeListener('request',starting);
+server.on('request',async(req,res)=>{
   const expectedHost=`127.0.0.1:${port}`;
   if (![expectedHost,`localhost:${port}`].includes(req.headers.host)) return json(res,403,{error:'Local access only.'});
   if (req.headers.origin && ![`http://${expectedHost}`,`http://localhost:${port}`].includes(req.headers.origin)) return json(res,403,{error:'Origin rejected.'});
@@ -2727,7 +2751,7 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/settings' && req.method==='POST') {
       const data=await body(req);
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
-      if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'))throw Error('Move a project back to internal storage before making it Home.');store.state.settings.quotaProtection=next;}
+      if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Home project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined){if(typeof data.priorityRepairOnly!=='boolean')throw new Error('Choose priority PR repair focus on or off.');store.state.settings.priorityRepairOnly=data.priorityRepairOnly;}
       if(data.projectPriority!==undefined){const {id,tier}=data.projectPriority||{};if(!store.state.projects.some(p=>p.id===id)||!['auto','active','cold'].includes(tier))throw new Error('Choose a project priority.');store.state.settings.projectPriorities||={};if(tier==='auto')delete store.state.settings.projectPriorities[id];else store.state.settings.projectPriorities[id]=tier;}
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
@@ -2747,9 +2771,10 @@ const server = http.createServer(async(req,res)=>{
     if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},moves:store.state.storageMoves||{},moving:storageMoving});
     if(url.pathname==='/api/storage/external'&&req.method==='POST'){
       const data=await body(req);
+      if(data.autoCold!==undefined){if(typeof data.autoCold!=='boolean'||!store.state.settings.externalStorage)throw Error('Configure an external drive before choosing automatic storage.');store.state.settings.externalStorage.autoCold=data.autoCold;store.save();broadcast();if(data.autoCold)void autoStorageTick();return json(res,200,await externalStatus(store.state.settings.externalStorage));}
       if(storageMoving)throw busyError('Wait for the storage move to finish.');
       if(Object.values(store.state.settings.projectStorage||{}).some(p=>p.location==='external'))throw Error('Move external projects back before changing their storage drive.');
-      store.state.settings.externalStorage=await configureExternal(data.volume);store.save();broadcast();
+      store.state.settings.externalStorage={...await configureExternal(data.volume),autoCold:true};store.save();broadcast();void autoStorageTick();
       return json(res,200,await externalStatus(store.state.settings.externalStorage));
     }
     if(url.pathname==='/api/storage/move'&&req.method==='POST'){
@@ -3550,7 +3575,7 @@ async function runBenchmark(bench,project){
  if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
-server.listen(port,'127.0.0.1',()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
+queueMicrotask(()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 // The model and effort a resumed conversation runs at: those of its last round, else the run's own.
@@ -4537,7 +4562,7 @@ process.on('SIGTERM', shutdown);
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
 // A Goal turn carries on after a restart (shutdown marks it to resume), so only runs that cannot hold a code reload.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; return { busy: runs > 0 || storageMoving || finishedCleaning || cleaningProjects.size>0 || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child) && !(run && goalTurn(run) && run.permissions); }).length; return { busy: runs > 0 || storageMoving || autoStorageBusy || finishedCleaning || cleaningProjects.size>0 || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

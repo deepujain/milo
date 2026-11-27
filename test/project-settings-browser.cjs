@@ -14,7 +14,7 @@ const assert=require('node:assert/strict');
    if(req.method()==='POST'){
     const body=req.postDataJSON();writes.push({path,body});
     if(path==='/api/settings'){Object.assign(state.settings,body);return route.fulfill({json:state.settings});}
-    if(path==='/api/storage/external'){external={configured:true,connected:true,...volume,volume:volume.path,root:volume.path+'/WarpSpeed'};return route.fulfill({json:external});}
+    if(path==='/api/storage/external'){if(body.autoCold!==undefined)external.autoCold=body.autoCold;else external={configured:true,connected:true,autoCold:true,...volume,volume:volume.path,root:volume.path+'/WarpSpeed'};return route.fulfill({json:external});}
     if(path==='/api/storage/move')return route.fulfill({status:202,json:{moving:true}});
     return route.abort();
    }
@@ -36,6 +36,9 @@ const assert=require('node:assert/strict');
   await page.getByRole('button',{name:'Use drive',exact:true}).click();
   await page.locator('#settings-external .pc-strip').waitFor();
   assert.match(await page.locator('#settings-external').innerText(),/1.5 TB free/);
+  await coldGroup.getByText('Moves automatically',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Move to drive',exact:true}).count(),0,'cold storage does not ask the user to do the moving');
+  await page.locator('label').filter({has:page.getByRole('switch',{name:/Move cold projects automatically/})}).click();
   await page.getByRole('button',{name:'Move to drive',exact:true}).click();
   assert.ok(writes.some(w=>w.path==='/api/storage/move'&&w.body.projectId===cold.id&&w.body.location==='external'));
   await page.getByRole('button',{name:'Agents and allowance',exact:true}).click();await page.locator('#settings-agent').waitFor();

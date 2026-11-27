@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectPriority,orderProjects} from '../public/project-priority.js';
+import {projectPriority,orderProjects,coldStorageCandidates} from '../public/project-priority.js';
 
 const now=Date.parse('2026-11-27T20:00:00Z'),day=864e5;
 const home={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw',defaultBranch:'main'},v1={...home,id:'nvidia--nemoclaw--v1',branch:'v1',branchOf:home.id};
@@ -33,4 +33,13 @@ test('branch signals and median response times use each project own PRs',()=>{
  assert.equal(projectPriority(home,state,now).lastResponse,now-day);
  assert.equal(projectPriority(home,state,now).reviewDays,24);
  assert.equal(projectPriority(v1,state,now).lastResponse,null);
+});
+
+test('automatic storage selects only known cold non-home projects and retries failures with backoff',()=>{
+ const state={projects:[home,v1,warm,cold],prs:[pr(cold.repo),pr(warm.repo,{comments:[response('maintainer')]})],settings:{externalStorage:{id:'drive'},workspaces:{[home.repo.toLowerCase()]:'/home', [cold.repo]:'/cold',[warm.repo]:'/warm'}}};
+ assert.deepEqual(coldStorageCandidates(state,now).map(p=>p.id),[cold.id]);
+ state.settings.projectStorage={[cold.repo]:{location:'external'}};assert.deepEqual(coldStorageCandidates(state,now),[]);
+ delete state.settings.projectStorage;state.storageMoves={[cold.repo]:{startedAt:new Date(now-60000).toISOString(),error:'copy failed'}};
+ assert.deepEqual(coldStorageCandidates(state,now),[]);assert.equal(coldStorageCandidates(state,now+31*60000).length,1);
+ state.settings.externalStorage.autoCold=false;assert.deepEqual(coldStorageCandidates(state,now+31*60000),[]);
 });

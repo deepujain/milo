@@ -147,7 +147,8 @@ reviews and merges to rank Active projects ahead of Cold ones; incomplete histor
 stays Unknown, and rankings can be overridden. Home PR repair focus pauses all
 new contributions and other projects until turned off, independently of quota resets.
 
-Settings can use a connected external drive for non-home projects. Moves verify
+Settings automatically moves idle Cold projects to a configured external drive.
+Busy projects wait, and reconnecting the drive resumes pending moves. Moves verify
 file checksums and Git worktrees before freeing the original copy, preserve saved
 paths, and recover from interruption. Drive identity is checked before work starts;
 disconnected projects wait without cloning another copy internally. Existing backups

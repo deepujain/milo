@@ -7527,7 +7527,8 @@ function loadProjectStorage(){
  if(storageAsked)return;storageAsked=true;
  api('/api/storage').then(data=>{
   ui.projectStorage=data;renderSoon();clearTimeout(storageTimer);
-  if(data.moving||Object.values(data.moves||{}).some(m=>!['completed','cancelled'].includes(m.phase)))storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings')render();},3000);
+  const active=data.moving||Object.values(data.moves||{}).some(m=>!['completed','cancelled'].includes(m.phase));
+  if(active||data.external?.configured&&data.external.autoCold!==false)storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings')render();},active?3000:15000);
  },e=>{ui.projectStorage={error:e.message};renderSoon();});
 }
 function projectPriorityPanel(){
@@ -7539,8 +7540,9 @@ function projectPriorityPanel(){
   const current=rank.tier==='home'?'home':state.settings.projectPriorities?.[p.id]||'auto';
   const options=[['auto','Automatic'],['home','Home'],['active','Active'],['cold','Cold']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
-  const canMove=external.connected&&rank.tier!=='home'&&state.settings.workspaces?.[p.repo.toLowerCase()]&&!p.branchOf;
-  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',active:rank.known?'Active':'Unknown',cold:'Cold'}[rank.tier],{home:'purple',active:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?esc(move.phase):out?(external.connected?'External drive':'Drive disconnected'):'Internal disk'}${canMove&&!moving?`<button type="button" class="link-button" data-do="storageMove" data-id="${esc(p.id)}" data-location="${out?'internal':'external'}">${out?'Move to internal':'Move to drive'}</button>`:''}</span></li>`;
+  const automatic=external.configured&&external.autoCold!==false&&rank.tier==='cold';
+  const canMove=external.connected&&!automatic&&rank.tier!=='home'&&state.settings.workspaces?.[p.repo.toLowerCase()]&&!p.branchOf;
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',active:rank.known?'Active':'Unknown',cold:'Cold'}[rank.tier],{home:'purple',active:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?esc(move.phase):out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}${canMove&&!moving?`<button type="button" class="link-button" data-do="storageMove" data-id="${esc(p.id)}" data-location="${out?'internal':'external'}">${out?'Move to internal':'Move to drive'}</button>`:''}</span></li>`;
  };
  const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
  const chart=(label,free,total)=>`<div class="storage-volume"><span><strong>${esc(label)}</strong><small>${storageSize(free)} free</small></span>${breakdownStrip({rows:[{label:'Used',value:Math.max(0,total-free),color:'var(--sapphire)'},{label:'Free',value:free,color:'var(--line)'}],format:storageSize})}</div>`;
@@ -7550,7 +7552,8 @@ function projectPriorityPanel(){
  ${[['home','Home'],['active','Active and unknown'],['cold','Cold']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
  <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
  ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for cold projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
- <p class="hint pad settings-foot">Home projects stay internal. Move other projects from the list above. Warp Speed verifies the copy and Git links before freeing the original space; existing backups are kept.</p></section>`;
+ ${external.configured?`<label class="setting-row switch-setting"><span><strong>Move cold projects automatically</strong><small>Idle cold projects move to this drive. Busy projects wait. Home stays internal.</small></span><input type="checkbox" role="switch" data-change="autoCold" ${external.autoCold!==false?'checked':''}><span class="switch" aria-hidden="true"></span></label>`:''}
+ <p class="hint pad settings-foot">Copies and Git links are verified before Warp Speed frees the original space. Existing backups stay untouched.</p></section>`;
 }
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
@@ -8320,6 +8323,7 @@ const changes={
  herdr:async t=>{try{state.settings=await api('/api/settings',{herdr:t.checked});render();toast(t.checked?'New runs open in Herdr.':'New runs no longer open Herdr tabs.');}catch(e){toast(e.message,'error');t.checked=!t.checked;}},
  reducedMotion:async t=>{try{state.settings=await api('/api/settings',{reducedMotion:t.checked});render();}catch(e){toast(e.message,'error');}},
  externalVolume:t=>{ui.externalVolume=t.value;},
+ autoCold:async t=>{try{await api('/api/storage/external',{autoCold:t.checked});storageAsked=false;render();}catch(e){toast(e.message,'error');render();}},
  priorityTier:async t=>{const id=t.id.replace('project-priority-','');const ids=new Set(quotaSettings(state.settings).priorityProjects);t.value==='home'?ids.add(id):ids.delete(id);try{state.settings=await api('/api/settings',{quotaProtection:{priorityProjects:[...ids]},projectPriority:{id,tier:t.value==='home'?'auto':t.value}});render();toast('Project priority saved.');}catch(e){toast(e.message,'error');render();}},
  quotaEnabled:t=>saveQuotaProtection({enabled:t.checked}),
  quotaThreshold:t=>saveQuotaProtection({threshold:Number(t.value)}),

@@ -37,3 +37,15 @@ export function orderProjects(projects,state={},now=Date.now()){
   return x.rank-y.rank||y.merged-x.merged||(y.lastResponse||0)-(x.lastResponse||0);
  });
 }
+
+export function coldStorageCandidates(state={},now=Date.now()){
+ if(!state.settings?.externalStorage||state.settings.externalStorage.autoCold===false)return [];
+ const projects=state.projects||[];
+ return orderProjects(projects,state,now).filter(p=>{
+  const repo=p.repo?.toLowerCase(),last=state.storageMoves?.[repo];
+  return repo&&!p.branchOf&&projectPriority(p,state,now).tier==='cold'&&state.settings.workspaces?.[repo]&&
+   !projects.some(q=>q.repo?.toLowerCase()===repo&&quotaPriority(q,state.settings))&&
+   state.settings.projectStorage?.[repo]?.location!=='external'&&
+   !(last?.error&&now-at(last.startedAt)<30*60000);
+ });
+}
