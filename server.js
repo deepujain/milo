@@ -912,7 +912,7 @@ async function moveStorage(project,location){
   await moveProjectStorage({repo,home,checkout:store.state.settings.workspaces[repo],destination:worktreeHome(external.root,repo),location,exec:tidyExec,checkpoint:storageCheckpoint});
   cleanupScan=null;void diskRefresh();event('storage',`${project.name} moved to ${location==='external'?'external':'internal'} storage. Git and saved paths verified.`);
   void diskAdmission.refresh().then(()=>monitorTick()).catch(()=>{});
- }catch(e){const move=store.state.storageMoves?.[repo];if(move){move.error=e.message;store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}else event('storage',`${project.name} storage move could not start: ${e.message}`);}
+ }catch(e){const moves=store.state.storageMoves||={},move=moves[repo]||={repo,home,location,phase:'cancelled',startedAt:new Date().toISOString()};move.error=e.message;move.failedAt=new Date().toISOString();store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}
  finally{storageMoving=false;cleaningProjects.delete(repo);broadcast();setTimeout(()=>void autoStorageTick(),1000).unref();}})();
  void work;return {moving:true};
 }
@@ -923,8 +923,12 @@ async function autoStorageTick(){
  try{
   const candidates=coldStorageCandidates(store.state);if(!candidates.length)return;
   const external=await externalStatus(store.state.settings.externalStorage);if(!external.connected||shuttingDown||devDraining())return;
-  const project=candidates.find(p=>{const home=worktreeHome(worktreeBase(),p.repo);return root!==store.state.settings.workspaces?.[p.repo.toLowerCase()]&&!root.startsWith(home+'/')&&!cleaningProjects.has(p.repo.toLowerCase())&&!idleProjectBusy(p.repo,home);});
-  if(project)await moveStorage(project,'external');
+  for(const project of candidates){
+   const home=worktreeHome(worktreeBase(),project.repo),checkout=store.state.settings.workspaces?.[project.repo.toLowerCase()];
+   if(root===checkout||root.startsWith(home+'/')||cleaningProjects.has(project.repo.toLowerCase())||idleProjectBusy(project.repo,home)||!await stat(checkout).then(s=>s.isDirectory(),()=>false))continue;
+   if(shuttingDown||devDraining())return;
+   await moveStorage(project,'external');break;
+  }
  }catch(e){event('storage',`Automatic external storage waits: ${e.message}`);}
  finally{autoStorageBusy=false;}
 }

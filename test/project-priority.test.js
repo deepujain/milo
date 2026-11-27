@@ -41,6 +41,8 @@ test('automatic storage selects cold non-home projects and retries failures with
  state.settings.projectStorage={[cold.repo]:{location:'external'}};assert.deepEqual(coldStorageCandidates(state,now),[]);
  delete state.settings.projectStorage;state.storageMoves={[cold.repo]:{startedAt:new Date(now-60000).toISOString(),error:'copy failed'}};
  assert.deepEqual(coldStorageCandidates(state,now),[]);assert.equal(coldStorageCandidates(state,now+31*60000).length,1);
+ state.storageMoves[cold.repo].startedAt=new Date(now-3600000).toISOString();state.storageMoves[cold.repo].failedAt=new Date(now-60000).toISOString();
+ assert.deepEqual(coldStorageCandidates(state,now),[],'long transfers back off from failure time');
  state.settings.externalStorage.autoCold=false;assert.deepEqual(coldStorageCandidates(state,now+31*60000),[]);
 });
 

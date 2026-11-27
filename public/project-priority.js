@@ -51,6 +51,6 @@ export function coldStorageCandidates(state={},now=Date.now()){
   return repo&&!p.branchOf&&projectPriority(p,state,now).tier==='cold'&&state.settings.workspaces?.[repo]&&
    !projects.some(q=>q.repo?.toLowerCase()===repo&&quotaPriority(q,state.settings))&&
    state.settings.projectStorage?.[repo]?.location!=='external'&&
-   !(last?.error&&now-at(last.startedAt)<30*60000);
+   !(last?.error&&now-at(last.failedAt||last.startedAt)<30*60000);
  });
 }

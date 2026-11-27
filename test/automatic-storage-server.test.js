@@ -12,10 +12,10 @@ const exec=promisify(execFile),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 test('configured storage automatically moves cold projects and keeps Home internal',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'ws-auto-storage-')),data=join(dir,'data'),base=join(dir,'internal'),external=join(dir,'external'),bin=join(dir,'bin');
  await Promise.all([data,external,bin].map(p=>mkdir(p,{recursive:true})));
- const projects=[{id:'cold',repo:'fixture/cold',name:'Cold',historyFull:true},{id:'home',repo:'fixture/home',name:'Home',historyFull:true}];
+ const projects=[{id:'missing',repo:'fixture/missing',name:'Missing',historyFull:true},{id:'cold',repo:'fixture/cold',name:'Cold',historyFull:true},{id:'home',repo:'fixture/home',name:'Home',historyFull:true}];
  const workspaces={};
  for(const p of projects){
-  const checkout=join(base,p.repo,'checkout');workspaces[p.repo]=checkout;await mkdir(checkout,{recursive:true});
+  const checkout=join(base,p.repo,'checkout');workspaces[p.repo]=checkout;if(p.id==='missing')continue;await mkdir(checkout,{recursive:true});
   await exec('git',['-C',checkout,'init','-q']);await writeFile(join(checkout,'saved'),'keep me');await exec('git',['-C',checkout,'add','.']);
   await exec('git',['-C',checkout,'-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-qm','fixture']);
  }
@@ -51,6 +51,7 @@ syncBuiltinESMExports();
   assert.equal(await readFile(join(workspaces['fixture/cold'],'saved'),'utf8'),'keep me');
   assert.equal((await lstat(join(base,'fixture/home'))).isSymbolicLink(),false);
   assert.equal(state.settings.projectStorage['fixture/cold'].location,'external');
+  assert.equal(state.storageMoves['fixture/missing'],undefined,'a deleted checkout cannot starve the remaining move queue');
   assert.ok(state.monitor?.lastTickAt,'freeing space wakes Shepherd without waiting ten minutes');
  }finally{
   if(child.exitCode===null&&child.signalCode===null){const ended=once(child,'close');child.kill('SIGTERM');await ended;}
