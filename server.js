@@ -1,5 +1,5 @@
 import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
-import {orderProjects,projectPriority,coldStorageCandidates} from './public/project-priority.js';
+import {orderProjects,projectPriority,coldStorageCandidates,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
@@ -923,7 +923,7 @@ async function autoStorageTick(){
  try{
   const candidates=coldStorageCandidates(store.state);if(!candidates.length)return;
   const external=await externalStatus(store.state.settings.externalStorage);if(!external.connected||shuttingDown||devDraining())return;
-  const project=candidates.find(p=>!cleaningProjects.has(p.repo.toLowerCase())&&!idleProjectBusy(p.repo,worktreeHome(worktreeBase(),p.repo)));
+  const project=candidates.find(p=>{const home=worktreeHome(worktreeBase(),p.repo);return root!==store.state.settings.workspaces?.[p.repo.toLowerCase()]&&!root.startsWith(home+'/')&&!cleaningProjects.has(p.repo.toLowerCase())&&!idleProjectBusy(p.repo,home);});
   if(project)await moveStorage(project,'external');
  }catch(e){event('storage',`Automatic external storage waits: ${e.message}`);}
  finally{autoStorageBusy=false;}
@@ -2754,7 +2754,8 @@ server.on('request',async(req,res)=>{
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Home project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined){if(typeof data.priorityRepairOnly!=='boolean')throw new Error('Choose priority PR repair focus on or off.');store.state.settings.priorityRepairOnly=data.priorityRepairOnly;}
-      if(data.projectPriority!==undefined){const {id,tier}=data.projectPriority||{};if(!store.state.projects.some(p=>p.id===id)||!['auto','active','cold'].includes(tier))throw new Error('Choose a project priority.');store.state.settings.projectPriorities||={};if(tier==='auto')delete store.state.settings.projectPriorities[id];else store.state.settings.projectPriorities[id]=tier;}
+      if(data.projectActivityDays!==undefined){const n=data.projectActivityDays;if(!Number.isInteger(n)||n<PROJECT_ACTIVITY_DAYS.min||n>PROJECT_ACTIVITY_DAYS.max)throw Error(`Choose an activity window from ${PROJECT_ACTIVITY_DAYS.min} to ${PROJECT_ACTIVITY_DAYS.max} days.`);store.state.settings.projectActivityDays=n;}
+      if(data.projectPriority!==undefined){const {id,tier}=data.projectPriority||{};if(!store.state.projects.some(p=>p.id===id)||!['auto','hot','active','cold'].includes(tier))throw new Error('Choose a project priority.');store.state.settings.projectPriorities||={};if(tier==='auto')delete store.state.settings.projectPriorities[id];else store.state.settings.projectPriorities[id]=tier==='active'?'hot':tier;}
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(typeof data.herdr==='boolean')store.state.settings.herdr=data.herdr;
       if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
@@ -2767,7 +2768,7 @@ server.on('request',async(req,res)=>{
        if(!await stat(dir).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${dir} does not exist. Create it first, or pick another.`);store.state.settings.worktreeRoot=dir;}
       if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
-      store.save();broadcast();return json(res,200,store.state.settings);
+      store.save();broadcast();if(data.projectActivityDays!==undefined||data.projectPriority!==undefined||data.quotaProtection!==undefined)void autoStorageTick();return json(res,200,store.state.settings);
     }
     if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},moves:store.state.storageMoves||{},moving:storageMoving});
     if(url.pathname==='/api/storage/external'&&req.method==='POST'){

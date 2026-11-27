@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectPriority,orderProjects,coldStorageCandidates} from '../public/project-priority.js';
+import {projectPriority,orderProjects,coldStorageCandidates,projectActivityDays} from '../public/project-priority.js';
 
 const now=Date.parse('2026-11-27T20:00:00Z'),day=864e5;
 const home={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw',defaultBranch:'main'},v1={...home,id:'nvidia--nemoclaw--v1',branch:'v1',branchOf:home.id};
@@ -11,21 +11,21 @@ const response=(login,association='MEMBER')=>({author:{login},authorAssociation:
 test('home lines always lead, followed by human engagement and recent merges, then cold projects',()=>{
  const state={projects:[home,v1,warm,cold,unknown],prs:[pr(warm.repo,{comments:[response('maintainer')]}),pr(cold.repo)]};
  assert.equal(projectPriority(home,state,now).tier,'home');assert.equal(projectPriority(v1,state,now).tier,'home');
- assert.equal(projectPriority(warm,state,now).tier,'active');assert.equal(projectPriority(cold,state,now).tier,'cold');
- assert.equal(projectPriority(unknown,state,now).tier,'active','unknown history does not count as silence');
+ assert.equal(projectPriority(warm,state,now).tier,'hot');assert.equal(projectPriority(cold,state,now).tier,'cold');
+ assert.equal(projectPriority(unknown,state,now).tier,'cold','without recent activity the project is Cold');
  assert.deepEqual(orderProjects([cold,warm,home,v1],state,now).map(p=>p.id),[home.id,v1.id,warm.id,cold.id]);
  state.prs[1].mergedAt=new Date(now-day).toISOString();state.prs[1].state='MERGED';
- assert.equal(projectPriority(cold,state,now).tier,'active');
+ assert.equal(projectPriority(cold,state,now).tier,'hot');
 });
 
 test('bots, our own replies, strangers and updated timestamps cannot warm a quiet project',()=>{
  const state={projects:[cold],prs:[pr(cold.repo,{updatedAt:new Date(now).toISOString(),comments:[response('me'),response('greptile-apps'),response('coderabbitai'),response('helper','CONTRIBUTOR')]})]};
  assert.equal(projectPriority(cold,state,now).tier,'cold');
  state.prs[0].comments.push(response('maintainer'));
- assert.equal(projectPriority(cold,state,now).tier,'active');
+ assert.equal(projectPriority(cold,state,now).tier,'hot');
  assert.equal(projectPriority(cold,{...state,settings:{projectPriorities:{cold:'cold'}}},now).source,'manual');
  assert.equal(projectPriority(home,{settings:{projectPriorities:{[home.id]:'cold'}}},now).tier,'home');
- assert.equal(projectPriority({...cold,historyIncomplete:true},{projects:[cold]},now).tier,'active');
+ assert.equal(projectPriority({...cold,historyIncomplete:true},{projects:[cold]},now).tier,'cold');
 });
 
 test('branch signals and median response times use each project own PRs',()=>{
@@ -35,11 +35,28 @@ test('branch signals and median response times use each project own PRs',()=>{
  assert.equal(projectPriority(v1,state,now).lastResponse,null);
 });
 
-test('automatic storage selects only known cold non-home projects and retries failures with backoff',()=>{
+test('automatic storage selects cold non-home projects and retries failures with backoff',()=>{
  const state={projects:[home,v1,warm,cold],prs:[pr(cold.repo),pr(warm.repo,{comments:[response('maintainer')]})],settings:{externalStorage:{id:'drive'},workspaces:{[home.repo.toLowerCase()]:'/home', [cold.repo]:'/cold',[warm.repo]:'/warm'}}};
  assert.deepEqual(coldStorageCandidates(state,now).map(p=>p.id),[cold.id]);
  state.settings.projectStorage={[cold.repo]:{location:'external'}};assert.deepEqual(coldStorageCandidates(state,now),[]);
  delete state.settings.projectStorage;state.storageMoves={[cold.repo]:{startedAt:new Date(now-60000).toISOString(),error:'copy failed'}};
  assert.deepEqual(coldStorageCandidates(state,now),[]);assert.equal(coldStorageCandidates(state,now+31*60000).length,1);
  state.settings.externalStorage.autoCold=false;assert.deepEqual(coldStorageCandidates(state,now+31*60000),[]);
+});
+
+
+test('one configurable activity window applies to replies, reviews and merges with a strict seven-day default',()=>{
+ assert.equal(projectActivityDays(),7);
+ for(const value of [0,31,7.5,'7'])assert.equal(projectActivityDays({projectActivityDays:value}),7);
+ const ago=days=>new Date(now-days*day).toISOString();
+ for(const evidence of ['comment','review','merge']){
+  const item=pr(cold.repo,{state:'CLOSED',createdAt:ago(90)});
+  const set=days=>{if(evidence==='merge')item.mergedAt=ago(days);else item[evidence==='review'?'reviews':'comments']=[{...response('maintainer'),createdAt:ago(days)}];};
+  const state={projects:[cold],prs:[item]};
+  set(6.99);assert.equal(projectPriority(cold,state,now).tier,'hot',evidence);
+  set(7);assert.equal(projectPriority(cold,state,now).tier,'cold','exact cutoff is Cold');
+  set(10);assert.equal(projectPriority(cold,state,now).tier,'cold');
+  state.settings={projectActivityDays:14};assert.equal(projectPriority(cold,state,now).tier,'hot');
+ }
+ assert.equal(projectPriority(cold,{settings:{projectPriorities:{cold:'active'}}},now).tier,'hot','legacy overrides remain valid');
 });

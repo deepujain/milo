@@ -100,7 +100,7 @@ export const PAGE_SCRIPTS={
  ]},
  settings:{title:'Warp Speed Settings',steps:[
   {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'This is Settings, grouped into projects and storage, agents and allowance, and personal choices.'},
-  {heading:'Project priorities',say:'Home projects come first. Other projects are ranked by recent maintainer replies, reviews and merged PRs. Cold queues come last, and you can override the ranking.'},
+  {heading:'Project priorities',say:'Home projects come first, then Hot, then Cold. The slider sets the maintainer activity window, starting at seven days. Cold projects move to the external drive automatically.'},
   {heading:'External storage',say:'Warp Speed automatically moves idle cold projects to the external drive. It preserves saved work and verifies the copy before freeing internal space. Disconnected projects wait for their drive.'},
   {heading:'Local storage',say:'Local storage shows an Orbit usage bar and the existing cleanup controls. Advanced folder locations stay tucked away until you need them.'},
   {heading:'Connections',press:'[data-do="settingsTab"][data-value="agents"]',restore:false,say:'Connections checks that GitHub and both agents are signed in.'},

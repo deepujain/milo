@@ -43,7 +43,7 @@ syncBuiltinESMExports();
   let state;
   for(let i=0;i<400;i++){
    state=await fetch(`http://127.0.0.1:${port}/api/state`).then(r=>r.json());
-   if(state.storageMoves?.['fixture/cold']?.phase==='completed')break;
+   if(state.storageMoves?.['fixture/cold']?.phase==='completed'&&state.monitor?.lastTickAt)break;
    await sleep(100);
   }
   assert.equal(state.storageMoves?.['fixture/cold']?.phase,'completed',JSON.stringify({output,events:state.events,moves:state.storageMoves}));

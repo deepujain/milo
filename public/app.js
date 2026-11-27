@@ -1,4 +1,4 @@
-import {orderProjects,projectPriority} from './project-priority.js';
+import {orderProjects,projectPriority,projectActivityDays,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
 import {forgetStorage} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority} from './quota-policy.js';
@@ -7535,25 +7535,27 @@ function projectPriorityPanel(){
  loadProjectStorage();
  const storage=ui.projectStorage||{},external=storage.external||{},moves=storage.moves||{},placements=storage.placements||{};
  const rows=orderProjects(state.projects.filter(p=>p.queueTracked!==false),state);
+ const days=ui.projectActivityDays??projectActivityDays(state.settings);
  const row=p=>{
   const rank=projectPriority(p,state),saved=placements[p.repo.toLowerCase()],move=moves[p.repo.toLowerCase()],moving=move&&!['completed','cancelled'].includes(move.phase),out=saved?.location==='external';
-  const current=rank.tier==='home'?'home':state.settings.projectPriorities?.[p.id]||'auto';
-  const options=[['auto','Automatic'],['home','Home'],['active','Active'],['cold','Cold']];
+  const override=state.settings.projectPriorities?.[p.id],current=rank.tier==='home'?'home':override==='active'?'hot':override||'auto';
+  const options=[['auto','Automatic'],['home','Home'],['hot','Hot'],['cold','Cold']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
   const automatic=external.configured&&external.autoCold!==false&&rank.tier==='cold';
-  const canMove=external.connected&&!automatic&&rank.tier!=='home'&&state.settings.workspaces?.[p.repo.toLowerCase()]&&!p.branchOf;
-  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',active:rank.known?'Active':'Unknown',cold:'Cold'}[rank.tier],{home:'purple',active:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?esc(move.phase):out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}${canMove&&!moving?`<button type="button" class="link-button" data-do="storageMove" data-id="${esc(p.id)}" data-location="${out?'internal':'external'}">${out?'Move to internal':'Move to drive'}</button>`:''}</span></li>`;
+  const phase={copying:'Moving to drive',prepared:'Verifying move',switched:'Verifying move',verified:'Freeing internal space'}[move?.phase]||'Moving';
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',hot:'Hot',cold:'Cold'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?phase:out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}</span></li>`;
  };
  const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
  const chart=(label,free,total)=>`<div class="storage-volume"><span><strong>${esc(label)}</strong><small>${storageSize(free)} free</small></span>${breakdownStrip({rows:[{label:'Used',value:Math.max(0,total-free),color:'var(--sapphire)'},{label:'Free',value:free,color:'var(--line)'}],format:storageSize})}</div>`;
  return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?'Home PR recovery':'Ranked scheduling','purple')}</header>
  <label class="setting-row switch-setting"><span><strong>Focus on home PR repairs</strong><small>Only existing PRs in Home projects run. New contributions and other projects wait until you turn this off.</small></span><input type="checkbox" role="switch" data-change="priorityRepairOnly" ${state.settings.priorityRepairOnly?'checked':''}><span class="switch" aria-hidden="true"></span></label>
- <details class="priority-details" data-key="priority-help" ${isOpen('priority-help')?'open':''}><summary>How automatic priority works</summary><p>Home always comes first. Recent maintainer replies or reviews within 14 days, or merges within 30 days, keep a project Active. A fully observed quiet queue waiting at least two weeks becomes Cold. Bots and your own replies do not count. Missing history stays Unknown. Pauses and contribution limits still apply.</p></details>
- ${[['home','Home'],['active','Active and unknown'],['cold','Cold']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
+ <div class="setting-row project-activity-setting"><label for="project-activity-days"><strong>Hot activity window</strong><small>A maintainer reply, review or merge within this window makes a project Hot. Everything else is Cold.</small></label><div class="project-activity-range"><input id="project-activity-days" type="range" min="${PROJECT_ACTIVITY_DAYS.min}" max="${PROJECT_ACTIVITY_DAYS.max}" step="1" value="${days}" aria-valuetext="${days} days" data-change="projectActivityDays"><output for="project-activity-days" id="project-activity-value">${days} days</output></div></div>
+ <details class="priority-details" data-key="priority-help" ${isOpen('priority-help')?'open':''}><summary>How automatic priority works</summary><p>Home always comes first, then Hot, then Cold. The activity window defaults to 7 days. Bots and your own replies do not count. Idle Cold projects move to the external drive automatically. Pauses and contribution limits still apply.</p></details>
+ ${[['home','Home'],['hot','Hot'],['cold','Cold']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
  <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
  ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for cold projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
  ${external.configured?`<label class="setting-row switch-setting"><span><strong>Move cold projects automatically</strong><small>Idle cold projects move to this drive. Busy projects wait. Home stays internal.</small></span><input type="checkbox" role="switch" data-change="autoCold" ${external.autoCold!==false?'checked':''}><span class="switch" aria-hidden="true"></span></label>`:''}
- <p class="hint pad settings-foot">Copies and Git links are verified before Warp Speed frees the original space. Existing backups stay untouched.</p></section>`;
+ <p class="hint pad settings-foot">Verified moves free internal space automatically. Home stays internal. Existing backups stay untouched.</p></section>`;
 }
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
@@ -8278,7 +8280,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  settingsTab:t=>{ui.settingsTab=t.dataset.value;render();},
  storageRefresh:()=>{storageAsked=false;render();},
  storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
- storageMove:async t=>{try{await api('/api/storage/move',{projectId:t.dataset.id,location:t.dataset.location});storageAsked=false;render();toast('Moving project storage. Existing files stay until verification finishes.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close(),
@@ -8324,6 +8325,7 @@ const changes={
  reducedMotion:async t=>{try{state.settings=await api('/api/settings',{reducedMotion:t.checked});render();}catch(e){toast(e.message,'error');}},
  externalVolume:t=>{ui.externalVolume=t.value;},
  autoCold:async t=>{try{await api('/api/storage/external',{autoCold:t.checked});storageAsked=false;render();}catch(e){toast(e.message,'error');render();}},
+ projectActivityDays:async t=>{try{state.settings=await api('/api/settings',{projectActivityDays:Number(t.value)});delete ui.projectActivityDays;render();}catch(e){delete ui.projectActivityDays;toast(e.message,'error');render();}},
  priorityTier:async t=>{const id=t.id.replace('project-priority-','');const ids=new Set(quotaSettings(state.settings).priorityProjects);t.value==='home'?ids.add(id):ids.delete(id);try{state.settings=await api('/api/settings',{quotaProtection:{priorityProjects:[...ids]},projectPriority:{id,tier:t.value==='home'?'auto':t.value}});render();toast('Project priority saved.');}catch(e){toast(e.message,'error');render();}},
  quotaEnabled:t=>saveQuotaProtection({enabled:t.checked}),
  quotaThreshold:t=>saveQuotaProtection({threshold:Number(t.value)}),
@@ -8346,6 +8348,7 @@ document.addEventListener('change',e=>{
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
 document.addEventListener('input',e=>{
+ if(e.target.id==='project-activity-days'){ui.projectActivityDays=Number(e.target.value);const text=`${e.target.value} days`;e.target.setAttribute('aria-valuetext',text);document.getElementById('project-activity-value').textContent=text;return;}
  if(e.target.dataset?.reviewEdit!==undefined){reviewEdits.set(e.target.id,e.target.value);return;}
  if(e.target.dataset?.steer){steerDrafts.set(e.target.dataset.steer,e.target.value);return;}
  const key=e.target.dataset?.input;if(!key)return;

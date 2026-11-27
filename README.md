@@ -143,8 +143,9 @@ logs and structured issue results remain available in full.
 - **Settings:** Projects and storage, Agents and allowance, and Personal sections.
 
 Home projects have first priority. Other queues use observed maintainer responses,
-reviews and merges to rank Active projects ahead of Cold ones; incomplete history
-stays Unknown, and rankings can be overridden. Home PR repair focus pauses all
+reviews and merges to rank Hot projects ahead of Cold ones. A slider controls
+the activity window, from 1 to 30 days, with a 7-day default. Everything else is
+Cold, and rankings can be overridden. Home PR repair focus pauses all
 new contributions and other projects until turned off, independently of quota resets.
 
 Settings automatically moves idle Cold projects to a configured external drive.

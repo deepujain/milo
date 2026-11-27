@@ -45,6 +45,8 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   }
   const blocked=(await request('/api/state')).data;assert.equal(blocked.runs.length,0);assert.equal(blocked.diskPressure.blocked,true);
   assert.equal((await request('/api/settings',{priorityRepairOnly:'yes'})).status,400);
+  for(const n of [0,31,7.5,'7'])assert.equal((await request('/api/settings',{projectActivityDays:n})).status,400);
+  assert.equal((await request('/api/settings',{projectActivityDays:7})).data.projectActivityDays,7);
   const focused=await request('/api/settings',{priorityRepairOnly:true,quotaProtection:{priorityProjects:[project.id]}});
   assert.equal(focused.status,200);assert.equal(focused.data.priorityRepairOnly,true);
   for(const [path,body] of [
