@@ -903,6 +903,14 @@ async function moveStorage(project,location){
   const old=store.state.storageMoves?.[repo];let recovered=false;
   if(old&&!['completed','cancelled'].includes(old.phase)){await recoverStorageMove(old,{exec:tidyExec,checkpoint:storageCheckpoint});recovered=old.phase==='completed'&&old.location===location;}
   if(!recovered&&location==='external'){
+   if(projectPriority(project,store.state).tier==='cold'){
+    const args={workspaces:{[repo]:checkout},projects:store.state.projects,worktrees:worktreeBase(),exec:tidyExec,busy:idleProjectBusy};
+    const scan=await findBuildCaches(args),offers=scan.offers.filter(o=>o.path.includes('/.ws-tmp/'));
+    if(offers.length){
+     const cleaned=await removeIdleResources({...args,offers,remove:offers.map(o=>o.path)});
+     if(cleaned.removed.length){await diskForget(cleaned.removed);event('cleanup',`${project.name}: removed tagged compiled caches before its external move.`);}
+    }
+   }
    const plan=await planTidy({repo,checkout,worktrees:worktreeBase(),prs:store.state.prs.filter(p=>p.repo.toLowerCase()===repo),exec:tidyExec});
    const tidy=await applyTidy(plan,{exec:tidyExec,moved:(from,to)=>relocate(store.state,from,to)});
    if(tidy.failed.length)throw Error(tidy.failed[0].error);

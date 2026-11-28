@@ -77,18 +77,21 @@ test('inactive open-PR worktrees offer ignored dependencies while busy, tracked 
  assert.equal((await removeIdleResources({...f.args,offers:scan.offers,remove:[join(tree,'node_modules')]})).removed.length,0);
  f.setActive(false);const removed=await removeIdleResources({...f.args,offers:scan.offers,remove:[join(tree,'node_modules')]});assert.equal(removed.removed.length,1);assert.ok(existsSync(join(tree,'source')));assert.equal(existsSync(join(tree,'node_modules')),false);
 });
-test('nested Cargo caches require their disposable tag and keep scratch work, evidence and symlink targets',async t=>{
+test('nested Cargo caches require generated-output markers and keep scratch work, evidence and symlink targets',async t=>{
  const f=await fixture(t),tree=join(f.root,'o','r','pr-9');await f.git('worktree','add','-q','-b','pr-9',tree);
  await writeFile(join(tree,'.gitignore'),'.ws-tmp/\n');
- for(const name of ['target','webtarget','vm-home','evidence'])await mkdir(join(tree,'.ws-tmp',name),{recursive:true});
+ for(const name of ['target','webtarget','cargo-target','vm-home','evidence'])await mkdir(join(tree,'.ws-tmp',name),{recursive:true});
  const tag='Signature: 8a477f597d28d172789f06886806bc55\n';
  await writeFile(join(tree,'.ws-tmp','target','CACHEDIR.TAG'),tag);
  await writeFile(join(tree,'.ws-tmp','target','compiled'),'rebuildable');
+ for(const name of ['deps','.fingerprint'])await mkdir(join(tree,'.ws-tmp','cargo-target','debug',name),{recursive:true});
+ await writeFile(join(tree,'.ws-tmp','cargo-target','.rustc_info.json'),JSON.stringify({rustc_fingerprint:123,outputs:{},successes:{}}));
+ await writeFile(join(tree,'.ws-tmp','cargo-target','debug','.cargo-lock'),'');
  await writeFile(join(tree,'.ws-tmp','vm-home','CACHEDIR.TAG'),tag);
  await writeFile(join(tree,'.ws-tmp','evidence','before.png'),'saved evidence');
- let scan=await findBuildCaches(f.args);assert.deepEqual(scan.offers.map(o=>o.path),[join(tree,'.ws-tmp','target')]);
+ let scan=await findBuildCaches(f.args);assert.deepEqual(scan.offers.map(o=>o.path),[join(tree,'.ws-tmp','target'),join(tree,'.ws-tmp','cargo-target')]);
  const removed=await removeIdleResources({...f.args,offers:scan.offers,remove:scan.offers.map(o=>o.path)});
- assert.equal(removed.removed.length,1);assert.ok(existsSync(join(tree,'.ws-tmp','evidence','before.png')));
+ assert.equal(removed.removed.length,2);assert.ok(existsSync(join(tree,'.ws-tmp','evidence','before.png')));
  assert.ok(existsSync(join(tree,'.ws-tmp','vm-home','CACHEDIR.TAG')));assert.ok(existsSync(join(tree,'.ws-tmp','webtarget')));
  const outside=join(f.root,'outside');await mkdir(join(outside,'target'),{recursive:true});await writeFile(join(outside,'target','CACHEDIR.TAG'),tag);
  await rm(join(tree,'.ws-tmp'),{recursive:true});await symlink(outside,join(tree,'.ws-tmp'));

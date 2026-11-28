@@ -17,9 +17,11 @@ test('configured storage automatically moves cold projects and keeps Home intern
  const workspaces={};
  for(const p of projects){
   const checkout=join(base,p.repo,'checkout');workspaces[p.repo]=checkout;if(p.id==='missing')continue;await mkdir(checkout,{recursive:true});
-  await exec('git',['-C',checkout,'init','-q']);await writeFile(join(checkout,'saved'),'keep me');await exec('git',['-C',checkout,'add','.']);
+  await exec('git',['-C',checkout,'init','-q']);await exec('git',['-C',checkout,'remote','add','origin',`https://github.com/${p.repo}`]);await writeFile(join(checkout,'saved'),'keep me');await writeFile(join(checkout,'.gitignore'),'.ws-tmp/\n');await exec('git',['-C',checkout,'add','.']);
   await exec('git',['-C',checkout,'-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-qm','fixture']);
  }
+ await mkdir(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target'),{recursive:true});await writeFile(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target/CACHEDIR.TAG'),'Signature: 8a477f597d28d172789f06886806bc55\n');
+ await writeFile(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target/compiled'),'rebuildable');await writeFile(join(workspaces['fixture/cold'],'.ws-tmp/saved.patch'),'saved work');
  const config={volume:'/Volumes/Fixture',root:external,id:'fixture-drive',autoCold:true};
  await writeFile(join(external,'.warpspeed-volume.json'),JSON.stringify({id:config.id}));
  let interrupted;
@@ -64,6 +66,8 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
   assert.equal(state.storageMoves?.['fixture/cold']?.phase,'completed',JSON.stringify({output,events:state.events,moves:state.storageMoves}));
   assert.equal((await lstat(join(base,'fixture/cold'))).isSymbolicLink(),true);
   assert.equal(await readFile(join(workspaces['fixture/cold'],'saved'),'utf8'),'keep me');
+  await assert.rejects(lstat(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target')),{code:'ENOENT'},'Cold moves do not copy tagged disposable build output');
+  assert.equal(await readFile(join(workspaces['fixture/cold'],'.ws-tmp/saved.patch'),'utf8'),'saved work');
   assert.equal((await lstat(join(base,'fixture/home'))).isSymbolicLink(),false);
   assert.equal(state.settings.projectStorage['fixture/cold'].location,'external');
   assert.equal(state.storageMoves['fixture/slow'].phase,'verifying','a slow checksum cannot prevent an independent Cold project from freeing space');
