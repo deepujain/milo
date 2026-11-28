@@ -9,6 +9,25 @@ const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILU
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
 
+test('a recorded dependency waits deterministically without hiding new failures or review work',()=>{
+ const head='a'.repeat(40),run=goal({kind:'blocked',owner:'upstream'});
+ const target=pr({statusCheckRollup:[bad('images')],dependsOn:{head,numbers:[8],jobs:['images'],at:run.finishedAt}});
+ const cls=classify({pr:target,runs:[run]});
+ assert.equal(cls.state,'waiting');assert.equal(cls.owner,'upstream');assert.equal(cls.dependencyHandoff,true);
+ assert.match(cls.reason,/#8/);assert.equal(nudgePlan({cls}).act,'skip','the existing dependency controller owns resumption');
+ for(const patch of [
+  {headRefOid:'new'},
+  {mergeable:'CONFLICTING'},
+  {statusCheckRollup:[bad('images'),bad('unit')]},
+  {statusCheckRollup:[{...bad('images'),completedAt:'2026-11-14T12:00:00Z'}]},
+  {dependsOn:{...target.dependsOn,carried:true}},
+  {reviews:[{author:{login:'reviewer'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T12:00:00Z'}]},
+  {readiness:{head,rows:[{id:'findings',kind:'review',state:'failed'}]}}
+ ])assert.equal(classify({pr:{...target,...patch},runs:[run]}).state,'stalled',JSON.stringify(patch));
+ assert.equal(classify({pr:target,runs:[goal({kind:'rfr'})]}).state,'stalled','an obsolete dependency cannot hide a new failure after readiness');
+ assert.equal(target.statusCheckRollup[0].conclusion,'FAILURE');
+});
+
 test('Shepherd dependency recovery uses only current waits on tracked PRs in the same repo',()=>{
  const target=pr({statusCheckRollup:[bad('images')]}),key=`${target.headRefOid}|REVIEW_REQUIRED|MERGEABLE|0|images|blocked|`;
  const entry={state:'waiting',owner:'upstream',key,waitKey:key,diagnosis:{action:'wait',direction:'Watch o/r#8 for merge. Earlier #9 reproduced it.'}};
