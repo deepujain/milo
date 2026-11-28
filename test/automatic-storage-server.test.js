@@ -70,6 +70,8 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
   assert.equal((await lstat(join(base,'fixture/slow'))).isSymbolicLink(),false,'slow original stays until verified');
   for(let i=0;i<100&&!await lstat(started).then(()=>true,()=>false);i++)await sleep(50);
   await lstat(started);
+  const storage=await fetch(`http://127.0.0.1:${port}/api/storage`).then(r=>r.json());
+  assert.equal(storage.moving,true,'the storage API keeps its boolean contract with parallel moves');
   const duplicate=await fetch(`http://127.0.0.1:${port}/api/storage/move`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:'slow',location:'external'})});
   assert.equal(duplicate.ok,false,'the same project cannot occupy both storage slots');
   await writeFile(release,'continue');

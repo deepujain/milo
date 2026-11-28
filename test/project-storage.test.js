@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chmod,mkdtemp,mkdir,writeFile,readFile,lstat,rm,stat,symlink} from 'node:fs/promises';
+import {chmod,mkdtemp,mkdir,writeFile,readFile,lstat,rm,stat,symlink,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import net from 'node:net';
 import {configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
 const exec=promisify(execFile);
 async function fixture(){
@@ -55,6 +56,33 @@ test('interrupted verification resumes the saved copy instead of deleting and re
   assert.equal((await lstat(f.home)).isSymbolicLink(),true);
   assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
  }finally{await rm(f.dir,{recursive:true,force:true});}
+});
+
+test('relocation verification preserves dirty files even when size and mtime match the index',async()=>{
+ const f=await fixture();try{
+  await exec('git',['-C',f.tree,'checkout','--','file']);const file=join(f.tree,'file'),before=await stat(file);
+  await writeFile(file,'modified\n');await utimes(file,before.atime,before.mtime);
+  assert.match((await exec('git',['-C',f.tree,'status','--porcelain'])).stdout,/M file/);
+  const moved=await moveProjectStorage({...f.options,location:'external'});
+  assert.equal(moved.phase,'completed');assert.equal(await readFile(file,'utf8'),'modified\n');
+  assert.match((await exec('git',['-C',f.tree,'status','--porcelain'])).stdout,/M file/);
+ }finally{await rm(f.dir,{recursive:true,force:true});}
+});
+
+test('moves preserve ordinary socket-named files while leaving runtime Unix sockets behind',async()=>{
+ const f=await fixture(),alias=await mkdtemp('/tmp/ws-socket-'),socket=net.createServer();
+ try{
+  const link=join(alias,'cache');await symlink(join(f.tree,'cache'),link);
+  await new Promise((ok,no)=>{socket.once('error',no);socket.listen(join(link,'runtime.sock'),ok);});
+  await writeFile(join(f.tree,'cache','saved.sock'),'ordinary saved file');
+  const moved=await moveProjectStorage({...f.options,location:'external'});
+  assert.equal(moved.phase,'completed');
+  await assert.rejects(lstat(join(f.tree,'cache','runtime.sock')),{code:'ENOENT'});
+  assert.equal(await readFile(join(f.tree,'cache','saved.sock'),'utf8'),'ordinary saved file');
+  await assert.rejects(stat(moved.retired),{code:'ENOENT'});
+ }finally{
+  await new Promise(ok=>socket.close(ok));await rm(alias,{recursive:true,force:true});await rm(f.dir,{recursive:true,force:true});
+ }
 });
 
 test('a failed checksum never frees the source; recovery removes only the staging copy',async()=>{

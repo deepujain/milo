@@ -1278,6 +1278,7 @@ async function diskForget(removed){
  await writeFile(diskFile(),JSON.stringify(forgetStorage(disk,removed)));
 }
 async function diskRefresh(){
+ if(diskBusy)return;
  diskBusy=true;
  try{const projects=await diskUsage({workspaces:store.state.settings.workspaces||{},prs:store.state.prs,busy:(repo,path)=>runningIn(path),exec});
   await writeFile(diskFile(),JSON.stringify({at:new Date().toISOString(),projects}));}
@@ -2786,7 +2787,7 @@ server.on('request',async(req,res)=>{
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
       store.save();broadcast();if(data.projectActivityDays!==undefined||data.projectPriority!==undefined||data.quotaProtection!==undefined)void autoStorageTick();return json(res,200,store.state.settings);
     }
-    if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},moves:store.state.storageMoves||{},moving:storageMoving});
+    if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},moves:store.state.storageMoves||{},moving:Boolean(storageMoving)});
     if(url.pathname==='/api/storage/external'&&req.method==='POST'){
       const data=await body(req);
       if(data.autoCold!==undefined){if(typeof data.autoCold!=='boolean'||!store.state.settings.externalStorage)throw Error('Configure an external drive before choosing automatic storage.');store.state.settings.externalStorage.autoCold=data.autoCold;store.save();broadcast();if(data.autoCold)void autoStorageTick();return json(res,200,await externalStatus(store.state.settings.externalStorage));}
@@ -4583,7 +4584,7 @@ process.on('SIGTERM', shutdown);
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
 // Waiting Goals resume after a reload. Active turns must finish: interrupting a guarded push loses its write result.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child); }).length; const storageBusy=storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0; return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child); }).length; const storageBusy=Boolean(storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0); return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {
