@@ -34,6 +34,10 @@ test('the PR row names its current dependency and keeps independent new failures
  const older={...target,headRefOid:'new'};
  assert.equal(context.render(older,'idle',0).keys.status,'failed','a dependency receipt cannot outlive its head');
  active=[{status:'running',action:'goal'}];assert.equal(context.render(target,'idle',0).keys.status,'Repairing');
+ active=[];run.permissions={publish:true};run.goal.end={kind:'blocked',head:'h',publication:'b'.repeat(40)};
+ run.prNext={7:{outcome:'local',next:'wait-maintainer',owner:'maintainer',reason:'The push failed before the hook: zsh expanded :r in the source refspec.'}};
+ assert.equal(context.render(target,'idle',0).keys.status,'Publication recovery needed');
+ assert.match(context.render(target,'idle',0).html,/corrected publication command/);
 });
 
 /* Every state a head can be in, read once. Each view (station, Clock and Rounds headers, chart column, chip) takes its

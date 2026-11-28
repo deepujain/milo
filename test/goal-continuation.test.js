@@ -85,6 +85,11 @@ test('Shepherd carries a blocked signed repair and an incomplete Advisor once, w
  assert.equal(calls[5].opts.savedPublication.key,`hook:git-transport-guidance-v1:${head}:${commit}`);
  hook.savedRepairRecovery=calls[5].opts.savedPublication.key;
  await context.invoke();assert.equal(calls.length,6,'an unchanged transport refusal does not loop');
+ hook.prNext[7]={outcome:'local',next:'wait-maintainer',owner:'maintainer',localCommit:commit,reason:'The push failed before the hook: zsh expanded :r in the source refspec.'};
+ await context.invoke();assert.equal(calls.length,7,'corrected refspec construction recovers an internal publication failure');
+ assert.equal(calls[6].opts.savedPublication.key,`hook:git-refspec-v1:${head}:${commit}`);
+ hook.savedRepairRecovery=calls[6].opts.savedPublication.key;
+ await context.invoke();assert.equal(calls.length,7,'the same refspec recovery is consumed once');
 });
 
 test('saved publication recovery corrects API guidance without weakening Git publication gates',()=>{
@@ -100,6 +105,16 @@ test('saved publication recovery corrects API guidance without weakening Git pub
  assert.match(d.message,/installed hooks and credential isolation/);
  run.goal.rounds.push({head,signature:d.signature});
  assert.equal(savedPublicationDecision(run,pr,{commit,path:'/saved'},{canResume:true,cap:12}).stop,'blocked');
+});
+
+test('refspec construction recovery uses the deterministic Git helper and preserves failed-write guards',()=>{
+ const commit='b'.repeat(40),head='a'.repeat(40),reason='The push failed before the hook: zsh expanded :r in the source refspec.';
+ const run={savedRepairRecovery:`hook:git-refspec-v1:${head}:${commit}`,prNext:{7:{outcome:'local',next:'wait-maintainer',owner:'maintainer',reason}},goal:{round:1,rounds:[]}};
+ assert.equal(publicationHookBlocker(run.prNext[7]),'git-refspec');
+ const d=savedPublicationDecision(run,{number:7,headRefOid:head,url:'https://github.com/o/r/pull/7'},{commit,path:'/saved'},{canResume:true,cap:12});
+ assert.equal(d.resume,true);assert.match(d.message,/ws-guarded-git-push\.mjs/);
+ assert.match(d.message,/previous process is terminal/);assert.match(d.message,/Do not construct a shell variable followed by a colon/);
+ assert.match(d.message,/repeat a failed helper invocation/);assert.match(d.message,/Verify the PR ref and GitHub signatures afterward/);
 });
 
 test('dependency lookup succeeds in a resumed Goal with no dependency, a live dependency, and a landed fix',async()=>{
