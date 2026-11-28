@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,lstat,rm,stat} from 'node:fs/promises';
+import {chmod,mkdtemp,mkdir,writeFile,readFile,lstat,rm,stat,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
@@ -51,6 +51,48 @@ test('a failed checksum never frees the source; recovery removes only the stagin
   await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'cancelled');
   await assert.rejects(stat(receipt.stage),{code:'ENOENT'});
  }finally{await rm(f.dir,{recursive:true,force:true});}
+});
+
+test('verified moves free read-only cache copies without changing the live cache or following symlinks',async()=>{
+ const f=await fixture(),cache='pr-7/cache/readonly',outside=join(f.dir,'outside');let receipt;
+ const unlock=async root=>{await chmod(join(root,cache),0o700).catch(()=>{});};
+ try{
+  await mkdir(join(f.home,cache));await writeFile(join(f.home,cache,'module'),'cached module');
+  await chmod(join(f.home,cache,'module'),0o444);await chmod(join(f.home,cache),0o555);
+  await mkdir(outside);await writeFile(join(outside,'saved'),'unrelated');await chmod(outside,0o555);
+  await symlink(outside,join(f.tree,'cache','outside'));
+  const moved=await moveProjectStorage({...f.options,location:'external',checkpoint:async m=>{receipt=structuredClone(m);}});
+  assert.equal(moved.phase,'completed');await assert.rejects(stat(moved.retired),{code:'ENOENT'});
+  assert.equal((await stat(join(f.home,cache))).mode&0o777,0o555,'live cache permissions are preserved');
+  assert.equal(await readFile(join(f.home,cache,'module'),'utf8'),'cached module');
+  assert.equal((await stat(outside)).mode&0o777,0o555,'cleanup did not follow a symlink to another directory');
+  assert.equal(await readFile(join(outside,'saved'),'utf8'),'unrelated');
+  const back=await moveProjectStorage({...f.options,location:'internal'});
+  assert.equal(back.phase,'completed');await assert.rejects(stat(f.destination),{code:'ENOENT'});
+  assert.equal((await stat(join(f.home,cache))).mode&0o777,0o555);
+ }finally{
+  for(const root of [f.home,f.destination,receipt?.retired].filter(Boolean))await unlock(root);
+  await chmod(outside,0o700).catch(()=>{});await rm(f.dir,{recursive:true,force:true});
+ }
+});
+
+test('failed-copy recovery discards read-only staging fixtures and preserves the source',async()=>{
+ const f=await fixture(),cache='pr-7/cache/readonly';let receipt;
+ try{
+  await mkdir(join(f.home,cache));await writeFile(join(f.home,cache,'saved'),'source');await chmod(join(f.home,cache),0o500);
+  const changed=async(c,a,o)=>c==='rsync'&&a.includes('-rlpnc')?{stdout:'>fcs....... pr-7/changed-file\n'}:exec(c,a,o);
+  await assert.rejects(moveProjectStorage({...f.options,location:'external',exec:changed,checkpoint:async m=>{receipt=structuredClone(m);}}),/Copy verification/);
+  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'cancelled');
+  assert.match(receipt.error,/pr-7\/changed-file/,'retain the paths needed to diagnose a checksum mismatch');
+  await assert.rejects(stat(receipt.stage),{code:'ENOENT'});
+  assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+  assert.equal((await stat(join(f.home,cache))).mode&0o777,0o500);
+  assert.equal(await readFile(join(f.home,cache,'saved'),'utf8'),'source');
+ }finally{
+  await chmod(join(f.home,cache),0o700).catch(()=>{});
+  if(receipt?.stage)await chmod(join(receipt.stage,cache),0o700).catch(()=>{});
+  await rm(f.dir,{recursive:true,force:true});
+ }
 });
 
 test('drive identity distinguishes a disconnected or replaced volume and keeps backups outside its folder',async()=>{

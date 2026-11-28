@@ -772,7 +772,7 @@ function shell(){
 function storageBanner(){
  if(state.storageWarning)return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Warp Speed cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
  if(!state.diskPressure?.blocked)return '';
- return `<div class="callout topaz" role="status">${icon('alert')}<div><strong>Work deferred for disk space</strong><p>${esc(state.diskPressure.message)}</p><button class="button small" data-do="nav" data-page="settings">Manage storage</button></div></div>`;
+ return `<div class="callout topaz" role="status">${icon('alert')}<div><strong>${state.diskPressure.deferred?.length?'Work deferred for disk space':'Limited disk capacity for additional work'}</strong><p>${esc(state.diskPressure.message)}</p><button class="button small" data-do="nav" data-page="settings">Manage storage</button></div></div>`;
 }
 function quotaBanner(){
  const h=quotaProtection(state,selectedAgent());if(!h.active)return '';
@@ -1058,7 +1058,7 @@ function prFlow(){
  const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p));
  const repairHolds=open.filter(p=>!shepherdPaused(projectOf(p))).map(p=>state.monitor?.prs?.[p.id]).filter(e=>e?.state==='held');
  const retryHolds=repairHolds.filter(e=>Date.parse(e.retryAt)>Date.now()).sort((a,b)=>a.retryAt.localeCompare(b.retryAt)),diskHolds=repairHolds.filter(e=>e.diskHold);
- const repairNote=diskHolds.length?`${plural(diskHolds.length,'repair')} deferred for disk space`:state.diskPressure?.blocked?'Some work is waiting for disk space':retryHolds.length?`${plural(retryHolds.length,'retry')} held · eligible ${dayLabel(retryHolds[0].retryAt)} ${clock(retryHolds[0].retryAt)}`:'';
+ const repairNote=diskHolds.length?`${plural(diskHolds.length,'repair')} deferred for disk space`:state.diskPressure?.deferred?.length?'Some work is waiting for disk space':retryHolds.length?`${plural(retryHolds.length,'retry')} held · eligible ${dayLabel(retryHolds[0].retryAt)} ${clock(retryHolds[0].retryAt)}`:'';
  const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];

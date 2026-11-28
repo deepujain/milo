@@ -934,7 +934,7 @@ async function autoStorageTick(){
 }
 setInterval(()=>void autoStorageTick(),60000).unref();
 setTimeout(()=>void autoStorageTick(),15000).unref();
-setInterval(()=>{if(storageMoving||shuttingDown)return;const pending=Object.values(store.state.storageMoves||{}).filter(m=>!['completed','cancelled'].includes(m.phase));if(!pending.length)return;storageMoving=true;void (async()=>{try{await assertExternal(store.state.settings.externalStorage);for(const move of pending)await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}finally{storageMoving=false;}})();},60000).unref();
+setInterval(()=>{if(storageMoving||shuttingDown)return;const pending=Object.values(store.state.storageMoves||{}).filter(m=>!['completed','cancelled'].includes(m.phase));if(!pending.length)return;storageMoving=true;void (async()=>{try{await assertExternal(store.state.settings.externalStorage);for(const move of pending){try{await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch(e){move.error=e.message;store.save();}}}catch{}finally{storageMoving=false;}})();},60000).unref();
 const idleProjectBusy=(repo,path)=>resolve(path)===root||store.state.runs.some(r=>['running','queued'].includes(r.status)&&((r.scope||[]).some(s=>s.toLowerCase()===repo.toLowerCase())||r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`))));
 const tidyExec=(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o});
 async function scanCleanup(){
