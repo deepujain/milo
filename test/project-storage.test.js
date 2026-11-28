@@ -43,6 +43,20 @@ test('an interrupted alias switch recovers from its checkpoint before deleting t
  }finally{await rm(f.dir,{recursive:true,force:true});}
 });
 
+test('interrupted verification resumes the saved copy instead of deleting and recopying it',async()=>{
+ const f=await fixture();let receipt,cut=false,copies=0;
+ const tracked=async(c,a,o)=>{if(c==='rsync'&&a.includes('-a'))copies++;return exec(c,a,o);};
+ try{
+  await assert.rejects(moveProjectStorage({...f.options,exec:tracked,location:'external',checkpoint:async m=>{receipt=structuredClone(m);if(m.phase==='verifying'&&!cut){cut=true;throw Error('interrupted verification');}}}),/interrupted verification/);
+  assert.equal(receipt.phase,'verifying');assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+  assert.equal(await readFile(join(receipt.stage,'pr-7/cache/saved'),'utf8'),'ignored build');
+  await recoverStorageMove(receipt,{exec:tracked});
+  assert.equal(receipt.phase,'completed');assert.equal(copies,1);
+  assert.equal((await lstat(f.home)).isSymbolicLink(),true);
+  assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
+ }finally{await rm(f.dir,{recursive:true,force:true});}
+});
+
 test('a failed checksum never frees the source; recovery removes only the staging copy',async()=>{
  const f=await fixture();let receipt;try{
   const changed=async(c,a,o)=>c==='rsync'&&a.includes('-rlpnc')?{stdout:'different file'}:exec(c,a,o);

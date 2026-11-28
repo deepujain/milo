@@ -7542,7 +7542,7 @@ function projectPriorityPanel(){
   const options=[['auto','Automatic'],['home','Home'],['hot','Hot'],['cold','Cold']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
   const automatic=external.configured&&external.autoCold!==false&&rank.tier==='cold';
-  const phase={copying:'Moving to drive',prepared:'Verifying move',switched:'Verifying move',verified:'Freeing internal space'}[move?.phase]||'Moving';
+  const phase={copying:'Moving to drive',verifying:'Verifying move',prepared:'Verifying move',switched:'Verifying move',verified:'Freeing internal space'}[move?.phase]||'Moving';
   return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',hot:'Hot',cold:'Cold'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?phase:out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}</span></li>`;
  };
  const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
