@@ -140,11 +140,12 @@ test('failed-copy recovery repairs read-only staging fixtures and preserves save
 test('an interrupted copy reuses staged files and refills missing files before switching',async()=>{
  const f=await fixture();let receipt,cut=false,inode;
  try{
-  const interrupted=async(c,a,o)=>{const result=await exec(c,a,o);if(c==='rsync'&&a.includes('-a')&&!cut){cut=true;const stage=a.at(-1);inode=(await stat(join(stage,'pr-7/cache/saved'))).ino;await rm(join(stage,'pr-7/file'));throw Error('copy interrupted');}return result;};
+  const interrupted=async(c,a,o)=>{const result=await exec(c,a,o);if(c==='rsync'&&a.includes('-a')&&!cut){cut=true;const stage=a.at(-1);inode=(await stat(join(stage,'pr-7/cache/saved'))).ino;await rm(join(stage,'pr-7/file'));await writeFile(join(stage,'.abandoned-partial'),'interrupted temporary file');throw Error('copy interrupted');}return result;};
   await assert.rejects(moveProjectStorage({...f.options,location:'external',exec:interrupted,checkpoint:async m=>{receipt=structuredClone(m);}}),/copy interrupted/);
   assert.equal(receipt.phase,'copying');assert.equal((await lstat(f.home)).isSymbolicLink(),false);
   await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'completed');
   assert.equal((await stat(join(f.tree,'cache/saved'))).ino,inode);
+  await assert.rejects(stat(join(f.home,'.abandoned-partial')),{code:'ENOENT'});
   assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
  }finally{await rm(f.dir,{recursive:true,force:true});}
 });
