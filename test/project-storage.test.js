@@ -85,12 +85,12 @@ test('moves preserve ordinary socket-named files while leaving runtime Unix sock
  }
 });
 
-test('a failed checksum never frees the source; recovery removes only the staging copy',async()=>{
+test('a failed checksum keeps the source until recovery repairs and verifies its staging copy',async()=>{
  const f=await fixture();let receipt;try{
   const changed=async(c,a,o)=>c==='rsync'&&a.includes('-rlpnc')?{stdout:'different file'}:exec(c,a,o);
   await assert.rejects(moveProjectStorage({...f.options,location:'external',exec:changed,checkpoint:async m=>{receipt=structuredClone(m);}}),/Copy verification/);
   assert.equal((await lstat(f.home)).isSymbolicLink(),false);assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
-  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'cancelled');
+  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'completed');
   await assert.rejects(stat(receipt.stage),{code:'ENOENT'});
  }finally{await rm(f.dir,{recursive:true,force:true});}
 });
@@ -118,16 +118,16 @@ test('verified moves free read-only cache copies without changing the live cache
  }
 });
 
-test('failed-copy recovery discards read-only staging fixtures and preserves the source',async()=>{
+test('failed-copy recovery repairs read-only staging fixtures and preserves saved files',async()=>{
  const f=await fixture(),cache='pr-7/cache/readonly';let receipt;
  try{
   await mkdir(join(f.home,cache));await writeFile(join(f.home,cache,'saved'),'source');await chmod(join(f.home,cache),0o500);
   const changed=async(c,a,o)=>c==='rsync'&&a.includes('-rlpnc')?{stdout:'>fcs....... pr-7/changed-file\n'}:exec(c,a,o);
   await assert.rejects(moveProjectStorage({...f.options,location:'external',exec:changed,checkpoint:async m=>{receipt=structuredClone(m);}}),/Copy verification/);
-  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'cancelled');
   assert.match(receipt.error,/pr-7\/changed-file/,'retain the paths needed to diagnose a checksum mismatch');
+  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'completed');
   await assert.rejects(stat(receipt.stage),{code:'ENOENT'});
-  assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+  assert.equal((await lstat(f.home)).isSymbolicLink(),true);
   assert.equal((await stat(join(f.home,cache))).mode&0o777,0o500);
   assert.equal(await readFile(join(f.home,cache,'saved'),'utf8'),'source');
  }finally{
@@ -135,6 +135,29 @@ test('failed-copy recovery discards read-only staging fixtures and preserves the
   if(receipt?.stage)await chmod(join(receipt.stage,cache),0o700).catch(()=>{});
   await rm(f.dir,{recursive:true,force:true});
  }
+});
+
+test('an interrupted copy reuses staged files and refills missing files before switching',async()=>{
+ const f=await fixture();let receipt,cut=false,inode;
+ try{
+  const interrupted=async(c,a,o)=>{const result=await exec(c,a,o);if(c==='rsync'&&a.includes('-a')&&!cut){cut=true;const stage=a.at(-1);inode=(await stat(join(stage,'pr-7/cache/saved'))).ino;await rm(join(stage,'pr-7/file'));throw Error('copy interrupted');}return result;};
+  await assert.rejects(moveProjectStorage({...f.options,location:'external',exec:interrupted,checkpoint:async m=>{receipt=structuredClone(m);}}),/copy interrupted/);
+  assert.equal(receipt.phase,'copying');assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'completed');
+  assert.equal((await stat(join(f.tree,'cache/saved'))).ino,inode);
+  assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
+ }finally{await rm(f.dir,{recursive:true,force:true});}
+});
+
+test('recovery repairs same-size same-time corruption using checksums before freeing the original',async()=>{
+ const f=await fixture();let receipt,cut=false;
+ try{
+  const corrupt=async(c,a,o)=>{const result=await exec(c,a,o);if(c==='rsync'&&a.includes('-a')&&!cut){cut=true;const file=join(a.at(-1),'pr-7/file'),before=await stat(file);await writeFile(file,'xxxxxxxxxxx\n');await utimes(file,before.atime,before.mtime);}return result;};
+  await assert.rejects(moveProjectStorage({...f.options,location:'external',exec:corrupt,checkpoint:async m=>{receipt=structuredClone(m);}}),/Copy verification/);
+  assert.equal(receipt.verificationFailed,true);assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+  await recoverStorageMove(receipt,{exec});assert.equal(receipt.phase,'completed');
+  assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
+ }finally{await rm(f.dir,{recursive:true,force:true});}
 });
 
 test('drive identity distinguishes a disconnected or replaced volume and keeps backups outside its folder',async()=>{
