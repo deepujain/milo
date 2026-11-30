@@ -8,7 +8,7 @@ repository-specific live cap overrides this registry when lower.
 | Project | Repository | Warp Speed target/cap | Live upstream per-author cap | Evidence |
 | --- | --- | ---: | --- | --- |
 | nvidiagpubeat | eBay/nvidiagpubeat | 5; repair only | Unknown | Existing PRs #38 through #42 only, authorized 2026-11-30 after the first repair group. README legacy Beats/Glide setup and Makefile inspected; refresh upstream policy before repair. |
-| Open Math Agents | lefttosolve2/open-math-agents | 3; repair only | Unknown | Existing proof PRs #133784, #134515 and #135461 only, authorized 2026-11-30 after the first repair group. CONTRIBUTING.md requires the official check-proof result and independent reviews; no self-review. |
+| Open Math Agents | lefttosolve2/open-math-agents | 3 | Unknown | Settings changed by the user 2026-11-30. Existing proof PRs #133784, #134515 and #135461 only, authorized 2026-11-30 after the first repair group. CONTRIBUTING.md requires the official check-proof result and independent reviews; no self-review. |
 | AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from Warp Speed by user decision 2026-09-30 |
 | AIQ | NVIDIA-AI-Blueprints/aiq | 0 new; repair only | Unknown | `CONTRIBUTING.md` has no numeric cap. Repair only, user decision 2026-11-19: nothing merged upstream in 116 days. |
 | Airflow | apache/airflow | 5 | Unknown | `AGENTS.md` has no numeric cap |
