@@ -1,3 +1,4 @@
+import {repairCampaignHold} from './pr-status.js';
 import {providerFailure} from './agent-health.js';
 import {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
 import {projectPriority} from './project-priority.js';
@@ -11,14 +12,15 @@ export function orderQuotaProjects(projects,settings={}){
 // Resource focus is independent of provider quota and survives monthly resets.
 // A plain status refresh is cheap; issue discovery and research are new work even
 // though they use the status command. Only existing priority PR work is admitted.
-export function repairFocusLabel(settings={}){return settings.priorityRepairScope==='hot'?'Core + Active PR repairs':'Core PR repairs';}
+export function repairFocusLabel(settings={}){return settings.priorityRepairScope==='all'?'All project PR repairs':settings.priorityRepairScope==='hot'?'Core + Active PR repairs':'Core PR repairs';}
 function repairProjectEligible(state,project,now){
- return quotaPriority(project,state.settings)||state.settings?.priorityRepairScope==='hot'&&projectPriority(project,state,now).tier==='hot';
+ return state.settings?.priorityRepairScope==='all'||quotaPriority(project,state.settings)||state.settings?.priorityRepairScope==='hot'&&projectPriority(project,state,now).tier==='hot';
 }
 export function priorityWorkBlock(settings={},spec={},state={settings},now=Date.now()){
- if(!settings.priorityRepairOnly)return null;
  if(spec.selfImprove||spec.selfApply)return null;
  if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask)return null;
+ const campaign=(spec.scope||[]).map(p=>repairCampaignHold(state,p)).find(Boolean);if(campaign)return campaign;
+ if(!settings.priorityRepairOnly)return null;
  const priority=spec.scope?.length&&spec.scope.every(p=>repairProjectEligible(state,p,now));
  const existing=spec.continuation===true&&spec.command==='launch'&&spec.issueTask==='implement'||!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));
  if(priority&&existing)return null;
@@ -50,6 +52,7 @@ export function quotaBlock(state,projects,agent,now=Date.now()){
 // diagnosis predates a project pause or resource-focus change.
 export function projectAutomationHold(state,project,agent=state.settings?.agent==='cursor'?'cursor':'codex'){
  if((state.monitor?.pausedProjects||[]).includes(project?.id))return {kind:'paused',message:'Shepherd is paused for this project.'};
+ const campaign=repairCampaignHold(state,project);if(campaign)return campaign;
  if(state.settings?.priorityRepairOnly&&!repairProjectEligible(state,project,Date.now()))return {kind:'priority',message:`${repairFocusLabel(state.settings)}: other projects are paused.`};
  const quota=quotaBlock(state,[project],agent);
  return quota?{kind:'quota',message:quota.message}:null;

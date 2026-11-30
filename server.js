@@ -1,3 +1,4 @@
+import {updateRepairCampaign} from './public/pr-status.js';
 import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,externalStorageCandidates,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
@@ -3047,8 +3048,10 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/refresh' && req.method==='POST') { await refresh();return json(res,200,{ok:true}); }
     if(url.pathname==='/api/settings' && req.method==='POST') {
       const data=await body(req);
-      if(data.priorityRepairScope!==undefined&&!['home','hot'].includes(data.priorityRepairScope))throw new Error('Choose Core or Core + Active PR repairs.');
+      if(data.priorityRepairScope!==undefined&&!['home','hot','all'].includes(data.priorityRepairScope))throw new Error('Choose Core, Core + Active or all project PR repairs.');
       if(data.priorityRepairOnly!==undefined&&typeof data.priorityRepairOnly!=='boolean')throw new Error('Choose priority PR repair focus on or off.');
+      const campaign=data.repairCampaign!==undefined?updateRepairCampaign(store.state,data.repairCampaign):undefined;
+      if(campaign!==undefined)store.state.settings.repairCampaign=campaign;
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Core project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined)store.state.settings.priorityRepairOnly=data.priorityRepairOnly;

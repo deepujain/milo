@@ -542,3 +542,30 @@ export function projectHealth(project,prs=[],now=Date.now()){
  return null;
 }
 export const isStale=(project,prs,now)=>projectHealth(project,prs,now)?.kind==='stale';
+
+
+// A running workflow or an approval banner is not a review-ready handoff.
+export function campaignReady(pr){
+ if(!pr)return false;
+ if(['MERGED','CLOSED'].includes(pr.state))return true;
+ if(pr.state!=='OPEN'||pr.isDraft||pr.error||pr.checksIncomplete||pr.mergeable!=='MERGEABLE')return false;
+ const ready=currentReadiness(pr),ci=prSignals(pr).ci;
+ return ready?.state==='handoff'&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&nextAction(pr,{execution:false}).action!=='repair';
+}
+export function repairCampaignHold(state,project){
+ const c=state.settings?.repairCampaign;
+ if(!c?.laterProjectIds?.includes(project?.id))return null;
+ const pending=c.primaryPRIds.filter(id=>!campaignReady(state.prs?.find(p=>p.id===id)));
+ if(!pending.length)return null;
+ return {kind:'campaign',label:'Queued after current repairs',message:`Waiting for ${pending.length} earlier PR${pending.length===1?'':'s'} to reach Ready for review.`,pending};
+}
+export function updateRepairCampaign(state,value){
+ if(value===null)return null;
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['primaryPRIds','laterProjectIds'].includes(k)))throw Error('Choose the first repair group and the projects that follow it.');
+ const {primaryPRIds:ids,laterProjectIds:projects}=value;
+ if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!state.prs?.some(p=>p.id===id))||new Set(ids).size!==ids.length)throw Error('Choose existing PRs for the first repair group.');
+ if(!Array.isArray(projects)||!projects.length||projects.length>20||projects.some(id=>typeof id!=='string'||!state.projects?.some(p=>p.id===id))||new Set(projects).size!==projects.length)throw Error('Choose tracked projects for the later repair group.');
+ const later=new Set(projects);
+ for(const id of ids){const pr=state.prs.find(p=>p.id===id);if(state.projects.some(p=>later.has(p.id)&&p.repo.toLowerCase()===pr.repo.toLowerCase()))throw Error('A project cannot wait for its own PRs.');}
+ return {primaryPRIds:[...ids],laterProjectIds:[...projects],createdAt:new Date().toISOString()};
+}

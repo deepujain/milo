@@ -61,6 +61,6 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
   const saved=JSON.parse(await readFile(join(data,'state.json')));assert.ok(saved.prs[0].execution,'the next action survives server restart');
  }finally{
   if(child.exitCode===null&&child.signalCode===null){const end=once(child,'close');child.kill('SIGTERM');await end;}
-  await rm(dir,{recursive:true,force:true});
+  await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
  }
 });

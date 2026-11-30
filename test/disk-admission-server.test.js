@@ -47,7 +47,7 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   }
   const blocked=(await request('/api/state')).data;assert.equal(blocked.runs.filter(r=>r.status==='running').length,0);assert.equal(blocked.diskPressure.blocked,true);
   assert.equal((await request('/api/settings',{priorityRepairOnly:'yes'})).status,400);
-  for(const scope of ['all',true,null])assert.equal((await request('/api/settings',{priorityRepairScope:scope})).status,400);
+  for(const scope of ['invalid',true,null])assert.equal((await request('/api/settings',{priorityRepairScope:scope})).status,400);
   const invalidScope=await request('/api/settings',{priorityRepairOnly:true,priorityRepairScope:'invalid'});
   assert.equal(invalidScope.status,400);assert.equal((await request('/api/state')).data.settings.priorityRepairOnly,undefined,'invalid scope cannot partially enable focus');
   for(const n of [0,31,7.5,'7'])assert.equal((await request('/api/settings',{projectActivityDays:n})).status,400);
@@ -75,6 +75,19 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   assert.equal(manualResume.status,409);assert.match(manualResume.data.error,/External project storage is unavailable/,'manual Resume of an Active project passes focus and reaches the real storage gate');
   await request('/api/settings',{projectPriority:{id:other.id,tier:'cold'}});
   assert.match((await request('/api/commands',{command:'goal',target:other.id,prIds:['other']})).data.error,/Priority PR repair focus/);
+  const all=await request('/api/settings',{priorityRepairScope:'all'});
+  assert.equal(all.status,200);assert.equal(all.data.priorityRepairScope,'all');
+  assert.match((await request('/api/commands',{command:'goal',target:other.id,prIds:['other']})).data.error,/External project storage is unavailable/,'all-project repairs reach storage admission even for Cold projects');
+  assert.match((await request('/api/commands',{command:'launch',target:other.id})).data.error,/Priority PR repair focus/);
+  const campaign={primaryPRIds:['p'],laterProjectIds:[other.id]};
+  assert.equal((await request('/api/settings',{repairCampaign:campaign})).status,200);
+  assert.match((await request('/api/commands',{command:'goal',target:other.id,prIds:['other']})).data.error,/earlier PR.*Ready for review/);
+  const malformed=await request('/api/settings',{priorityRepairOnly:false,repairCampaign:{...campaign,primaryPRIds:['unknown']}});
+  assert.equal(malformed.status,400);
+  const unchanged=(await request('/api/state')).data.settings;
+  assert.equal(unchanged.priorityRepairOnly,true,'invalid campaign cannot partly disable repair focus');
+  assert.deepEqual(unchanged.repairCampaign.primaryPRIds,['p']);
+  assert.equal((await request('/api/settings',{repairCampaign:null})).status,200);
   assert.equal((await fetch(`http://127.0.0.1:${port}/project-home.js`)).status,200,'browser dependency is served');
   await request('/api/settings',{priorityRepairOnly:false});
   const offline=await request('/api/commands',{command:'goal',target:other.id,prIds:['other']});
