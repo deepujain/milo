@@ -1,0 +1,70 @@
+{
+  "requirements": [
+    {
+      "id": "go",
+      "name": "Go",
+      "run": "go version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "make",
+      "name": "Make",
+      "run": "make --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Go formatting",
+      "run": "hack/verify-gofmt.sh",
+      "requires": [
+        "go"
+      ],
+      "files": "\\.go$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "gofmt",
+      "run": "hack/verify-gofmt.sh",
+      "requires": [
+        "go"
+      ]
+    },
+    {
+      "check": "typecheck",
+      "run": "make verify WHAT=\"gofmt typecheck\"",
+      "requires": [
+        "go",
+        "make"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "set -- {tests}; [ \"$#\" -gt 0 ] || { echo \"Select focused tests for this recipe\" >&2; exit 127; }; make test WHAT=\"$*\" GOFLAGS=-v",
+      "requires": [
+        "go",
+        "make"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/kubernetes/kubernetes",
+    "sources": [
+      {
+        "path": "Makefile",
+        "blob": "613e083f0bfaefad9c1b63f91086261f81ae5909"
+      },
+      {
+        "path": "hack/verify-gofmt.sh",
+        "blob": "85bf76a9c15e43d0c10b1438fe898b0a11acf087"
+      },
+      {
+        "path": "hack/make-rules/test.sh",
+        "blob": "753d2fecf60aaab9679e33d1aa3fd5ad465ce014"
+      }
+    ]
+  }
+}

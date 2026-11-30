@@ -1,3 +1,4 @@
+import {executionStep} from './pr-execution.js';
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 // One entry per workflow and check name. A copy that was skipped never ran, so it cannot hide a real result from another run on the same head.
 // GitHub reports a check still running as completed at 0001-01-01; that is no time at all.
@@ -263,7 +264,8 @@ export function currentReadiness(pr){
 }
 
 // Recommendations describe the next owner of work, never imply merge authorization.
-export function nextAction(pr,{agent:useAgent=true}={}){
+export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
+ if(execution){const step=executionStep(pr);if(step)return step;}
  const {ci,codeRabbit}=prSignals(pr);
  if(pr.state!=='OPEN')return {owner:'None',label:landed(pr)?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};

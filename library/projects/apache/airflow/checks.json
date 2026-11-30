@@ -1,0 +1,77 @@
+{
+  "requirements": [
+    {
+      "id": "ruff",
+      "name": "Ruff",
+      "run": "ruff --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "core-tests",
+      "name": "Core Tests",
+      "run": "test -f airflow-core/pyproject.toml && uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Python lint",
+      "run": "ruff check {files}",
+      "requires": [
+        "ruff"
+      ],
+      "files": "\\.py$"
+    },
+    {
+      "name": "Python formatting",
+      "run": "ruff format --check {files}",
+      "requires": [
+        "ruff"
+      ],
+      "files": "\\.py$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "ruff check .",
+      "requires": [
+        "ruff"
+      ]
+    },
+    {
+      "check": "core tests",
+      "run": "set -- {tests}; [ \"$#\" -gt 0 ] || { echo \"Select focused tests for this recipe\" >&2; exit 127; }; uv run --no-sync --project airflow-core pytest \"$@\" -xvs",
+      "requires": [
+        "uv",
+        "core-tests"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/apache/airflow",
+    "sources": [
+      {
+        "path": "pyproject.toml",
+        "blob": "c32e46f6612d0a8b0d97b67af4105fcfe75be214"
+      },
+      {
+        "path": ".pre-commit-config.yaml",
+        "blob": "d182ab36852d17df4102c01c1456fb74b80ba847"
+      },
+      {
+        "path": "airflow-core/pyproject.toml",
+        "blob": "b2a7b4663cd7b5f8654b8b028ecb394be8df0c7c"
+      }
+    ]
+  }
+}

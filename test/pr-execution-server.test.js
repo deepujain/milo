@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import net from 'node:net';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+test('HTTP recovery persists its queue, refreshes unchanged GitHub facts, respects pauses and dispatches one owner under concurrent requests',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'ws-execution-api-')),data=join(dir,'data'),bin=join(dir,'bin'),workspace=join(dir,'workspace'),calls=join(dir,'calls');
+ await Promise.all([data,bin,workspace].map(p=>mkdir(p)));
+ const head='a'.repeat(40),base='b'.repeat(40),project={id:'example--repo',repo:'example/repo',name:'Fixture',provider:'github',queueTracked:true};
+ const pr={id:'p',repo:project.repo,number:7,url:'https://github.com/example/repo/pull/7',title:'Fixture',state:'OPEN',headRefOid:head,baseRefOid:base,baseRefName:'main',headRefName:'feature',author:{login:'fixture'},mergeable:'MERGEABLE',isDraft:true,statusCheckRollup:[]};
+ await writeFile(join(data,'state.json'),JSON.stringify({projects:[project],prs:[pr],runs:[],settings:{agent:'codex',maxAgents:2,workspaces:{[project.repo]:workspace}},monitor:{pausedProjects:[project.id],prs:{}}}));
+ await writeFile(join(bin,'package.json'),'{}');
+ const tool=`#!/usr/bin/env node
+const fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),name=path.basename(process.argv[1]);
+fs.appendFileSync(process.env.CALL_LOG,JSON.stringify({name,args:a})+'\\n');
+if(name==='gh'){
+ if(a.includes('--slurp'))console.log('[]');
+ else if(a[0]==='auth'&&a[1]==='token')console.log('fixture-token');
+ else if(a[0]==='pr'&&a[1]==='view')console.log(JSON.stringify(${JSON.stringify(pr)}));
+ else if(a.includes('graphql'))console.log(JSON.stringify({data:{repository:{pullRequest:{reviewThreads:{nodes:[]}}}}}));
+ else if(a.some(x=>x.includes('/actions/runs')))console.log(JSON.stringify({workflow_runs:[]}));
+ else console.log(JSON.stringify({login:'fixture',permissions:{pull:true},runs:[],check_runs:[],statuses:[]}));
+}else if(name==='git'){
+ if(a.includes('get-url'))console.log('https://github.com/example/repo.git');
+ else if(a.includes('rev-parse'))console.log('${head}');
+ else if(a.includes('worktree')&&a.includes('--detach'))fs.mkdirSync(a[a.indexOf('--detach')+1],{recursive:true});
+}else if(a.includes('--version'))console.log('fixture codex');
+else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\`\`\`warpspeed-monitor\\n'+JSON.stringify({action:'goal',direction:'Inspect the current draft pull request and repository readiness gates, verify its focused regression and existing local work, then continue using guarded publication and current repository permissions until the PR is ready for review.'})+'\\n\`\`\`'}})),600));}
+`;
+ for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
+ const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
+ const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json(),headers:r.headers};};
+ try{
+  for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep(30);assert.match(log,/Warp Speed is ready/);await sleep(1100);
+  let state=(await request('/api/state')).data;assert.equal(state.prs[0].execution.state,'paused');
+  assert.equal((await fetch(`http://127.0.0.1:${port}/pr-execution.js`)).status,200);
+  await Promise.all([request('/api/execution/reconcile',{}),request('/api/execution/reconcile',{})]);
+  assert.equal((await request('/api/state')).data.runs.length,0,'a paused project is not diagnosed');
+  const released=await request('/api/monitor',{pause:project.id,paused:false});
+  // Use the same project pause endpoint as the UI.
+  assert.equal(released.status,200,JSON.stringify(released));
+  const first=await request('/api/execution/reconcile',{});assert.equal(first.status,202);
+  state=(await request('/api/state')).data;assert.equal(state.prs[0].execution.action,'diagnose',JSON.stringify({pr:state.prs[0],log}));assert.ok(Date.parse(state.prs[0].observedAt)>Date.now()-10000);
+  const snapshot=await request('/api/state'),rev=snapshot.headers.get('X-State-Rev'),epoch=snapshot.headers.get('X-State-Epoch');
+  const responses=await Promise.all([request('/api/execution/reconcile',{}),request('/api/execution/reconcile',{}),request('/api/execution/reconcile',{})]);
+  assert.ok(responses.every(r=>r.status===202),JSON.stringify(responses));
+  state=(await request('/api/state')).data;
+  assert.equal(state.runs.filter(r=>r.kind==='nudge').length,1,JSON.stringify({runs:state.runs,log}));
+  assert.ok(state.runs.some(r=>r.action==='goal'),'Shepherd dispatched Repair');
+  const record=(await request('/api/execution')).data.records[0];assert.equal(record.prId,'p');assert.ok(record.execution);
+  const delta=await request(`/api/state?since=${rev}&epoch=${epoch}`);assert.equal(delta.headers.get('X-State-Delta'),'1','ledger mutations use the incremental state protocol');assert.ok(delta.data.prs);
+  await sleep(700);
+  const saved=JSON.parse(await readFile(join(data,'state.json')));assert.ok(saved.prs[0].execution,'the next action survives server restart');
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null){const end=once(child,'close');child.kill('SIGTERM');await end;}
+  await rm(dir,{recursive:true,force:true});
+ }
+});

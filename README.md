@@ -292,3 +292,5 @@ the Settings priority-only switch still protect the selected projects until the
 next calendar month. Provider account spend is distinct from estimated Warp Speed
 run costs. These account APIs do not expose the internal Tokenomics dashboard's
 cross-tool budgets.
+
+See [PR recovery and project verification](docs/pr-execution.md) for durable ownership, automatic retries and executable before/after checks.

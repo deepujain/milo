@@ -1,0 +1,46 @@
+{
+  "requirements": [
+    {
+      "id": "bash",
+      "name": "Bash",
+      "run": "bash --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "hermes-runner",
+      "name": "Hermes Runner",
+      "run": "test -f scripts/run_tests.sh",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [],
+  "stations": [
+    {
+      "check": "test",
+      "run": "bash scripts/run_tests.sh {tests}",
+      "requires": [
+        "bash",
+        "hermes-runner"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/NousResearch/hermes-agent",
+    "sources": [
+      {
+        "path": "package.json",
+        "blob": "124a1444291670930075940a1c279a5bb60f56d9"
+      },
+      {
+        "path": "pyproject.toml",
+        "blob": "73890e6f8a1efba134b809863b7d62d409666e18"
+      },
+      {
+        "path": "scripts/run_tests.sh",
+        "blob": "637935db2ee9ac4f01faf2421d6897fb49ccfebd"
+      }
+    ]
+  }
+}

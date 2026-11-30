@@ -31,3 +31,11 @@ For a queue-replenishment workflow, track one receipt per missing slot. A slot
 counts only when its PR is open and independently validated; a branch, issue
 list, or proposed fix does not count. Resume incomplete receipts before
 selecting unrelated work.
+
+When the host provides `ws-check`, use the project's declared `doctor --station`
+probe and `compare` recipe for executable before/after evidence. Keep the same
+focused test command on two distinct revisions. A missing prerequisite is
+unavailable evidence, not a reproduced defect or a verified external blocker.
+Two passing revisions do not demonstrate a fix. Preserve the project's existing
+native or browser screenshot procedure for visual changes. Keep raw comparison
+receipts private; public comments contain only useful behavioral evidence.

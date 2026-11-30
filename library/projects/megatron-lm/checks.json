@@ -1,0 +1,97 @@
+{
+  "requirements": [
+    {
+      "id": "black",
+      "name": "Black",
+      "run": "black --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "isort",
+      "name": "Isort",
+      "run": "isort --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-tests",
+      "name": "Python Tests",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import pytest\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "eight-gpus",
+      "name": "Eight Gpus",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import torch; assert torch.cuda.device_count() >= 8\"",
+      "optional": true,
+      "hint": "This distributed recipe requires eight CUDA GPUs on an approved runner."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Black",
+      "run": "black --check --skip-magic-trailing-comma --skip-string-normalization {files}",
+      "requires": [
+        "black"
+      ],
+      "files": "^(megatron/core/|tests/unit_tests/).*\\.py$"
+    },
+    {
+      "name": "Python imports",
+      "run": "isort --check-only {files}",
+      "requires": [
+        "isort"
+      ],
+      "files": "^megatron/core/.*\\.py$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "unit",
+      "run": "set -- {tests}; [ \"$#\" -gt 0 ] || { echo \"Select focused tests for this recipe\" >&2; exit 127; }; uv run --no-sync python -m torch.distributed.run --nproc-per-node 8 -m pytest -q \"$@\"",
+      "requires": [
+        "uv",
+        "python-tests",
+        "eight-gpus"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/NVIDIA/Megatron-LM",
+    "sources": [
+      {
+        "path": ".pre-commit-config.yaml",
+        "revision": "b4d72b79c6b7e30010894ea0827a06c3477387fd"
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "b4d72b79c6b7e30010894ea0827a06c3477387fd"
+      },
+      {
+        "path": "pyproject.toml",
+        "revision": "b4d72b79c6b7e30010894ea0827a06c3477387fd"
+      },
+      {
+        "path": ".github/workflows/_build_ci_container.yml",
+        "revision": "b4d72b79c6b7e30010894ea0827a06c3477387fd"
+      },
+      {
+        "path": ".github/workflows/_build_test_publish_wheel.yml",
+        "revision": "b4d72b79c6b7e30010894ea0827a06c3477387fd"
+      },
+      {
+        "path": ".github/workflows/cicd-approve-test-queue.yml",
+        "revision": "b4d72b79c6b7e30010894ea0827a06c3477387fd"
+      }
+    ]
+  }
+}

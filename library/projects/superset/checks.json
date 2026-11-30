@@ -1,0 +1,82 @@
+{
+  "requirements": [
+    {
+      "id": "ruff",
+      "name": "Ruff",
+      "run": "ruff --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "node",
+      "name": "Node",
+      "run": "node --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "frontend-dependencies",
+      "name": "Frontend Dependencies",
+      "run": "npm --version && test -d superset-frontend/node_modules",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Python lint",
+      "run": "ruff check {files}",
+      "requires": [
+        "ruff"
+      ],
+      "files": "\\.py$"
+    },
+    {
+      "name": "Python formatting",
+      "run": "ruff format --check {files}",
+      "requires": [
+        "ruff"
+      ],
+      "files": "\\.py$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "frontend lint",
+      "run": "npm --prefix superset-frontend run lint",
+      "requires": [
+        "node",
+        "frontend-dependencies"
+      ]
+    },
+    {
+      "check": "frontend test",
+      "run": "npm --prefix superset-frontend test -- --runInBand {tests}",
+      "requires": [
+        "node",
+        "frontend-dependencies"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/apache/superset",
+    "sources": [
+      {
+        "path": "pyproject.toml",
+        "blob": "39d6911d31db5dd003ec05a2ad3c3010763ef4a8"
+      },
+      {
+        "path": "Makefile",
+        "blob": "fb9295164ff175779bf36b7dede6c7e9e743aff1"
+      },
+      {
+        "path": ".pre-commit-config.yaml",
+        "blob": "2ec466ba17e61bd989ab235bc2702dce33029935"
+      },
+      {
+        "path": "superset-frontend/package.json",
+        "blob": "d8420fb50affcf805b743179273aff0431d54679"
+      }
+    ]
+  }
+}

@@ -22,7 +22,7 @@ function carry(state){
   legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,hostPublicationBlocked,maintainerRole:async()=>'maintain',
   SANDBOX_BLOCK:/sandbox/,CARRY_DAY:864e5,CARRY_MAX:3,
   startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {id:'new'};},broadcast(){},event(){}};
- vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals()'),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery,advisorStrategyPlan:monitor.advisorStrategyPlan}));
+ vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals('),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery,advisorStrategyPlan:monitor.advisorStrategyPlan}));
  return {calls,invoke:context.invoke};
 }
 

@@ -1,0 +1,75 @@
+{
+  "requirements": [
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-ruff",
+      "name": "Python Ruff",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import ruff\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-tests",
+      "name": "Python Tests",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import pytest\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Python lint",
+      "run": "uv run --no-sync ruff check {files}",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ],
+      "files": "\\.py$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "uv run --no-sync ruff check .",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "uv run --no-sync pytest -q {tests}",
+      "requires": [
+        "uv",
+        "python-tests"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/NVIDIA/SkillEvaluator",
+    "sources": [
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "6f017b6d1e9bd950abb69e220bdb934097f7f843"
+      },
+      {
+        "path": "Makefile",
+        "revision": "6f017b6d1e9bd950abb69e220bdb934097f7f843"
+      },
+      {
+        "path": "pyproject.toml",
+        "revision": "6f017b6d1e9bd950abb69e220bdb934097f7f843"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "revision": "6f017b6d1e9bd950abb69e220bdb934097f7f843"
+      }
+    ]
+  }
+}

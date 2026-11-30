@@ -1,0 +1,76 @@
+{
+  "requirements": [
+    {
+      "id": "node",
+      "name": "Node",
+      "run": "node --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "npm-dependencies",
+      "name": "Npm Dependencies",
+      "run": "npm --version && test -d node_modules",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Formatting",
+      "run": "npm run format:check",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ],
+      "files": "\\.(?:[cm]?[jt]sx?|json|css|md)$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "npm run lint",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ]
+    },
+    {
+      "check": "typecheck",
+      "run": "npm run typecheck",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "npm run test:run -- {tests}",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/morluto/rea",
+    "sources": [
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "df1e647266a91fb15e3b6e92e7ac5eaf92d7d0b8"
+      },
+      {
+        "path": "package.json",
+        "revision": "df1e647266a91fb15e3b6e92e7ac5eaf92d7d0b8"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "revision": "df1e647266a91fb15e3b6e92e7ac5eaf92d7d0b8"
+      },
+      {
+        "path": ".github/workflows/website-check.yml",
+        "revision": "df1e647266a91fb15e3b6e92e7ac5eaf92d7d0b8"
+      }
+    ]
+  }
+}

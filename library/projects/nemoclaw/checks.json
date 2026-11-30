@@ -30,31 +30,64 @@
   "stations": [
     {
       "check": "static-checks",
-      "run": "npm run -s validate:pr -- --pre-push && npm run -s validate:configs && npm run -s source-shape:check && python3 scripts/generate-platform-docs.py --check"
+      "run": "npm run -s validate:pr -- --pre-push && npm run -s validate:configs && npm run -s source-shape:check && python3 scripts/generate-platform-docs.py --check",
+      "requires": [
+        "node",
+        "python"
+      ]
     },
     {
       "check": "build-typecheck",
-      "run": "export NODE_OPTIONS=--max-old-space-size=12288 && npm run -s build:cli && npm --prefix nemoclaw run build && npx vitest run --project package-contract && npm run -s typecheck:cli && npm --prefix nemoclaw exec -- tsc --noEmit -p nemoclaw/tsconfig.test.json && npx tsc -p jsconfig.json"
+      "run": "export NODE_OPTIONS=--max-old-space-size=12288 && npm run -s build:cli && npm --prefix nemoclaw run build && npx vitest run --project package-contract && npm run -s typecheck:cli && npm --prefix nemoclaw exec -- tsc --noEmit -p nemoclaw/tsconfig.test.json && npx tsc -p jsconfig.json",
+      "requires": [
+        "node"
+      ]
     },
     {
       "check": "cli-test",
-      "run": "npx vitest run --project cli --project integration --project e2e-support --coverage=false {tests}"
+      "run": "npx vitest run --project cli --project integration --project e2e-support --coverage=false {tests}",
+      "requires": [
+        "node"
+      ]
     },
     {
       "check": "plugin-tests",
-      "run": "npx vitest run --project plugin --coverage=false {tests}"
+      "run": "npx vitest run --project plugin --coverage=false {tests}",
+      "requires": [
+        "node"
+      ]
     },
     {
       "check": "docs-only-checks",
-      "run": "npm run -s docs"
+      "run": "npm run -s docs",
+      "requires": [
+        "node"
+      ]
     },
     {
       "check": "commit-lint",
-      "run": "printf '%s\\n' \"$PR_TITLE\" | npx --no-install commitlint"
+      "run": "printf '%s\\n' \"$PR_TITLE\" | npx --no-install commitlint",
+      "requires": [
+        "node"
+      ]
     },
     {
       "check": "dco-check",
-      "run": "printf '%s\\n' \"$PR_BODY\" | tr -d '\\r' | grep -qE '^Signed-off-by:[[:space:]]+.+[[:space:]]+<[^<>]+>$'"
+      "run": "printf '%s\\n' \"$PR_BODY\" | tr -d '\\r' | grep -qE '^Signed-off-by:[[:space:]]+.+[[:space:]]+<[^<>]+>$'",
+      "requires": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "node",
+      "name": "Node and npm dependencies",
+      "run": "node --version && npm --version && test -d node_modules"
+    },
+    {
+      "id": "python",
+      "name": "Python 3",
+      "run": "python3 --version",
+      "optional": true
     }
   ]
 }

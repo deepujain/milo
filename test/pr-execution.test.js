@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {executionRecord,reconcileExecutions,claimExecutions,dueExecutions,deferExecution,EXECUTION_POLL_MS} from '../lib/pr-execution.js';
+import {currentExecution} from '../public/pr-execution.js';
+import {nextAction,agentStateKey} from '../public/pr-status.js';
+import {createStore} from '../lib/store.js';
+
+const now=Date.parse('2026-11-30T20:00:00Z'),head='a'.repeat(40);
+const pr=()=>({id:'p',repo:'o/r',number:7,url:'https://github.com/o/r/pull/7',state:'OPEN',headRefOid:head,observedAt:new Date(now).toISOString(),baseRefOid:'b'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',isDraft:false,statusCheckRollup:[{name:'test',conclusion:'FAILURE',status:'COMPLETED'}]});
+const run=()=>({id:'worker',kind:'command',action:'goal',status:'running',prIds:['p'],scope:['o/r'],startedAt:new Date(now-60000).toISOString(),agentExecuting:true,goal:{state:'working'}});
+const stateFor=p=>({prs:[p],runs:[],monitor:{prs:{}}});
+
+test('every actionable PR has a durable deadline, and repeated UI reads cannot move it away',()=>{
+ const p=pr(),state=stateFor(p);
+ assert.equal(reconcileExecutions({state,now}),1);assert.equal(p.execution.state,'scheduled');
+ assert.equal(p.execution.action,'diagnose');assert.equal(p.execution.retryAt,new Date(now).toISOString());
+ reconcileExecutions({state,now:now+30000});assert.equal(p.execution.retryAt,new Date(now).toISOString());
+ assert.deepEqual(dueExecutions(state.prs,now).map(p=>p.id),['p']);
+ assert.equal(nextAction(p).fromExecution,true);assert.equal(nextAction(p).owner,'Warp Speed');
+ const key=p.execution.key;deferExecution(p,{key,reason:'No worker slot',now});
+ reconcileExecutions({state,now:now+1});assert.equal(dueExecutions(state.prs,now+1).length,0);
+ assert.equal(dueExecutions(state.prs,now+EXECUTION_POLL_MS).length,1);
+ assert.equal(deferExecution(p,{key:'obsolete',now}),false,'a stale action cannot defer a new one');
+});
+
+test('live handles and persisted claims prevent duplicates, while an orphaned handle is recovered after restart',async()=>{
+ const p=pr(),state=stateFor(p),live=new Set(['worker']);
+ claimExecutions([p],{runId:'worker',live,now});
+ assert.throws(()=>claimExecutions([p],{runId:'duplicate',live,now}),e=>e.busy);
+ state.runs=[run()];reconcileExecutions({state,live,now});
+ assert.equal(p.execution.state,'running');assert.equal(p.execution.runId,'worker');
+ const dir=await mkdtemp(join(tmpdir(),'ws-execution-'));
+ try{
+  const store=createStore(dir);Object.assign(store.state,state);store.save();store.flush();
+  const restored=createStore(dir);reconcileExecutions({state:restored.state,live:new Set(),now:now+1000});
+  assert.equal(restored.state.prs[0].execution.state,'scheduled');
+  assert.equal(restored.state.runs[0].status,'interrupted');
+  claimExecutions(restored.state.prs,{runId:'recovered',live:new Set(),now:now+1000});
+  assert.equal(restored.state.prs[0].execution.runId,'recovered');restored.flush();
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('quota reset, disk pressure, drive reconnection and explicit pause have distinct recovery paths',()=>{
+ const p=pr(),state=stateFor(p);let context=()=>({hold:{kind:'quota',message:'Quota exhausted',until:new Date(now+60000).toISOString()}});
+ reconcileExecutions({state,context,now});assert.equal(p.execution.blocker,'quota');assert.equal(dueExecutions(state.prs,now).length,0);
+ context=()=>({});reconcileExecutions({state,context,now:now+60000});assert.equal(dueExecutions(state.prs,now+60000).length,1);
+ for(const kind of ['storage','disk']){
+  p.executionHold={kind,head,reason:'Resource is unavailable'};reconcileExecutions({state,now});
+  assert.equal(p.execution.state,'scheduled');assert.equal(p.execution.owner,'warpspeed');assert.equal(p.execution.blocker,kind);
+  delete p.executionHold;reconcileExecutions({state,now:now+1});assert.equal(p.execution.blocker,undefined);assert.equal(p.execution.action,'diagnose');
+ }
+ reconcileExecutions({state,context:()=>({hold:{kind:'paused',message:'User paused this project'}}),now});
+ assert.equal(p.execution.state,'paused');assert.equal(dueExecutions(state.prs,now+864e5).length,0);
+ reconcileExecutions({state,now:now+1});assert.equal(p.execution.state,'scheduled');
+});
+
+test('new heads, bases and review feedback invalidate the same shared status record',()=>{
+ const p=pr();p.execution=executionRecord({pr:p,now});assert.ok(currentExecution(p));
+ for(const change of [{headRefOid:'c'.repeat(40)},{baseRefOid:'c'.repeat(40)},{comments:[{id:1,author:{login:'reviewer'},body:'Please fix this',createdAt:new Date(now).toISOString()}]}]){
+  const changed={...p,...change};assert.equal(currentExecution(changed),null);
+  assert.equal(nextAction(changed).fromExecution,undefined);
+ }
+});
+
+test('a model hand-back is not external evidence, but current-head workflow approval is',()=>{
+ const p=pr(),r={...run(),status:'completed',finishedAt:new Date(now-1000).toISOString(),goal:{state:'done',end:{kind:'blocked',owner:'maintainer',head,reason:'Ask someone'}}};
+ p.agentNext={head,key:agentStateKey(p),next:'wait-maintainer',owner:'maintainer',reason:'Need help'};
+ let e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');
+ p.evidence={head,workflows:[{name:'CI',conclusion:'action_required',status:'completed'}]};
+ e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'external');assert.equal(e.owner,'maintainer');assert.equal(e.evidence,p.url);
+});
+
+test('hosted waits keep their existing Goal; saved publication and interrupted conversations remain host actions',()=>{
+ const p=pr(),r=run();r.agentExecuting=false;r.goal={state:'waiting',waitingFor:'CI is running'};
+ let e=executionRecord({pr:p,runs:[r],live:new Set([r.id]),now});assert.equal(e.state,'waiting');assert.equal(e.runId,r.id);
+ assert.equal(dueExecutions([{...p,execution:e}],now+864e5).length,0,'the existing Goal owns its polling');
+ r.status='interrupted';r.resumeGoal=true;
+ e=executionRecord({pr:p,runs:[r],now});assert.equal(e.action,'continue');
+});
+
+test('policy changes hold new dispatch while preserving truthful ownership of an existing worker',()=>{
+ const p=pr(),r=run(),state={...stateFor(p),runs:[r]},context=()=>({hold:{kind:'paused',message:'User paused new work'}});
+ reconcileExecutions({state,live:new Set([r.id]),context,now});
+ assert.equal(p.execution.state,'running');assert.equal(p.execution.runId,r.id);
+ assert.equal(nextAction(p).action,null);
+ reconcileExecutions({state,context,now:now+1});assert.equal(p.execution.state,'paused');
+ assert.equal(nextAction(p).action,null);
+});
+
+test('missing in-process handles converge after the lease and do not erase a worker still preparing',()=>{
+ const p=pr(),r={...run(),startedAt:new Date(now-600000).toISOString()},state={...stateFor(p),runs:[r]};
+ reconcileExecutions({state,live:new Set([r.id]),now});assert.equal(r.status,'running');
+ reconcileExecutions({state,now:now+1});assert.equal(r.status,'interrupted');assert.equal(r.agentExecuting,false);
+ assert.equal(p.execution.state,'scheduled');assert.equal(dueExecutions(state.prs,now+1).length,1);
+});
+
+test('qualified readiness retains the UI handoff action, while a failed check immediately restores Repair',()=>{
+ const p=pr();p.statusCheckRollup=[];p.reviewDecision='REVIEW_REQUIRED';
+ p.readiness={head:p.headRefOid,key:agentStateKey(p),state:'handoff',at:new Date(now).toISOString(),detail:'All applicable gates passed.'};
+ const state=stateFor(p);reconcileExecutions({state,now});
+ assert.equal(p.execution.state,'ready');assert.equal(nextAction(p).label,'Await a reviewer');assert.equal(nextAction(p).action,'request-review');assert.equal(nextAction(p).fromReadiness,true);
+ p.statusCheckRollup=[{name:'test',status:'COMPLETED',conclusion:'FAILURE'}];
+ assert.equal(currentExecution(p),null);reconcileExecutions({state,now:now+1});assert.equal(p.execution.state,'scheduled');
+});

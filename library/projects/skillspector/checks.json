@@ -1,0 +1,100 @@
+{
+  "requirements": [
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-ruff",
+      "name": "Python Ruff",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import ruff\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-tests",
+      "name": "Python Tests",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import pytest\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "make",
+      "name": "Make",
+      "run": "make --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Python lint",
+      "run": "uv run --no-sync ruff check {files}",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ],
+      "files": "\\.py$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "uv run --no-sync make lint",
+      "requires": [
+        "uv",
+        "python-ruff",
+        "make"
+      ]
+    },
+    {
+      "check": "format",
+      "run": "uv run --no-sync make format-check",
+      "requires": [
+        "uv",
+        "python-ruff",
+        "make"
+      ]
+    },
+    {
+      "check": "unit",
+      "run": "uv run --no-sync pytest -m \"not integration and not provider\" {tests}",
+      "requires": [
+        "uv",
+        "python-tests"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/NVIDIA/SkillSpector",
+    "sources": [
+      {
+        "path": ".pre-commit-config.yaml",
+        "revision": "2226747e4ca97198bb82faf5085b8a75f2e1dc02"
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "2226747e4ca97198bb82faf5085b8a75f2e1dc02"
+      },
+      {
+        "path": "Makefile",
+        "revision": "2226747e4ca97198bb82faf5085b8a75f2e1dc02"
+      },
+      {
+        "path": "package.json",
+        "revision": "2226747e4ca97198bb82faf5085b8a75f2e1dc02"
+      },
+      {
+        "path": "pyproject.toml",
+        "revision": "2226747e4ca97198bb82faf5085b8a75f2e1dc02"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "revision": "2226747e4ca97198bb82faf5085b8a75f2e1dc02"
+      }
+    ]
+  }
+}

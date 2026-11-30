@@ -1,0 +1,58 @@
+{
+  "requirements": [
+    {
+      "id": "java17",
+      "name": "Java17",
+      "run": "java -version 2>&1 | grep -E 'version \"17[.\"]'",
+      "optional": true,
+      "hint": "Use the repository-supported JDK 17 for these Scala checks."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Scala style",
+      "run": "./dev/scalastyle",
+      "requires": [
+        "java17"
+      ],
+      "files": "\\.scala$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "scalastyle",
+      "run": "./dev/scalastyle",
+      "requires": [
+        "java17"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "set -- {tests}; [ \"$#\" -gt 0 ] || { echo \"Select focused tests for this recipe\" >&2; exit 127; }; ./build/sbt \"$@\"",
+      "requires": [
+        "java17"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/apache/spark",
+    "sources": [
+      {
+        "path": "pyproject.toml",
+        "blob": "1beb506a3a3a597749e2a0dca4fa3fa52b11ad16"
+      },
+      {
+        "path": ".pre-commit-config.yaml",
+        "blob": "daab66385885c14eea0836f8a36fba1db7365682"
+      },
+      {
+        "path": "build/sbt",
+        "blob": "fe446fd813fcf58db002ae81225deebdc7c397b8"
+      },
+      {
+        "path": "dev/scalastyle",
+        "blob": "a5bf909ed7daa94600f5149954007d9ec68d48e8"
+      }
+    ]
+  }
+}

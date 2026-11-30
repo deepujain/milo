@@ -1,0 +1,76 @@
+{
+  "requirements": [
+    {
+      "id": "node",
+      "name": "Node",
+      "run": "node --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "npm-dependencies",
+      "name": "Npm Dependencies",
+      "run": "npm --version && test -d node_modules",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "chromium",
+      "name": "Chromium",
+      "run": "node --input-type=module -e \"import {chromium} from 'playwright'; import {accessSync} from 'node:fs'; accessSync(chromium.executablePath())\"",
+      "optional": true,
+      "hint": "Install the project-pinned Playwright Chromium using its documented setup."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "JavaScript lint",
+      "run": "npm run lint",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ],
+      "files": "\\.(?:[cm]?js|ts)$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "npm run lint",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "npm test -- --run {tests}",
+      "requires": [
+        "node",
+        "npm-dependencies",
+        "chromium"
+      ]
+    },
+    {
+      "check": "build",
+      "run": "npm run build",
+      "requires": [
+        "node",
+        "npm-dependencies"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/Leaflet/Leaflet",
+    "sources": [
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "3bb9f2bbf897fcfee54c8b1d9bba804297ae7fe4"
+      },
+      {
+        "path": "package.json",
+        "revision": "3bb9f2bbf897fcfee54c8b1d9bba804297ae7fe4"
+      }
+    ]
+  }
+}

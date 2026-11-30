@@ -1,0 +1,63 @@
+{
+  "requirements": [
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-tests",
+      "name": "Python Tests",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import pytest\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "make",
+      "name": "Make",
+      "run": "make --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-ruff",
+      "name": "Ruff environment",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import ruff\"",
+      "optional": true
+    }
+  ],
+  "preflight": [],
+  "stations": [
+    {
+      "check": "ruff",
+      "run": "uv run --no-sync ruff check --config .github/linters/ruff-tests.toml tests",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ]
+    },
+    {
+      "check": "unit",
+      "run": "uv run --no-sync pytest tests/unit -x -vv -n 4 {tests}",
+      "requires": [
+        "uv",
+        "python-tests"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/BerriAI/litellm",
+    "sources": [
+      {
+        "path": "pyproject.toml",
+        "blob": "9b382920d5d3c4fba14acd0da030e2cd46868ebd"
+      },
+      {
+        "path": "Makefile",
+        "blob": "bb5ebdc4d85687cbc1f2ac997d0d80a0ce8f9384"
+      }
+    ]
+  }
+}

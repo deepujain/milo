@@ -1016,7 +1016,7 @@ const goalOwner=p=>{const r=state.runs.filter(r=>r.goal?.end&&(r.prIds||[]).incl
  const end=r?.goal?.end,read=state.monitor?.prs?.[p.id]?.diagnosis?.at,who=end?.head===p.headRefOid&&end.kind==='blocked'?({reviewer:'reviewers'}[end.owner]||end.owner||''):'';
  // Shepherd reading it later and waiting rather than handing it to you means the step is not yours.
  return who==='you'&&read&&String(r?.finishedAt||'')<read?'':who;};
-const shepherdOwner=p=>{const e=state.monitor?.prs?.[p.id];return e?.state==='waiting'?e.owner||goalOwner(p):'';};
+const shepherdOwner=p=>{const e=shepherdView(p);return e?.state==='waiting'?e.owner||goalOwner(p):'';};
 function stalledBar(stalled){
  const holder=p=>{const s=shepherdOwner(p);if(s)return s==='you'?'you':['maintainer','reviewers'].includes(s)?'maintainer':'other';const o=nextAction(p).owner||'';return o==='You'?'you':/maintainer/i.test(o)?'maintainer':'other';};
  const split=[['you','You','ruby'],['maintainer','Maintainers','topaz'],['other','CI or upstream','muted']].map(([k,label,tone])=>[label,tone,stalled.filter(p=>holder(p)===k).length]).filter(x=>x[2]);

@@ -24,6 +24,8 @@ import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
 import {AUTO_APPLY_MAX,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
+import {reconcileExecutions,claimExecutions,dueExecutions,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
+import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
 import {LANE_EVERY_MS,laneCap,laneConfig,laneNext,laneOf,readyToday} from './lib/lane.js';
@@ -299,6 +301,7 @@ function backfillAgentNext(){
   store.save();
 }
 const clients = new Set(), processes = new Map(), keyProxy = createKeyProxy();
+let executionReady=false;
 let shuttingDown = false;
 let activeBatch=null;
 const devReload=createReloadHold();
@@ -349,7 +352,7 @@ async function gh(args) {
     throw error;
   }
 }
-function broadcast() { for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
+function broadcast() { if(executionReady&&reconcilePRExecutions())store.save();for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
 /* Ends a triage's screening and keeps what it found: at once when the user asks, and a grace period after it reaches
    READY_TARGET ready issues, so the agent can still rank them and return its own block. */
 const SCREEN_GRACE_MS=180000;
@@ -1339,7 +1342,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
  for(const id of data.prIds||[]){
-  const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>r.kind!=='nudge'&&['running','queued'].includes(r.status)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
+  const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>r.kind!=='nudge'&&processes.has(r.id)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
   if(owner)throw Object.assign(new Error(`#${pr.number} is already being worked on by its running ${owner.issueTask==='implement'?`launch for ${(owner.issueUrls||[]).map(u=>`#${u.split('/').pop()}`).join(', ')}`:'Repair'}. It carries the PR on; no second Repair is needed.`),{busy:true});
  }
  if(batchId===null&&processes.size>=maxAgents())throw busyError(agentLimitMessage());
@@ -1412,7 +1415,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  const diskRunId=waited?.id||crypto.randomUUID();
  await diskAdmission.reserve(diskRunId,diskSpec(spec,data));
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
- try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(processes.size>=maxAgents())throw busyError(agentLimitMessage());}
+ try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(processes.size>=maxAgents())throw busyError(agentLimitMessage());if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
  catch(e){diskAdmission.release(diskRunId);throw e;}
  const made=waited?null:{id:diskRunId,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
@@ -2326,8 +2329,9 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
   run.agent=worker.agent;run.model=worker.model;
   appendRunLog(dataDir,run.id,'prompt',prompt);
   run.agentExecuting=true;store.save();broadcast();
-  try{return await readAgentReply({binary:runtime.binary,args:cmd.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onEvent:(m,child)=>countTurn(run,worker,m,child)});}
-  finally{run.agentExecuting=false;store.save();broadcast();}
+  const held=processes.has(run.id),previous=processes.get(run.id);let helper;
+  try{return await readAgentReply({binary:runtime.binary,args:cmd.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
+  finally{if(processes.get(run.id)===helper){if(held)processes.set(run.id,previous);else processes.delete(run.id);}run.agentExecuting=false;store.save();broadcast();}
  }catch(e){run.error=cleanDiagnostic(e.message);appendRunLog(dataDir,run.id,'error',run.error);store.save();broadcast();return null;}
 }
 /* Before a Goal stops as ready for review, a separate read-only agent grades the PR head against the project's
@@ -2685,12 +2689,55 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   {const r=run.goal.rounds.at(-1),now=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;if(now.headRefOid&&now.headRefOid!==r.head&&!proven(run.prNext?.[now.number]))r.unproven=true;}
  }
 }
+// The durable record is the common status contract and the watchdog's work queue.
+function reconcilePRExecutions(){
+ const state=store.state,agent=selectedAgent(state.settings),health=agentHealth(state.runs,agent),holds=new Map();
+ return reconcileExecutions({state,live:new Set(processes.keys()),context:pr=>{
+  const project=prProject(pr)||{repo:pr.repo};let hold=holds.get(project.id||project.repo);
+  if(!holds.has(project.id||project.repo)){
+   hold=project.contributionPaused||project.queueTracked===false?{kind:'paused',message:'This project is paused.'}:projectAutomationHold(state,project,agent);
+   if(hold?.kind==='quota')hold={...hold,until:quotaBlock(state,[project],agent)?.until};
+   holds.set(project.id||project.repo,hold);
+  }
+  return {hold,health,role:project.maintainer?'maintain':'',eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
+ }});
+}
+let executionRecovering=false;
+async function executionRecoveryTick(){
+ if(!executionReady||executionRecovering||shuttingDown||devDraining())return;
+ executionRecovering=true;
+ try{
+  if(reconcilePRExecutions())store.save();
+  const due=dueExecutions(store.state.prs).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank).slice(0,NUDGES_PER_TICK);
+  for(const pr of due){
+   if(shuttingDown||devDraining())break;
+   const action={...pr.execution};
+   // Reserve the retry before awaiting I/O. Failure is a recorded retry, never a lost action.
+   deferExecution(pr,{key:action.key});store.save();
+   try{
+    if(pr.executionHold?.kind==='storage'){
+     await storageAssert({scope:[prProject(pr)||{repo:pr.repo}]});delete pr.executionHold;
+    }
+    if(action.action==='refresh'||action.action==='poll'){
+     if(!backgroundReads(store.state.rateLimit))continue;
+     const fresh=await fetchPR(pr),evidence=await fetchEvidence(fresh,gh);
+     updatePR(pr,{...fresh,observedAt:new Date().toISOString()},{evidence});
+    }else if(action.action==='continue')await resumeGoals({only:pr.id});
+    else if(action.action==='publish')await carryOnGoals({only:pr.id});
+    else await monitorTick({only:pr.id,recovery:true});
+   }catch(error){deferExecution(pr,{key:action.key,reason:cleanDiagnostic(error.message)});}
+   if(reconcilePRExecutions())store.save();
+  }
+ }finally{executionRecovering=false;store.save();broadcast();}
+}
+setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick();},EXECUTION_POLL_MS).unref();
 /* The page refetches state on every change, so the body is the store's own serialization, kept until the store
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
-const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true},standing:standingCatalog(),storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
+const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
+  if(executionReady&&reconcilePRExecutions())store.save();
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;
   if(fresh&&Date.now()-stateCache.at<5000)return stateCache;
   const base=fresh?store.refresh():store.serialized();
@@ -2700,6 +2747,7 @@ function stateBody(){
 }
 // A page holding revision n of this server's state gets only the runs, PRs and keys that changed after it.
 function stateDelta(url){
+  if(executionReady&&reconcilePRExecutions())store.save();
   const since=Number(url.searchParams.get('since'));
   if(url.searchParams.get('epoch')!==store.epoch||!Number.isInteger(since)||since<0||since>store.rev)return undefined;
   return store.delta(since,stateExtras().slice(1,-1));
@@ -2746,6 +2794,13 @@ server.on('request',async(req,res)=>{
       // If the supervisor disappears, this hold expires without touching project settings.
       const status=devBusy();devReload.request(status);
       return json(res,200,status);
+    }
+    if(url.pathname==='/api/execution'&&req.method==='GET'){
+      if(reconcilePRExecutions())store.save();
+      return json(res,200,{version:1,records:store.state.prs.filter(p=>p.state==='OPEN').map(p=>({prId:p.id,execution:currentExecution(p)}))});
+    }
+    if(url.pathname==='/api/execution/reconcile'&&req.method==='POST'){
+      await body(req);await executionRecoveryTick();return json(res,202,{queued:true});
     }
     if(url.pathname==='/api/harness' && req.method==='GET'){
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
@@ -3597,7 +3652,7 @@ server.on('request',async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/project-priority.js':'project-priority.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
@@ -3775,7 +3830,7 @@ async function runBenchmark(bench,project){
  if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
-queueMicrotask(()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); setInterval(()=>void autoImproveTick(),60000); setTimeout(()=>void autoImproveTick(),30000).unref(); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
+queueMicrotask(()=>{ executionReady=true;reconcilePRExecutions();store.save();console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou().then(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick();}); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); setInterval(()=>void autoImproveTick(),60000); setTimeout(()=>void autoImproveTick(),30000).unref(); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 // The model and effort a resumed conversation runs at: those of its last round, else the run's own.
@@ -4061,8 +4116,8 @@ function adoptCutTests(){
 }
 setTimeout(() => { adoptCutTests(); void resumeTests(); }, 9000).unref();
 setInterval(() => { adoptCutTests(); void resumeTests(); }, GOAL_POLL_MS).unref();
-async function resumeGoals() {
-  for (const run of store.state.runs.filter(r => r.resumeGoal && r.status !== 'running')) {
+async function resumeGoals({only=null}={}) {
+  for (const run of store.state.runs.filter(r => r.resumeGoal && r.status !== 'running' && (!only||r.prIds?.includes(only)))) {
     if(quotaRunProjects(run).some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id)))continue;
     // A server already stopping again leaves the Goal for the next one to pick up.
     if (shuttingDown) return;
@@ -4257,7 +4312,7 @@ async function restoreTurns() {
   store.save(); broadcast();
 }
 setTimeout(() => { void restoreTurns(); }, 5000).unref();
-async function carryOnGoals() {
+async function carryOnGoals({only=null}={}) {
   if (shuttingDown) return;
   const diagnosePublication=run=>{if(!run.publicationNeedsDiagnosis){run.publicationNeedsDiagnosis=true;store.save();}};
   // A Goal that stopped on work in other PRs, named in its reason, continues once they land.
@@ -4267,7 +4322,7 @@ async function carryOnGoals() {
     return numbers.length?{head:pr.headRefOid,numbers,jobs:[],note:`The previous Repair stopped waiting on ${numbers.map(n=>`#${n}`).join(', ')}: ${String(wait.reason).replace(/\s+/g,' ').slice(0,400)} Do now what it waited for, then carry the PR to ready for review.`}:null;
   };
   const now = Date.now(), active = r => ['running', 'queued'].includes(r.status);
-  for (const pr of store.state.prs.filter(p => p.state === 'OPEN' && !p.watch)) {
+  for (const pr of store.state.prs.filter(p => p.state === 'OPEN' && !p.watch && (!only||p.id===only))) {
     const mine = store.state.runs.filter(r => r.kind === 'command' && (r.prIds || []).includes(pr.id));
     if (mine.some(active)) continue;
     const last = mine.find(r => r.action === 'goal' || r.action === 'launch');
@@ -4504,7 +4559,7 @@ setTimeout(() => { void promoteGreenDrafts(); }, 20000).unref();
 const monitorState=()=>store.state.monitor||(store.state.monitor={on:true,prs:{},log:[]});
 const monitorLog=(m,text,pr,win=false)=>{m.log=[{at:new Date().toISOString(),text,pr:pr?.number,repo:pr?.repo,...(win?{win}:{})},...(m.log||[])].slice(0,200);};
 let monitorBusy=false,monitorBusyAt=0;
-async function monitorTick({only=null,retry=false}={}){
+async function monitorTick({only=null,retry=false,recovery=false}={}){
   const m=monitorState();
   if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;
   if(shuttingDown||monitorBusy||devDraining())return;
@@ -4521,7 +4576,7 @@ async function monitorTick({only=null,retry=false}={}){
     // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
     const held=pr=>projectAutomationHeld(prProject(pr)||{repo:pr.repo});
     for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done)).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank||(Date.parse(m.prs[a.id]?.checkedAt)||0)-(Date.parse(m.prs[b.id]?.checkedAt)||0))){
-      const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>['running','queued'].includes(r.status));
+      const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>processes.has(r.id));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
       const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
       // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
@@ -4566,11 +4621,11 @@ async function monitorTick({only=null,retry=false}={}){
       if(!manualGitHubMessages(pr.repo)&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
-      const plan=only&&!strategy?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
-      delete e.retryAt;
+      const plan=only&&!recovery&&!strategy?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
+      if(plan.retryAt)e.retryAt=plan.retryAt;else delete e.retryAt;
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
-      if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
+      if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||processes.size>=maxAgents()||!backgroundReads(store.state.rateLimit))continue;
       if(devDraining())break;
       if(strategy?.act==='strategy'){
        const last=cls.last,target=last.projectIds?.[0]||project?.id,permissions=last.permissions||{};
@@ -4590,7 +4645,7 @@ async function monitorTick({only=null,retry=false}={}){
       // Diagnosis reads GitHub and saved reports. Reserve build headroom only if it actually starts Repair.
       try{await diskAdmission.check(diskSpec({command:'read',readOnly:true,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
       catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
-      if(!only){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
+      if(!only||recovery){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
       const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       const advisorNudge=strategy?.evidence||last?.advisorNudge||last?.advisorStrategy;
@@ -4632,7 +4687,7 @@ async function monitorTick({only=null,retry=false}={}){
           closeDiag([`**Closed the PR.** ${why}`]);e.state='closed';e.reason=why;monitorLog(m,`Closed #${pr.number}: ${why}`,pr);event('goal',`Shepherd closed #${pr.number}: ${why}`,pr.id);
         }catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not close the PR:** ${e.error}`],'failed');}
         store.save();continue;}
-      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
+      if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&processes.has(r.id))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
         const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??!advisorNudge,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??!advisorNudge,next:true,direction:d.direction,...(advisorNudge?{standing:last?.standing}:{})},null,{advisorNudge});

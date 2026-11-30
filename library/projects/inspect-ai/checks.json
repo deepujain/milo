@@ -1,0 +1,71 @@
+{
+  "requirements": [
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-ruff",
+      "name": "Python Ruff",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import ruff\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-tests",
+      "name": "Python Tests",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import pytest\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Python lint",
+      "run": "uv run --no-sync ruff check --force-exclude {files}",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ],
+      "files": "\\.py$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "ruff",
+      "run": "uv run --no-sync ruff check --force-exclude .",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "uv run --no-sync pytest {tests}",
+      "requires": [
+        "uv",
+        "python-tests"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/UKGovernmentBEIS/inspect_ai",
+    "sources": [
+      {
+        "path": "pyproject.toml",
+        "blob": "e877cf6a8b789edd3a088a345c0fc94874458d3f"
+      },
+      {
+        "path": "Makefile",
+        "blob": "adf785d9a0916dbeddb20679a999f6d2fdbbf54e"
+      },
+      {
+        "path": ".pre-commit-config.yaml",
+        "blob": "cb1eb49cfd452be0ce64c1205384e973009b46ee"
+      }
+    ]
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "requirements": [
+    {
+      "id": "uv",
+      "name": "Uv",
+      "run": "uv --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-ruff",
+      "name": "Python Ruff",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import ruff\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "python-tests",
+      "name": "Python Tests",
+      "run": "\"${UV_PROJECT_ENVIRONMENT:-.venv}/bin/python\" -c \"import pytest\"",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "rust",
+      "name": "Rust",
+      "run": "cargo --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "rustfmt",
+      "name": "Rustfmt",
+      "run": "cargo fmt --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "clippy",
+      "name": "Clippy",
+      "run": "cargo clippy --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Python lint",
+      "run": "uv run --no-sync ruff check {files}",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ],
+      "files": "\\.py$"
+    },
+    {
+      "name": "Rust formatting",
+      "run": "cargo fmt --all --check",
+      "requires": [
+        "rust",
+        "rustfmt"
+      ],
+      "files": "\\.rs$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "ruff",
+      "run": "uv run --no-sync ruff check .",
+      "requires": [
+        "uv",
+        "python-ruff"
+      ]
+    },
+    {
+      "check": "clippy",
+      "run": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+      "requires": [
+        "rust",
+        "clippy"
+      ]
+    },
+    {
+      "check": "cargo test",
+      "run": "cargo test --workspace --locked {tests}",
+      "requires": [
+        "rust"
+      ]
+    },
+    {
+      "check": "python test",
+      "run": "uv run --no-sync pytest {tests}",
+      "requires": [
+        "uv",
+        "python-tests"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/NVIDIA-NeMo/Switchyard",
+    "sources": [
+      {
+        "path": ".pre-commit-config.yaml",
+        "revision": "a7173e79f0812cf279b95ca5578face0fbfe256d"
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "a7173e79f0812cf279b95ca5578face0fbfe256d"
+      },
+      {
+        "path": "Cargo.toml",
+        "revision": "a7173e79f0812cf279b95ca5578face0fbfe256d"
+      },
+      {
+        "path": "pyproject.toml",
+        "revision": "a7173e79f0812cf279b95ca5578face0fbfe256d"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "revision": "a7173e79f0812cf279b95ca5578face0fbfe256d"
+      },
+      {
+        "path": ".github/workflows/commitlint.yml",
+        "revision": "a7173e79f0812cf279b95ca5578face0fbfe256d"
+      }
+    ]
+  }
+}

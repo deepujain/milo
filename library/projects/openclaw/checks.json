@@ -1,0 +1,88 @@
+{
+  "requirements": [
+    {
+      "id": "node",
+      "name": "Node",
+      "run": "node --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "pnpm-dependencies",
+      "name": "Pnpm Dependencies",
+      "run": "pnpm --version && test -d node_modules",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Formatting",
+      "run": "pnpm format:check",
+      "requires": [
+        "node",
+        "pnpm-dependencies"
+      ],
+      "files": "\\.(?:[cm]?[jt]sx?|json|css|md)$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "pnpm lint",
+      "requires": [
+        "node",
+        "pnpm-dependencies"
+      ]
+    },
+    {
+      "check": "format",
+      "run": "pnpm format:check",
+      "requires": [
+        "node",
+        "pnpm-dependencies"
+      ]
+    },
+    {
+      "check": "unit",
+      "run": "pnpm test:unit -- {tests}",
+      "requires": [
+        "node",
+        "pnpm-dependencies"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/openclaw/openclaw",
+    "sources": [
+      {
+        "path": ".pre-commit-config.yaml",
+        "blob": "08054c74821d21ed573cc7965c0fdc08d2b56715"
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "revision": "be052821d69c581a94c39f91623419bdfc1093b1"
+      },
+      {
+        "path": "package.json",
+        "blob": "ac41eacb119d31ceb64b56ce54a987c2b7ef4042"
+      },
+      {
+        "path": ".github/workflows/ci-build-artifacts-testbox.yml",
+        "revision": "be052821d69c581a94c39f91623419bdfc1093b1"
+      },
+      {
+        "path": ".github/workflows/ci-check-arm-testbox.yml",
+        "revision": "be052821d69c581a94c39f91623419bdfc1093b1"
+      },
+      {
+        "path": ".github/workflows/ci-check-testbox.yml",
+        "revision": "be052821d69c581a94c39f91623419bdfc1093b1"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "blob": "2907ae048965db041abb2476ea20c3459b4d763f"
+      }
+    ]
+  }
+}

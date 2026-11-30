@@ -1,0 +1,77 @@
+{
+  "requirements": [
+    {
+      "id": "rust",
+      "name": "Rust",
+      "run": "cargo --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "rustfmt",
+      "name": "Rustfmt",
+      "run": "cargo fmt --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "nextest",
+      "name": "Nextest",
+      "run": "cargo nextest --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Rust formatting",
+      "run": "cargo fmt --all -- --check",
+      "requires": [
+        "rust",
+        "rustfmt"
+      ],
+      "files": "\\.rs$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "cargo xtask ci lint",
+      "requires": [
+        "rust"
+      ]
+    },
+    {
+      "check": "io",
+      "run": "cargo nextest run -p photocraft-io --locked --profile ci {tests}",
+      "requires": [
+        "rust",
+        "nextest"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "set -- {tests}; [ \"$#\" -gt 0 ] || { echo \"Select focused tests for this recipe\" >&2; exit 127; }; cargo test --locked \"$@\"",
+      "requires": [
+        "rust"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/storytold/photocraft",
+    "sources": [
+      {
+        "path": "Cargo.toml",
+        "revision": "830316b775f1f6734498ac6e39fd1298955ff93f"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "revision": "830316b775f1f6734498ac6e39fd1298955ff93f"
+      },
+      {
+        "path": ".github/workflows/packaging-lint.yml",
+        "revision": "830316b775f1f6734498ac6e39fd1298955ff93f"
+      }
+    ]
+  }
+}

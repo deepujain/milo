@@ -48,7 +48,7 @@ test('the server drain route keeps real run admission open during storage, then 
  const declarations=/(?:let devDrainUntil=0;|const devReload=createReloadHold\(\);)\nconst devDraining=[^\n]+/.exec(source)[0];
  const admission=/function assertRunStartAllowed\(accepted=false\)\{[\s\S]*?\n\}/.exec(source)[0];
  const start=source.indexOf("if(dev && url.pathname==='/api/dev/drain'");
- const route=source.slice(start,source.indexOf("if(url.pathname==='/api/harness'",start));
+ const route=source.slice(start,source.indexOf("if(url.pathname==='/api/execution'",start));
  const status={busy:true,runs:0,batch:null,storageBusy:true};
  const context={createReloadHold,Date,dev:true,shuttingDown:false,url:{pathname:'/api/dev/drain'},req:{method:'POST'},res:{},
   devBusy:()=>({...status}),json:(_res,_code,data)=>data,busyError:message=>Object.assign(new Error(message),{busy:true})};

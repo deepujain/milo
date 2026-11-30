@@ -1,0 +1,68 @@
+{
+  "requirements": [
+    {
+      "id": "node",
+      "name": "Node",
+      "run": "node --version",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    },
+    {
+      "id": "bun-dependencies",
+      "name": "Bun Dependencies",
+      "run": "bun --version && test -d node_modules",
+      "optional": true,
+      "hint": "Prepare the repository-approved environment, then retry this recipe."
+    }
+  ],
+  "preflight": [
+    {
+      "name": "Formatting",
+      "run": "bun run format:check",
+      "requires": [
+        "node",
+        "bun-dependencies"
+      ],
+      "files": "\\.(?:[cm]?[jt]sx?|json|css)$"
+    }
+  ],
+  "stations": [
+    {
+      "check": "lint",
+      "run": "bun run lint",
+      "requires": [
+        "node",
+        "bun-dependencies"
+      ]
+    },
+    {
+      "check": "test",
+      "run": "bun run test -- {tests}",
+      "requires": [
+        "node",
+        "bun-dependencies"
+      ]
+    },
+    {
+      "check": "types-build",
+      "run": "bun run ci:types-build",
+      "requires": [
+        "node",
+        "bun-dependencies"
+      ]
+    }
+  ],
+  "provenance": {
+    "repository": "https://github.com/openclaw/clawhub",
+    "sources": [
+      {
+        "path": "package.json",
+        "blob": "6d9757805282d9b7a1407287f469b8ed766ea63b"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "blob": "f6378425b9a61c66fefb67f6392d29f1f4ab66c6"
+      }
+    ]
+  }
+}
