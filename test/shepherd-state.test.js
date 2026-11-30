@@ -2,7 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {projectAutomationHold} from '../public/quota-policy.js';
-import {shepherdEntry,repairExecution,agentExecuting} from '../public/shepherd-state.js';
+import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from '../public/shepherd-state.js';
+
+test('a zero-worker summary explains a current disconnected-drive hold without blaming unrelated work',()=>{
+ const project={id:'external',repo:'owner/project'},pr={id:'p',repo:project.repo,state:'OPEN',headRefOid:'head',executionHold:{kind:'storage',head:'head',reason:'External project storage is unavailable. Reconnect its drive; Warp Speed keeps the project paused and does not clone it internally.'}};
+ const state={projects:[project],prs:[pr],settings:{externalStorage:{volume:'/Volumes/TimeMachine'},priorityRepairOnly:true,priorityRepairScope:'hot',projectPriorities:{external:'hot'}},monitor:{pausedProjects:[]}};
+ assert.equal(repairStorageMessage(state),'External projects paused. Reconnect TimeMachine.');
+ assert.equal(repairStorageMessage(state,[]),'','a project outside this summary does not describe it');
+ pr.executionHold.head='old';assert.equal(repairStorageMessage(state),'');pr.executionHold.head='head';
+ state.monitor.pausedProjects=[project.id];assert.equal(repairStorageMessage(state),'','explicitly paused projects do not create an actionable drive warning');
+ state.monitor.pausedProjects=[];pr.executionHold.kind='disk';assert.equal(repairStorageMessage(state),'');
+ delete pr.executionHold;assert.equal(repairStorageMessage(state),'','successful recovery clears the explanation');
+});
+
+test('a current storage move outranks stale diagnosis retry holds and stalled Goal history',()=>{
+ const pr={id:'p',repo:'o/r',state:'OPEN',headRefOid:'head',executionHold:{kind:'storage',head:'head',reason:'Project storage is moving or recovering.'}};
+ const state={projects:[{id:'project',repo:'o/r'}],monitor:{prs:{p:{state:'held',hold:'Read allowance used',retryAt:'tomorrow'}}},runs:[{id:'old',action:'goal',status:'completed',prIds:['p'],finishedAt:new Date().toISOString(),goal:{end:{kind:'blocked',head:'head',owner:'you',reason:'Unfinished work'}}}]};
+ const entry=shepherdEntry(state,pr);assert.equal(entry.state,'held');assert.equal(entry.reason,pr.executionHold.reason);assert.equal(entry.retryAt,undefined);assert.equal(entry.hold,undefined);
+ assert.equal(shepherdEntry(state,pr,{running:true}).state,'working','a real worker still takes precedence');
+});
 
 test('a waiting Goal owns its PR without claiming an executing agent',()=>{
  const run={id:'goal',action:'goal',status:'running',prIds:['p'],goal:{state:'waiting',waitingFor:'Fork proof 123 is queued'},startedAt:'2026-11-29T17:00:00Z'};

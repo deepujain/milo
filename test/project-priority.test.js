@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectPriority,orderProjects,coldStorageCandidates,projectActivityDays} from '../public/project-priority.js';
+import {projectPriority,orderProjects,coldStorageCandidates,externalStorageCandidates,projectUsesExternalStorage,externalStorageEnabled,projectActivityDays} from '../public/project-priority.js';
 
 const now=Date.parse('2026-11-27T20:00:00Z'),day=864e5;
 const home={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw',defaultBranch:'main'},v1={...home,id:'nvidia--nemoclaw--v1',branch:'v1',branchOf:home.id};
@@ -35,8 +35,24 @@ test('branch signals and median response times use each project own PRs',()=>{
  assert.equal(projectPriority(v1,state,now).lastResponse,null);
 });
 
-test('automatic storage selects cold non-home projects and retries failures with backoff',()=>{
+test('automatic storage selects Active before Quiet, independently of contribution pauses, and protects Core siblings',()=>{
+ const state={projects:[home,v1,{...warm,contributionPaused:true},cold],prs:[pr(warm.repo,{comments:[response('maintainer')]})],settings:{externalStorage:{id:'drive'},workspaces:{[home.repo.toLowerCase()]:'/home',[warm.repo]:'/warm',[cold.repo]:'/cold'}}};
+ assert.equal(externalStorageEnabled(state.settings),true);
+ assert.deepEqual(externalStorageCandidates(state,now).map(p=>p.id),[warm.id,cold.id]);
+ assert.equal(coldStorageCandidates,externalStorageCandidates,'old integrations retain their export');
+ assert.equal(projectUsesExternalStorage(home,state),false);
+ assert.equal(projectUsesExternalStorage(warm,state),true,'priority affects scheduling, not external eligibility');
+ state.settings.quotaProtection={priorityProjects:[v1.id]};
+ assert.equal(projectUsesExternalStorage(home,state),false,'a Core branch protects its whole repository');
+ state.settings.projectStorage={[warm.repo]:{location:'external'}};
+ assert.deepEqual(externalStorageCandidates(state,now).map(p=>p.id),[cold.id]);
+ state.settings.externalStorage.autoCold=false;
+ assert.deepEqual(externalStorageCandidates(state,now),[]);
+});
+
+test('automatic storage retries failed moves with backoff',()=>{
  const state={projects:[home,v1,warm,cold],prs:[pr(cold.repo),pr(warm.repo,{comments:[response('maintainer')]})],settings:{externalStorage:{id:'drive'},workspaces:{[home.repo.toLowerCase()]:'/home', [cold.repo]:'/cold',[warm.repo]:'/warm'}}};
+ delete state.settings.workspaces[warm.repo];
  assert.deepEqual(coldStorageCandidates(state,now).map(p=>p.id),[cold.id]);
  state.settings.projectStorage={[cold.repo]:{location:'external'}};assert.deepEqual(coldStorageCandidates(state,now),[]);
  delete state.settings.projectStorage;state.storageMoves={[cold.repo]:{startedAt:new Date(now-60000).toISOString(),error:'copy failed'}};

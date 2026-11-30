@@ -1,5 +1,20 @@
 import {projectAutomationHold} from './quota-policy.js';
 import {runCoversPR} from './run-progress.js';
+import {inProject} from './project-lines.js';
+
+// Explain a zero-worker dashboard using current project holds, rather than
+// implying that there is no unfinished work or quoting an unrelated disk hold.
+export function repairStorageMessage(state,prs=state.prs||[]){
+ const held=prs.some(pr=>{
+  const hold=pr.executionHold;
+  if(pr.state!=='OPEN'||pr.watch||hold?.kind!=='storage'||hold.head!==pr.headRefOid||!/^External project storage is unavailable\./.test(hold.reason||''))return false;
+  const project=(state.projects||[]).find(p=>inProject(pr,p,state.projects,state.prs));
+  return project&&!projectAutomationHold(state,project);
+ });
+ if(!held)return '';
+ const drive=String(state.settings?.externalStorage?.volume||'external drive').split('/').filter(Boolean).pop()||'external drive';
+ return `External projects paused. Reconnect ${drive}.`;
+}
 
 // Lifecycle ownership spans hosted waits. Count only an executing turn as an
 // agent; older servers can still identify their model-free Goal waits.
@@ -19,6 +34,8 @@ export function shepherdEntry(state,pr,{running=false,project,runs=state.runs||[
  if(running)return {...entry,state:'working'};
  const hold=projectAutomationHold(state,project||{repo:pr?.repo});
  if(hold)return {...entry,state:'held',reason:hold.message,owner:'warpspeed',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
+ const storage=pr?.executionHold;
+ if(storage?.kind==='storage'&&storage.head===pr.headRefOid)return {...entry,state:'held',reason:storage.reason,owner:'warpspeed',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
  let last=null,waiting=null,diagnosing=false;
  for(const run of runs){
   if(!runCoversPR(run,pr))continue;

@@ -19,7 +19,7 @@ test('a model interruption resumes write turns and retains the original read-onl
 test('a Goal or Launch that ended on an error is carried on by Warp Speed, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
-  assert.match(server,/if \(!atSaved && !atHost && !atGate && !atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview \|\| atRabbit \|\| atTesting\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
+  assert.match(server,/if \(!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview \|\| atRabbit \|\| atTesting\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
   assert.match(server,/const sandboxBlocked = r => r\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test[\s\S]*const atSandbox = sandboxBlocked\(last\)/,'a Goal blocked by warpspeed\'s sandbox carries on');

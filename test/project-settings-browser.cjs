@@ -47,7 +47,7 @@ const assert=require('node:assert/strict');
   assert.match(await page.locator('#settings-external').innerText(),/1.5 TB free/);
   await coldGroup.getByText('Moves automatically',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Move to drive',exact:true}).count(),0,'cold storage does not ask the user to do the moving');
-  await page.locator('label').filter({has:page.getByRole('switch',{name:/Move quiet projects automatically/})}).click();
+  await page.locator('label').filter({has:page.getByRole('switch',{name:/Store Active and Quiet projects/})}).click();
   assert.equal(await page.locator('[data-do=storageMove]').count(),0,'no manual storage actions for any tier, even with automatic mode off');
   const slider=page.getByRole('slider',{name:'Activity window'});
   assert.equal(await slider.inputValue(),'7');await slider.focus();await slider.press('ArrowRight');

@@ -101,8 +101,8 @@ export const PAGE_SCRIPTS={
  settings:{title:'Warp Speed Settings',steps:[
   {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'This is Settings, grouped into projects and storage, agents and allowance, and personal choices.'},
   {heading:'Project priorities',say:'Core projects come first, followed by Active and Quiet. The slider controls the activity window.'},
-  {heading:'External storage',say:'Warp Speed automatically moves idle quiet projects to the external drive. It preserves saved work and verifies the copy before freeing internal space. Disconnected projects wait for their drive.'},
-  {heading:'Local storage',say:'Local storage shows an Orbit usage bar and the existing cleanup controls. Advanced folder locations stay tucked away until you need them.'},
+  {heading:'External storage',say:'Active and Quiet projects build and repair on the external drive. Warp Speed moves them automatically, verifies saved work, and frees their internal space. Core projects stay on this Mac.'},
+  {heading:'Storage',say:'Internal and External show project usage on each drive with Orbit charts. Cleanup covers both drives. Advanced folder locations stay tucked away until you need them.'},
   {heading:'Connections',press:'[data-do="settingsTab"][data-value="agents"]',restore:false,say:'Connections checks that GitHub and both agents are signed in.'},
   {heading:'AI agent',say:'AI agent picks which agent Warp Speed starts for reviews, repairs and research, with its model and effort.'},
   {heading:'Provider allowance',say:'Provider allowance protects your Core projects when the account reports low quota. Disk recovery focus is separate and stays on until you turn it off.'},

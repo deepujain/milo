@@ -6,6 +6,9 @@ const assert=require('node:assert/strict');
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),errors=[],writes=[];
   page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+   window.EventSource=class extends EventTarget{static OPEN=1;readyState=1;constructor(){super();setTimeout(()=>this.dispatchEvent(new Event('open')),0);}close(){}};
+  });
   const at=n=>new Date(Date.now()-n*60000).toISOString();
   const project={id:'fixture',repo:'example/project',name:'Fixture project',provider:'github'};
   const prs=Array.from({length:5},(_,i)=>({id:'p'+(i+1),number:i+1,repo:project.repo,url:`https://github.com/${project.repo}/pull/${i+1}`,title:'Fixture '+(i+1),state:'OPEN',isDraft:false,author:{login:'fixture'},createdAt:at(40),updatedAt:at(1),headRefOid:'h'+(i+1),baseRefName:'main',mergeable:'MERGEABLE',statusCheckRollup:[],reviews:[],comments:[],readiness:{head:'h'+(i+1),state:'blocked',rows:[]}}));
@@ -44,6 +47,14 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('.hero-gem').filter({hasText:'agents running'}).locator('strong').innerText(),'0');
   assert.equal(await page.locator('[data-flow=repair] .flow-head strong').innerText(),'0');
   assert.equal(await page.locator('.hero-gem').filter({hasText:'stalled'}).locator('strong').innerText(),'2','zero workers does not hide unfinished retry-held repairs');
+  const external={id:'external',repo:'owner/external',name:'External project'};
+  state.projects.push(external);state.settings.projectPriorities={external:'hot'};state.settings.externalStorage={volume:'/Volumes/TimeMachine'};
+  state.prs.push({...prs[0],id:'external-pr',repo:external.repo,executionHold:{kind:'storage',head:prs[0].headRefOid,reason:'External project storage is unavailable. Reconnect its drive; Warp Speed keeps the project paused and does not clone it internally.'}});
+  await page.reload();await page.locator('[data-flow=repair]').waitFor();
+  assert.match(await page.locator('[data-flow=repair]').innerText(),/External projects paused\. Reconnect TimeMachine\./,'zero running does not imply the repair queue is empty');
+  delete state.prs.at(-1).executionHold;
+  await page.reload();await page.locator('[data-flow=repair]').waitFor();
+  assert.doesNotMatch(await page.locator('[data-flow=repair]').innerText(),/Reconnect TimeMachine/,'the note clears after storage recovery');
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
   if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,fullPage:true});
   console.log('PASS: worker/Repair counts agree; 2 retry-held failures stay stalled with zero workers; retry scheduling details stay out of the summary.');

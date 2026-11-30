@@ -43,14 +43,23 @@ export function orderProjects(projects,state={},now=Date.now()){
  });
 }
 
-export function coldStorageCandidates(state={},now=Date.now()){
- if(!state.settings?.externalStorage||state.settings.externalStorage.autoCold===false)return [];
+// The persisted autoCold switch also controls Active projects. Priority decides
+// scheduling; only Core identity requires internal storage.
+export const externalStorageEnabled=settings=>Boolean(settings?.externalStorage&&settings.externalStorage.autoCold!==false);
+export function projectUsesExternalStorage(project,state={}){
+ const repo=project?.repo?.toLowerCase();
+ return Boolean(repo&&externalStorageEnabled(state.settings)&&!quotaPriority(project,state.settings)&&
+  !(state.projects||[]).some(p=>p.repo?.toLowerCase()===repo&&quotaPriority(p,state.settings)));
+}
+
+export function externalStorageCandidates(state={},now=Date.now()){
+ if(!externalStorageEnabled(state.settings))return [];
  const projects=state.projects||[];
  return orderProjects(projects,state,now).filter(p=>{
   const repo=p.repo?.toLowerCase(),last=state.storageMoves?.[repo];
-  return repo&&!p.branchOf&&projectPriority(p,state,now).tier==='cold'&&state.settings.workspaces?.[repo]&&
-   !projects.some(q=>q.repo?.toLowerCase()===repo&&quotaPriority(q,state.settings))&&
+  return repo&&!p.branchOf&&projectUsesExternalStorage(p,state)&&state.settings.workspaces?.[repo]&&
    state.settings.projectStorage?.[repo]?.location!=='external'&&
    !(last?.error&&now-at(last.failedAt||last.startedAt)<30*60000);
  });
 }
+export const coldStorageCandidates=externalStorageCandidates;

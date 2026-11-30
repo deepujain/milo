@@ -10,10 +10,10 @@ import net from 'node:net';
 import {moveProjectStorage} from '../lib/project-storage.js';
 const exec=promisify(execFile),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-test('configured storage automatically moves cold projects and keeps Home internal',async()=>{
+test('configured storage moves Active and Quiet projects, defers new work until moved, and supports new worktrees and pushes externally',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'ws-auto-storage-')),data=join(dir,'data'),base=join(dir,'internal'),external=join(dir,'external'),bin=join(dir,'bin');
  await Promise.all([data,external,bin].map(p=>mkdir(p,{recursive:true})));
- const projects=[{id:'missing',repo:'fixture/missing',name:'Missing',historyFull:true},{id:'slow',repo:'fixture/slow',name:'Slow',historyFull:true},{id:'cold',repo:'fixture/cold',name:'Cold',historyFull:true},{id:'home',repo:'fixture/home',name:'Home',historyFull:true}];
+ const projects=[{id:'missing',repo:'fixture/missing',name:'Missing',historyFull:true},{id:'slow',repo:'fixture/slow',name:'Slow',historyFull:true},{id:'cold',repo:'fixture/cold',name:'Cold',historyFull:true},{id:'active',repo:'fixture/active',name:'Active',historyFull:true},{id:'home',repo:'fixture/home',name:'Home',historyFull:true}];
  const workspaces={};
  for(const p of projects){
   const checkout=join(base,p.repo,'checkout');workspaces[p.repo]=checkout;if(p.id==='missing')continue;await mkdir(checkout,{recursive:true});
@@ -27,7 +27,7 @@ test('configured storage automatically moves cold projects and keeps Home intern
  let interrupted;
  await assert.rejects(moveProjectStorage({repo:'fixture/slow',home:join(base,'fixture/slow'),checkout:workspaces['fixture/slow'],destination:join(external,'fixture/slow'),location:'external',exec,checkpoint:async m=>{interrupted=structuredClone(m);if(m.phase==='verifying')throw Error('simulated restart');}}),/simulated restart/);
  delete interrupted.error; // A process exit preserves the checkpoint without recording a completed copy failure.
- await writeFile(join(data,'state.json'),JSON.stringify({projects,prs:[],runs:[],storageMoves:{'fixture/slow':interrupted},settings:{worktreeRoot:base,workspaces,externalStorage:config,priorityRepairOnly:true,quotaProtection:{priorityProjects:['home']}}}));
+ await writeFile(join(data,'state.json'),JSON.stringify({projects,prs:[],runs:[],storageMoves:{'fixture/slow':interrupted},settings:{worktreeRoot:base,workspaces,externalStorage:config,priorityRepairOnly:true,priorityRepairScope:'hot',projectPriorities:{active:'hot'},quotaProtection:{priorityProjects:['home']}}}));
  // Represent the mount using real temporary directories. Copy, checksum, Git,
  // symlink and original deletion still run through the real engine and tools.
  const preload=join(dir,'mount.mjs');
@@ -57,6 +57,9 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
  try{
   for(let i=0;i<200&&!output.includes('Warp Speed is ready');i++)await sleep(50);
   assert.match(output,/Warp Speed is ready/);
+  const deferred=await fetch(`http://127.0.0.1:${port}/api/commands`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:'repair',target:'active'})});
+  assert.equal(deferred.status,409);
+  assert.match((await deferred.json()).error,/storage.*(?:queued|moving)/i,'new repair work waits for the external move instead of growing internal storage');
   let state;
   for(let i=0;i<400;i++){
    state=await fetch(`http://127.0.0.1:${port}/api/state`).then(r=>r.json());
@@ -70,6 +73,18 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
   assert.equal(await readFile(join(workspaces['fixture/cold'],'.ws-tmp/saved.patch'),'utf8'),'saved work');
   assert.equal((await lstat(join(base,'fixture/home'))).isSymbolicLink(),false);
   assert.equal(state.settings.projectStorage['fixture/cold'].location,'external');
+  assert.equal(state.settings.projectStorage['fixture/active'].location,'external','Active projects also move automatically');
+  assert.equal(state.runs.length,0,'no agent starts during a storage transition');
+  const activeHome=join(base,'fixture/active'),issue=join(activeHome,'issue-694'),fork=join(dir,'fork.git');
+  assert.equal((await lstat(activeHome)).isSymbolicLink(),true);
+  await exec('git',['-C',workspaces['fixture/active'],'worktree','add','-b','fix/external-storage',issue]);
+  await writeFile(join(issue,'new-fix'),'built on the external drive');
+  await exec('git',['-C',issue,'add','new-fix']);
+  await exec('git',['-C',issue,'-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-qm','External worktree contribution']);
+  await exec('git',['init','--bare','-q',fork]);
+  await exec('git',['-C',issue,'push',fork,'HEAD:refs/heads/fix/external-storage']);
+  assert.equal(await readFile(join(external,'fixture/active/issue-694/new-fix'),'utf8'),'built on the external drive');
+  assert.match((await exec('git',['--git-dir',fork,'show','refs/heads/fix/external-storage:new-fix'])).stdout,/built on the external drive/,'the PR branch can be pushed from the external worktree');
   assert.equal(state.storageMoves['fixture/slow'].phase,'verifying','a slow checksum cannot prevent an independent Cold project from freeing space');
   assert.equal((await lstat(join(base,'fixture/slow'))).isSymbolicLink(),false,'slow original stays until verified');
   for(let i=0;i<100&&!await lstat(started).then(()=>true,()=>false);i++)await sleep(50);

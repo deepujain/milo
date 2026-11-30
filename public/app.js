@@ -1,8 +1,8 @@
-import {orderProjects,projectPriority,projectActivityDays,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
+import {orderProjects,projectPriority,projectActivityDays,projectUsesExternalStorage,externalStorageEnabled,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
 import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
-import {shepherdEntry,repairExecution,agentExecuting} from './shepherd-state.js';
+import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from './shepherd-state.js';
 import {agentHealth} from './agent-health.js';
 import {modelRows,modelRow,modelShown} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
@@ -400,18 +400,23 @@ const diskWhen=d=>`${d.at?`measured ${relative(d.at)}`:'Not yet measured'}${d.bu
    colored by whether it is in use or old. Old ones are selected by clicking them, then deleted one at a time. */
 function diskMap(){
  if(Date.now()-diskAsked>120000&&!ui.cleanup?.run){diskAsked=Date.now();askDisk();}
- const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{},breakdown=ui.diskView==='breakdown';
+ const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{},breakdown=ui.diskView==='breakdown',drive=ui.diskDrive==='external'?'external':'internal';
  if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
  if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
  const offers=new Map((c.offers||[]).map(o=>[o.path,o])),old=c.offers||[],picked=c.picked||new Set(),run=c.run;
  const kindOf=t=>{const o=offers.get(t.path);return o?.verified?o.number?'closed':'leftover':t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:t.kind==='done'?'closed':'leftover';};
- const placements=state.settings.projectStorage||{},driveTotals=storageTotals(d,placements),total=driveTotals.total;
+ const placements=state.settings.projectStorage||{},onDrive=all.filter(p=>storageLocation(p,placements)===drive),repos=new Set(onDrive.map(p=>p.repo.toLowerCase()));
+ const driveTotals=storageTotals(d,placements),total=driveTotals[drive],driveOffers=old.filter(o=>repos.has(String(o.repo).toLowerCase()));
  const folder=(t,x,y,w,h)=>{const k=t.small?(t.inUse?'open':t.lumpKind||'leftover'):kindOf(t),o=offers.get(t.path),on=picked.has(t.path),label=t.project?t.project:t.kind==='clone'?'Checkout':t.small?`${t.small} small`:t.number?`#${t.number}`:t.name;
   const paths=t.small?t.paths.filter(x=>offers.has(x)):o?[t.path]:[],sel=paths.length&&paths.every(x=>picked.has(x)),can=paths.length&&!run;
   const why=t.small?`${t.project?`${t.name}: `:''}${t.small} ${t.project?'folders':'small folders'}, ${sizeText(t.bytes)}${paths.length?'. Click to select the ones that can go.':''}`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',diskGone(k)?`${o?DISK_WHY[o.state]||DISK_KIND[k][0]:DISK_KIND[k][0]}. ${o?.keep?`${o.keep}. Review before deleting.`:o?o.kind==='checkout'?'Git history stays. Files restore automatically when needed.':'Saved commits stay when this folder is deleted.':c.offers?'Kept because it may belong to an open PR, active work, or could not be verified.':'Checking whether it can be deleted.'}`:k==='clone'?'Main checkout. Kept while open PRs or local work depend on it.':DISK_KIND[k][0],can?(sel?'Click to unselect.':'Click to select.'):''].filter(Boolean).join('\n');
   return `<div class="disk-tile is-${k}${can?' can-pick':''}${sel?' is-picked':''}${diskGone(k)&&c.offers&&!paths.length?' is-waiting':''}${w>15&&h>10?'':' is-small'}" ${can?`data-do="diskPick" data-paths="${esc(paths.join('\n'))}" role="button" tabindex="0"`:''} title="${esc(why)}" style="${diskPos(x,y,w,h)};--c:${DISK_KIND[k][1]}"><span class="disk-face">${w>15&&h>10?`<b>${esc(label)}</b><small>${esc(sizeText(t.bytes))}</small>`:''}</span>${sel&&w>8&&h>8?`<i class="disk-check">${icon('check')}</i>`:''}</div>`;};
- const boxes=breakdown?treemap(all.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p})=>{
-  const head=`<span class="disk-group-head"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(sizeText(p.value))} · ${storageLocation(p,placements)==='external'?'External':'Mac'}</small></span>`;
+ const boxes=breakdown?treemap(onDrive.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p})=>{
+  const repo=p.repo.toLowerCase(),open=state.prs.filter(pr=>pr.repo.toLowerCase()===repo&&pr.state==='OPEN').length;
+  const move=state.storageMoves?.[repo]||ui.projectStorage?.moves?.[repo],status=storageMoveStatus(move).label;
+  const moving=status==='Verifying move'?`Verifying ${move.location==='internal'?'internal':'external'} move`:status;
+  const detail=`${sizeText(p.value)} · ${storageLocation(p,placements)==='external'?'External':'Mac'} · ${plural(open,'open PR')}${moving?` · ${moving}`:''}`;
+  const head=`<span class="disk-group-head" title="${esc(p.repo+' · '+detail)}"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(detail)}</small></span>`;
   const folders=[{path:state.settings.workspaces?.[p.repo.toLowerCase()]||p.repo,name:'checkout',kind:'clone',bytes:p.checkout},...p.trees].filter(t=>t.bytes>0);
   if(w<24||h<DISK_HEAD+8){const oldOnes=folders.filter(t=>diskGone(kindOf(t)));
    return folder({path:`${p.repo}#all`,name:p.repo,small:folders.length,paths:oldOnes.map(t=>t.path),inUse:oldOnes.reduce((n,t)=>n+t.bytes,0)<p.value/2,bytes:p.value,project:p.repo.split('/').pop()},x,y,w,h);}
@@ -425,24 +430,27 @@ function diskMap(){
  const legend=`<ul class="disk-legend">${Object.entries(DISK_KIND).map(([,[l,col]])=>`<li style="--c:${col}"><i></i>${esc(l)}</li>`).join('')}</ul>`;
  const chosen=old.filter(o=>picked.has(o.path)),bytes=chosen.reduce((n,o)=>n+(o.bytes||0),0),lost=chosen.filter(o=>o.keep).length;
  const safe=old.filter(o=>!o.keep),freeable=safe.reduce((n,o)=>n+(o.bytes||0),0);
- const totals={closed:0,leftover:0,idle:old.filter(o=>['checkout','cache'].includes(o.kind)).reduce((n,o)=>n+o.bytes,0)};
- for(const p of all)for(const t of p.trees){const k=kindOf(t);if(diskGone(k))totals[k]+=Math.max(0,t.bytes-old.filter(o=>o.kind==='cache'&&o.checkout===t.path).reduce((n,o)=>n+o.bytes,0));}
+ const totals={closed:0,leftover:0,idle:driveOffers.filter(o=>['checkout','cache'].includes(o.kind)).reduce((n,o)=>n+o.bytes,0)};
+ for(const p of onDrive)for(const t of p.trees){const k=kindOf(t);if(diskGone(k))totals[k]+=Math.max(0,t.bytes-driveOffers.filter(o=>o.kind==='cache'&&o.checkout===t.path).reduce((n,o)=>n+o.bytes,0));}
  const usageRows=[{label:'In use',value:Math.max(0,total-totals.closed-totals.leftover-totals.idle),color:'var(--sapphire)'},{label:'Closed PRs',value:totals.closed,color:'var(--topaz)'},{label:'Leftovers',value:totals.leftover,color:'var(--muted)'},{label:'Can be freed',value:totals.idle,color:'var(--emerald)'}].filter(r=>r.value>0);
  const usage=breakdownStrip({rows:usageRows,format:sizeText});
+ const driveTabs=`<div class="disk-tabs disk-drive-tabs" role="group" aria-label="Storage drive">${[['internal','Internal'],['external','External']].map(([value,label])=>`<button type="button" data-do="diskDrive" data-drive="${value}" aria-pressed="${value===drive}">${label}</button>`).join('')}</div>`;
  const tabs=`<div class="disk-tabs" role="group" aria-label="Storage view">${[['overview','Overview'],['breakdown','Breakdown']].map(([view,label])=>`<button type="button" data-do="diskView" data-view="${view}" aria-pressed="${view===(breakdown?'breakdown':'overview')}">${label}</button>`).join('')}</div>`;
  const checking=c.busy==='scan'||!c.offers,kept=(c.idleProjects||[]).filter(p=>!p.dormant&&(p.reason||!p.reclaimable));
  const available=run?'Deleting unused files…':c.error?'Cleanup unavailable':checking?'Checking what can be freed…':freeable?`${sizeText(freeable)} ready to free`:old.length?'Select folders to delete':kept.length?'No removable files. Projects with local work are kept.':'No unused files to delete';
- const checked=c.busy?'Checking open PRs on GitHub…':c.checkedAt?`Open PRs checked ${relative(c.checkedAt)}`:'Check GitHub before deleting folders.';
+ const checked=`Both drives · ${c.busy?'Checking open PRs on GitHub…':c.checkedAt?`Open PRs checked ${relative(c.checkedAt)}`:'Check GitHub before deleting folders.'}`;
  const deleteText=run?'Deleting…':c.confirming?`Confirm: delete ${plural(chosen.length,'folder')}`:chosen.length?`Free up ${sizeText(bytes)}`:`Free up space${safe.length?` · ${sizeText(freeable)}`:''}`;
  const act=`${!run&&chosen.length?'<button type="button" class="link-button" data-do="diskPickAll">Clear</button>':''}<button type="button" class="button primary danger" data-do="${chosen.length?'diskClean':'diskFree'}" ${run?'disabled':''} title="${esc('Recheck and free unused files. Git history and local source changes stay.')}">${icon('trash')}${esc(deleteText)}</button>`;
  const cleanupList=`<div class="disk-cleanup"><div class="disk-cleanup-heading"><div class="disk-cleanup-state"><strong>${esc(available)}</strong><small>${esc(checked)}</small></div><div class="row-actions disk-actions"><button type="button" class="link-button" data-do="cleanupScan" ${c.busy||run?'disabled':''}>Check again</button>${act}</div></div>${old.length?`<ul class="disk-cleanup-list">${old.map(o=>`<li><button type="button" class="disk-cleanup-row${picked.has(o.path)?' is-picked':''}" data-do="diskPick" data-paths="${esc(o.path)}" aria-pressed="${picked.has(o.path)}" ${run||c.busy?'disabled':''}><span class="disk-cleanup-check">${picked.has(o.path)?icon('check'):''}</span><span class="disk-cleanup-info"><strong>${esc(o.repo)} <span>/${esc(o.path.split('/').pop())}</span></strong><small class="${o.keep?'has-changes':''}">${esc(o.keep||`${DISK_WHY[o.state]||'No open PR'}. ${o.kind==='checkout'?'Git history stays. Files restore automatically when needed.':o.kind==='cache'?'Source and Git history stay.':'Saved commits stay.'}`)}</small></span><b>${esc(sizeText(o.bytes))}</b></button></li>`).join('')}</ul>`:''}${kept.length?`<details class="disk-idle-projects" data-key="disk-protected" ${isOpen('disk-protected')?'open':''}><summary>${plural(kept.length,'protected project')}<span>${esc(sizeText(kept.reduce((n,p)=>n+p.bytes,0)))} kept</span></summary><ul class="disk-cleanup-list">${kept.map(p=>`<li class="disk-idle-row"><span class="disk-cleanup-info"><strong>${esc(p.repo)}</strong><small>${esc(p.reason||'No removable files')}${p.reclaimable?` · ${esc(sizeText(p.reclaimable))} in caches offered above`:''}</small></span><span class="disk-kept">Kept</span><b>${esc(sizeText(p.bytes))}</b></li>`).join('')}</ul></details>`:''}</div>`;
  const progress=run?`<div class="disk-progress"><div class="disk-progress-bar"><i style="width:${Math.round(100*run.done/Math.max(1,run.total))}%"></i></div><span>${run.done<run.total?`Deleting ${esc(run.current||'')} · ${run.done} of ${run.total}`:`Deleted ${plural(run.done-run.failed.length,'folder')}`} · ${esc(sizeText(run.freed))} freed${run.failed.length?` · ${plural(run.failed.length,'folder')} could not be deleted`:''}</span></div>`:'';
  const note=run?'':c.confirming?`Local changes and unpublished commits in project checkouts stay protected.${lost?` ${plural(lost,'selected folder has','selected folders have')} local changes that will be deleted.`:''} Click again to delete.`
   :c.error?`Cleanup check failed: ${c.error}`:c.errors?.length?`${plural(c.errors.length,'folder could','folders could')} not be checked on GitHub and ${c.errors.length===1?'was':'were'} kept. Check again to retry.`:'';
- return `<div class="disk-wrap">${fxCard({title:'Project storage · all drives',cls:'is-wide',
+ const driveName=drive==='external'?state.settings.externalStorage?.volume?.split('/').filter(Boolean).at(-1)||'external storage':'this Mac';
+ const content=!total?`<p class="disk-empty">No project files on ${esc(driveName)}.</p>`:breakdown?`<div class="disk-map">${boxes}</div><div class="disk-foot">${legend}</div>`:`<div class="disk-summary" style="${usageRows.map((r,i)=>`--pc-${i+1}:${r.color}`).join(';')}">${usage}</div>`;
+ return `<div class="disk-wrap">${fxCard({title:'Project storage',tools:driveTabs,cls:'is-wide',
   head:`${fxNum(total/2**30,{dp:1,suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" aria-label="Measure storage again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
-  caption:`${sizeText(driveTotals.internal)} on this Mac · ${sizeText(driveTotals.external)} external · ${plural(all.length,'project')} · ${diskWhen(d)}`,
-  chart:`${tabs}${breakdown?`<div class="disk-map">${boxes}</div><div class="disk-foot">${legend}</div>`:`<div class="disk-summary" style="${usageRows.map((r,i)=>`--pc-${i+1}:${r.color}`).join(';')}">${usage}</div>`}${cleanupList}${progress}${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
+  caption:`${plural(onDrive.length,'project')} on ${esc(driveName)} · ${diskWhen(d)}`,
+  chart:`${tabs}${content}${cleanupList}${progress}${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
 }
 // Drops deleted folders from the last measurement so the map matches what is on disk.
 function diskForget(removed){ui.disk=forgetStorage(ui.disk,removed);}
@@ -911,8 +919,8 @@ function projectsPage(){
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  const states=[...openPRStates().values()],stalled=states.filter(s=>s==='stalled').length,waiting=states.filter(s=>s==='maintainer').length;
  const initials=userInitials();
- const hidden=state.projects.filter(p=>ui.hiddenProjects.has(p.id)).length;
- const list=state.projects.filter(p=>ui.showHidden||!ui.hiddenProjects.has(p.id));
+ const hidden=state.projects.filter(dashboardHidden).length;
+ const list=state.projects.filter(dashboardVisible);
  const needsCount=p=>openPRs(p).filter(needsYou).length;
  list.sort(ui.projectSort==='name'?(a,b)=>a.name.localeCompare(b.name):ui.projectSort==='attention'?(a,b)=>needsCount(b)-needsCount(a)||(b.openCount||0)-(a.openCount||0)||a.name.localeCompare(b.name):(a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
@@ -936,7 +944,7 @@ function projectsPage(){
  </div>
  ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>${esc(state.syncStatus.message||'GitHub’s rate limit was reached. Saved counts are shown.')} Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
  ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
- ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Take the selected projects off the dashboard. Nothing about them changes.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
+ ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
 const HOME_BATCH=['repair','learn','topup'];
 /* Lanes: one swim lane per project, so it shows at a glance where the agents have room to open PRs, which lane is
@@ -965,7 +973,7 @@ function laneState(l,p){
 function swimLanes(){
  if(!lanesCache.loading&&Date.now()-lanesCache.at>30000){lanesCache.loading=true;api('/api/lanes').then(d=>{Object.assign(lanesCache,{data:d.lanes,at:Date.now(),loading:false});render();},()=>{lanesCache.loading=false;lanesCache.at=Date.now();});}
  const all=lanesCache.data;if(!all)return `<div class="swim">${emptyState('layers','Reading the lanes','One moment.')}</div>`;
- const rows=all.map(l=>({l,p:state.projects.find(p=>p.id===l.id)})).filter(x=>x.p&&(ui.showHidden||!ui.hiddenProjects.has(x.p.id))).map(x=>({...x,st:laneState(x.l,x.p),priority:projectPriority(x.p,state)}));
+ const rows=all.map(l=>({l,p:state.projects.find(p=>p.id===l.id)})).filter(x=>x.p&&dashboardVisible(x.p)).map(x=>({...x,st:laneState(x.l,x.p),priority:projectPriority(x.p,state)}));
  const used=x=>Math.max(x.l.open,x.l.shares?.length?x.l.repoOpen:0);
  rows.sort((a,b)=>a.priority.rank-b.priority.rank||used(b)-used(a)||b.l.open-a.l.open||a.l.name.localeCompare(b.l.name));
  const pools=new Map(rows.filter(x=>x.st[0]!=='off').map(x=>[x.l.shares?.length?x.l.repo.toLowerCase():x.l.id,x])),inUse=[...pools.values()].reduce((n,x)=>n+used(x),0),cap=[...pools.values()].reduce((n,x)=>n+x.l.cap,0);
@@ -1071,7 +1079,7 @@ function prFlow(){
  // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
  const shown=ui.showCost,hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
- const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
+ const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
   ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
@@ -1101,7 +1109,11 @@ function agiShare(){
  return {auto,helped,total:prs.length,pct:prs.length?Math.round(auto/prs.length*100):0};
 }
 function saveHidden(){try{localStorage.setItem('warpspeed-hidden-projects',JSON.stringify([...ui.hiddenProjects]));}catch{}}
-const pickable=p=>p.queueTracked!==false&&(ui.showHidden||!ui.hiddenProjects.has(p.id));
+// A saved hide preference must never make outstanding PRs disappear.
+const projectHasOpenPRs=p=>p.openCount>0||openPRs(p).length>0;
+const dashboardHidden=p=>ui.hiddenProjects.has(p.id)&&!projectHasOpenPRs(p);
+const dashboardVisible=p=>ui.showHidden||!dashboardHidden(p);
+const pickable=p=>p.queueTracked!==false&&dashboardVisible(p);
 function projectCard(p){
  const open=openPRs(p),needs=open.filter(needsYou).length,limit=p.contributionLimit;
  const count=p.observedAt?(p.openCount??open.length):null;
@@ -1110,8 +1122,8 @@ function projectCard(p){
  const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health&&[health.label,health.kind==='fire'?'topaz':'muted',health.detail,health.kind==='fire'&&'flame'],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
- if(ui.hiddenProjects.has(p.id))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
- return `<div data-card class="project-card-wrap${picked?' selected':''}${ui.hiddenProjects.has(p.id)?' is-hidden':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
+ return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span>${running?`<span class="running-chip">${gemDot('amethyst','pulse')}Running</span>`:''}</span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
@@ -3874,8 +3886,8 @@ function fxSettings(c,names){
  ];
  return `<dl class="fx-settings">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
-function fxCard({title,head='',caption='',chart='',insight='',cls='',d=0}){const b=fxB(title);
- return `<section class="fx-card fx-rise ${cls} ${b.c}" ${b.a} style="${b.s}${fxD(d)}"><header><h3>${esc(title)}</h3></header><div class="fx-head">${head}</div>${caption?`<p class="fx-caption">${caption}</p>`:''}<div class="fx-chart-box">${chart}</div>${fxInsight(insight)}</section>`;
+function fxCard({title,tools='',head='',caption='',chart='',insight='',cls='',d=0}){const b=fxB(title);
+ return `<section class="fx-card fx-rise ${cls} ${b.c}" ${b.a} style="${b.s}${fxD(d)}"><header><h3>${esc(title)}</h3>${tools}</header><div class="fx-head">${head}</div>${caption?`<p class="fx-caption">${caption}</p>`:''}<div class="fx-chart-box">${chart}</div>${fxInsight(insight)}</section>`;
 }
 // A half circle of blocks for a rate from 0 to 1.
 function fxGauge(rate,color='var(--emerald)',blocks=18){
@@ -7531,7 +7543,7 @@ function loadProjectStorage(){
  api('/api/storage').then(data=>{
   ui.projectStorage=data;renderSoon();clearTimeout(storageTimer);
   const active=data.moving||Object.values(data.moves||{}).some(m=>!['completed','cancelled'].includes(m.phase));
-  if(active||data.external?.configured&&data.external.autoCold!==false)storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings')render();},active?3000:15000);
+  if(active||externalStorageEnabled({externalStorage:data.external?.configured?data.external:null}))storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings')render();},active?3000:15000);
  },e=>{ui.projectStorage={error:e.message};renderSoon();});
 }
 function projectPriorityPanel(){
@@ -7544,7 +7556,7 @@ function projectPriorityPanel(){
   const override=state.settings.projectPriorities?.[p.id],current=rank.tier==='home'?'home':override==='active'?'hot':override||'auto';
   const options=[['auto','Automatic'],['home','Core'],['hot','Active'],['cold','Quiet']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
-  const automatic=external.configured&&external.autoCold!==false&&rank.tier==='cold';
+  const automatic=external.configured&&projectUsesExternalStorage(p,{...state,settings:{...state.settings,externalStorage:external}});
   const moveStatus=storageMoveStatus(move);
   return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?moveStatus.label:out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}</span></li>`;
  };
@@ -7555,8 +7567,8 @@ function projectPriorityPanel(){
  <div class="setting-row project-activity-setting"><label for="project-activity-days"><strong>Activity window</strong><small>Recent maintainer activity keeps a project Active.</small></label><div class="project-activity-range"><input id="project-activity-days" type="range" min="${PROJECT_ACTIVITY_DAYS.min}" max="${PROJECT_ACTIVITY_DAYS.max}" step="1" value="${days}" aria-valuetext="${days} days" data-change="projectActivityDays"><output for="project-activity-days" id="project-activity-value">${days} days</output></div></div>
  ${[['home','Core'],['hot','Active'],['cold','Quiet']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
  <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
- ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for quiet projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
- ${external.configured?`<label class="setting-row switch-setting"><span><strong>Move quiet projects automatically</strong><small>Quiet projects move here when idle. Core stays internal.</small></span><input type="checkbox" role="switch" data-change="autoCold" ${external.autoCold!==false?'checked':''}><span class="switch" aria-hidden="true"></span></label>`:''}
+ ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for Active and Quiet projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
+ ${external.configured?`<label class="setting-row switch-setting"><span><strong>Store Active and Quiet projects</strong><small>Moves automatically when idle. Core stays on this Mac.</small></span><input type="checkbox" role="switch" data-change="autoCold" ${external.autoCold!==false?'checked':''}><span class="switch" aria-hidden="true"></span></label>`:''}
  <p class="hint pad settings-foot">Verified moves free internal space automatically. Existing backups stay untouched.</p></section>`;
 }
 function settingsPage(){
@@ -7569,7 +7581,7 @@ function settingsPage(){
  <nav class="settings-tabs" aria-label="Settings sections">${tabs.map(([id,label])=>`<button type="button" data-do="settingsTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <div class="settings-stack">
  ${tab==='projects'?`${projectPriorityPanel()}
-  <section class="panel" id="settings-code"><header class="panel-head"><h3>Local storage</h3></header>
+  <section class="panel" id="settings-code"><header class="panel-head"><h3>Storage</h3></header>
    ${projectFolders()}
    <details class="priority-details" data-key="worktree-location" ${isOpen('worktree-location')?'open':''}><summary>Worktree folder</summary>
    <form id="settings-form" class="settings-form">
@@ -7989,7 +8001,7 @@ const actions={
  toggleOlderIssueRuns:t=>{const id=t.dataset.key||ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
  toggleIssueRun:t=>{const id=t.dataset.id,key=t.dataset.first?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
 batchClear:()=>{ui.batch.ids=new Set();render();},
- hideProjects:()=>{const ids=[...ui.batch.ids];ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(`Hid ${plural(ids.length,'project')}. Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`);},
+ hideProjects:()=>{const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id)),ids=chosen.filter(p=>!projectHasOpenPRs(p)).map(p=>p.id);ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(ids.length?`Hid ${plural(ids.length,'project')}.${chosen.length>ids.length?' Projects with open PRs stay visible.':` Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`}`:'Projects with open PRs stay visible.');},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(!ui.hiddenProjects.size)ui.showHidden=false;render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleHidden:()=>{ui.showHidden=!ui.showHidden;render();},
  toggleCost:()=>{ui.showCost=!ui.showCost;render();},
@@ -8263,6 +8275,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
   catch(e){ui.cleanup={...ui.cleanup,busy:null,error:e.message,offers:[],picked:new Set(),checkedAt:null};toast(e.message,'error');}
   render();},
  diskView:t=>{ui.diskView=t.dataset.view==='breakdown'?'breakdown':'overview';render();document.querySelector(`.disk-tabs [data-view="${ui.diskView}"]`)?.focus({preventScroll:true});},
+ diskDrive:t=>{ui.diskDrive=t.dataset.drive==='external'?'external':'internal';render();document.querySelector(`.disk-drive-tabs [data-drive="${ui.diskDrive}"]`)?.focus({preventScroll:true});},
  diskFree:async()=>{
   const c=ui.cleanup||{};if(c.run)return;
   const run={total:1,done:0,freed:0,failed:[],current:'unused files'};ui.cleanup={...c,run,confirming:false};render();

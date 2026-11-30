@@ -1,3 +1,4 @@
+import {preparationRecovery} from '../lib/agent-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parsePrNext,preparedPrerequisite,savedRepairCommit} from '../public/live-journey.js';
@@ -111,7 +112,7 @@ test('actual Shepherd continuation preserves authority, pauses, admission failur
    const accepted={...last,id:'new',status:'running',prerequisiteRecovery:opts.prerequisiteRecovery};
    state.runs.unshift(accepted);return accepted;
   }};
- vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals()'),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery}));
  await context.invoke();assert.equal(calls.length,0,'paused project stays paused');
  state.monitor.pausedProjects=[];
  await context.invoke();assert.equal(calls.length,0,'no live maintainer authority');

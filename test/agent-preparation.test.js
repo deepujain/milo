@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,realpath,symlink,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery} from '../lib/agent-preparation.js';
+const exec=promisify(execFile);
+
+test('host preparation refreshes every distinct saved object store, again on later turns, without changing work',async()=>{
+ const temp=await mkdtemp(join(tmpdir(),'ws-agent-bases-')),dir=await realpath(temp),source=join(dir,'source'),bare=join(dir,'upstream.git'),primary=join(dir,'primary'),saved=join(dir,'saved'),linked=join(dir,'linked'),alias=join(dir,'alias'),other=join(dir,'other');
+ const git=(path,args)=>exec('git',['-C',path,...args]).then(r=>r.stdout.trim());
+ try{
+  await mkdir(source);await git(source,['init','-q','-b','main']);
+  const commit=async text=>{await writeFile(join(source,'base.txt'),text);await git(source,['add','base.txt']);await git(source,['-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-qm',text]);return git(source,['rev-parse','HEAD']);};
+  const head=await commit('one');await exec('git',['clone','--bare','-q',source,bare]);
+  for(const path of [primary,saved,other]){await exec('git',['clone','-q',bare,path]);await git(path,['remote','set-url','origin',`https://github.com/${path===other?'unrelated/project':'owner/project'}.git`]);}
+  await git(primary,['worktree','add','-q','-b','linked',linked]);await symlink(primary,alias,'dir');
+  await writeFile(join(primary,'saved.patch'),'keep this candidate');await writeFile(join(saved,'uncommitted'),'keep this work');
+  const tip=await commit('two');await git(source,['push',bare,'main']);
+  const calls=[],hostExec=async(binary,args,options)=>{
+   if(args.includes('fetch')){calls.push([...args]);const copy=[...args];copy[copy.indexOf('origin')]=bare;return exec(binary,copy,options);}
+   return exec(binary,args,options);
+  };
+  const input={directories:[primary,alias,linked,saved,other],prs:[{repo:'owner/project',number:7,baseRefName:'main',headRefOid:head}],exec:hostExec};
+  const prepared=await prepareAgentBases(input);
+  assert.equal(calls.length,2,'linked aliases share a store; a standalone saved clone requires its own fetch');
+  assert.equal(prepared.bases.length,2);assert.ok(prepared.bases.every(b=>b.sha===tip));
+  for(const path of [primary,saved,linked]){assert.equal(await git(path,['rev-parse','origin/main']),tip);assert.equal(await git(path,['rev-parse','HEAD']),head,'preparation does not rebase or reset the candidate');}
+  assert.equal(await git(other,['rev-parse','origin/main']),head,'an unrelated repository never gets this base');
+  assert.equal(await readFile(join(primary,'saved.patch'),'utf8'),'keep this candidate');assert.equal(await readFile(join(saved,'uncommitted'),'utf8'),'keep this work');
+  const newer=await commit('three');await git(source,['push',bare,'main']);
+  const next=await prepareAgentBases(input);assert.ok(next.bases.every(b=>b.sha===newer),'later agent turns receive a fresh base rather than the original startup receipt');
+  const before=calls.length,slowExec=async(binary,args,options)=>{if(args.includes('fetch'))await new Promise(ok=>setTimeout(ok,100));return hostExec(binary,args,options);};
+  const parallel=await Promise.all([7,8].map(number=>prepareAgentBases({...input,directories:[primary],prs:[{...input.prs[0],number}],exec:slowExec})));
+  assert.equal(calls.length-before,1,'different PRs sharing a Git store share the in-flight base fetch');
+  assert.deepEqual(parallel.map(p=>p.bases[0].number),[7,8],'each repair keeps its own preparation receipt');
+  let attempts=0;
+  const raceExec=(binary,args,options)=>{
+   if(args.includes('fetch')&&attempts++===0)throw Object.assign(Error('ref moved'),{stderr:`error: cannot lock ref 'refs/remotes/origin/main': is at ${newer} but expected ${head}`});
+   return hostExec(binary,args,options);
+  };
+  assert.equal((await prepareAgentBases({...input,directories:[primary],exec:raceExec})).bases[0].sha,newer);
+  assert.equal(attempts,2,'an external ref race is retried once using the same verified fetch');
+  await assert.rejects(prepareAgentBases({...input,directories:[primary],exec:(binary,args,options)=>{if(args.includes('fetch'))throw Error('authentication failed');return hostExec(binary,args,options);}}),/authentication failed/,'an actual access failure is surfaced, never treated as a fetched base');
+  const prompt=agentPreparationPrompt({...next,external:true,temp:join(dir,'tmp')});
+  assert.match(prompt,/Configured storage: external drive/);assert.ok(prompt.includes(newer)&&prompt.includes(saved));
+  assert.match(prompt,/not additional prerequisites/);assert.match(prompt,/human approval boundaries/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('preparation recovery is scoped, versioned and limited to typed tooling failures',()=>{
+ const pr={number:7,headRefOid:'head'},run={id:'old',status:'completed',goal:{end:{kind:'blocked',head:'head'}},prNext:{7:{outcome:'tooling',reason:'The host checkout lacks live main abc, which is required to replay the preserved repair.'}}};
+ assert.equal(preparationRecovery(run,pr),'host-preparation-v1:old');
+ assert.equal(preparationRecovery(run,pr,[{preparationRecovery:'host-preparation-v1:old'}]),null);
+ assert.equal(preparationRecovery({...run,agentPreparationVersion:1},pr),null);
+ assert.equal(preparationRecovery(run,{...pr,headRefOid:'new'}),null);
+ assert.equal(preparationRecovery({...run,status:'stopped'},pr),null);
+ for(const outcome of [{outcome:'upstream',reason:run.prNext[7].reason},{outcome:'tooling',reason:'A human must complete the readiness declaration.'}])assert.equal(preparationRecovery({...run,prNext:{7:outcome}},pr),null);
+ const live={...pr,id:'p'},failed={id:'failed',status:'failed',prHeads:{p:'head'},error:`Command failed: git -C /saved fetch --quiet origin main\nerror: cannot lock ref 'refs/remotes/origin/main': is at ${'a'.repeat(40)} but expected ${'b'.repeat(40)}`};
+ assert.equal(preparationRecovery(failed,live),'host-preparation-ref-lock-v1:failed');
+ assert.equal(preparationRecovery(failed,{...live,headRefOid:'changed'}),null);
+ assert.equal(preparationRecovery({...failed,agentPreparationVersion:1},live),null);
+ assert.equal(preparationRecovery(failed,live,[{preparationRecovery:'host-preparation-ref-lock-v1:failed'}]),null);
+ const transport={...failed,error:'Command failed: git -C /saved fetch --quiet origin main\n'};
+ assert.equal(preparationRecovery(transport,live),'host-preparation-fetch-v1:p:head');
+ assert.equal(preparationRecovery({...transport,id:'a-later-attempt'},live,[{preparationRecovery:'host-preparation-fetch-v1:p:head'}]),null,'host transport recovery cannot repeat on the same head');
+ assert.equal(preparationRecovery({...transport,error:transport.error+'fatal: authentication failed'},live),null,'access errors are not silently retried as interrupted transport');
+});

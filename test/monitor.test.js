@@ -10,6 +10,14 @@ const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILU
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
 
+test('Shepherd receives current physical storage and cannot turn an old placement recommendation into a repair gate',()=>{
+ const prompt=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'Old replay wanted an internal SSD'},storage:{location:'external drive',checkout:'/Volumes/External/project/checkout'}});
+ assert.match(prompt,/Current configured storage for Repair: external drive; physical checkout: \/Volumes\/External\/project\/checkout/);
+ assert.match(prompt,/Do not require relocation to an internal SSD/);
+ assert.match(prompt,/A real failing command remains a blocker/);
+ assert.match(prompt,/You do not edit files, push, comment or merge/);
+});
+
 test('a recorded dependency waits deterministically without hiding new failures or review work',()=>{
  const head='a'.repeat(40),run=goal({kind:'blocked',owner:'upstream'});
  const target=pr({statusCheckRollup:[bad('images')],dependsOn:{head,numbers:[8],jobs:['images'],at:run.finishedAt}});

@@ -1,3 +1,5 @@
+import {preparationRecovery} from '../lib/agent-preparation.js';
+import {hostPublicationBlocked} from '../lib/git-hooks.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -16,12 +18,33 @@ const completed={id:'old',kind:'command',action:'goal',status:'completed',prIds:
 function carry(state){
  const calls=[];
  const context={store:{state,save(){}},shuttingDown:false,preparedPrerequisite,prerequisiteSignature,savedRepairCommit,publicationHookBlocker,
-  legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,maintainerRole:async()=>'maintain',
+  legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,hostPublicationBlocked,maintainerRole:async()=>'maintain',
   SANDBOX_BLOCK:/sandbox/,CARRY_DAY:864e5,CARRY_MAX:3,
   startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {id:'new'};},broadcast(){},event(){}};
- vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals()'),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',context);
+ vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals()'),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery}));
  return {calls,invoke:context.invoke};
 }
+
+test('a fixed host preparation failure recovers without another diagnosis and preserves authority',async()=>{
+ const last=structuredClone(completed);last.carriedOn=true;last.permissions.fullAccess=false;
+ last.prNext={7:{outcome:'tooling',next:'retry-repair',owner:'you',reason:'The prescribed worktree path resolves to the external TimeMachine volume, so the required internal-SSD replay could not start.'}};
+ const state={prs:[pr],projects:[{id:'project',repo:pr.repo}],runs:[last],monitor:{pausedProjects:['project']}};
+ const c=carry(state);await c.invoke();assert.equal(c.calls.length,0);
+ state.monitor.pausedProjects=[];await c.invoke();assert.equal(c.calls.length,1);
+ const {data}=c.calls[0];assert.equal(data.target,'project');assert.deepEqual(Array.from(data.prIds),['p']);assert.equal(data.publish,true);assert.equal(data.merge,false);assert.equal(data.fullAccess,false);
+ assert.match(data.continuationMessage,/host preparation bug is fixed/);
+ state.runs.unshift({...last,id:'new',agentPreparationVersion:1,preparationRecovery:'host-preparation-v1:old'});
+ await c.invoke();assert.equal(c.calls.length,1,'the same blocked result after the new preparation cannot loop');
+});
+
+test('a pre-agent fetch race recovers even when earlier model continuations used the daily cap',async()=>{
+ const last={...structuredClone(completed),status:'failed',prHeads:{p:head},carriedOn:true,error:`Command failed: git -C /external/checkout fetch --quiet origin main\nerror: cannot lock ref 'refs/remotes/origin/main': is at ${head} but expected ${commit}`};
+ delete last.goal;
+ const state={prs:[pr],projects:[{id:'project',repo:pr.repo}],runs:[last,...Array.from({length:3},(_,i)=>({...completed,id:'prior-'+i,carriedFrom:'older',startedAt:new Date().toISOString()}))]};
+ const c=carry(state);await c.invoke();assert.equal(c.calls.length,1);
+ assert.equal(c.calls[0].data.publish,true);assert.equal(c.calls[0].data.merge,false);
+ assert.equal(state.runs[0].carriedOn,true);
+});
 
 test('exhausted prerequisite publication transfers ownership back to bounded Shepherd diagnosis',async()=>{
  const last=structuredClone(completed);
