@@ -88,7 +88,7 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   const sweep=await request('/api/commands',{command:'repair',target:project.id});
   assert.equal(sweep.status,507,'a project repair reserves both worktrees, not only its first PR');
   const invoked=(await readFile(calls,'utf8')).trim().split('\n').map(JSON.parse);
-  assert.equal(invoked.some(c=>c.name==='codex'||c.name==='git'&&c.args.some(a=>['clone','fetch','worktree'].includes(a))),false,'nothing heavy ran before admission');
+  assert.equal(invoked.some(c=>c.name==='codex'||c.name==='git'&&c.args.some(a=>['clone','fetch','worktree'].includes(a))),false,'nothing heavy ran before admission: '+JSON.stringify(invoked.filter(c=>c.name==='codex'||c.name==='git'&&c.args.some(a=>['clone','fetch','worktree'].includes(a)))));
   await writeFile(free,String(80*2**30));
   const started=await request('/api/prs/p/run',{action:'review'});assert.equal(started.status,202,JSON.stringify(started.data));
   let state;
