@@ -21,9 +21,11 @@ test('the agent is told which refs Warp Speed fetched for it, and to not fetch i
 
 test('Warp Speed fetches each PR\'s base before the agent starts and pushes to the PR\'s own branch repository', async ()=>{
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/await git\(d,\['fetch','--quiet','--no-tags',remote,p\.baseRefName\]\)/);
+  const preparation=await readFile(new URL('../lib/agent-preparation.js',import.meta.url),'utf8');
+  assert.match(server,/preparation=await prepareAgentBases\(/);
+  assert.match(preparation,/'fetch','--quiet','--no-tags',remote,`\+refs\/heads\/\$\{pr\.baseRefName\}:\$\{base\}`/);
   assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
-  assert.match(server,/'diff','--output=\/dev\/null',p\.headRefOid,base\]/,'a partial clone gets the contents a rebase needs before the agent starts');
+  assert.match(preparation,/'diff','--output=\/dev\/null',pr\.headRefOid,ref\]/,'a partial clone gets the contents a rebase needs before the agent starts');
   assert.match(server,/remote=pushTarget\(baseUrl,pr\.repo,headRepo,baseRemoteName\);if\(!remote\)continue;/);
   assert.match(server,/\['ls-remote',remote,/);
   assert.match(server,/'push',\.\.\.rebased\?.*?remote,`\$\{head\}:refs\/heads\/\$\{pr\.headRefName\}`/);

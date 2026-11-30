@@ -718,7 +718,7 @@ test('a PR keeps the dependency its comment names for that head, and its next st
  assert.match(app,/if\(pr\.dependsOn\?\.head===pr\.headRefOid&&!pr\.dependsOn\.carried&&pr\.dependsOn\.numbers\?\.length\)return null;/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/dependsOn:\s*keptDependency\(latest,\s*result\)/);
- assert.match(server,/if \(!atSaved && !atHost && !atGate && !atDependency && !atLaunch && \(!last \|\|/);
+ assert.match(server,/if \(!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && \(!last \|\|/);
 });
 
 test('a Goal takes a draft out of draft once its draft-exit gates pass, whatever fails after',()=>{

@@ -40,7 +40,7 @@ test('the server attaches notes to the next turn, resumes for one, and can inter
  assert.match(server,/prompt:steerResume\(cut\)\}\);\n\s+label=`Resumed \$\{worker\.label\} in the same conversation with your note`;n--;continue;/,'and does not use up a model-error retry');
  assert.match(server,/const why=steerBlock\(run,processes\.has\(run\.id\)\);if\(why\)return json\(res,409,\{error:why\}\);/);
  assert.match(server,/if\(cut\)\{run\.steerCut=true;try\{child\.kill\('SIGTERM'\);\}catch\{\}\}/);
- assert.match(server,/const nap=async ms=>\{for\(let t=0;t<ms&&!stopped\(\)&&!pendingNotes\(run\)\.length;/,'a note wakes a waiting Goal');
+ assert.match(server,/const nap=async ms=>\{for\(let t=0;t<ms&&!stopped\(\)&&!pendingNotes\(run\)\.length&&!spec\.scope\.some\(storageMovePending\);/,'a note or pending storage move wakes a waiting Goal');
  assert.match(server,/t<GOAL_POLL_MS&&run\.status!=='stopped'&&!shuttingDown&&!pendingNotes\(run\)\.length;/,'and the wait before the first round');
 });
 
