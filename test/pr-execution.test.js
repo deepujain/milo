@@ -90,6 +90,21 @@ test('hosted waits keep their existing Goal; saved publication and interrupted c
  e=executionRecord({pr:p,runs:[r],now});assert.equal(e.action,'continue');
 });
 
+test('a failed startup is actionable when readiness waits on checks that have not started',()=>{
+ const p=pr();p.statusCheckRollup=[];
+ p.readiness={head,key:agentStateKey(p),state:'review-running',detail:'Waiting on post-promotion checks.',at:new Date(now-10000).toISOString()};
+ const r={...run(),status:'failed',agentExecuting:false,phase:'Starting Codex',prHeads:{p:head},finishedAt:new Date(now-1000).toISOString(),error:'Command failed: git -C /external/project/checkout fetch --quiet --no-tags origin main\n'};
+ let e=executionRecord({pr:p,runs:[r],now});
+ assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');assert.equal(e.action,'diagnose');
+ assert.match(e.reason,/last Goal failed/);
+ p.execution=e;
+ assert.ok(dueExecutions([p],now).length,'Shepherd can recover it without waiting for a nonexistent CI run');
+ p.statusCheckRollup=[{name:'test',status:'IN_PROGRESS'}];
+ p.readiness.key=agentStateKey(p);
+ e=executionRecord({pr:p,runs:[r],now});
+ assert.equal(e.state,'waiting');assert.equal(e.owner,'ci','an actual hosted check remains a valid wait');
+});
+
 test('policy changes hold new dispatch while preserving truthful ownership of an existing worker',()=>{
  const p=pr(),r=run(),state={...stateFor(p),runs:[r]},context=()=>({hold:{kind:'paused',message:'User paused new work'}});
  reconcileExecutions({state,live:new Set([r.id]),context,now});

@@ -42,6 +42,10 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await new Promise(r=>setTimeout(r,20));
   assert.match(output,/Warp Speed is ready/);
   const request=async(path,body,headers={})=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json()};};
+  const capacity=await request('/api/settings',{maxAgents:25});
+  assert.equal(capacity.status,200);assert.equal(capacity.data.maxAgents,25);
+  for(const value of [0,26,25.5,'invalid'])assert.equal((await request('/api/settings',{maxAgents:value})).status,400);
+  assert.equal((await request('/api/state')).data.settings.maxAgents,25,'invalid edits preserve the accepted concurrency limit');
   for(const [path,body] of [['/api/commands',{command:'goal',target:project.id,prIds:['p']}],['/api/prs/p/run',{action:'review'}]]){
    const r=await request(path,body);assert.equal(r.status,507,JSON.stringify(r.data));assert.equal(r.data.deferred,true);assert.match(r.data.error,/disk space/i);
   }

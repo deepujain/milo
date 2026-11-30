@@ -886,7 +886,7 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
 // How many agents run at once, from Settings; AGENT_LIMITS bounds what Settings accepts.
-const AGENT_LIMITS={min:1,max:20,default:10};
+const AGENT_LIMITS={min:1,max:25,default:10};
 const maxAgents=()=>Number.isInteger(store.state.settings.maxAgents)?store.state.settings.maxAgents:AGENT_LIMITS.default;
 const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start this when one finishes.`;
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
