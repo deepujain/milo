@@ -2,6 +2,51 @@
 // so outside dev mode these listeners never fire.
 const KEY='warpspeed-dev-scroll';
 
+const RESUMES_KEY='warpspeed-pending-resumes';
+const reloadHold=error=>error?.data?.reloading===true||/^Warp Speed is waiting for active runs to finish before reloading\./.test(error?.message||'');
+
+// Only an explicit Resume goes here. Keep its identity across a page/server reload,
+// including a lost response after the server has already accepted the request.
+export function createResumeQueue({storage,send,checkReload,ready=()=>true,onStarted=()=>{},onQueued=()=>{},onError=()=>{},onChange=()=>{},makeId=()=>crypto.randomUUID(),schedule=setTimeout,cancel=clearTimeout,delayMs=10000}){
+ const pending=new Map();let timer=null,flushing=false;
+ const valid=r=>r?.command==='launch'&&r.resumeConversation===true&&['target','resumeRunId','resumeRequestId'].every(k=>typeof r[k]==='string'&&r[k].length>0);
+ const request=r=>({command:'launch',target:r.target,resumeRunId:r.resumeRunId,resumeConversation:true,resumeRequestId:r.resumeRequestId});
+ try{for(const saved of JSON.parse(storage?.getItem(RESUMES_KEY)||'[]'))if(valid(saved))pending.set(saved.resumeRunId,{request:request(saved),waiting:true,announced:true});}catch{}
+ const save=()=>{try{if(pending.size)storage?.setItem(RESUMES_KEY,JSON.stringify([...pending.values()].map(e=>e.request)));else storage?.removeItem(RESUMES_KEY);}catch{}};
+ function later(delay=delayMs){if(timer!==null||!pending.size)return;timer=schedule(()=>{timer=null;void flush();},delay);}
+ function queued(entry){entry.waiting=true;if(!entry.announced){entry.announced=true;onQueued(entry.request);}onChange();}
+ async function flush(){
+  if(flushing||!pending.size)return;
+  if(!ready()){later();return;}
+  flushing=true;
+  try{
+   for(const [id,entry] of pending){
+    if(entry.waiting){try{if(await checkReload())continue;}catch{continue;}}
+    let run;
+    try{run=await send(entry.request);if(typeof run?.id!=='string'||!run.id)throw new TypeError('The Resume response was interrupted.');}
+    catch(error){
+     // A transport failure can hide a successful POST. Retry with the same key.
+     if(reloadHold(error)||error instanceof TypeError&&!error.status){queued(entry);continue;}
+     pending.delete(id);save();onChange();onError(error,entry.request);continue;
+    }
+    pending.delete(id);save();onChange();
+    await onStarted(run,entry.request);
+   }
+  }finally{flushing=false;later();}
+ }
+ return {
+  has:id=>pending.has(id),
+  enqueue({target,resumeRunId}){
+   if(!pending.has(resumeRunId)){
+    const entry={request:request({target,resumeRunId,resumeRequestId:makeId()}),waiting:false};
+    pending.set(resumeRunId,entry);save();onChange();
+   }
+   return flush();
+  },
+  wake(){if(timer!==null){cancel(timer);timer=null;}later(0);},
+ };
+}
+
 function reload(){
  try{sessionStorage.setItem(KEY,JSON.stringify({url:location.href,y:window.scrollY}));}catch{}
  location.reload();

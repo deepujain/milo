@@ -19,27 +19,41 @@ test('a launch that stopped before saving anything stays on Live where it was wo
  assert.match(app,/Stopped after an hour of silence':run\.status==='stopped'\?'Stopped':'Stopped on an error'/);
 });
 
-test('a stopped launch offers Resume and Restart on Live and in the launches table',()=>{
+test('a stopped launch offers only Resume, including when its old session is missing',()=>{
  assert.match(app,/if\(entry\.halted\)return \{kind:'resumeLaunch',run:entry\.run\.id,resume:canResumeLaunch\(entry\.run\)/);
  assert.match(app,/const main=a\.kind==='testing'\?testBtn:a\.kind==='resumeLaunch'\?launchRecovery\(a\.run,a\.resume,'dock-action'\)/);
  assert.match(app,/canRelaunch\(r\)&&!hold\?`<div class="run-recover">\$\{launchRecovery\(r\.id,canResumeLaunch\(r\),'button small'\)\}<\/div>`/,'the buttons sit in the row, not only in its menu');
  const can=new Function(/const canResumeLaunch=[^\n]*\n/.exec(app)[0]+';return canResumeLaunch;')();
  assert.ok(can({threadId:'t',agent:'codex',status:'failed'}));
  assert.ok(!can({agent:'codex',status:'failed'}),'Resume needs the conversation the stopped run recorded');
- assert.match(app,/startCommand\(\{command:'launch',target:p\.id,resumeRunId:run\.id,resumeConversation:true\}/);
+ assert.match(app,/resumeQueue\.enqueue\(\{target:p\.id,resumeRunId:run\.id\}/);
+ const recovery=new Function('esc','icon','resumeQueue',/const launchRecovery=[^\n]*\n/.exec(app)[0]+';return launchRecovery;')(String,()=> '',{has:()=>false});
+ for(const available of [true,false]){
+  const html=recovery('saved',available,'button');
+  assert.equal((html.match(/<button/g)||[]).length,1);
+  assert.match(html,/data-do="resumeLaunch"/);assert.doesNotMatch(html,/Restart|retryLaunch/);
+ }
 });
 
 test('Resume continues the stopped launch\'s own agent conversation with the same agent',()=>{
  assert.match(server,/const resumed=data\.resumeRunId&&data\.resumeConversation&&previous\?\.threadId&&previous\.agent\?previous:null;/);
  assert.match(server,/:resumed\?\{agent:resumed\.agent,label:agentLabels\[resumed\.agent\]/,'the conversation belongs to the agent that started it');
  assert.match(server,/if\(resumed\)\{run\.threadId=resumed\.threadId;[^\n]*run\.conversationFrom=resumed\.id;/);
- assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\}\):cmd;/);
+ assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\}\):previous\?freshLaunch\(\):cmd;/);
  const make=new Function(/function resumeLaunchPrompt[\s\S]*?\n}\n/.exec(server)[0]+';return resumeLaunchPrompt;')();
  const said=make({issueUrls:['https://github.com/o/r/issues/1'],error:'Run timed out after 60 minutes.'});
  assert.match(said,/stopped before it finished: Run timed out after 60 minutes\./);
  assert.match(said,/do not open a duplicate PR/);
  assert.match(make({issueUrls:['https://github.com/o/r/issues/1','https://github.com/o/r/issues/2'],error:'x'},['https://github.com/o/r/issues/2']),/Continue the same launch for https:\/\/github\.com\/o\/r\/issues\/2 with/,'a commit turn names only its issue');
  assert.doesNotMatch(said,/\u2014/);
+});
+
+test('missing session detection distinguishes a fresh-session recovery from quota, disk, and validation failures',async()=>{
+ const {missingAgentSession}=await import('../lib/agent-runtime.js');
+ for(const message of ['no rollout found for thread id abc','Session abc not found','No conversation found with id abc','The session has expired'])assert.equal(missingAgentSession(message),true,message);
+ for(const message of ['Monthly usage limit reached','No space left on device','Permission denied','Regression test failed'])assert.equal(missingAgentSession(message),false,message);
+ assert.match(server,/code!==0&&resumed&&run\.status!=='stopped'&&!shuttingDown&&missingAgentSession/);
+ assert.match(server,/code=await once\(freshLaunch\(\),'The previous session is unavailable/);
 });
 
 test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Warp Speed',async()=>{

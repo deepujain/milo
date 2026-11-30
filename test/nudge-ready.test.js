@@ -60,8 +60,9 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
  assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\);/);
  assert.doesNotMatch(f,/\['(stuck|approval)',/,'stuck and waiting are counts beside merged; their PRs are on the Shepherd page');
- assert.match(app,/heroGem\('emerald','merge',merged,'merged','prs','merged','','overall'\)\}\n   \$\{heroGem\('ruby','alert',stalled,'stalled','nudge'[\s\S]*?heroGem\('topaz','clock',waiting,'waiting on maintainer','nudge'[\s\S]*?heroGem\('amethyst','sparkles',activeRuns\(\)\.length,'agents running','activity',''\)/,'merged, stuck, waiting and agents running sit together top right');
- assert.match(app,/isRunningPR\(p\)\|\|shepherd\(p\)==='working'\?'repair':isReadyNow\(p\)\?'ready':onMaintainer\(p\)\?'maintainer':shepherd\(p\)==='stalled'\?'stalled':needsYou\(p\)\?'you':shepherd\(p\)==='held'\?'held':'waiting'/,'one state per open PR, shared with the lanes; only Shepherd\'s stalled state counts as stalled');
+ assert.match(app,/heroGem\('emerald','merge',merged,'merged','prs','merged','','overall'\)\}\n   \$\{heroGem\('ruby','alert',stalled,'stalled','nudge'[\s\S]*?heroGem\('topaz','clock',waiting,'waiting on maintainer','nudge'[\s\S]*?heroGem\('amethyst','sparkles',activeRuns\(\)\.filter\(agentExecuting\)\.length,'agents running','activity',''\)/,'merged, stuck, waiting and agents running sit together top right');
+ const states=/function openPRStates\(prs=state.prs\)\{[\s\S]*?\n\}/.exec(app)[0];
+ assert.match(states,/isRepairingPR\(p\)\?'repair':isReadyNow\(p\)\?'ready':stalled\?'stalled':e\.state==='held'\?'held':onMaintainer\(p\)\?'maintainer':needsYou\(p\)\?'you':'waiting'/,'Repair execution and latest failures decide status before independent maintainer waits');
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
  assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
@@ -94,7 +95,8 @@ test('the dashboard Lanes view shows each lane\'s room, what it is doing, and la
   assert.ok(order.every(i=>i>0));
   assert.deepEqual([...order].sort((a,b)=>a-b),order);
   assert.match(app,/ui\.tab=t\.dataset\.tab\|\|'prs'/);
-  assert.match(app,/found no ready issue<\/span>/);
+  const header=app.match(/<header class="swim-head">[^\n]+/)[0];
+  assert.doesNotMatch(header,/found no ready issue|<\/strong> working/,'lane activity remains in its row, not heading counters');
   assert.match(server,/url\.pathname==='\/api\/lanes' && req\.method==='GET'/);
 });
 
@@ -109,7 +111,7 @@ test('a repository that refuses the author\'s draft exit gets its new PRs opened
 test('every run records whether you or Warp Speed started it', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/run\.origin=data\.origin==='page'\?'page':'auto';/);
-  assert.match(server,/startCommand\(\{\.\.\.await body\(req\),origin:fromPage\(req\)\?'page':'auto'\}\)/,'only the browser is you; an agent calling the API is Warp Speed');
+  assert.match(server,/resumeCommand\(\{\.\.\.await body\(req\),origin:fromPage\(req\)\?'page':'auto'\}\)/,'only the browser is you; deduplicated Resume preserves the API origin');
   assert.equal((server.match(/startCommand\(\{origin:batch\.origin,/g)||[]).length,3,'batch runs follow who started the batch');
   assert.match(server,/note\.by=fromPage\(req\)\?'page':'agent';/);
   assert.match(server,/if\(fromPage\(req\)\)for\(const id of \[data\.check,data\.release\]/,'Check now and Hand back are a person nudging');

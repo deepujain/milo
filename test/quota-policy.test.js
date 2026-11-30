@@ -10,6 +10,20 @@ import {lookCap} from '../lib/monitor.js';
 const now=new Date(2026,10,22,8).getTime(),at=new Date(now).toISOString();
 const classic={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw'},v1={id:'nvidia--nemoclaw--v1',repo:'NVIDIA/NemoClaw'},rea={id:'morluto--rea',repo:'morluto/rea'};
 const low=()=>({settings:{},quotaBudget:{codex:{observation:{at,remainingPercent:15}}},runs:[],monitor:{pausedProjects:['pytorch--pytorch']}});
+test('Home + Hot focus uses live ranking without widening Home identity or new-work admission',()=>{
+ const cold={id:'cold',repo:'example/cold'},state={settings:{priorityRepairOnly:true,priorityRepairScope:'hot'},projects:[classic,v1,rea,cold],prs:[{repo:rea.repo,state:'MERGED',mergedAt:at}]};
+ const check=spec=>priorityWorkBlock(state.settings,spec,state,now);
+ for(const command of ['goal','repair','chain','review','deep','fix'])assert.equal(check({command,scope:[classic,rea]}),null);
+ assert.equal(quotaPriority(rea,state.settings),false,'Hot never becomes Home');
+ for(const spec of [{command:'goal',scope:[cold]},{command:'repair',scope:[rea,cold]},{command:'repair',scope:[]},{command:'launch',scope:[rea]},{command:'train',scope:[rea]},{command:'status',scope:[rea],issueTask:'discover'}])assert.ok(check(spec),JSON.stringify(spec));
+ assert.equal(check({command:'status',scope:[cold]}),null);
+ assert.equal(check({command:'status',scope:[rea],reviewTask:'review'}),null);
+ assert.ok(priorityWorkBlock(state.settings,{command:'goal',scope:[rea]},state,now+8*864e5),'activity expiry returns the project to Cold');
+ state.settings.projectPriorities={[cold.id]:'hot',[rea.id]:'cold'};
+ assert.equal(check({command:'goal',scope:[cold]}),null,'manual classification uses the same source');
+ assert.ok(check({command:'goal',scope:[rea]}));
+ assert.ok(priorityWorkBlock({...state.settings,priorityRepairScope:undefined},{command:'goal',scope:[cold]}),'legacy focus remains Home only');
+});
 test('repair focus admits both home lines, blocks new work and other projects independently of quota',()=>{
  const settings={priorityRepairOnly:true,quotaProtection:{enabled:false}};
  for(const p of [classic,v1])for(const command of ['goal','repair','chain','autopilot','review','deep','fix'])assert.equal(priorityWorkBlock(settings,{command,scope:[p]}),null);
@@ -23,6 +37,15 @@ test('repair focus admits both home lines, blocks new work and other projects in
  assert.ok(priorityWorkBlock(settings,{command:'status',scope:[rea],reviewTask:'review'}));
  assert.equal(priorityWorkBlock({...settings,priorityRepairOnly:false},{command:'launch',scope:[rea]}),null);
  assert.ok(priorityWorkBlock({...settings,quotaProtection:{priorityProjects:[classic.id]}},{command:'goal',scope:[v1]}),'branch priority stays exact');
+});
+test('repair focus permits validated saved-work continuations in Active projects without admitting fresh issues',()=>{
+ const state={settings:{priorityRepairOnly:true,priorityRepairScope:'hot',projectPriorities:{[rea.id]:'hot'}},projects:[rea],prs:[]};
+ const spec={command:'launch',issueTask:'implement',scope:[rea]};
+ assert.ok(priorityWorkBlock(state.settings,spec,state,now),'new issue selection stays paused');
+ assert.equal(priorityWorkBlock(state.settings,{...spec,continuation:true},state,now),null);
+ assert.ok(priorityWorkBlock(state.settings,{...spec,issueTask:'discover',continuation:true},state,now));
+ state.settings.projectPriorities[rea.id]='cold';
+ assert.ok(priorityWorkBlock(state.settings,{...spec,continuation:true},state,now),'a saved launch does not bypass project priority');
 });
 test('both NemoClaw lines receive default priority; a single-line override stays exact',()=>{
  assert.equal(quotaSettings().threshold,20);

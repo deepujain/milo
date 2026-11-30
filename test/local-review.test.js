@@ -92,6 +92,9 @@ test('findings go back to the same conversation with the commit unpushed, and th
 
 test('with a local review the agent commits and leaves the push to Warp Speed, in round 1 and every resumed round',()=>{
   assert.match(LOCAL_GATE,/do not push it: report outcome local/);
+  assert.match(LOCAL_GATE,/granted publication scope and current project policy/);
+  assert.match(LOCAL_GATE,/unique create-only proof ref/);
+  assert.match(LOCAL_GATE,/leave the PR\/default branches untouched/);
   assert.ok(resumePrompt({round:2,message:'m',local:true}).includes(LOCAL_GATE));
   assert.ok(!resumePrompt({round:2,message:'m'}).includes(LOCAL_GATE));
   assert.match(server,/if\(spec\.publish&&spec\.scope\.some\(p=>p\.localReview\|\|p\.localTests\|\|p\.checks\)\)prompt\+=`\\n\$\{LOCAL_GATE\}`;/);

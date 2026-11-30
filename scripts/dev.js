@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process';
 import {watch,readFileSync} from 'node:fs';
 import {dirname,join,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {ignoredPath,busyCount} from '../lib/dev.js';
+import {ignoredPath,busyCount,PORT_IN_USE_EXIT} from '../lib/dev.js';
 
 const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
 
@@ -25,7 +25,7 @@ export async function checkReloadBusy(port){
 }
 
 // The server re-checks on SIGUSR2 and refuses to exit if protected work is still active.
-export function createSupervisor({spawnServer,checkBusy,log=console.log,debounceMs=300,pollMs=3000,exitWaitMs=5000,crashDelayMs=1000,crashLimit=5,stableMs=60000}){
+export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortConflict=()=>{},debounceMs=300,pollMs=3000,exitWaitMs=5000,crashDelayMs=1000,crashLimit=5,stableMs=60000}){
   let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null,crashes=0;
   const alive=()=>Boolean(child&&!child.exited);
   function start(){
@@ -34,6 +34,11 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,debounce
     const exited=(code,signal)=>{
       if(proc.exited)return;proc.exited=true;
       if(proc!==child||proc.restarting||stopping)return;
+      if(code===PORT_IN_USE_EXIT){
+        stopping=true;pending=[];clearTimeout(timer);timer=null;
+        log('[dev] Startup stopped because the port is in use. The existing service was left running.');
+        onPortConflict();return;
+      }
       if(Date.now()-began>=stableMs)crashes=0;
       if(++crashes>crashLimit){log(`[dev] Server exited (${signal||code}). Stopped after ${crashLimit} automatic recovery attempts. Fix the error and save to retry.`);return;}
       const delay=Math.min(30000,crashDelayMs*2**(crashes-1));
@@ -108,6 +113,7 @@ function main(){
   const supervisor=createSupervisor({
     spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
     checkBusy:()=>checkReloadBusy(port),
+    onPortConflict:()=>{for(const w of watchers)w.close();},
   });
   const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,rel.startsWith('public/')?serverImports():[]))supervisor.change(rel);};
   const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib'))),watch(join(root,'public'),onFile(join(root,'public')))];

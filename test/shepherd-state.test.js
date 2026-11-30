@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {projectAutomationHold} from '../public/quota-policy.js';
+import {shepherdEntry,repairExecution,agentExecuting} from '../public/shepherd-state.js';
+
+test('a waiting Goal owns its PR without claiming an executing agent',()=>{
+ const run={id:'goal',action:'goal',status:'running',prIds:['p'],goal:{state:'waiting',waitingFor:'Fork proof 123 is queued'},startedAt:'2026-11-29T17:00:00Z'};
+ const state={runs:[run],monitor:{prs:{p:{state:'working'}}}};
+ assert.equal(agentExecuting(run),false);
+ assert.equal(shepherdEntry(state,{id:'p'}).state,'waiting');
+ assert.equal(shepherdEntry(state,{id:'p'}).reason,'Fork proof 123 is queued');
+ assert.equal(run.status,'running','lifecycle lock remains active');
+ assert.equal(agentExecuting({...run,agentExecuting:true}),true,'a new worker takes precedence over an old waiting phase');
+ assert.equal(agentExecuting({...run,goal:{state:'working'},agentExecuting:false}),false,'engine preflight is not a model turn');
+ for(const status of ['completed','stopped','interrupted'])assert.equal(agentExecuting({...run,status,agentExecuting:true}),false,'saved execution cannot survive a stopped lifecycle');
+});
+
+const home={id:'home',repo:'example/home'},other={id:'other',repo:'example/other'},paused={id:'paused',repo:'example/paused'};
+const fixture=()=>({settings:{priorityRepairOnly:true,quotaProtection:{priorityProjects:[home.id],manual:{}}},monitor:{pausedProjects:[paused.id],prs:{p:{state:'stalled',reason:'Old failure',nudges:[{runId:'prior'}]}}}});
+const pr={id:'p',state:'OPEN',repo:other.repo};
+
+test('only code-repair execution counts as Repair; diagnosis, reviews and proof remain active agents',()=>{
+ for(const action of ['goal','repair','autopilot','chain','fix','launch'])assert.equal(repairExecution({action}),true,action);
+ for(const r of [{kind:'nudge',action:'nudge'},{kind:'nudge',action:'explain'},{kind:'review',action:'status'},{action:'review'},{action:'deep'},{action:'status'},{action:'goal',readOnly:true},{action:'repair',intent:'testing'},{action:'repair',intent:'evidence'},{action:'learn',intent:'self-apply'}])assert.equal(repairExecution(r),false,JSON.stringify(r));
+});
+
+test('newer completed Goal replaces a stale working diagnosis without mutating saved state',()=>{
+ const state=fixture(),p={...pr,headRefOid:'head'};
+ state.settings.priorityRepairOnly=false;
+ state.monitor.prs.p={state:'working',seenAt:'2026-11-28T23:11:00Z',checkedAt:'2026-11-27T23:11:00Z'};
+ const end={kind:'blocked',head:'head',reason:'Generated validator still conflicts.',owner:'you'};
+ state.runs=[{kind:'command',action:'goal',prIds:['p'],status:'completed',startedAt:'2026-11-28T23:13:00Z',finishedAt:'2026-11-28T23:20:00Z',goal:{end}}];
+ const entry=shepherdEntry(state,p,{project:other});
+ assert.equal(entry.state,'stalled');assert.equal(entry.reason,end.reason);
+ assert.equal(state.monitor.prs.p.state,'working','projection is read-only');
+ assert.equal(shepherdEntry(state,p,{project:other,running:true}).state,'working');
+ end.owner='maintainer';assert.equal(shepherdEntry(state,p,{project:other}).state,'waiting');
+ assert.equal(shepherdEntry(state,p,{project:other}).owner,'maintainer');
+ end.kind='rfr';assert.equal(shepherdEntry(state,p,{project:other}).owner,'reviewers');
+ end.kind='blocked';end.head='old';assert.equal(shepherdEntry(state,p,{project:other}).state,'waiting','old-head failures do not override the current head');
+ end.head='head';state.monitor.prs.p={state:'waiting',owner:'upstream',reason:'Fresh verified dependency wait',seenAt:'2026-11-28T23:21:00Z',checkedAt:'2026-11-28T23:21:00Z'};
+ assert.equal(shepherdEntry(state,p,{project:other}),state.monitor.prs.p,'newer Shepherd decisions retain authority');
+});
+
+test('current pauses and Home focus replace stale failures and disk holds without losing history',()=>{
+ const state=fixture(),entry=state.monitor.prs.p;
+ Object.assign(entry,{state:'held',diskHold:'44 GiB free yesterday',error:'Old error',hold:'Old budget hold',retryAt:'2099-01-01',diagnosing:true});
+ assert.equal(projectAutomationHold(state,home),null);
+ assert.equal(projectAutomationHold(state,other).kind,'priority');
+ assert.equal(projectAutomationHold(state,paused).kind,'paused');
+ for(const project of [other,paused]){
+  const view=shepherdEntry(state,pr,{project});
+  assert.equal(view.state,'held');assert.equal(view.owner,'warpspeed');
+  assert.equal(view.reason,projectAutomationHold(state,project).message);
+  for(const key of ['diskHold','hold','retryAt','error'])assert.equal(view[key],undefined);
+  assert.equal(view.diagnosing,false);assert.equal(view.nudges,entry.nudges);
+ }
+ assert.equal(entry.diskHold,'44 GiB free yesterday','read-only projection preserves diagnosis history');
+ entry.diagnosing=false;
+ state.settings.priorityRepairOnly=false;
+ assert.equal(shepherdEntry(state,pr,{project:other}),entry,'eligible disk deferrals remain visible until rechecked');
+ assert.equal(projectAutomationHold(state,paused).kind,'paused','ending Home focus never resumes an explicit pause');
+});
+
+test('only live workers imply working, including workers finishing after a project pause',()=>{
+ const state=fixture();state.monitor.prs.p.state='working';
+ assert.equal(shepherdEntry(state,pr,{project:home}).state,'waiting');
+ assert.equal(shepherdEntry(state,pr,{project:paused}).state,'held');
+ assert.equal(shepherdEntry(state,pr,{project:paused,running:true}).state,'working');
+ assert.equal(shepherdEntry(state,pr,{project:home,running:true}).state,'working');
+ state.monitor.prs.p.state='stalled';
+ assert.equal(shepherdEntry(state,pr,{project:home}).state,'stalled','eligible failures are still actionable');
+});
+
+test('quota holds use the selected provider and release when protection ends',()=>{
+ const state=fixture();state.settings.priorityRepairOnly=false;
+ state.settings.quotaProtection.manual.codex={until:'2099-01-01T00:00:00Z'};
+ assert.equal(projectAutomationHold(state,other).kind,'quota');
+ assert.equal(projectAutomationHold(state,home),null);
+ state.settings.agent='cursor';assert.equal(projectAutomationHold(state,other),null);
+ state.settings.agent='codex';state.settings.quotaProtection.enabled=false;
+ assert.equal(projectAutomationHold(state,other),null);
+});
+
+test('Home + Hot automation and dashboard holds agree while explicit pauses and quota retain precedence',()=>{
+ const state=fixture();state.settings.priorityRepairScope='hot';
+ state.settings.projectPriorities={[other.id]:'hot',[paused.id]:'hot'};
+ assert.equal(projectAutomationHold(state,other),null);
+ assert.equal(shepherdEntry(state,pr,{project:other}).state,'stalled','eligible work is actionable again');
+ assert.equal(projectAutomationHold(state,paused).kind,'paused');
+ state.settings.quotaProtection.manual.codex={until:'2099-01-01T00:00:00Z'};
+ assert.equal(projectAutomationHold(state,other).kind,'quota','Hot repairs do not bypass low allowance protection');
+ assert.equal(projectAutomationHold(state,home),null);
+ state.settings.quotaProtection.enabled=false;
+ state.settings.projectPriorities[other.id]='cold';
+ assert.match(projectAutomationHold(state,other).message,/Core \+ Active PR repairs/);
+});
+
+test('dashboard partitions use current holds and actual workers while preserving verified readiness',()=>{
+ const state=fixture(),projects=[home,other,paused];
+ state.prs=projects.map((p,i)=>({id:p.id,repo:p.repo,number:i+1,state:'OPEN'}));
+ state.monitor.prs={home:{state:'stalled'},other:{state:'held',diskHold:'Old disk hold'},paused:{state:'working'}};
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=app.match(/function openPRStates\(prs=state.prs\)\{[\s\S]*?\n\}/)[0];
+ let ready=false,running=false;
+ const projectOf=p=>projects.find(q=>q.id===p.id);
+ const statuses=new Function('state','projectOf','shepherdView','isRepairingPR','isReadyNow','onMaintainer','needsYou',`let renderReads=null;${source};return openPRStates;`)(state,projectOf,p=>shepherdEntry(state,p,{project:projectOf(p),running:running&&p.id==='paused'}),p=>running&&p.id==='paused',p=>ready&&p.id==='other',()=>false,()=>false);
+ assert.deepEqual([...statuses().values()],['stalled','held','held']);
+ running=true;assert.equal(statuses().get('paused'),'repair');
+ ready=true;assert.equal(statuses().get('other'),'ready','being paused does not invalidate verified readiness');
+ ready=false;state.settings.priorityRepairOnly=false;
+ state.monitor.prs.other={state:'held',retryAt:'2099-01-01T00:00:00Z',reason:'Unfinished repair exhausted its read allowance'};
+ assert.equal(statuses().get('other'),'stalled','a retry-limited unfinished repair remains visible as stalled');
+ state.monitor.prs.other.diskHold='Insufficient free space';
+ assert.equal(statuses().get('other'),'held','disk admission is a resource hold');
+});

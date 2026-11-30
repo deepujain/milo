@@ -1,29 +1,27 @@
 import {providerFailure} from './agent-health.js';
+import {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
+import {projectPriority} from './project-priority.js';
+export {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
 
-export const DEFAULT_PRIORITY_PROJECTS=['nvidia--nemoclaw','nvidia--nemoclaw--v1'];
-export function quotaSettings(settings={}){
- const q=settings.quotaProtection||{};
- return {enabled:q.enabled!==false,threshold:q.threshold??20,priorityProjects:q.priorityProjects||DEFAULT_PRIORITY_PROJECTS,manual:q.manual||{}};
-}
 // Calendar months follow the computer running Warp Speed, rather than UTC month boundaries.
 export function nextQuotaMonth(now=Date.now()){const d=new Date(now);return new Date(d.getFullYear(),d.getMonth()+1,1).toISOString();}
-export function quotaPriority(project,settings={}){
- const ids=quotaSettings(settings).priorityProjects;
- return project?.id?ids.includes(project.id):ids.includes(project?.repo?.toLowerCase().replaceAll('/','--'));
-}
 export function orderQuotaProjects(projects,settings={}){
  return [...projects].sort((a,b)=>Number(quotaPriority(b,settings))-Number(quotaPriority(a,settings)));
 }
 // Resource focus is independent of provider quota and survives monthly resets.
 // A plain status refresh is cheap; issue discovery and research are new work even
 // though they use the status command. Only existing priority PR work is admitted.
-export function priorityWorkBlock(settings={},spec={}){
+export function repairFocusLabel(settings={}){return settings.priorityRepairScope==='hot'?'Core + Active PR repairs':'Core PR repairs';}
+function repairProjectEligible(state,project,now){
+ return quotaPriority(project,state.settings)||state.settings?.priorityRepairScope==='hot'&&projectPriority(project,state,now).tier==='hot';
+}
+export function priorityWorkBlock(settings={},spec={},state={settings},now=Date.now()){
  if(!settings.priorityRepairOnly)return null;
  if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask)return null;
- const priority=spec.scope?.length&&spec.scope.every(p=>quotaPriority(p,settings));
- const existing=!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));
+ const priority=spec.scope?.length&&spec.scope.every(p=>repairProjectEligible(state,p,now));
+ const existing=spec.continuation===true&&spec.command==='launch'&&spec.issueTask==='implement'||!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));
  if(priority&&existing)return null;
- return {message:'Priority PR repair focus: only existing PR work in priority projects can run. New contributions and other projects are paused. Change this in Settings when ready.'};
+ return {message:`Priority PR repair focus: ${repairFocusLabel(settings)} only. New contributions and other projects are paused. Change this in Settings when ready.`};
 }
 export function quotaProtection(state,agent,now=Date.now()){
  const q=quotaSettings(state.settings),saved=state.quotaBudget?.[agent]||{};
@@ -46,6 +44,14 @@ export function quotaBlock(state,projects,agent,now=Date.now()){
  const protection=quotaProtection(state,agent,now);
  if(!protection.active||projects.length&&projects.every(p=>quotaPriority(p,state.settings)))return null;
  return {...protection,message:`Quota protection: only priority projects can run until ${new Date(protection.until).toLocaleDateString()}. Other work resumes after the monthly reset.`};
+}
+// Use the same eligibility and reason in dispatch and status views. A saved PR
+// diagnosis predates a project pause or resource-focus change.
+export function projectAutomationHold(state,project,agent=state.settings?.agent==='cursor'?'cursor':'codex'){
+ if((state.monitor?.pausedProjects||[]).includes(project?.id))return {kind:'paused',message:'Shepherd is paused for this project.'};
+ if(state.settings?.priorityRepairOnly&&!repairProjectEligible(state,project,Date.now()))return {kind:'priority',message:`${repairFocusLabel(state.settings)}: other projects are paused.`};
+ const quota=quotaBlock(state,[project],agent);
+ return quota?{kind:'quota',message:quota.message}:null;
 }
 export function updateQuotaSettings(settings,patch,projectIds,agent,now=Date.now()){
  if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Choose quota protection settings.');

@@ -1,3 +1,26 @@
+// Completed placements keep old checkout paths usable through symlinks. Their
+// measured bytes belong to the destination drive, not to the path's spelling.
+export const storageLocation=(project,placements={})=>placements[String(project.repo).toLowerCase()]?.location==='external'?'external':'internal';
+export function storageTotals(disk,placements={}){
+ return (disk?.projects||[]).reduce((totals,p)=>{
+  const bytes=(p.checkout||0)+(p.active||0)+(p.older||0);
+  totals[storageLocation(p,placements)]+=bytes;totals.total+=bytes;
+  return totals;
+ },{internal:0,external:0,total:0});
+}
+
+export function storageMoveStatus(move){
+ if(!move||['completed','cancelled'].includes(move.phase))return {label:'',detail:''};
+ if(move.error){
+  const error=String(move.error);
+  const detail=/permission denied|operation not permitted|EACCES|EPERM/i.test(error)?'File permissions interrupted the move. Retrying automatically.':
+   /no space|20 GiB reserve|destination needs room/i.test(error)?'Waiting for space on the destination drive.':
+   /not mounted|disconnected|unavailable|different.*drive/i.test(error)?'Reconnect the external drive to continue.':'The move will retry automatically.';
+  return {label:'Move paused',detail};
+ }
+ return {label:{copying:'Moving to drive',verifying:'Verifying move',prepared:'Verifying move',switched:'Verifying move',verified:'Freeing internal space'}[move.phase]||'Moving',detail:''};
+}
+
 // Apply completed deletions to the same measurements in the server and both interfaces.
 export function forgetStorage(disk,removed){
  if(!disk?.projects)return disk;

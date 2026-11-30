@@ -1,12 +1,14 @@
 import {orderProjects,projectPriority,projectActivityDays,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
-import {forgetStorage} from './storage-usage.js';
+import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
-import {quotaSettings,quotaProtection,quotaBlock,quotaPriority} from './quota-policy.js';
+import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
+import {shepherdEntry,repairExecution,agentExecuting} from './shepherd-state.js';
 import {agentHealth} from './agent-health.js';
 import {modelRows,modelRow,modelShown} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
+import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
@@ -393,7 +395,7 @@ const DISK_KIND={open:['Open PR','var(--amethyst)'],busy:['Agent working','var(-
 const diskGone=k=>k==='closed'||k==='leftover';
 const DISK_WHY={MERGED:'PR merged',CLOSED:'PR closed',COPY:'An older copy of an open PR',LANDED:'No PR, and its commits are on the default branch',IDLE:'No PR',IDLE_PROJECT:'Project without open PRs',PROJECT_CACHE:'Build cache. Recreated when needed'};
 const diskPos=(x,y,w,h)=>`left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%`;
-const diskWhen=d=>d.busy?'measuring now':`measured ${relative(d.at)}`;
+const diskWhen=d=>`${d.at?`measured ${relative(d.at)}`:'Not yet measured'}${d.busy?' · updating…':''}`;
 /* One map of everything: a box per project, sized by what it takes, with a tile inside for each of its folders,
    colored by whether it is in use or old. Old ones are selected by clicking them, then deleted one at a time. */
 function diskMap(){
@@ -403,13 +405,13 @@ function diskMap(){
  if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
  const offers=new Map((c.offers||[]).map(o=>[o.path,o])),old=c.offers||[],picked=c.picked||new Set(),run=c.run;
  const kindOf=t=>{const o=offers.get(t.path);return o?.verified?o.number?'closed':'leftover':t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:t.kind==='done'?'closed':'leftover';};
- const total=all.reduce((n,p)=>n+diskTotal(p),0);
+ const placements=state.settings.projectStorage||{},driveTotals=storageTotals(d,placements),total=driveTotals.total;
  const folder=(t,x,y,w,h)=>{const k=t.small?(t.inUse?'open':t.lumpKind||'leftover'):kindOf(t),o=offers.get(t.path),on=picked.has(t.path),label=t.project?t.project:t.kind==='clone'?'Checkout':t.small?`${t.small} small`:t.number?`#${t.number}`:t.name;
   const paths=t.small?t.paths.filter(x=>offers.has(x)):o?[t.path]:[],sel=paths.length&&paths.every(x=>picked.has(x)),can=paths.length&&!run;
   const why=t.small?`${t.project?`${t.name}: `:''}${t.small} ${t.project?'folders':'small folders'}, ${sizeText(t.bytes)}${paths.length?'. Click to select the ones that can go.':''}`:[`${t.name}: ${sizeText(t.bytes)}`,t.cache?`${sizeText(t.cache)} of it is build output and caches`:'',diskGone(k)?`${o?DISK_WHY[o.state]||DISK_KIND[k][0]:DISK_KIND[k][0]}. ${o?.keep?`${o.keep}. Review before deleting.`:o?o.kind==='checkout'?'Git history stays. Files restore automatically when needed.':'Saved commits stay when this folder is deleted.':c.offers?'Kept because it may belong to an open PR, active work, or could not be verified.':'Checking whether it can be deleted.'}`:k==='clone'?'Main checkout. Kept while open PRs or local work depend on it.':DISK_KIND[k][0],can?(sel?'Click to unselect.':'Click to select.'):''].filter(Boolean).join('\n');
   return `<div class="disk-tile is-${k}${can?' can-pick':''}${sel?' is-picked':''}${diskGone(k)&&c.offers&&!paths.length?' is-waiting':''}${w>15&&h>10?'':' is-small'}" ${can?`data-do="diskPick" data-paths="${esc(paths.join('\n'))}" role="button" tabindex="0"`:''} title="${esc(why)}" style="${diskPos(x,y,w,h)};--c:${DISK_KIND[k][1]}"><span class="disk-face">${w>15&&h>10?`<b>${esc(label)}</b><small>${esc(sizeText(t.bytes))}</small>`:''}</span>${sel&&w>8&&h>8?`<i class="disk-check">${icon('check')}</i>`:''}</div>`;};
  const boxes=breakdown?treemap(all.map(p=>({...p,value:diskTotal(p)})),DISK_W,DISK_H).map(({x,y,w,h,item:p})=>{
-  const head=`<span class="disk-group-head"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(sizeText(p.value))}</small></span>`;
+  const head=`<span class="disk-group-head"><b>${esc(p.repo.split('/').pop())}</b><small>${esc(sizeText(p.value))} · ${storageLocation(p,placements)==='external'?'External':'Mac'}</small></span>`;
   const folders=[{path:state.settings.workspaces?.[p.repo.toLowerCase()]||p.repo,name:'checkout',kind:'clone',bytes:p.checkout},...p.trees].filter(t=>t.bytes>0);
   if(w<24||h<DISK_HEAD+8){const oldOnes=folders.filter(t=>diskGone(kindOf(t)));
    return folder({path:`${p.repo}#all`,name:p.repo,small:folders.length,paths:oldOnes.map(t=>t.path),inUse:oldOnes.reduce((n,t)=>n+t.bytes,0)<p.value/2,bytes:p.value,project:p.repo.split('/').pop()},x,y,w,h);}
@@ -437,14 +439,14 @@ function diskMap(){
  const progress=run?`<div class="disk-progress"><div class="disk-progress-bar"><i style="width:${Math.round(100*run.done/Math.max(1,run.total))}%"></i></div><span>${run.done<run.total?`Deleting ${esc(run.current||'')} · ${run.done} of ${run.total}`:`Deleted ${plural(run.done-run.failed.length,'folder')}`} · ${esc(sizeText(run.freed))} freed${run.failed.length?` · ${plural(run.failed.length,'folder')} could not be deleted`:''}</span></div>`:'';
  const note=run?'':c.confirming?`Local changes and unpublished commits in project checkouts stay protected.${lost?` ${plural(lost,'selected folder has','selected folders have')} local changes that will be deleted.`:''} Click again to delete.`
   :c.error?`Cleanup check failed: ${c.error}`:c.errors?.length?`${plural(c.errors.length,'folder could','folders could')} not be checked on GitHub and ${c.errors.length===1?'was':'were'} kept. Check again to retry.`:'';
- return `<div class="disk-wrap">${fxCard({title:'Project storage',cls:'is-wide',
+ return `<div class="disk-wrap">${fxCard({title:'Project storage · all drives',cls:'is-wide',
   head:`${fxNum(total/2**30,{dp:1,suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" aria-label="Measure storage again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
-  caption:`Across ${plural(all.length,'project')} · ${diskWhen(d)}`,
+  caption:`${sizeText(driveTotals.internal)} on this Mac · ${sizeText(driveTotals.external)} external · ${plural(all.length,'project')} · ${diskWhen(d)}`,
   chart:`${tabs}${breakdown?`<div class="disk-map">${boxes}</div><div class="disk-foot">${legend}</div>`:`<div class="disk-summary" style="${usageRows.map((r,i)=>`--pc-${i+1}:${r.color}`).join(';')}">${usage}</div>`}${cleanupList}${progress}${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
 }
 // Drops deleted folders from the last measurement so the map matches what is on disk.
 function diskForget(removed){ui.disk=forgetStorage(ui.disk,removed);}
-const sizeText=b=>b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round((b||0)/2**20))} MB`;
+const sizeText=b=>!b?'0 GB':b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round(b/2**20))} MB`;
 const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
 let herdrInfo=null,herdrAsked=false;
@@ -537,10 +539,11 @@ const runTitle=run=>`${ACTIONS[runAction(run)]?.label||run.action} · ${runScope
 /* ───────────────────────── Data ───────────────────────── */
 
 async function api(path,data){
- if(path==='/api/commands'&&((data?.resumeRunId&&!state.capabilities?.issueRecovery)||(data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)||(data?.intent==='testing'&&!state.capabilities?.beforeAfter)))throw new Error('Server update pending. Wait for the active run to finish before restarting Warp Speed.');
+ if(path==='/api/commands'&&data?.resumeRunId&&!state.capabilities?.issueRecovery)throw Object.assign(new Error('Server update pending.'),{data:{reloading:true}});
+ if(path==='/api/commands'&&((data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)||(data?.intent==='testing'&&!state.capabilities?.beforeAfter)))throw new Error('Server update pending. Wait for the active run to finish before restarting Warp Speed.');
  const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let json={};try{json=await r.json();}catch{}
- if(!r.ok)throw Object.assign(new Error(json.error||'Something went wrong.'),{data:json});
+ if(!r.ok)throw Object.assign(new Error(json.error||'Something went wrong.'),{data:json,status:r.status});
  return json;
 }
 
@@ -586,7 +589,7 @@ async function load(background=false){
   if(!next){if(!background)render();return;}
   next.batches||=[];
   notifyErrors(next);
-  state=next;loaded=true;
+  const firstLoad=!loaded;state=next;loaded=true;if(firstLoad)resumeQueue.wake();
   if(state.projects?.some(p=>p.e2e||p.images===false))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
   else render();
@@ -918,7 +921,7 @@ function projectsPage(){
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
    ${heroGem('ruby','alert',stalled,'stalled','nudge','stalled','Open PRs Shepherd marked stalled: the same problem keeps coming back and nothing is moving them')}
    ${heroGem('topaz','clock',waiting,'waiting on maintainer','nudge','','Open PRs waiting on a maintainer: approving CI, a rerun or a required review')}
-   ${heroGem('amethyst','sparkles',activeRuns().length,'agents running','activity','')}
+   ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','')}
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
  </section>
@@ -942,13 +945,13 @@ const lanesCache={at:0,data:null,loading:false};
 // What a lane is doing right now, from its own runs: triage first, then a launch, PR repairs, testing; idle otherwise.
 // The fifth part is the Workspace tab that shows that work.
 function laneState(l,p){
- const live=state.runs.filter(r=>r.status==='running'&&runInProject(r,p)),nums=rs=>[...new Set(rs.flatMap(r=>r.prIds?.length?r.prIds:[r.prId]).map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))].map(n=>`#${n}`).join(', ');
+ const live=state.runs.filter(r=>agentExecuting(r)&&runInProject(r,p)),nums=rs=>[...new Set(rs.flatMap(r=>r.prIds?.length?r.prIds:[r.prId]).map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))].map(n=>`#${n}`).join(', ');
  const tri=live.find(r=>r.issueTask==='discover');
  if(tri){const own=tri.issueShortlist?.issues||[],short=own.filter(i=>['ready','needs-assessment'].includes(i.status)).length,checked=own.filter(i=>!i.skipped).length,of=tri.issuePool?.candidates;
   return ['run','Triaging','sapphire',[`${checked}${of?` of ${of}`:''} checked`,`${short} shortlisted`].join(' · '),'triage'];}
  const launch=live.find(r=>['implement','assess'].includes(r.issueTask)&&!r.prIds?.length);
  if(launch)return ['run',launch.issueTask==='assess'?'Researching':'Opening a PR','sapphire',runScopeName(launch),'issues'];
- const test=live.filter(r=>r.intent==='testing'),fix=live.filter(r=>r.intent!=='testing'&&(r.prId||r.prIds?.length));
+ const test=live.filter(r=>r.intent==='testing'),fix=live.filter(r=>repairExecution(r)&&(r.prId||r.prIds?.length));
  if(fix.length)return ['run',`Repairing ${plural(fix.length,'PR')}`,'sapphire',nums(fix),'prs'];
  if(test.length)return ['run',`Testing ${plural(test.length,'PR')}`,'sapphire',nums(test),'prs'];
  const w=String(l.next?.wait||'');
@@ -962,30 +965,29 @@ function laneState(l,p){
 function swimLanes(){
  if(!lanesCache.loading&&Date.now()-lanesCache.at>30000){lanesCache.loading=true;api('/api/lanes').then(d=>{Object.assign(lanesCache,{data:d.lanes,at:Date.now(),loading:false});render();},()=>{lanesCache.loading=false;lanesCache.at=Date.now();});}
  const all=lanesCache.data;if(!all)return `<div class="swim">${emptyState('layers','Reading the lanes','One moment.')}</div>`;
- const rows=all.map(l=>({l,p:state.projects.find(p=>p.id===l.id)})).filter(x=>x.p&&(ui.showHidden||!ui.hiddenProjects.has(x.p.id))).map(x=>({...x,st:laneState(x.l,x.p)}));
+ const rows=all.map(l=>({l,p:state.projects.find(p=>p.id===l.id)})).filter(x=>x.p&&(ui.showHidden||!ui.hiddenProjects.has(x.p.id))).map(x=>({...x,st:laneState(x.l,x.p),priority:projectPriority(x.p,state)}));
  const used=x=>Math.max(x.l.open,x.l.shares?.length?x.l.repoOpen:0);
- rows.sort((a,b)=>used(b)-used(a)||b.l.open-a.l.open||a.l.name.localeCompare(b.l.name));
- const pools=new Map(rows.filter(x=>x.st[0]!=='off').map(x=>[x.l.shares?.length?x.l.repo.toLowerCase():x.l.id,x])),inUse=[...pools.values()].reduce((n,x)=>n+used(x),0),cap=[...pools.values()].reduce((n,x)=>n+x.l.cap,0),empty=rows.filter(x=>x.st[0]==='empty').length;
+ rows.sort((a,b)=>a.priority.rank-b.priority.rank||used(b)-used(a)||b.l.open-a.l.open||a.l.name.localeCompare(b.l.name));
+ const pools=new Map(rows.filter(x=>x.st[0]!=='off').map(x=>[x.l.shares?.length?x.l.repo.toLowerCase():x.l.id,x])),inUse=[...pools.values()].reduce((n,x)=>n+used(x),0),cap=[...pools.values()].reduce((n,x)=>n+x.l.cap,0);
  const ago=t=>t?relative(t):'never';
- const live=new Set(state.runs.filter(r=>r.status==='running').flatMap(r=>r.prIds?.length?r.prIds:[r.prId]));
  /* A slot is coloured by its PR as Shepherd last judged it: green ready for review, blue being repaired, red stalled with
     nothing working on it, amber blocked on someone else (workflow approval, /ok-to-test, a review), grey waiting. */
- const slotOf=(pr,sib)=>{const e=state.monitor?.prs?.[pr.id],rd=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
-  const k=isReadyNow(pr)?'rfr':live.has(pr.id)||e?.state==='working'?'fix':e?.state==='stalled'?'bad':rd?.state==='blocked'?(e?.state==='waiting'?'held':'bad'):'wait';
+ const slotOf=(pr,sib)=>{const e=shepherdView(pr),rd=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
+  const k=isRepairingPR(pr)?'fix':isReadyNow(pr)?'rfr':e.state==='stalled'?'bad':rd?.state==='blocked'?(e.state==='waiting'&&e.owner!=='ci'?'held':e.state==='waiting'||e.state==='held'?'wait':'bad'):'wait';
   const why={rfr:'ready for review',fix:'being repaired',bad:`failed${rd?.detail?`: ${rd.detail}`:''}`,held:`waits: ${e?.reason||rd?.detail||''}`,wait:'waiting'}[k];
   return `<i class="on is-${k}${sib?' sib':''}" title="${esc(`#${pr.number} ${why}`.slice(0,300))}"></i>`;};
- const lane=x=>{const {l,st,p}=x,all=used(x),sibs=l.shares?.length?state.projects.filter(q=>q.id!==p.id&&q.queueTracked!==false&&q.repo.toLowerCase()===p.repo.toLowerCase()):[];
+ const lane=x=>{const {l,st,p,priority}=x,all=used(x),sibs=l.shares?.length?state.projects.filter(q=>q.id!==p.id&&q.queueTracked!==false&&q.repo.toLowerCase()===p.repo.toLowerCase()):[];
   const mineOpen=openPRs(p),theirs=sibs.flatMap(openPRs).filter(pr=>!mineOpen.includes(pr)),shown=[...mineOpen.map(pr=>slotOf(pr,false)),...theirs.map(pr=>slotOf(pr,true))];
   const slots=[...shown,...Array.from({length:Math.max(0,all-shown.length)},()=>'<i class="on is-wait"></i>'),...Array.from({length:Math.max(0,l.cap-Math.max(all,shown.length))},()=>'<i></i>')].join('');
   const t=l.triage,tri=t?`Last triage ${ago(t.at)}${t.status==='running'?' (running)':`: ${plural(t.screened,'issue')} screened, ${t.ready} ready${t.quick?`, ${t.quick} quick`:''}${t.rescreen?' · full re-screen':''}`}`:'Never triaged';
   return `<div class="swim-row is-${st[0]}" role="button" tabindex="0" data-do="openProject" data-id="${esc(l.id)}" data-tab="${st[4]}">
-   <div class="swim-name">${projectLogo(p,'sm')}<span><strong>${esc(l.name)}</strong><small>${esc(l.lane==='own'?'Own lane':'Upstream lane')}</small></span></div>
+   <div class="swim-name">${projectLogo(p,'sm')}<div class="swim-project"><strong>${esc(l.name)}</strong><div class="swim-project-meta">${badge({home:'Core',hot:'Active',cold:'Quiet'}[priority.tier],{home:'purple',hot:'blue',cold:'muted'}[priority.tier])}<small>${esc(l.lane==='own'?'Own lane':'Upstream lane')}</small></div></div></div>
    <div class="swim-slots" title="${l.shares?.length?`${l.open} from this line, ${all-l.open} from ${l.shares.join(', ')}; one cap of ${l.cap}`:`${l.open} open of ${l.cap}`}">${slots}<b>${all} of ${l.cap} used</b>${l.shares?.length?`<small>shared with ${esc(l.shares.join(', '))}</small>`:''}</div>
    <div class="swim-state"><span class="swim-chip tone-${st[2]}">${st[0]==='run'?'<span class="live-dot"></span>':''}${esc(st[1])}</span><small>${esc(st[3]||tri)}</small></div>
    <div class="swim-why">${esc(l.next?.wait||(st[0]==='run'?'Working now.':''))}</div>
   </div>`;};
- return `<section class="swim" aria-label="Lanes">
-  <header class="swim-head"><span><strong>${inUse}</strong> of ${cap} PR slots used</span><span class="swim-key"><i class="is-rfr"></i>Ready for review<i class="is-fix"></i>Repairing<i class="is-bad"></i>Failed<i class="is-held"></i>Blocked on others<i class="is-wait"></i>Waiting</span><span><strong>${rows.filter(x=>x.st[0]==='run').length}</strong> working</span><span class="${empty?'is-empty':''}"><strong>${empty}</strong> found no ready issue</span><small>Read ${ago(new Date(lanesCache.at).toISOString())}</small></header>
+ return `<section class="swim${reducedMotion()?' is-still':''}" aria-label="Lanes">
+  <header class="swim-head"><span><strong>${inUse}</strong> of ${cap} PR slots used</span><span class="swim-key"><i class="is-rfr"></i>Ready for review<i class="is-fix"></i>Repairing<i class="is-bad"></i>Failed<i class="is-held"></i>Blocked on others<i class="is-wait"></i>Waiting</span><small>Read ${ago(new Date(lanesCache.at).toISOString())}</small></header>
   ${rows.map(lane).join('')}
  </section>`;
 }
@@ -994,7 +996,7 @@ function swimLanes(){
    now, ready for review now (repaired), or stalled short of it. Each tile notes the total now and shows its PRs. */
 const OVERNIGHT_RANGES=[['night','Overnight'],['week','1 week'],['month','1 month']];
 // Ready for review counts what is ready now: a PR that merged is Landed, and one closed, back in draft or stalled is not ready.
-const stillReady=p=>p.state==='OPEN'&&!p.isDraft&&!['stalled','held','needs-you'].includes(state.monitor?.prs?.[p.id]?.state);
+const stillReady=p=>p.state==='OPEN'&&!p.isDraft&&!['stalled','held','needs-you'].includes(shepherdView(p).state);
 const READY_LABELS=new Set(['Await required review','Await a reviewer']);
 const flowChip=(p,w)=>{const q=projectOf(p);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="${esc(p.id)}" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}${w?`\n${w(p)}`:''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></button>`;};
 // A row of tiles: [key, tone, icon, label, PRs, note, why a PR is there, extra], each showing its count and its PRs.
@@ -1014,6 +1016,8 @@ function stalledBar(stalled){
 }
 // A launch that opened the PR is still its run; other issue tasks cover only the PRs they name.
 const isRunningPR=p=>activeRuns().some(r=>(r.issueTask&&r.issueTask!=='implement'?r.prId===p.id||(r.prIds||[]).includes(p.id):runCoversPR(r,p)));
+const isRepairingPR=p=>activeRuns().some(r=>agentExecuting(r)&&repairExecution(r)&&runCoversPR(r,p));
+const shepherdView=pr=>shepherdEntry(state,pr,{project:projectOf(pr),running:isRepairingPR(pr),runs:runsForPR(pr)});
 const isReadyNow=p=>!p.isDraft&&!needsYou(p)&&READY_LABELS.has(nextAction(p).label)&&stillReady(p);
 /* Shepherd at a glance: every open PR it watches, the PRs a Shepherd-started agent took to ready for review, those of
    them that landed, and the watched PRs Shepherd marked stalled. */
@@ -1025,11 +1029,12 @@ function shepherdTiles(p){
  const by=state.runs.filter(r=>r.monitorNudge),covers=(rs,pr)=>rs.some(r=>runCoversPR(r,pr));
  const toReady=mine.filter(pr=>covers(by.filter(r=>r.goal?.end?.kind==='rfr'),pr)),landed=mine.filter(pr=>pr.state==='MERGED'&&covers(by,pr));
  const held=watched.filter(pr=>!isRunningPR(pr)&&!isReadyNow(pr)).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
- const states=openPRStates(),approval=held.filter(onMaintainer),stalled=watched.filter(pr=>states.get(pr.id)==='stalled');
+ const states=openPRStates(),approval=held.filter(pr=>states.get(pr.id)==='maintainer'),stalled=watched.filter(pr=>states.get(pr.id)==='stalled'),paused=watched.filter(pr=>states.get(pr.id)==='held');
  const asks=Object.values(state.monitor?.asks||{}).filter(a=>a.state==='waiting'&&(!p||a.repo?.toLowerCase()===p.repo?.toLowerCase()));
  return `<div class="pr-flow shepherd-flow">${flowRow([['watched','sapphire','shield','Under monitoring',watched,'',null],['ready','violet','check','Shepherded to ready for review',toReady,`${toReady.filter(pr=>pr.state==='OPEN').length} still open`,null],
   ['landed','emerald','merge','Landed',landed,'',null],['approval','topaz','clock','Waiting on maintainer approval',approval,approval.filter(approvalHeld).length?`${approval.filter(approvalHeld).length} with CI held for approval`:'',stalledWhy],
   ['stalled','ruby','alert','Stalled now',stalled,'',stalledWhy,stalledBar(stalled)],
+  ['held','muted','pause','On hold',paused,'',pr=>shepherdView(pr).reason],
   ['asks','topaz','clock','Waiting on issue assignment',null,'',null,`<div class="on-chips">${asks.map(a=>`<a class="on-chip" href="${esc(a.url)}" target="_blank" rel="noreferrer" title="${esc(`${a.repo} #${a.number}: ${a.title||''}\n${a.reason||''}`)}">${projectByRepo(a.repo)?projectLogo(projectByRepo(a.repo),'sm'):''}<span>#${a.number}</span></a>`).join('')||'<span class="muted">None</span>'}</div>`,asks.length]].filter(tile=>(tile[8]??tile[4]?.length??0)>0))}</div>`;
 }
 // Each open PR in exactly one state, the same on the dashboard and in Tokenomics' lanes.
@@ -1038,8 +1043,11 @@ const OPEN_STATES_SHOWN=[['repair','Repairing','var(--amethyst)'],['ready','Read
 function openPRStates(prs=state.prs){
  const all=prs===state.prs;
  if(all&&renderReads?.openStates)return renderReads.openStates;
- const open=prs.filter(p=>p.state==='OPEN'&&!p.watch&&projectOf(p)),shepherd=p=>state.monitor?.prs?.[p.id]?.state;
- const statuses=new Map(open.map(p=>[p.id,isRunningPR(p)||shepherd(p)==='working'?'repair':isReadyNow(p)?'ready':onMaintainer(p)?'maintainer':shepherd(p)==='stalled'?'stalled':needsYou(p)?'you':shepherd(p)==='held'?'held':'waiting']));
+ const open=prs.filter(p=>p.state==='OPEN'&&!p.watch&&projectOf(p));
+ const statuses=new Map(open.map(p=>{
+  const e=shepherdView(p),stalled=e.state==='stalled'||e.state==='held'&&Boolean(e.retryAt)&&!e.diskHold;
+  return [p.id,isRepairingPR(p)?'repair':isReadyNow(p)?'ready':stalled?'stalled':e.state==='held'?'held':onMaintainer(p)?'maintainer':needsYou(p)?'you':'waiting'];
+ }));
  if(all&&renderReads)renderReads.openStates=statuses;
  return statuses;
 }
@@ -1056,9 +1064,6 @@ function prFlow(){
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
  const touched=open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
  const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p));
- const repairHolds=open.filter(p=>!shepherdPaused(projectOf(p))).map(p=>state.monitor?.prs?.[p.id]).filter(e=>e?.state==='held');
- const retryHolds=repairHolds.filter(e=>Date.parse(e.retryAt)>Date.now()).sort((a,b)=>a.retryAt.localeCompare(b.retryAt)),diskHolds=repairHolds.filter(e=>e.diskHold);
- const repairNote=diskHolds.length?`${plural(diskHolds.length,'repair')} deferred for disk space`:state.diskPressure?.deferred?.length?'Some work is waiting for disk space':retryHolds.length?`${plural(retryHolds.length,'retry')} held · eligible ${dayLabel(retryHolds[0].retryAt)} ${clock(retryHolds[0].retryAt)}`:'';
  const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
@@ -1066,7 +1071,7 @@ function prFlow(){
  // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
  const shown=ui.showCost,hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
- const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,repairNote,null],
+ const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,'',null],
   ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],['landed','emerald','merge','Landed',landed,`${allLanded} all time`,null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
@@ -2349,12 +2354,11 @@ function issueDock(p){
   <button class="link-button dock-close" data-do="dismissIssueDock" data-id="${esc(e.id)}" aria-label="Dismiss">${icon('x')}</button>
  </div>`;
 }
-/* A stopped launch offers Resume, which continues the same agent conversation from the work it left, and Restart, which
-   starts a fresh launch on the same issues. Resume needs the conversation the stopped run recorded. */
+// Resume keeps the saved work, using a fresh agent when its old session is unavailable.
 // Live shows launches from every project, so the project comes from the run, not the page.
-const launchProject=r=>project()||state.projects.find(q=>r.projectIds?.includes(q.id))||projectByRepo(r.scope?.[0]||'');
+const launchProject=r=>state.projects.find(q=>r.projectIds?.includes(q.id))||projectByRepo(r.scope?.[0]||'')||project();
 const canResumeLaunch=r=>Boolean(r?.threadId&&r.agent)&&r.status!=='running';
-const launchRecovery=(id,resume,cls)=>`${resume?`<button type="button" class="${cls} primary" data-do="resumeLaunch" data-id="${esc(id)}" title="Continue the same agent conversation from where it stopped">${icon('play')}<span>Resume</span></button>`:''}<button type="button" class="${cls}${resume?'':' primary'}" data-do="retryLaunch" data-id="${esc(id)}" title="Start a fresh launch on the same issues">${icon('refresh')}<span>Restart</span></button>`;
+const launchRecovery=(id,resume,cls)=>`<button type="button" class="${cls} primary" data-do="resumeLaunch" data-id="${esc(id)}" ${resumeQueue.has(id)?'disabled aria-busy="true"':''} title="Continue saved work. A fresh agent starts if the previous session is unavailable.">${icon('play')}<span>${resumeQueue.has(id)?'Resume queued':'Resume'}</span></button>`;
 // Live: once the orb lands, the PR's next step that is yours rises as an action bar, as Review does at Decision.
 let liveDockKey=null;const liveDockDismissed=new Set();
 const agentOnPR=pr=>state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id));
@@ -2602,8 +2606,7 @@ function launchBoard(runs,p,{key}){
  const bulk=picked.length?`<div class="run-bulk" role="toolbar" aria-label="Selected runs"><span>${plural(picked.length,'run')} selected</span>${retry.length?`<button class="button small" data-do="retryResearch" data-ids="${esc(retry.map(r=>r.id).join(' '))}" ${retryOff}>${icon('refresh')}Retry research on ${plural(new Set(retry.flatMap(r=>r.issueUrls)).size,'issue')}</button>`:''}${drop.length?`<button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(drop.map(r=>r.id).join(' '))}">${icon('trash')}Delete ${plural(drop.length,'run')}</button>`:''}<button class="link-button" data-do="clearRetryPicks">Clear</button></div>`:'';
  const menu=(r,expanded)=>{const items=[`<button type="button" role="menuitem" data-do="toggleIssueRun" data-id="${esc(r.id)}" aria-expanded="${expanded}">${icon(expanded?'up':'down')}${expanded?'Hide report and log':'Report and log'}</button>`];
   if(canRetry(r))items.push(`<button type="button" role="menuitem" data-do="retryResearch" data-ids="${esc(r.id)}" ${retryOff}>${icon('refresh')}Retry research</button>`);
-  if(canRelaunch(r)&&canResumeLaunch(r))items.push(`<button type="button" role="menuitem" data-do="resumeLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('play')}Resume launch</button>`);
-  if(canRelaunch(r))items.push(`<button type="button" role="menuitem" data-do="retryLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('rocket')}Restart launch</button>`);
+  if(canRelaunch(r))items.push(`<button type="button" role="menuitem" data-do="resumeLaunch" data-id="${esc(r.id)}" ${retryOff}>${icon('play')}Resume launch</button>`);
   if(r.status==='running')items.push(`<button type="button" role="menuitem" class="danger" data-command-stop="${esc(r.id)}">${icon('stop')}Stop</button>`);
   if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
   if(!items.length)return '';
@@ -4015,7 +4018,7 @@ function monitorWorkspace(){
  const m=state.monitor||{prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5;
  const projectName=repo=>state.projects?.find(p=>p.repo===repo&&!p.branchOf)?.name||String(repo||'').split('/').pop();
  const p=project();
- const rows=Object.entries(m.prs||{}).map(([id,e])=>{const pr=state.prs.find(x=>x.id===id),q=pr&&projectOf(pr);return {id,...e,pr,q,ready:!['working','landed','closed'].includes(e.state)&&nudgeReady(pr)};})
+ const rows=Object.entries(m.prs||{}).map(([id,saved])=>{const pr=state.prs.find(x=>x.id===id),q=pr&&projectOf(pr),e=pr?.state==='OPEN'?shepherdView(pr):saved;return {id,...e,pr,q,ready:!['working','landed','closed'].includes(e.state)&&nudgeReady(pr)};})
   .filter(e=>e.state!=='closed'&&(!e.done||Date.now()-Date.parse(e.seenAt||0)<week)&&(!p||(e.q?e.q.id===p.id:e.repo===p.repo))).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(rows.filter(e=>e.pingDraft&&!e.done));
@@ -7515,7 +7518,7 @@ function quotaSettingsPanel(){
  const allowance=known?`${o.remainingPercent}% remaining${o.windowMinutes?` · ${o.windowMinutes>=1440?`${Math.round(o.windowMinutes/1440)} day`:`${Math.round(o.windowMinutes/60*10)/10} hour`} window`:''}`:'Remaining allowance unavailable';
  const manual=q.manual[agent]?.until&&Date.parse(q.manual[agent].until)>Date.now();
   return `<section class="panel" id="settings-quota"><header class="panel-head"><h3>Provider allowance</h3><button type="button" class="button ghost small" data-do="quotaRefresh">${icon('refresh')}Check quota</button></header>
-  <div class="quota-summary"><strong>${state.settings?.priorityRepairOnly?'Priority PR repair focus':h.active?'Priority projects only':'All eligible projects can run'}</strong><span>${esc(AGENT_NAMES[agent])} · ${esc(allowance)}</span><p>${state.settings?.priorityRepairOnly?'Only existing PR work in priority projects can run. New contributions stay paused until you turn focus off.':h.active?`Other projects are held until ${esc(new Date(h.until).toLocaleDateString())}.`:'When allowance is low, reserve it for the projects you choose below.'} Explicit project pauses stay in place.</p></div>
+  <div class="quota-summary"><strong>${state.settings?.priorityRepairOnly?repairFocusLabel(state.settings):h.active?'Priority projects only':'All eligible projects can run'}</strong><span>${esc(AGENT_NAMES[agent])} · ${esc(allowance)}</span><p>${state.settings?.priorityRepairOnly?'Existing PRs run toward Ready for review. New contributions and projects outside this focus stay paused.':h.active?`Other projects are held until ${esc(new Date(h.until).toLocaleDateString())}.`:'When allowance is low, reserve it for the projects you choose below.'} Explicit project pauses stay in place.</p></div>
   <label class="setting-row switch-setting"><span><strong>Protect priority capacity</strong><small>Automatically hold other projects when remaining allowance is low or quota is exhausted.</small></span><input type="checkbox" role="switch" data-change="quotaEnabled" ${q.enabled?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   <div class="setting-row"><span><strong>Low allowance threshold</strong><small>Use the provider’s reported allowance. Token totals and estimated spending do not determine this percentage.</small></span><label class="quota-threshold"><input class="field narrow" type="number" min="1" max="99" step="1" data-change="quotaThreshold" value="${q.threshold}" aria-label="Low allowance threshold">%</label></div>
   <label class="setting-row switch-setting"><span><strong>Manual priority-only mode</strong><small>Use this when the provider cannot report remaining allowance. Holds last until the first day of next month.</small></span><input type="checkbox" role="switch" data-change="quotaConserve" ${manual?'checked':''}><span class="switch" aria-hidden="true"></span></label>
@@ -7539,23 +7542,22 @@ function projectPriorityPanel(){
  const row=p=>{
   const rank=projectPriority(p,state),saved=placements[p.repo.toLowerCase()],move=moves[p.repo.toLowerCase()],moving=move&&!['completed','cancelled'].includes(move.phase),out=saved?.location==='external';
   const override=state.settings.projectPriorities?.[p.id],current=rank.tier==='home'?'home':override==='active'?'hot':override||'auto';
-  const options=[['auto','Automatic'],['home','Home'],['hot','Hot'],['cold','Cold']];
+  const options=[['auto','Automatic'],['home','Core'],['hot','Active'],['cold','Quiet']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
   const automatic=external.configured&&external.autoCold!==false&&rank.tier==='cold';
-  const phase={copying:'Moving to drive',verifying:'Verifying move',prepared:'Verifying move',switched:'Verifying move',verified:'Freeing internal space'}[move?.phase]||'Moving';
-  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${move?.error?`<small class="error-text">${esc(move.error)}</small>`:''}</span><span>${badge({home:'Home',hot:'Hot',cold:'Cold'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?phase:out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}</span></li>`;
+  const moveStatus=storageMoveStatus(move);
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?moveStatus.label:out?(external.connected?'External drive':'Drive disconnected'):automatic?(external.connected?'Moves automatically':'Waiting for drive'):'Internal disk'}</span></li>`;
  };
  const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
  const chart=(label,free,total)=>`<div class="storage-volume"><span><strong>${esc(label)}</strong><small>${storageSize(free)} free</small></span>${breakdownStrip({rows:[{label:'Used',value:Math.max(0,total-free),color:'var(--sapphire)'},{label:'Free',value:free,color:'var(--line)'}],format:storageSize})}</div>`;
- return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?'Home PR recovery':'Ranked scheduling','purple')}</header>
- <label class="setting-row switch-setting"><span><strong>Focus on home PR repairs</strong><small>Only existing PRs in Home projects run. New contributions and other projects wait until you turn this off.</small></span><input type="checkbox" role="switch" data-change="priorityRepairOnly" ${state.settings.priorityRepairOnly?'checked':''}><span class="switch" aria-hidden="true"></span></label>
- <div class="setting-row project-activity-setting"><label for="project-activity-days"><strong>Hot activity window</strong><small>A maintainer reply, review or merge within this window makes a project Hot. Everything else is Cold.</small></label><div class="project-activity-range"><input id="project-activity-days" type="range" min="${PROJECT_ACTIVITY_DAYS.min}" max="${PROJECT_ACTIVITY_DAYS.max}" step="1" value="${days}" aria-valuetext="${days} days" data-change="projectActivityDays"><output for="project-activity-days" id="project-activity-value">${days} days</output></div></div>
- <details class="priority-details" data-key="priority-help" ${isOpen('priority-help')?'open':''}><summary>How automatic priority works</summary><p>Home always comes first, then Hot, then Cold. The activity window defaults to 7 days. Bots and your own replies do not count. Idle Cold projects move to the external drive automatically. Pauses and contribution limits still apply.</p></details>
- ${[['home','Home'],['hot','Hot'],['cold','Cold']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
+ return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?repairFocusLabel(state.settings):'Ranked scheduling','purple')}</header>
+ <div class="setting-row"><span><strong>Repair focus</strong><small>Repair existing PRs. Core projects first.</small></span>${themedPick({id:'repair-focus',label:'Repair focus',change:'repairFocus',value:state.settings.priorityRepairOnly?(state.settings.priorityRepairScope==='hot'?'hot':'home'):'off',options:[{value:'hot',label:'Core + Active'},{value:'home',label:'Core only'},{value:'off',label:'All eligible work'}]})}</div>
+ <div class="setting-row project-activity-setting"><label for="project-activity-days"><strong>Activity window</strong><small>Recent maintainer activity keeps a project Active.</small></label><div class="project-activity-range"><input id="project-activity-days" type="range" min="${PROJECT_ACTIVITY_DAYS.min}" max="${PROJECT_ACTIVITY_DAYS.max}" step="1" value="${days}" aria-valuetext="${days} days" data-change="projectActivityDays"><output for="project-activity-days" id="project-activity-value">${days} days</output></div></div>
+ ${[['home','Core'],['hot','Active'],['cold','Quiet']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
  <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
- ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for cold projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
- ${external.configured?`<label class="setting-row switch-setting"><span><strong>Move cold projects automatically</strong><small>Idle cold projects move to this drive. Busy projects wait. Home stays internal.</small></span><input type="checkbox" role="switch" data-change="autoCold" ${external.autoCold!==false?'checked':''}><span class="switch" aria-hidden="true"></span></label>`:''}
- <p class="hint pad settings-foot">Verified moves free internal space automatically. Home stays internal. Existing backups stay untouched.</p></section>`;
+ ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for quiet projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
+ ${external.configured?`<label class="setting-row switch-setting"><span><strong>Move quiet projects automatically</strong><small>Quiet projects move here when idle. Core stays internal.</small></span><input type="checkbox" role="switch" data-change="autoCold" ${external.autoCold!==false?'checked':''}><span class="switch" aria-hidden="true"></span></label>`:''}
+ <p class="hint pad settings-foot">Verified moves free internal space automatically. Existing backups stay untouched.</p></section>`;
 }
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
@@ -7722,6 +7724,25 @@ async function startCommand(data,success){
  await load();
  return run;
 }
+let resumeStorage;try{resumeStorage=sessionStorage;}catch{}
+const resumeQueue=createResumeQueue({
+ storage:resumeStorage,ready:()=>loaded,
+ send:data=>api('/api/commands',data),
+ checkReload:async()=>{
+  const response=await fetch('/api/dev/busy',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+  if(response.status===404)return false;
+  if(!response.ok)throw new Error('Service unavailable.');
+  const status=await response.json();return status.reloading??status.busy;
+ },
+ onChange:()=>{render();if(modal.open&&modalRender)refreshModal();},
+ onQueued:()=>toast('Resume queued. It will start automatically after the update.'),
+ onError:error=>toast(error.message,'error'),
+ onStarted:async(run,request)=>{
+  if(!state.runs.some(r=>r.id===run.id))state.runs.unshift(run);
+  launchNews.delete(request.resumeRunId);expandedIssueRuns.add(run.id);
+  toast('Resuming saved work.');await load();
+ },
+});
 function setTheme(mode){
  const root=document.documentElement;
  root.dataset.themeMode=mode;root.dataset.theme=mode==='auto'?window.warpspeedTheme?.byClock()||'light':mode;localStorage.setItem('warpspeed-theme',mode);
@@ -7852,14 +7873,9 @@ const actions={
  clearLaunchTicks:()=>{launchTicks.delete(project()?.id);render();},
  resumeLaunch:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=run&&launchProject(run);if(!p||!run.issueUrls?.length)return;
-  t.disabled=true;
-  try{const next=await startCommand({command:'launch',target:p.id,resumeRunId:run.id,resumeConversation:true},`Resuming the launch for ${run.issueUrls.map(u=>'#'+u.split('/').pop()).join(', ')} where it stopped.`);launchNews.delete(run.id);expandedIssueRuns.add(next.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
+  await resumeQueue.enqueue({target:p.id,resumeRunId:run.id});
  },
- retryLaunch:async t=>{
-  const run=state.runs.find(r=>r.id===t.dataset.id),p=run&&launchProject(run);if(!p||!run?.issueUrls?.length)return;
-  t.disabled=true;
-  try{const next=await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:run.issueUrls,publish:Boolean(run.permissions?.publish),...(run.planRunId?{planRunId:run.planRunId}:{})},`Launching ${run.issueUrls.map(u=>'#'+u.split('/').pop()).join(', ')} again.`);launchNews.delete(run.id);expandedIssueRuns.add(next.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
- },
+ retryLaunch:t=>actions.resumeLaunch(t),
  retryResearch:async t=>{
   const p=project(),ids=t.dataset.ids.split(' '),urls=[...new Set(state.runs.filter(r=>ids.includes(r.id)).flatMap(r=>r.issueUrls||[]))];if(!p||!urls.length)return;
   t.disabled=true;
@@ -8330,7 +8346,7 @@ const changes={
  quotaEnabled:t=>saveQuotaProtection({enabled:t.checked}),
  quotaThreshold:t=>saveQuotaProtection({threshold:Number(t.value)}),
  quotaConserve:t=>saveQuotaProtection({conserve:t.checked}),
- priorityRepairOnly:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.checked});render();toast(t.checked?'Priority PR repair focus is on.':'Priority PR repair focus is off.');}catch(e){toast(e.message,'error');render();}},
+ repairFocus:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.value!=='off',priorityRepairScope:t.value==='hot'?'hot':'home'});render();toast(t.value==='off'?'All eligible work can run.':`${repairFocusLabel(state.settings)} enabled.`);}catch(e){toast(e.message,'error');render();}},
  quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  agentModel:t=>saveAgent({model:t.value}),
@@ -8358,6 +8374,7 @@ document.addEventListener('input',e=>{
  if(key!=='onboardingRepository')render();
 });
 document.addEventListener('keydown',e=>{
+ if(['Enter',' '].includes(e.key)&&e.target.matches?.('.swim-row')){e.preventDefault();e.target.click();return;}
  const pick=ui.projectMenu&&e.target.closest?.('.project-pick');
  if(pick){
   const items=[...pick.querySelectorAll('.pick-option')],i=items.indexOf(document.activeElement);
@@ -8495,7 +8512,7 @@ const stream=new EventSource('/api/events');
 let rebootTimer;
 const rebootShow=()=>{if(document.getElementById('reboot-overlay'))return;document.body.insertAdjacentHTML('beforeend',`<div id="reboot-overlay" class="reboot-overlay" role="alertdialog" aria-modal="true" aria-labelledby="reboot-title"><div class="reboot-card"><span class="spinner" aria-hidden="true"></span><h2 id="reboot-title">Restarting Warp Speed</h2><p>The server is rebooting. This closes by itself when it is back.</p></div></div>`);};
 stream.addEventListener('error',()=>{clearTimeout(rebootTimer);rebootTimer=setTimeout(()=>{if(stream.readyState!==EventSource.OPEN)rebootShow();},700);});
-stream.addEventListener('open',()=>{clearTimeout(rebootTimer);const o=document.getElementById('reboot-overlay');if(o){o.remove();load(true);}});
+stream.addEventListener('open',()=>{clearTimeout(rebootTimer);resumeQueue.wake();const o=document.getElementById('reboot-overlay');if(o){o.remove();load(true);}});
 // Dev-mode live reload. Events are queued until the lazily loaded module is ready; they are never sent outside dev mode.
 let devHandler=null;const devQueue=[],onDev=e=>devHandler?devHandler(e):devQueue.push(e);
 stream.addEventListener('dev-hello',onDev);stream.addEventListener('dev-reload',onDev);

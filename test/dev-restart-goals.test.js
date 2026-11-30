@@ -7,8 +7,8 @@ test('active Goal turns protect publication from dev reload while GitHub waits r
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const busy=/function devBusy\(\) \{[^\n]*/.exec(server)[0];
  const run={id:'goal',action:'goal',permissions:{publish:true},goal:{state:'running'}};
- const read=new Function('processes','store','goalWaiting','storageMoving','autoStorageBusy','finishedCleaning','cleaningProjects','activeBatch','prQueueDrain',busy+'\nreturn devBusy;')(
-  new Map([['goal',{}]]),{state:{runs:[run]}},r=>r.goal.state==='waiting',false,false,false,new Set(),null,null);
+ const read=new Function('processes','store','goalWaiting','storageMoving','autoStorageBusy','finishedCleaning','cleaningProjects','activeBatch','prQueueDrain','devReload',busy+'\nreturn devBusy;')(
+  new Map([['goal',{}]]),{state:{runs:[run]}},r=>r.goal.state==='waiting',false,false,false,new Set(),null,null,{pending:()=>false});
  assert.equal(read().busy,true,'an active agent may own an in-flight guarded push');assert.equal(read().runs,1);
  run.goal.state='waiting';assert.equal(read().busy,false,'waiting on hosted checks holds no active agent turn');
  const shutdown=/function shutdown\(\) \{[\s\S]*?\n\}\n/.exec(server)[0];

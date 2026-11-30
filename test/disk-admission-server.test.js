@@ -32,19 +32,24 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
  const project={id:'example--repo',name:'Fixture',repo:'example/repo',provider:'github'};
  const pr={id:'p',repo:project.repo,number:7,url:'https://github.com/example/repo/pull/7',state:'OPEN',author:{login:'fixture'},headRefOid:'abc123',baseRefName:'main',body:'Fixture',statusCheckRollup:[]};
  const other={id:'other--repo',repo:'other/repo',name:'Other',provider:'github'};
- await writeFile(join(data,'state.json'),JSON.stringify({projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/WarpSpeed',id:'fixture'},projectStorage:{[other.repo]:{location:'external'}}}}));
+ const saved={id:'saved-launch',issueTask:'implement',action:'launch',scope:[other.repo],issueUrls:['https://github.com/other/repo/issues/694'],status:'stopped',permissions:{publish:false,merge:false},output:''};
+ const savedHere={...saved,id:'saved-here',scope:[project.repo],issueUrls:['https://github.com/example/repo/issues/694']};
+ await writeFile(join(data,'state.json'),JSON.stringify({projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[saved,savedHere],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/WarpSpeed',id:'fixture'},projectStorage:{[other.repo]:{location:'external'}}}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,PATH:bin+':'+process.env.PATH,DISK_FIXTURE:free,CALL_LOG:calls},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  try{
   for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await new Promise(r=>setTimeout(r,20));
   assert.match(output,/Warp Speed is ready/);
-  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json()};};
+  const request=async(path,body,headers={})=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json()};};
   for(const [path,body] of [['/api/commands',{command:'goal',target:project.id,prIds:['p']}],['/api/prs/p/run',{action:'review'}]]){
    const r=await request(path,body);assert.equal(r.status,507,JSON.stringify(r.data));assert.equal(r.data.deferred,true);assert.match(r.data.error,/disk space/i);
   }
-  const blocked=(await request('/api/state')).data;assert.equal(blocked.runs.length,0);assert.equal(blocked.diskPressure.blocked,true);
+  const blocked=(await request('/api/state')).data;assert.equal(blocked.runs.filter(r=>r.status==='running').length,0);assert.equal(blocked.diskPressure.blocked,true);
   assert.equal((await request('/api/settings',{priorityRepairOnly:'yes'})).status,400);
+  for(const scope of ['all',true,null])assert.equal((await request('/api/settings',{priorityRepairScope:scope})).status,400);
+  const invalidScope=await request('/api/settings',{priorityRepairOnly:true,priorityRepairScope:'invalid'});
+  assert.equal(invalidScope.status,400);assert.equal((await request('/api/state')).data.settings.priorityRepairOnly,undefined,'invalid scope cannot partially enable focus');
   for(const n of [0,31,7.5,'7'])assert.equal((await request('/api/settings',{projectActivityDays:n})).status,400);
   assert.equal((await request('/api/settings',{projectActivityDays:7})).data.projectActivityDays,7);
   const focused=await request('/api/settings',{priorityRepairOnly:true,quotaProtection:{priorityProjects:[project.id]}});
@@ -56,6 +61,21 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
    ['/api/commands',{command:'goal',target:other.id,prIds:['other']}],
    ['/api/prs/other/run',{action:'review'}]
   ]){const r=await request(path,body);assert.equal(r.status,409,JSON.stringify(r.data));assert.match(r.data.error,/Priority PR repair focus/);}
+  const expanded=await request('/api/settings',{priorityRepairScope:'hot',projectPriority:{id:other.id,tier:'hot'}});
+  assert.equal(expanded.data.priorityRepairOnly,true);assert.equal(expanded.data.priorityRepairScope,'hot');
+  assert.deepEqual(expanded.data.quotaProtection.priorityProjects,[project.id],'Hot is not promoted to Home');
+  const hot=await request('/api/commands',{command:'goal',target:other.id,prIds:['other']});
+  assert.equal(hot.status,409);assert.match(hot.data.error,/External project storage is unavailable/,'Hot goal passes focus and reaches the next real admission gate');
+  const hotNew=await request('/api/commands',{command:'launch',target:other.id});
+  assert.equal(hotNew.status,409);assert.match(hotNew.data.error,/Priority PR repair focus/);
+  const forgedContinuation=await request('/api/commands',{command:'launch',target:other.id,continuation:true});
+  assert.equal(forgedContinuation.status,409);assert.match(forgedContinuation.data.error,/Priority PR repair focus/,'only a validated saved run can continue');
+  const resume={command:'launch',target:other.id,resumeRunId:saved.id,resumeConversation:true};
+  const manualResume=await request('/api/commands',resume,{'sec-fetch-site':'same-origin'});
+  assert.equal(manualResume.status,409);assert.match(manualResume.data.error,/External project storage is unavailable/,'manual Resume of an Active project passes focus and reaches the real storage gate');
+  await request('/api/settings',{projectPriority:{id:other.id,tier:'cold'}});
+  assert.match((await request('/api/commands',{command:'goal',target:other.id,prIds:['other']})).data.error,/Priority PR repair focus/);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/project-home.js`)).status,200,'browser dependency is served');
   await request('/api/settings',{priorityRepairOnly:false});
   const offline=await request('/api/commands',{command:'goal',target:other.id,prIds:['other']});
   assert.equal(offline.status,409);assert.match(offline.data.error,/External project storage is unavailable/);
@@ -81,6 +101,15 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   assert.equal(repair.status,202,JSON.stringify(repair.data));
   const recovering=(await request('/api/state')).data;
   assert.equal(recovering.diskPressure.reservedBytes,12*2**30,'the existing PR repair fits while preserving the 20 GiB reserve');
+  await writeFile(free,String(200*2**30));
+  const keyed={command:'launch',target:project.id,resumeRunId:savedHere.id,resumeConversation:true,resumeRequestId:'10bed183-1840-43d2-9ea5-222222222222'};
+  const duplicates=await Promise.all([request('/api/commands',keyed),request('/api/commands',keyed)]);
+  assert.deepEqual(duplicates.map(r=>r.status),[202,202],JSON.stringify(duplicates));
+  assert.equal(duplicates[0].data.id,duplicates[1].data.id,'concurrent HTTP retries start one run');
+  const resumed=(await request('/api/state')).data.runs.filter(r=>r.resumeRequestId===keyed.resumeRequestId);
+  assert.equal(resumed.length,1);assert.equal(resumed[0].permissions.publish,false,'Resume preserves the original publication choice');
+  const retried=await request('/api/commands',keyed);
+  assert.equal(retried.status,202);assert.equal(retried.data.id,resumed[0].id,'accepted request identity is stored on the run');
  }finally{
   const ended=once(child,'close');child.kill('SIGTERM');await ended;await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
  }

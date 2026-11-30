@@ -171,3 +171,36 @@ test('drive identity distinguishes a disconnected or replaced volume and keeps b
   assert.equal(await readFile(join(volume,'backup'),'utf8'),'kept');
  }finally{await rm(volume,{recursive:true,force:true});}
 });
+
+test('unreadable test fixtures move with their bytes and original permissions intact',async()=>{
+ const f=await fixture(),locked=join(f.tree,'cache','locked.md'),outside=join(f.dir,'outside');
+ try{
+  await writeFile(locked,'fixture contents');await chmod(locked,0);
+  await writeFile(outside,'outside contents');await chmod(outside,0);
+  await symlink(outside,join(f.tree,'cache','outside-link'));
+  const move=await moveProjectStorage({...f.options,location:'external'});
+  assert.equal(move.phase,'completed');
+  assert.equal((await stat(locked)).mode&0o777,0,'the moved fixture remains deliberately unreadable');
+  assert.equal((await stat(outside)).mode&0o777,0,'permission recovery never follows a symlink');
+  await chmod(locked,0o600);assert.equal(await readFile(locked,'utf8'),'fixture contents');
+ }finally{await chmod(outside,0o600).catch(()=>{});await rm(f.dir,{recursive:true,force:true});}
+});
+
+test('permission recovery restores source permissions after interruption and resumes from its journal',async()=>{
+ const f=await fixture(),folder=join(f.tree,'cache','locked'),file=join(folder,'saved');let receipt,cut=false;
+ try{
+  await mkdir(folder);await writeFile(file,'keep me');await chmod(file,0);await chmod(folder,0o100);
+  await assert.rejects(moveProjectStorage({...f.options,location:'external',checkpoint:async move=>{
+   receipt=structuredClone(move);if(move.phase==='verifying'&&!cut){cut=true;throw Error('verification interrupted');}
+  }}),/verification interrupted/);
+  assert.equal((await stat(folder)).mode&0o777,0o100);
+  assert.equal((await stat(file)).mode&0o777,0);
+  await recoverStorageMove(receipt,{exec});
+  assert.equal(receipt.phase,'completed');assert.equal((await stat(folder)).mode&0o777,0o100);
+  assert.equal((await stat(file)).mode&0o777,0);
+  await chmod(folder,0o700);await chmod(file,0o600);assert.equal(await readFile(file,'utf8'),'keep me');
+ }finally{
+  for(const root of [f.home,f.destination,receipt?.stage,receipt?.retired].filter(Boolean))await chmod(join(root,'pr-7/cache/locked'),0o700).catch(()=>{});
+  await rm(f.dir,{recursive:true,force:true});
+ }
+});

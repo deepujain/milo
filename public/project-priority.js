@@ -1,4 +1,4 @@
-import {quotaPriority} from './quota-policy.js';
+import {quotaPriority} from './project-home.js';
 import {inProject} from './project-lines.js';
 
 const DAY=864e5;
@@ -29,7 +29,7 @@ export function projectPriority(project,state={},now=Date.now()){
  const known=!project.incomplete&&(project.historyFull===true&&!project.historyIncomplete||open.length>0&&at(project.observedAt)>=now-2*DAY&&open.every(p=>!p.error&&Array.isArray(p.reviews)&&Array.isArray(p.comments)));
  const override=state.settings?.projectPriorities?.[project.id];
  let tier='cold',reason=`No maintainer activity in ${days} days`,source='observed';
- if(quotaPriority(project,state.settings)){tier='home';reason='Home project';source='home';}
+ if(quotaPriority(project,state.settings)){tier='home';reason='Core project';source='home';}
  else if(['hot','active','cold'].includes(override)){tier=override==='active'?'hot':override;reason='Your choice';source='manual';}
  else if(merged.length||lastResponse>cutoff){tier='hot';reason=merged.length?`${merged.length} merged in ${days} days`:'Recent maintainer response';}
  return {tier,rank:{home:0,hot:1,cold:2}[tier],reason,source,known,merged:merged.length,lastResponse:lastResponse||null,lastMerge:lastMerge||null,reviewDays,open:open.length};

@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process';
 import net from 'node:net';
 import http from 'node:http';
 import {checkReloadBusy,createSupervisor,serverFile} from '../scripts/dev.js';
-import {ignoredPath,watchPublic,reloadEvent,busyCount,createReloadHold} from '../lib/dev.js';
+import {ignoredPath,watchPublic,reloadEvent,busyCount,createReloadHold,PORT_IN_USE_EXIT} from '../lib/dev.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=1000)=>{for(const end=Date.now()+ms;Date.now()<end;await sleep(5))if(fn())return true;return false;};
 
@@ -141,6 +141,17 @@ test('manual stop cancels a queued crash recovery',async()=>{
  s.start();spawned[0].emit('exit',null,'SIGABRT');await s.stop();await sleep(70);assert.equal(spawned.length,1);
 });
 
+test('a port conflict permanently stops this supervisor without recovery or signals',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];let checks=0,conflicts=0;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>{checks++;return {busy:false};},onPortConflict:()=>conflicts++,log:m=>logs.push(m),...opts,crashDelayMs:5});
+ try{
+  s.start();s.change('server.js');spawned[0].emit('exit',PORT_IN_USE_EXIT,null);
+  s.change('lib/store.js');await sleep(60);
+  assert.equal(spawned.length,1);assert.equal(checks,0);assert.equal(conflicts,1);
+  assert.deepEqual(spawned[0].signals,[]);assert.equal(logs.length,1);assert.doesNotMatch(logs[0],/Recovering/);
+ }finally{await s.stop();}
+});
+
 test('a real SIGKILL restarts the child without a source change',async()=>{
  const children=[];
  const s=createSupervisor({spawnServer:()=>{
@@ -201,11 +212,13 @@ test('reload requests drain the dev server without turning its busy status read 
  try{
   assert.equal((await fetch(base+'/api/dev/busy')).status,200);
   assert.equal((await post('/api/commands')).status,400,'the invalid command reaches ordinary validation after a status read');
-  assert.deepEqual(await checkReloadBusy(s.port),{busy:false,runs:0,batch:null});
+  assert.deepEqual(await checkReloadBusy(s.port),{busy:false,runs:0,reloading:false,batch:null});
+  assert.equal((await (await fetch(base+'/api/dev/busy')).json()).reloading,true);
   for(const path of ['/api/commands','/api/project-runs','/api/top-up']){
    const response=await post(path);
    assert.equal(response.status,503);
-   assert.match((await response.json()).error,/active runs to finish before reloading/);
+   const error=await response.json();assert.equal(error.reloading,true);
+   assert.match(error.error,/active runs to finish before reloading/);
   }
   assert.equal((await fetch(base+'/api/state')).status,200);
   s.child.kill('SIGUSR2');
@@ -231,7 +244,7 @@ test('dev mode exposes the busy endpoint and a boot id on the event stream',asyn
  const s=await startServer({WARPSPEED_DEV:'1'});
  try{
   const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{busy:false,runs:0,batch:null});
+  assert.deepEqual(await r.json(),{busy:false,runs:0,reloading:false,batch:null});
   const foreign=await new Promise((ok,fail)=>http.get({host:'127.0.0.1',port:s.port,path:'/api/dev/busy',headers:{Host:'evil.test'}},res=>{res.resume();ok(res.statusCode);}).on('error',fail));
   assert.equal(foreign,403,'the dev endpoint keeps the loopback host check');
   assert.match(await s.firstEvents(),/event: dev-hello\ndata: \{"boot":"[\w-]+"\}/);

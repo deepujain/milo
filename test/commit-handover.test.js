@@ -167,7 +167,7 @@ test('the issue summary keeps its first two sentences and drops links, commands 
 
 test('the server rechecks the message and hands it to git exactly as written',()=>{
  assert.match(server,/const problems=commitMessageProblems\(commitMessage\);if\(problems\.length\)throw new Error\(problems\.join\(' '\)\);/);
- assert.match(server,/publish:commitMessage\?data\.publish===true:true/,'committing alone never publishes');
+ assert.match(server,/publish:commitMessage\?data\.publish===true:Boolean\(previous\.permissions\?\.publish\)/,'committing alone never publishes; Resume keeps its original publication permission');
  assert.match(server,/issueUrls:handover\?\[handover\.issueUrl\]:previous\.issueUrls/,'a commit run works on its one issue');
  assert.match(server,/if\(busy\)throw busyError\(`Warp Speed is committing/,'one commit at a time per launch');
  assert.match(server,/resumeLaunchPrompt\(resumed,run\.issueUrls\)/);

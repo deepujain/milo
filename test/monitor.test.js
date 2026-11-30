@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks} from '../lib/monitor.js';
+import {agentStateKey} from '../public/pr-status.js';
+import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,correctedNudgeOutcome} from '../lib/monitor.js';
 import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
@@ -127,8 +128,8 @@ test('a nudge is a win only when its Goal moved the PR: landed, ready for review
   assert.equal(nudgeOutcome({nudge,run:{...done,status:'running'},pr:before}),null,'graded once its Goal finished');
   assert.deepEqual(nudgeOutcome({nudge,run:done,pr:before}),{win:false,rfr:false,text:'Its Goal kept hitting the same problem; nothing on the PR moved.'});
   const after=pr({headRefOid:'b'.repeat(40),statusCheckRollup:[ok('unit')]});
-  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:after}),{win:true,rfr:true,text:'Reached ready for review, cleared its conflict, fixed unit, pushed bbbbbbb.'});
-  assert.match(nudgeOutcome({nudge,run:goal({kind:'rfr'}),pr:after}).text,/^Reached ready for review/);
+  assert.deepEqual(nudgeOutcome({nudge,run:done,pr:after}),{win:true,rfr:false,text:'Cleared its conflict, fixed unit, pushed bbbbbbb.'});
+  assert.match(nudgeOutcome({nudge,run:goal({kind:'rfr',head:after.headRefOid}),pr:after}).text,/^Reached ready for review/);
   assert.deepEqual(nudgeOutcome({nudge,run:null,pr:pr({state:'MERGED'})}),{win:true,rfr:true,text:'Landed.'});
 });
 
@@ -215,15 +216,42 @@ test('Shepherd has full authority: it hands nobody a decision, owns maintainer s
   assert.match(monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'x'},role:'maintain'}),/maintainer \(maintain access\)/);
 });
 
-test('a nudge succeeds when its PR reaches ready for review with every check passed', ()=>{
+test('a nudge records RFR only for qualified current-head readiness, never green checks alone', ()=>{
   const done={status:'completed',finishedAt:new Date(0).toISOString(),goal:{end:{kind:'blocked'}}};
   const was={facts:{head:'a',failed:['lint'],conflict:false,draft:true}};
-  const green={state:'OPEN',isDraft:false,headRefOid:'b',statusCheckRollup:[{name:'lint',status:'COMPLETED',conclusion:'SUCCESS'}]};
-  assert.equal(nudgeOutcome({nudge:was,run:done,pr:green}).rfr,true);
+  const green={state:'OPEN',isDraft:false,headRefOid:'b',mergeable:'MERGEABLE',statusCheckRollup:[{name:'lint',status:'COMPLETED',conclusion:'SUCCESS'}]};
+  assert.equal(nudgeOutcome({nudge:was,run:done,pr:green}).rfr,false,'completed validation blockers are not RFR');
+  const ready={...done,goal:{end:{kind:'rfr',head:'b'}}};
+  assert.equal(nudgeOutcome({nudge:was,run:ready,pr:green}).rfr,true);
+  assert.equal(nudgeOutcome({nudge:was,run:ready,pr:{...green,mergeable:'UNKNOWN'}}).rfr,false,'GitHub recomputation is not conflict clearance');
+  assert.equal(nudgeOutcome({nudge:was,run:ready,pr:{...green,parkedRuns:{head:'b',approval:[{}]}}}).rfr,false,'unstarted approval-gated CI is not passing');
+  assert.equal(nudgeOutcome({nudge:was,run:ready,pr:{...green,headRefOid:'different'}}).rfr,false,'another head cannot inherit RFR');
   assert.equal(nudgeOutcome({nudge:was,run:done,pr:{...green,isDraft:true}}).rfr,false);
   const running={...green,statusCheckRollup:[{name:'lint',status:'IN_PROGRESS'}]};
   assert.equal(nudgeOutcome({nudge:was,run:{...done,finishedAt:new Date().toISOString()},pr:running}),null);
   assert.equal(nudgeOutcome({nudge:was,run:done,pr:{state:'MERGED'}}).rfr,true);
+});
+
+test('legacy inferred RFR is corrected on an unchanged blocked head, preserving real history',()=>{
+ const p=pr({mergeable:'UNKNOWN'}),run=goal({kind:'blocked',reason:'Proof ref cannot be published'});
+ const nudge={facts:{...nudgeFacts(p),conflict:true},outcome:{win:true,rfr:true,text:'Reached ready for review, cleared its conflict.'}};
+ const fixed=correctedNudgeOutcome({nudge,run,pr:p});
+ assert.equal(fixed.rfr,false);assert.equal(fixed.win,false);assert.doesNotMatch(fixed.text,/cleared its conflict/);
+ assert.equal(nudge.outcome.rfr,true,'caller owns persistence');
+ assert.equal(correctedNudgeOutcome({nudge,run:goal({kind:'rfr'}),pr:p}),null,'certified historical readiness is retained');
+ assert.equal(correctedNudgeOutcome({nudge,run,pr:{...p,headRefOid:'new'}}),null,'a later head cannot rewrite this run history');
+ assert.equal(correctedNudgeOutcome({nudge:{...nudge,outcome:{...nudge.outcome,verifiedHead:p.headRefOid}},run,pr:p}),null);
+});
+
+test('fresh exact-head qualification can establish RFR after a previously blocked Goal',()=>{
+ const run=goal({kind:'blocked',reason:'Native proof is pending'}),p=pr(),nudge={facts:nudgeFacts(p)};
+ const qualified={...p,readiness:{head:p.headRefOid,key:agentStateKey(p),state:'handoff',at:'2026-11-14T11:05:00Z'}};
+ assert.deepEqual(nudgeOutcome({nudge,run,pr:qualified}),{win:true,rfr:true,text:'Reached ready for review.'});
+ for(const patch of [{at:'2026-11-14T10:55:00Z'},{head:'old'},{state:'blocked'}]){
+  const stale={...qualified,readiness:{...qualified.readiness,...patch}};
+  assert.equal(nudgeOutcome({nudge,run,pr:stale}).rfr,false,JSON.stringify(patch));
+ }
+ assert.equal(nudgeOutcome({nudge,run:goal({kind:'rfr'}),pr:{...qualified,readiness:{...qualified.readiness,state:'blocked'}}}).rfr,false,'a current qualification blocker overrides an earlier Goal result');
 });
 
 test('after two quiet days ready for review, Shepherd asks reviewers politely, twice at most; a human review starts over', ()=>{
@@ -372,7 +400,7 @@ test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox th
 test('a project paused on the Shepherd page is skipped by every Shepherd read until it is resumed',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(server,/if\(data\.pause\)\{[\s\S]*?if\(data\.paused===false\)s\.delete\(q\.id\);else s\.add\(q\.id\);m\.pausedProjects=\[\.\.\.s\];/);
- assert.match(server,/function projectAutomationHeld\(project\)\{return \(store\.state\.monitor\?\.pausedProjects\|\|\[\]\)\.includes\(project\.id\)/);
+ assert.match(server,/function projectAutomationHeld\(project\)\{return Boolean\(projectAutomationHold\(store\.state,project,selectedAgent\(store\.state\.settings\)\)\);\}/);
  assert.match(server,/held=pr=>projectAutomationHeld\(prProject\(pr\)\|\|\{repo:pr\.repo\}\);\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
  assert.match(app,/projectSelect\('nudge-project'\)\+shepherdPause\(\)/,'the pause sits beside the project picker');
  assert.match(app,/await api\('\/api\/monitor',\{pause:t\.dataset\.id,paused:want\}\);await load\(\);\n   if\(shepherdPaused\(q\)!==want\)toast\('The local server is older than this page/,'a server that ignores the pause says so instead of looking like it worked');

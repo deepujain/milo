@@ -152,7 +152,8 @@ test('a launch that judged its issue blocked says Blocked with the reason, and o
  assert.match(app,/return i\?\.status==='blocked'\?\{label:'Blocked',tone:'amber',note:why,cat:'blocked'\}/);
  assert.match(app,/why=i\?\.status==='blocked'\?blockedWhy\(i,p\.repo\)\.why:''/);
  assert.match(app,/const canRelaunch=r=>[^\n]*\(\['failed','stopped','interrupted'\]\.includes\(r\.status\)\|\|launchBlocked\(r\)&&launchNews\.get\(r\.id\)\?\.data\?\.comments>0\)/);
- assert.match(app,/data-do="retryLaunch"/);
+ assert.match(app,/data-do="resumeLaunch"/);
+ assert.doesNotMatch(app,/data-do="retryLaunch"/,'saved work has a single Resume action');
  assert.match(server,/url\.pathname==='\/api\/issues\/since'[^]*?!c\.bot&&c\.login\.toLowerCase\(\)!==me/);
 });
 
