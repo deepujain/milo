@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pendingNotes,steerBlock,addNote,takeNotes,steerResume,NOTE_MAX,NOTES_WAITING} from '../lib/steer.js';
+import {pendingNotes,steerBlock,addNote,takeNotes,steerResume,NOTE_MAX,NOTES_WAITING,GOAL_RESTART_NOTE,resumedDirection,recoverRestartDirection} from '../lib/steer.js';
 
 test('a note goes only to a live run that can resume its conversation',()=>{
  const run={status:'running',kind:'command',permissions:{publish:true}};
@@ -97,4 +97,25 @@ test('the note box sits under the live log of a run that can take one',()=>{
  assert.match(box,/<li class="steer-you is-queued"[^>]*><p>Then docs<\/p>/);assert.match(box,/<li class="steer-you is-cutting"[^>]*><p>Rebase<\/p>/);
  assert.match(app,/<\/div>\$\{steerBox\(run\)\}<\/section>`;/);
  assert.match(app,/if\(e\.target\.dataset\?\.steer\)\{steerDrafts\.set\(e\.target\.dataset\.steer,e\.target\.value\);return;\}/);
+});
+
+test('restart notes preserve a maximum-length direction and only the latest blocked Goal is recovered',async()=>{
+ const {commandSpec,commandPrompt}=await import('../lib/commands.js');
+ const original='x'.repeat(4000),old={id:'old',action:'goal',status:'interrupted',startedAt:'2026-11-29',direction:original+' '+GOAL_RESTART_NOTE,prIds:['p'],threadId:'conversation',permissions:{publish:true},error:'Repair could not carry on after Warp Speed restarted: Keep the direction under 4000 characters.'};
+ assert.equal(resumedDirection(old.direction),original);
+ const project={id:'o--r',repo:'o/r',name:'R'},pr={id:'p',url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,state:'OPEN'};
+ const input={command:'goal',target:project.id,prIds:['p'],direction:old.direction};
+ assert.throws(()=>commandSpec(input,[project],'',[pr]),/under 4000/,'fresh oversized instructions remain rejected');
+ const spec=commandSpec({...input,continueGoal:old.id},[project],'',[pr]);
+ assert.equal(spec.direction,original);assert.equal(spec.restartNote,GOAL_RESTART_NOTE);
+ assert.match(commandPrompt(spec,'/warp'),/HOST RESTART NOTE:/);
+ assert.equal(recoverRestartDirection({...old},[old,{...old,id:'new',startedAt:'2026-11-30'}]),false,'a later owner must not be duplicated');
+ assert.equal(recoverRestartDirection(old,[old]),true);assert.equal(old.direction,original);assert.equal(old.resumeGoal,true);assert.equal(old.threadId,'conversation');assert.deepEqual(old.permissions,{publish:true});
+ assert.equal(recoverRestartDirection({...old,error:'Different blocker'}),false);
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{createStore}=await import('../lib/store.js');
+ const dir=await mkdtemp(join(tmpdir(),'ws-restart-direction-'));
+ try{
+  await writeFile(join(dir,'state.json'),JSON.stringify({runs:[{...old,direction:original+' '+GOAL_RESTART_NOTE,resumeGoal:false,error:'Repair could not carry on after Warp Speed restarted: Keep the direction under 4000 characters.'}]}));
+  const store=createStore(dir);assert.equal(store.state.runs[0].resumeGoal,true,'opening persisted state restores the interrupted Goal');assert.equal(store.state.runs[0].direction,original);store.flush();
+ }finally{await rm(dir,{recursive:true,force:true});}
 });
