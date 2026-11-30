@@ -27,6 +27,7 @@ if(name==='gh'){
  else console.log(JSON.stringify({login:'fixture',permissions:{pull:true},runs:[],check_runs:[],statuses:[]}));
 }else if(name==='git'){
  if(a.includes('get-url'))console.log('https://github.com/example/repo.git');
+ else if(a.includes('--git-common-dir')||a.includes('--absolute-git-dir'))console.log(process.env.FIXTURE_GIT_META);
  else if(a.includes('rev-parse'))console.log('${head}');
  else if(a.includes('worktree')&&a.includes('--detach'))fs.mkdirSync(a[a.indexOf('--detach')+1],{recursive:true});
 }else if(a.includes('--version'))console.log('fixture codex');
@@ -34,7 +35,7 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
  const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,FIXTURE_GIT_META:join(dir,'gitmeta'),PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json(),headers:r.headers};};
  try{
