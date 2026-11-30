@@ -22,7 +22,7 @@ needed.
  "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}},
  "compute": {"priority": "low", "maxAgents": 2, "remote": null},
  "scorers": {"rules": ["minor-bot-round", "cost-heavy"], "judge": {"enabled": false}},
- "improve": {"afterLand": true, "weekly": true, "prune": true},
+ "improve": {"afterLand": true, "weekly": true, "prune": true, "autoApply": true},
  "benchmark": {"configs": [{"name": "high", "effort": "high"}]}
 }
 ```
@@ -41,8 +41,9 @@ needed.
 | `compute.remote` | `null`, or `{"host": "...", "root": "...", "enabled": true}` to run Goal rounds over SSH on another machine. `host` is an SSH host name and `root` is a folder on that machine. |
 | `scorers.rules` | Which free rule scorers run over stored runs. |
 | `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |
-| `improve.afterLand` | After a Warp Speed PR merges or closes, learn from it and commit the clear fixes locally. |
-| `improve.weekly` | Once a week, look for problems that recur across PRs. |
+| `improve.afterLand` | After a Warp Speed PR merges or closes, analyze it and feed findings to the automatic queue. |
+| `improve.autoApply` | Automatically apply up to three fixes per project per pass, rotating between projects. |
+| `improve.weekly` | Legacy default for weekly adapter pruning when `improve.prune` is unset. |
 | `improve.prune` | Once a week, measure the project adapter against its `checks.json` and the last month of runs, and shrink the sections a check already enforces or that almost no run used. It only removes or shortens guidance. Defaults to `improve.weekly`. |
 | `lane.own` | Repositories the signed-in account owns or maintains. With `auto` on (the default; a project file can set it to false), every ten minutes Warp Speed starts one triage or launch there when an agent slot is free beyond the one it keeps for repairs, until `rfrPerDay` PRs reached ready for review today (default 20) or `open` PRs are open (default 10). Launches open draft PRs. |
 | `lane.upstream` | Every other repository. With `auto` on (the default), it launches the same way but, with `quickOnly` (the default), only issues triage marked as quick wins, ready in one or two rounds. It keeps the project's contribution limit as its open PR cap, stops at `rfrPerDay` (default 5) and triages at most every six hours. Owners or `owner/repo` names explicitly listed in `exclude` are excluded from automatic triage and launch. The default exclusion list is empty; workers must still check and follow the repository’s current contribution and AI policies. |
@@ -87,8 +88,19 @@ sign-in. Use **Check** on the Performance page before you enable it.
 
 ## Self-improvement and benchmarks
 
-Self-improvement only makes local signed commits to Warp Speed's own library. It
-never pushes.
+Self-improvement automatically applies up to three ranked fixes per project per
+pass, rotating between projects. Findings can change Warp Speed's engine or
+factory, shared skills, project adapters, or mechanical checks. Shared engine
+and library fixes are deduplicated across projects. All projects shows every
+queue; selecting a project shows its findings and their application state.
+
+Set `improve.autoApply` to `false` globally or in a project's factory file to
+pause automatic application. Paused projects remain paused. One writer makes
+signed local commits, with tests, and never pushes or repairs the source PR.
+Unfinished checkout edits and resource limits defer work without consuming it.
+An applied result requires the host to verify the new signed commit, its place
+in Warp Speed's history, and the reported changed files. Unsupported or already
+covered proposals are recorded separately from applied fixes.
 
 A benchmark replays a stored round from its starting commit in a scratch
 checkout, then compares the result with what was actually merged. The score is

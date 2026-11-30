@@ -70,7 +70,7 @@ test('every push Warp Speed makes runs the preflight first: Goal repairs and new
  assert.match(server,/if\(local\?\.preflightStuck\)\{[\s\S]{0,300}kind:'blocked'/);
  assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:h\.path,plan,exec,env:\{PR_TITLE:title,PR_BODY:body\}\}\);/);
  assert.match(server,/fail\(`The preflight failed for #\$\{h\.number\}, so nothing was pushed/);
- assert.match(server,/if\(!spec\.readOnly\)prompt\+=preflightPrompt\(spec\.scope,WS_CHECK\);/);
+ assert.match(server,/if\(!spec\.readOnly&&!spec\.selfApply\)prompt\+=preflightPrompt\(spec\.scope,WS_CHECK\);/);
  const push=server.indexOf("const push=()=>git(h.path,['push'");
  assert.ok(server.indexOf('runPreflight({dir:h.path')<push,'the preflight runs before the push');
 });

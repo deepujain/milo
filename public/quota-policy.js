@@ -17,6 +17,7 @@ function repairProjectEligible(state,project,now){
 }
 export function priorityWorkBlock(settings={},spec={},state={settings},now=Date.now()){
  if(!settings.priorityRepairOnly)return null;
+ if(spec.selfImprove||spec.selfApply)return null;
  if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask)return null;
  const priority=spec.scope?.length&&spec.scope.every(p=>repairProjectEligible(state,p,now));
  const existing=spec.continuation===true&&spec.command==='launch'&&spec.issueTask==='implement'||!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));

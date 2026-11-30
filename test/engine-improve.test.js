@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
+import {commandSpec} from '../lib/commands.js';
+import {priorityWorkBlock} from '../public/quota-policy.js';
+import {selfApplyPrompt} from '../lib/run-archive.js';
+
+const now=Date.parse('2026-11-30T18:00:00Z'),at=new Date(now-3600000).toISOString();
+const finding=(n,savesMins=10)=>({fix:'engine',cause:'cause '+n,problem:'Problem '+n,proposal:'General correction '+n,file:'lib/goal.js',savesMins});
+const entry=(repo,n,findings)=>({projectId:repo.replace('/','--'),pr:n,url:`https://github.com/${repo}/pull/${n}`,run:repo+n,at,findings});
+const entries=[entry('a/one',7,[finding(1,200),finding(2,100),{...finding(5,95),fix:'library'}, {...finding(6,75),fix:'project'}]),entry('b/two',7,[finding(1,200),finding(3,90),finding(4,80),{...finding(7,70),fix:'check'}])];
+const prs=entries.map((e,i)=>({id:'p'+i,repo:e.url.split('/').slice(3,5).join('/'),url:e.url,number:e.pr,state:'MERGED'}));
+
+test('every project gets its own top three across layers, rotating fairly and sharing verified receipts',()=>{
+ const q=improvementQueue(entries,{now});assert.equal(q.length,7);assert.equal(q[0].sources.length,2);
+ assert.equal(q[0].scope,'shared');assert.equal(q[0].savesMins,200,'duplicate reports do not inflate the estimate');
+ const plan=improvementPlan(entries,{prs,now});assert.equal(plan.fixes.length,3);assert.equal(plan.anchor.url,prs[0].url);
+ assert.deepEqual(plan.fixes.map(f=>f.problem),['Problem 1','Problem 2','Problem 5']);
+ const run={id:'apply',intent:'self-apply',status:'running',startedAt:at,improvementKeys:plan.keys,improvementProject:plan.projectId};
+ assert.equal(improvementPlan(entries,{prs,runs:[run],now}),null,'one root writer across projects');
+ assert.equal(improvementQueue(entries,{runs:[run],now})[0].state,'running');
+ const done={...run,status:'completed',improvementResults:Object.fromEntries(plan.keys.map(k=>[k,{state:'applied',commit:'a'.repeat(40)}]))};
+ const next=improvementPlan(entries,{prs,runs:[done],now});assert.equal(next.projectId,'b--two','a lower-ranked project gets its own pass before the first project repeats');assert.deepEqual(next.fixes.map(f=>f.problem),['Problem 3','Problem 4','Problem 7']);assert.equal(improvementQueue(entries,{runs:[done],now}).find(f=>f.problem==='Problem 1').state,'applied','the shared fix is covered for both projects');
+ const failed={...run,status:'failed',finishedAt:new Date(now).toISOString(),error:'Model interruption'};
+ assert.equal(improvementQueue(entries,{runs:[failed],now})[0].state,'retry');
+ assert.equal(improvementPlan(entries,{prs,runs:[failed],now:now+6*60000,projectId:'a--one'}).fixes.length,3);
+ assert.equal(improvementPlan(entries,{prs:[],now}),null,'a source must be a tracked completed PR');
+ assert.deepEqual(improvementQueue([{findings:{bad:true}},null]),[]);
+});
+
+test('a model report and successful process cannot mark a fix applied without a verified signed change',async()=>{
+ const key=improvementKey(finding(1)),run={improvementKeys:[key],improvementBase:'b'.repeat(40)},sha='a'.repeat(40);
+ const report=JSON.stringify({commit:sha,fixes:[{n:1,state:'applied',files:['lib/goal.js']}]});
+ const text='```warpspeed-apply\n'+report+'\n```';
+ const exec=async(binary,args)=>({stdout:args.includes('rev-parse')?sha:args.includes('--format=%G?')?'G':args.includes('diff-tree')?'lib/goal.js\n':''});
+ assert.equal((await verifyApplication({run,report:text,root:'/engine',exec}))[key].state,'applied');
+ assert.equal((await verifyApplication({run:{...run,improvementBase:sha},report:text,root:'/engine',exec}))[key].state,'failed','an existing signed commit cannot be claimed as a new fix');
+ const badSignature=async(binary,args)=>args.includes('--format=%G?')?{stdout:'B'}:exec(binary,args);
+ assert.equal((await verifyApplication({run,report:text,root:'/engine',exec:badSignature}))[key].state,'failed');
+ assert.equal((await verifyApplication({run,report:text.replace('lib/goal.js','unrelated.js'),root:'/engine',exec}))[key].state,'failed');
+ assert.equal((await verifyApplication({run,report:'Agent finished successfully',root:'/engine',exec}))[key].state,'failed');
+ const skipped='```warpspeed-apply\n'+JSON.stringify({fixes:[{n:1,state:'skipped',why:'The current engine already implements this.'}]})+'\n```';
+ assert.equal((await verifyApplication({run,report:skipped,root:'/engine',exec}))[key].state,'skipped');
+});
+
+test('application receipts verify real SSH signatures, history and changed files',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'ws-engine-signature-')),exec=promisify(execFile),git=args=>exec('git',['-C',dir,...args]);
+ try{
+  await git(['init','-q']);await mkdir(join(dir,'hooks'));
+  await git(['config','core.hooksPath',join(dir,'hooks')]);
+  await git(['config','user.name','Warp fixture']);await git(['config','user.email','fixture@example.com']);
+  await git(['config','commit.gpgSign','false']);
+  await writeFile(join(dir,'engine.js'),'old\n');await git(['add','engine.js']);await git(['commit','-qm','Base']);
+  const improvementBase=(await git(['rev-parse','HEAD'])).stdout.trim();
+  await exec('ssh-keygen',['-q','-t','ed25519','-N','','-f',join(dir,'key')]);
+  await writeFile(join(dir,'signers'),'fixture@example.com '+await readFile(join(dir,'key.pub'),'utf8'));
+  await git(['config','gpg.format','ssh']);await git(['config','user.signingkey',join(dir,'key')]);
+  await git(['config','gpg.ssh.allowedSignersFile',join(dir,'signers')]);
+  await writeFile(join(dir,'engine.js'),'fixed\n');await git(['add','engine.js']);await git(['commit','-S','-qm','Correct engine behavior']);
+  const commit=(await git(['rev-parse','HEAD'])).stdout.trim(),key='fix',run={improvementKeys:[key],improvementBase};
+  const report='```warpspeed-apply\n'+JSON.stringify({commit,fixes:[{n:1,state:'applied',files:['engine.js']}]})+'\n```';
+  assert.equal((await verifyApplication({run,report,root:dir,exec}))[key].state,'applied');
+  await git(['checkout','-q','--detach',improvementBase]);
+  assert.equal((await verifyApplication({run,report,root:dir,exec}))[key].state,'failed','a signed but unintegrated branch is not an applied fix');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('mechanical checks are accepted and local improvement does not depend on a downstream repair focus',()=>{
+ const project={id:'a--one',repo:'a/one',name:'One',provider:'github'};
+ const spec=commandSpec({command:'learn',target:project.id,prIds:[prs[0].id],intent:'self-apply',fixes:[{...finding(1),fix:'check'}]},[project],'',prs);
+ assert.equal(spec.fixes[0].fix,'check');assert.equal(spec.publish,false);
+ assert.equal(priorityWorkBlock({priorityRepairOnly:true},spec,{settings:{priorityRepairOnly:true}}),null);
+ const analyze=commandSpec({command:'learn',target:project.id,prIds:[prs[0].id],intent:'self-improve'},[project],'',prs);
+ assert.equal(analyze.readOnly,true,'analysis cannot edit the engine');
+ const prompt=selfApplyPrompt(prs[0],'/engine',[finding(1)],'project');
+ assert.match(prompt,/top three improvements for each project/);assert.match(prompt,/independent code review/);
+ assert.match(prompt,/Do not push/);assert.match(prompt,/Never change the PR, its repository or GitHub/);
+});
+
+test('the actual dispatcher retains the queue when admission fails, and starts a single batch after recovery',async()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const source=server.slice(server.indexOf('let autoImproving=false;'),server.indexOf('async function improveTick(){'));
+ const state={runs:[],prs,projects:[{id:'a--one'},{id:'b--two'}],improve:{}},calls=[];let blocked=true;
+ const context={Date,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,verifyApplication,runReportText:()=>'',root:'/engine',exec:async()=>({stdout:''}),loadFactory:async()=>({config:{improve:{autoApply:true}}}),learningEntries:async()=>entries,improvementPlan,orderProjects:p=>p,prProject:()=>({id:'a--one'}),event(){},broadcast(){},startCommand:async(data,batch,opts)=>{if(blocked)throw Error('No agent slot');const r={id:'new',status:'running',intent:'self-apply',improvementKeys:opts.improvementKeys,improvementProject:opts.improvementProject};state.runs.push(r);calls.push({data,opts});return r;}};
+ // These historical fixtures must be recent to the dispatcher clock.
+ context.Date=class extends Date{static now(){return now;}};
+ vm.runInNewContext(source+'\nglobalThis.tick=autoImproveTick;',context);
+ await context.tick();assert.equal(calls.length,0);assert.match(state.improve.applyError,/No agent slot/);
+ blocked=false;await context.tick();assert.equal(calls.length,1);assert.equal(calls[0].data.fixes.length,3);
+ assert.equal(calls[0].data.autoImprove,'project');assert.equal(calls[0].data.publish,undefined);
+ await context.tick();assert.equal(calls.length,1,'polling and retries cannot duplicate an accepted batch');
+});
+
+ test('project skills and checks stay scoped while shared skills and factory fixes are deduplicated',()=>{
+ const local={...finding(11),fix:'project'},shared={...finding(12),fix:'library'};
+ const q=improvementQueue([entry('a/one',1,[local,shared]),entry('b/two',2,[local,shared])],{now});
+ assert.equal(q.filter(f=>f.fix==='project').length,2);assert.equal(q.filter(f=>f.fix==='library').length,1);
+ assert.equal(improvementPlan(entries,{prs,now,projectIds:[]}),null,'an empty eligible list cannot bypass paused projects');
+ const factory=improvementQueue([entry('a/one',1,[{...finding(13),fix:'factory'}])]);assert.equal(factory[0].fix,'engine');
+ });

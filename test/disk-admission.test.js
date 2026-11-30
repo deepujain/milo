@@ -24,6 +24,14 @@ test('an existing PR reserves additional growth without inheriting another PR bu
  assert.equal(diskWorkBytes({...write,command:'launch',issueTask:'implement',issueUrls:['https://github.com/o/r/issues/9']},measured),100*GiB);
 });
 
+test('local improvement keeps the system reserve without charging for downstream builds',async()=>{
+ const maintenance={command:'learn',selfApply:true,scope:[{repo:'warpspeed/engine'}]};
+ assert.equal(diskWorkBytes(maintenance),2*GiB);
+ let free=24*GiB;const guard=createDiskAdmission({probe:async()=>free});
+ await guard.reserve('maintenance',maintenance);guard.release('maintenance');
+ free=21*GiB;await assert.rejects(guard.reserve('too-full',maintenance),e=>e.diskHold);
+});
+
 test('a deferred large job does not block a smaller repair or misstate its required space',async()=>{
  const measured={projects:[{repo:'o/r',checkout:GiB,trees:[{number:7,bytes:GiB},{number:8,bytes:80*GiB}]}]};
  const guard=createDiskAdmission({probe:async()=>44*GiB,measurements:async()=>measured});

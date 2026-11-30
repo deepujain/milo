@@ -20,7 +20,7 @@ test('a PR is improved once it lands, if Warp Speed worked on it, one run at a t
  assert.deepEqual(landedForImprove({prs,runs:[...runs,{prIds:['e'],intent:'self-improve',agentStartedAt:ago(1)}],since,now}).map(p=>p.number),[1,2],'a Self-improve run is not work on the PR');
 });
 
-test('only library and project fixes that pay off are applied on their own, and engine fixes wait',()=>{
+test('guidance fixes that pay off are selected separately from the global engine queue',()=>{
  const findings=[{fix:'engine',problem:'p',proposal:'x',savesMins:90},{fix:'library',problem:'small',proposal:'x',savesMins:2},
   {fix:'project',problem:'big',proposal:'x',savesMins:40},{fix:'library',problem:'tokens',proposal:'x',savesTokens:50000},{fix:'project',problem:'',proposal:'x',savesMins:99}];
  assert.deepEqual(autoFixes(findings).map(f=>f.problem),['big','tokens']);
@@ -49,7 +49,7 @@ test('automatic fixes say nobody reviewed them, and the weekly pass applies only
  const weekly=selfApplyPrompt(pr,'/k',fixes,'weekly');
  assert.match(weekly,/came back, in substance, on two or more of these PRs/);assert.match(weekly,/Commit the change signed[^.]*\. Do not push\./);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/autoImprove:\(spec\.selfImprove\|\|spec\.selfApply\)&&\['land','weekly','prune'\]\.includes\(data\.autoImprove\)/);
+ assert.match(server,/autoImprove:\(spec\.selfImprove\|\|spec\.selfApply\)&&\['land','weekly','prune','project'\]\.includes\(data\.autoImprove\)/);
  assert.match(server,/setInterval\(\(\)=>void improveTick\(\)/);
 });
 

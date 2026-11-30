@@ -64,9 +64,9 @@ export const PAGE_SCRIPTS={
  ]},
  improve:{title:'Warp Speed Self-improvement',steps:[
   {heading:'Self-improvement',say:'This is Self-improvement. After each landed PR, Warp Speed studies how it carried that PR and finds what it could do better next time.'},
-  {target:'.fx-imp-stats',say:'The totals show how many fixes it applied, how much time they save, and how many wait for you.'},
+  {target:'.fx-imp-stats',say:'The totals show verified fixes, estimated savings, and improvements queued for each project.'},
   {target:'.fx-imp-cols',say:'Each fix goes where it belongs: the shared skills every agent follows, this project\'s adapter, or Warp Speed\'s own engine.'},
-  {target:'.fx-queue',say:'A weekly pass tries the fixes still open, so every landed PR makes the next one faster.'},
+  {target:'.fx-save',say:'Each project gets its own top three fixes. Shared fixes apply once for all affected projects, and the queue rotates between projects automatically.'},
   {heading:'Self-improvement',say:'So Self-improvement is Warp Speed getting better at your projects, one landed PR at a time.'}
  ]},
  factory:{title:'Warp Speed Tokenomics',steps:[
@@ -76,7 +76,7 @@ export const PAGE_SCRIPTS={
   {heading:'Repair rounds',say:'A repair round is one agent turn on a PR, labeled by what started it: CI, review, conflict, E2E or local review. Reruns don\'t count.'},
   {heading:'Scorers',say:'Scorers are free rules that flag waste: hitting the round cap, a round started only by CodeRabbit, or a long wait with nothing done.'},
   {heading:'Spend',say:'Spend reads tokens from each agent\'s session log and prices them with the rates in Settings.'},
-  {heading:'Self-improvement',say:'Self-improvement turns lessons from landed PRs into fixes. Small ones become local signed commits. Engine fixes wait for you to apply.'},
+  {heading:'Self-improvement',say:'Self-improvement automatically applies each project\'s top three engine, factory, skill or check fixes, with verified local commits.'},
   {heading:'Benchmark',say:'Benchmark is an action: Replay reruns past rounds with a known fix on other models, in a checkout that never pushes, and scores each against its cost.'},
   {heading:'PR ledger',say:'The PR ledger lists every PR with its state, time to ready and rounds. Deeper color means more.'},
   {heading:'Settings',say:'Settings are the rules every run follows: the round cap, the effort for each kind of round, prices, and how many agents run at once.'},

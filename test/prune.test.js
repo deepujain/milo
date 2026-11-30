@@ -38,7 +38,7 @@ test('the pruning pass runs weekly per project, through Self-apply, removing gui
  assert.ok(!pruneDue({at:new Date().toISOString()}));
  assert.match(server,/if\(\(f\.prune\?\?f\.weekly\)&&project\.adapter&&pruneDue\(imp\.prune\?\.\[project\.id\],now\)/);
  assert.match(server,/intent:'self-apply',fixes:\[fix\],autoImprove:'prune'/);
- assert.match(server,/\['land','weekly','prune'\]\.includes\(data\.autoImprove\)/);
+ assert.match(server,/\['land','weekly','prune','project'\]\.includes\(data\.autoImprove\)/);
  const p=selfApplyPrompt({url:'u'},'/r',[{fix:'project',problem:'p',proposal:'x'}],'prune');
  assert.match(p,/Pruning only removes or shrinks guidance: add no new rule/);
  assert.match(p,/shorten it, do not remove it/);

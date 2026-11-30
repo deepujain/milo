@@ -3829,8 +3829,7 @@ function nudgeBoard(m,p){
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
  const p=project(),head=pageHeader('Self-improvement','After each landed PR, Warp Speed studies the run and improves its skills, the project adapter and its own engine.',projectSelect('factory-project'));
- if(!p)return head+'<p class="hint pad">Pick a project.</p>';
- const im=factoryData(`/api/factory/improve?project=${encodeURIComponent(p.id)}`);
+ const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`);
  return head+(im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…'));
 }
 /* ───────────────────────── Factory ───────────────────────── */
@@ -3963,31 +3962,29 @@ function tween(){
   if(busy)fxFrame=requestAnimationFrame(step);};
  step();
 }
-// Self-improvement: what it applied, what the weekly pass will try next, and what waits for a person, by time saved.
+// Self-improvement: verified shared engine changes, automatic application and recurring guidance.
 const fxMins=m=>m>=60?`${Math.floor(m/60)}h${m%60?` ${Math.round(m%60)}m`:''}`:`${Math.round(m)}m`;
 function fxRing(frac,label,sub,c='var(--emerald)'){const r=34,len=2*Math.PI*r,f=Math.max(0,Math.min(1,frac));
  return `<div class="fx-ring" style="--c:${c}"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="fx-ring-track"/><circle cx="42" cy="42" r="${r}" class="fx-ring-fill fx-ring-draw" style="--len:${len.toFixed(1)};--off:${(len*(1-f)).toFixed(1)}"/></svg><div><strong>${label}</strong><small>${sub}</small></div></div>`;}
 function fxImprove(im,p,panel){
- const pr=n=>p?`<a href="https://github.com/${esc(p.repo)}/pull/${n}" target="_blank" rel="noreferrer">#${n}</a>`:`#${n}`;
- const applied=im.runs.filter(r=>r.kind==='self-apply'&&r.status==='completed'),fixes=applied.reduce((s,r)=>s+(r.fixes||0),0);
- const byProblem=new Map();for(const x of im.recurring){const k=x.problem.trim().toLowerCase(),o=byProblem.get(k);if(o){o.n++;if(!o.evidence.includes(x.evidence))o.evidence.push(x.evidence);}else byProblem.set(k,{...x,n:1,evidence:[x.evidence]});}
- const weekly=[...byProblem.values()].sort((a,b)=>b.n-a.n);
- const top=im.engine.filter(x=>x.savesMins).slice(0,8),rest=im.engine.filter(x=>!top.includes(x));
- const saved=im.engine.reduce((s,x)=>s+(x.savesMins||0),0),maxSave=Math.max(1,...im.engine.map(x=>x.savesMins||0));
- const WEEK=7*864e5,since=im.weeklyAt?Date.now()-Date.parse(im.weeklyAt):null,left=since==null?null:Math.max(0,WEEK-since);
- const lib=weekly.filter(x=>x.fix==='library').length;
+ const findings=im.findings||im.engine||[],applied=findings.filter(f=>f.state==='applied').length,covered=findings.filter(f=>f.state==='skipped').length,pending=findings.filter(f=>!['applied','skipped'].includes(f.state)),automatic=im.automatic===true;
+ const pr=x=>`<a href="${esc(x.url)}" target="_blank" rel="noreferrer" title="${esc(x.url)}">#${esc(x.pr)}</a>`;
+ const labels={queued:'Queued',running:'Applying',applied:'Applied',skipped:'Already covered',retry:'Automatic retry',blocked:'Needs investigation'};
+ const layers={engine:'Engine / factory',library:'Shared skill',project:'Project skill',check:'Project check'};
+ const saved=pending.reduce((s,x)=>s+(x.savesMins||0),0);
  const stats=`<div class="fx-imp-stats">
-  <div class="fx-stat fx-rise" style="${fxD(0)}"><small>Fixes applied</small><strong>${fxNum(fixes)}</strong><span>${plural(applied.length,'signed local commit')}, never pushed</span></div>
-  <div class="fx-stat fx-rise" style="${fxD(90)}"><small>Next weekly pass</small>${im.weekly?fxRing(left==null?1:1-left/WEEK,left==null?'Due':left<864e5?'Today':`${Math.ceil(left/864e5)}d`,`${plural(weekly.length,'fix','fixes')} queued`,'var(--sapphire)'):'<strong>Off</strong><span>Turn on improve.weekly</span>'}${weekly.length?`<span class="fx-split"><i style="flex:${lib}"></i><i style="flex:${weekly.length-lib}"></i></span><span>${lib} library · ${weekly.length-lib} project</span>`:''}</div>
-  <div class="fx-stat fx-rise" style="${fxD(180)}"><small>Engine fixes would save</small><strong>${fxNum(Math.round(saved/60),{suf:'h'})}</strong><span>${plural(im.engine.length,'fix','fixes')} waiting for you</span></div>
+  <div class="fx-stat fx-rise" style="${fxD(0)}"><small>Verified fixes applied</small><strong>${fxNum(applied)}</strong><span>${covered} already covered · signed local commits</span></div>
+  <div class="fx-stat fx-rise" style="${fxD(90)}"><small>Automatic application</small>${fxRing(automatic?1:0,automatic?String(im.automaticTop||3):'Off',automatic?'top fixes per project':'automatic application','var(--sapphire)')}<span>${plural(pending.length,'improvement')} pending${p?'':' across all projects'}</span></div>
+  <div class="fx-stat fx-rise" style="${fxD(180)}"><small>Estimated savings</small><strong>${fxNum(Math.round(saved/60),{suf:'h'})}</strong><span>Based on past PR runs</span></div>
  </div>`;
- const engine=im.engine.length?`<div class="fx-imp-col"><h4>Engine fixes waiting for you <small>never applied on their own · pick them from the PR's Self-improve</small></h4><ol class="fx-save">${top.map((x,i)=>`<li class="fx-rise" style="${fxD(150+i*60)}"><details><summary><span class="fx-save-pr">${pr(x.pr)}</span><span class="fx-save-what" title="${esc(x.problem)}">${esc(x.problem)}</span><span class="fx-save-track"><i class="fx-grow-x" style="${fxD(250+i*60)};width:${(100*(x.savesMins||0)/maxSave).toFixed(1)}%"></i></span><b>${x.savesMins?fxMins(x.savesMins):'–'}</b></summary><p>${esc(x.proposal)}</p></details></li>`).join('')}</ol>${rest.length?`<details class="fx-save-more"><summary>${plural(rest.length,'more engine fix','more engine fixes')}${rest.some(x=>!x.savesMins)?', some without a time estimate':''}</summary><ul>${rest.map(x=>`<li>${pr(x.pr)} ${esc(x.problem)}${x.savesMins?` <small>${fxMins(x.savesMins)}</small>`:''}</li>`).join('')}</ul></details>`:''}</div>`:'';
- const queue=weekly.length?`<div class="fx-imp-col"><h4>Next weekly pass <small>library and project fixes that came up on more than one PR</small></h4><ul class="fx-queue">${weekly.map((x,i)=>`<li class="fx-rise is-${x.fix}" style="${fxD(150+i*60)}" title="${esc(x.proposal)}"><header><span class="fx-chip">${esc(x.fix)}</span>${x.n>1?`<span class="fx-times">×${x.n}</span>`:''}${x.file?`<code>${esc(x.file.split('/').pop())}</code>`:''}</header><strong>${esc(x.problem)}</strong><small>${esc(x.evidence.join(' · '))}</small></li>`).join('')}</ul></div>`:'';
- const t0=Math.min(Date.now()-864e5,...im.runs.map(r=>Date.parse(r.startedAt)||Date.now())),span=Math.max(1,Date.now()-t0);
- const TONE={completed:'var(--emerald)',running:'var(--amethyst)',failed:'var(--ruby)'};
- const runs=im.runs.length?`<div class="fx-imp-runs"><h4>Runs</h4><div class="fx-tl"><span class="fx-tl-line fx-grow-x" style="${fxD(100)}"></span>${im.runs.map((r,i)=>`<i class="fx-tl-dot fx-pop" style="${fxD(300+i*70)};left:${(100*((Date.parse(r.startedAt)||Date.now())-t0)/span).toFixed(1)}%;--c:${TONE[r.status]||'var(--muted)'};--s:${8+Math.min(10,r.fixes||0)}px" title="${esc(`${r.kind==='self-apply'?`Applied ${plural(r.fixes,'fix','fixes')}`:'Self-improve'} ${r.prs.map(n=>'#'+n).join(', ')} · ${r.auto==='weekly'?'weekly':'after landing'} · ${dayLabel(r.startedAt)} · ${r.status}${r.error?` · ${r.error.slice(0,140)}`:''}`)}"></i>`).join('')}</div><div class="fx-tl-axis"><small>${esc(dayLabel(new Date(t0).toISOString()))}</small><small>now</small></div></div>`:'';
- const head=`<header class="panel-head"><h3>Self-improvement</h3><small>After each landed PR ${im.afterLand?'on':'off'} · Weekly ${im.weekly?'on':'off'}${im.weeklyAt?`, last ${esc(dayLabel(im.weeklyAt))}`:''}${im.error?` · last problem: ${esc(im.error)}`:''}</small></header>`;
- return `${panel('improve')}${head}<div class="fx-imp">${stats}${engine||queue?`<div class="fx-imp-cols">${engine}${queue}</div>`:''}${runs}${!im.afterLand?'<p class="hint">Turn on improve.afterLand in the settings file to improve after each landed PR.</p>':''}</div></section>`;
+ const projects=!p&&im.projects?.length?`<ul class="fx-project-queues">${im.projects.map(q=>`<li><a href="/?page=improve&project=${encodeURIComponent(q.repo)}">${esc(q.name)}</a><span>${q.automatic?`${q.pending} pending · top 3 automatically`:'Automatic application paused'}</span></li>`).join('')}</ul>`:'';
+ const list=(items,title)=>items.length?`<div class="fx-imp-col"><h4>${title}</h4><ol class="fx-save">${items.map((x,i)=>`<li class="fx-rise" style="${fxD(150+i*40)}"><details><summary><span class="fx-save-pr">${pr(x)}</span><span class="fx-save-what">${esc(x.problem)}<small>${esc(layers[x.fix]||x.fix)}${!p&&x.sources?.length?` · ${esc([...new Set(x.sources.map(s=>im.projects?.find(q=>q.id===s.projectId)?.name||s.repo||s.projectId))].join(', '))}`:''}</small></span><span class="fx-chip fx-save-state">${labels[x.state]||'Queued'}</span><b>${x.savesMins?fxMins(x.savesMins):'–'}</b></summary><p>${esc(x.proposal)}</p>${x.why?`<p class="hint">${esc(x.why)}</p>`:''}${x.commit?`<p>Verified commit <code>${esc(x.commit.slice(0,8))}</code></p>`:''}</details></li>`).join('')}</ol></div>`:'';
+ const engine=list(findings.filter(x=>x.fix==='engine'),'Engine and factory'),skills=list(findings.filter(x=>x.fix!=='engine'),'Skills and checks');
+ const t0=Math.min(Date.now()-864e5,...im.runs.map(r=>Date.parse(r.startedAt)||Date.now())),span=Math.max(1,Date.now()-t0),TONE={completed:'var(--emerald)',running:'var(--amethyst)',failed:'var(--ruby)'};
+ const runs=im.runs.length?`<div class="fx-imp-runs"><h4>Runs</h4><div class="fx-tl"><span class="fx-tl-line fx-grow-x" style="${fxD(100)}"></span>${im.runs.map((r,i)=>`<i class="fx-tl-dot fx-pop" style="${fxD(300+i*70)};left:${(100*((Date.parse(r.startedAt)||Date.now())-t0)/span).toFixed(1)}%;--c:${TONE[r.status]||'var(--muted)'};--s:${8+Math.min(10,r.fixes||0)}px" title="${esc(`${r.kind==='self-apply'?`${plural(r.verifiedApplied||0,'verified fix','verified fixes')}`:'Self-improve'} · ${r.prs.map(n=>'#'+n).join(', ')} · ${dayLabel(r.startedAt)} · ${r.status}${r.error?` · ${r.error.slice(0,140)}`:''}`)}"></i>`).join('')}</div><div class="fx-tl-axis"><small>${esc(dayLabel(new Date(t0).toISOString()))}</small><small>now</small></div></div>`:'';
+ const head=`<header class="panel-head"><h3>Self-improvement</h3><small>${automatic?'Top 3 fixes per project apply automatically':'Automatic application paused'} · shared fixes apply once</small></header>`;
+ const status=automatic&&im.error?`<details class="fx-save-more"><summary>Automatic application will retry</summary><p class="hint">${esc(im.error)}</p></details>`:'';
+ return `${panel('improve')}${head}<div class="fx-imp">${stats}${projects}${status}${engine||skills?`<div class="fx-imp-cols">${engine}${skills}</div>`:'<p class="hint">No improvements queued yet. Engine, factory, skill and check findings appear here automatically.</p>'}${runs}</div></section>`;
 }
 // Project memory: the facts runs left for the next one, what the weekly pass did, and the guidance it proposed.
 function fxMemory(mem,p,panel){

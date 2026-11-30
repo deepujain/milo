@@ -22,7 +22,8 @@ import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,chec
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
-import {landedForImprove,autoFixes,engineQueue,weeklyFixes,weeklyDue,landedAt} from './lib/improve.js';
+import {landedForImprove,landedAt} from './lib/improve.js';
+import {AUTO_APPLY_MAX,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
 import {LANE_EVERY_MS,laneCap,laneConfig,laneNext,laneOf,readyToday} from './lib/lane.js';
@@ -796,6 +797,7 @@ function storageMovePending(project){
  return Boolean(checkout&&existsSync(checkout)&&checkout!==root&&!root.startsWith(home+'/')&&projectUsesExternalStorage(project,store.state)&&store.state.settings.projectStorage?.[repo]?.location!=='external');
 }
 async function storageAssert(spec,continuing=false){
+ if(spec.selfImprove||spec.selfApply)return;
  if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask)return;
  for(const p of spec.scope||[]){
   const repo=String(p.repo||'').toLowerCase(),move=store.state.storageMoves?.[repo];
@@ -1306,7 +1308,7 @@ async function diskRefresh(){
  catch{}finally{diskBusy=false;broadcast();}
 }
 const diskAdmission=createDiskAdmission({paths:()=>[dataDir,worktreeBase(),tmpdir()],measurements:diskRead,onChange:()=>queueMicrotask(broadcast)});
-const diskSpec=(spec,data={})=>({...spec,
+const diskSpec=(spec,data={})=>spec.selfImprove||spec.selfApply?{...spec,scope:[{repo:'warpspeed/engine'}],prs:[],paths:[root]}:({...spec,
  prs:spec.prs?.length?spec.prs:!spec.readOnly&&!spec.issueTask?store.state.prs.filter(pr=>pr.state==='OPEN'&&(spec.scope||[]).some(p=>inProject(pr,p))):[],
  ...((spec.scope||[]).length&&(spec.scope||[]).every(p=>store.state.settings.projectStorage?.[p.repo?.toLowerCase()]?.location==='external')?{volume:store.state.settings.externalStorage?.id,workPaths:[store.state.settings.externalStorage?.root].filter(Boolean)}:{}),
  paths:[data.workspace,...(spec.scope||[]).map(p=>store.state.settings.workspaces?.[p.repo?.toLowerCase()])].filter(Boolean)});
@@ -1330,7 +1332,7 @@ async function closedProject(repo){
  }
  return '';
 }
-async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,fromQueue=false}={}){
+async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,fromQueue=false,improvementKeys=[],improvementProject=''}={}){
  const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId);
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
@@ -1375,6 +1377,11 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
+ const assertEngineWriter=()=>{if(spec.selfApply&&store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))throw busyError('Warp Speed is already applying an improvement. The next fixes stay queued.');};
+ const assertImprovementCheckout=async()=>{
+  if(spec.selfApply&&data.autoImprove&&(await exec('git',['-C',root,'status','--porcelain','--untracked-files=normal'],{timeout:15000})).stdout.trim())throw busyError('Automatic improvements are queued while this checkout has unfinished changes. Retrying automatically.');
+ };
+ assertEngineWriter();await assertImprovementCheckout();
  // Only the validated saved launch above may continue work already selected.
  // A client flag must never turn a fresh issue launch into a continuation.
  spec.continuation=Boolean(previous&&data.origin==='page');
@@ -1393,14 +1400,16 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  if(spec.command==='bootstrap'){const repo=String(spec.repository||'').replace('https://github.com/','').replace(/\/$/,''),closed=await closedProject(repo);if(closed)throw new Error(`${repo} is not accepting contributions, so Warp Speed does not add it. Its contributing guide says: "${closed}"`);}
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent,spec.testing?'testing':spec.reviewTask?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default');
+ const improvementBase=improvementKeys.length?(await exec('git',['-C',root,'rev-parse','HEAD'],{timeout:15000})).stdout.trim():'';
  // Reserve disk before preparation, and claim the worker again after asynchronous resource checks.
  const diskRunId=waited?.id||crypto.randomUUID();
  await diskAdmission.reserve(diskRunId,diskSpec(spec,data));
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
- try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(processes.size>=maxAgents())throw busyError(agentLimitMessage());}
+ try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else if(processes.size>=maxAgents())throw busyError(agentLimitMessage());}
  catch(e){diskAdmission.release(diskRunId);throw e;}
- const made=waited?null:{id:diskRunId,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune'].includes(data.autoImprove)?data.autoImprove:undefined,reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:diskRunId,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
+ if(improvementBase)run.improvementBase=improvementBase;
  if(previous&&data.resumeRequestId)run.resumeRequestTarget=data.target;
  if(savedPublication)run.savedRepairRecovery=savedPublication.key;
  if(gateRecovery)run.gateRecovery=gateRecovery.key;
@@ -1430,14 +1439,15 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
     run.projectResult={outcome:'completed',summary:`Refreshed ${targets.length} open PRs.`};run.status='completed';return;
    }
    const dirs=[];
-   if(!spec.readOnly&&spec.command!=='bootstrap')for(const p of spec.scope){
+   if(spec.selfApply)dirs.push(root);
+   else if(!spec.readOnly&&spec.command!=='bootstrap')for(const p of spec.scope){
      const override=spec.scope.length===1&&data.workspace,configured=override||store.state.settings.workspaces?.[p.repo.toLowerCase()];
      const checkout=await resolveCheckout({repo:p.repo,configured,saved:!override,adapter:p.adapter,dataDir,worktrees:worktreeBase(),exec,you,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
      dirs.push(checkout.directory);
      store.state.settings.workspaces||={};store.state.settings.workspaces[p.repo.toLowerCase()]=checkout.directory;
      addProgress(run,'prepare',`Checkout ready: ${p.repo}`);run.output+=`Checkout ready: ${p.repo}\n`;store.save();broadcast();
    }
-   const homes=dirs.length?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
+   const homes=dirs.length&&!spec.selfApply?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
    for(const h of homes)await mkdir(h,{recursive:true});
    tPr=spec.testing?store.state.prs.find(p=>p.url===spec.prs[0]?.url)||null:null;tDir=tPr?testingNextDir(dataDir,tPr,store.state.projects):'';const outs=tDir?[tDir]:[];
    if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
@@ -1455,7 +1465,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    if(spec.testing&&spec.gpu&&sshRefused(worker.agent))throw new Error(`${worker.label} may not use ssh on this machine, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
    if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtime=await agentRuntime(worker.agent,exec,secrets);
-   if(spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external')runtime.env=await externalProjectTempEnv(homes[0]||dirs[0],runtime.env);
+   if(!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external')runtime.env=await externalProjectTempEnv(homes[0]||dirs[0],runtime.env);
    if(!waited&&!resumed&&worker.agent==='cursor'){
     const pr=spec.command==='goal'&&spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
     const kind=spec.issueTask==='discover'?'triage':spec.command==='launch'?'build':spec.command==='goal'||spec.command==='repair'&&!spec.testing?'repair':'';
@@ -1474,7 +1484,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    const reference=spec.reviewTask?await realpath(store.state.settings.workspaces?.[spec.scope[0].repo.toLowerCase()]||'').catch(()=>''):'';
    if(scratch)await mkdir(scratch,{recursive:true});
    if(readDir)await mkdir(readDir,{recursive:true});
-   const maintainer=!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.decide||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
+   const maintainer=!spec.selfApply&&!spec.selfImprove&&!spec.reviewTask&&!spec.explain&&spec.scope.length===1&&(!spec.readOnly||spec.decide||['assess','discover'].includes(spec.issueTask))?await maintainerRole(spec.scope[0].repo):'';
    const checkedBefore=prior?[...new Set([...(prior.triageChecked||[]),...(prior.issueShortlist?.issues||[]).map(i=>i.number)])]:[];
    // A fresh triage leaves out what earlier triages of this project screened, unless the issue changed since.
    // Deleting those runs is how to screen everything again.
@@ -1483,9 +1493,9 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const dropped=spec.issueTask==='discover'&&Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([,d])=>d.number):[];
    const pool=spec.issueTask==='discover'?await triagePool(spec.scope[0].repo,[...checkedBefore,...earlier,...dropped],lineQualifiers(spec.scope[0],store.state.projects).issue):null;if(pool){run.issuePool={listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank,skipped:pool.skipped};store.save();}
-   let stall='',prompt=commandPrompt(spec,root,{pool,testingDir:tDir,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced warpspeed-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [WARPSPEED_STAGE:review], [WARPSPEED_STAGE:repair], or [WARPSPEED_STAGE:checks]. For Autopilot or Chain only, use [WARPSPEED_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub API client: use the authenticated gh CLI, which Warp Speed verified before this run, for GitHub HTTP API reads and permitted API writes. Repository transport uses git: follow the current project contract for fetch and guarded push, including SSH where that contract permits it. The gh API-client rule does not prohibit git fetch or git push, replace the repository publication procedure, or require a separate transport approval. Do not use a built-in GitHub connector, app or MCP tool while gh works (tools for other services, such as Slack, are not covered); they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Warp Speed checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.'+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Warp Speed. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&spec.prs.length?'\nParallel agents: other Warp Speed agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree: the hooks of the repository run from those on this machine. If a shared git lock is busy, wait briefly and retry.':'');
-   prompt+=await memoryText(spec.scope.map(p=>p.id))+STATUS_NOTE+keysNote;
-   if(!spec.readOnly)prompt+=preflightPrompt(spec.scope,WS_CHECK);
+   let stall='',prompt=commandPrompt(spec,root,{pool,testingDir:tDir,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced warpspeed-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [WARPSPEED_STAGE:review], [WARPSPEED_STAGE:repair], or [WARPSPEED_STAGE:checks]. For Autopilot or Chain only, use [WARPSPEED_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub API client: use the authenticated gh CLI, which Warp Speed verified before this run, for GitHub HTTP API reads and permitted API writes. Repository transport uses git: follow the current project contract for fetch and guarded push, including SSH where that contract permits it. The gh API-client rule does not prohibit git fetch or git push, replace the repository publication procedure, or require a separate transport approval. Do not use a built-in GitHub connector, app or MCP tool while gh works (tools for other services, such as Slack, are not covered); they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+(spec.selfApply||spec.selfImprove?'\nLocal maintenance workspace: '+root+'. Change only Warp Speed. No downstream worktrees are in scope.':'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Warp Speed checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.')+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Warp Speed. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&!spec.selfApply&&spec.prs.length?'\nParallel agents: other Warp Speed agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree: the hooks of the repository run from those on this machine. If a shared git lock is busy, wait briefly and retry.':'');
+   prompt+=(spec.selfApply||spec.selfImprove?'':await memoryText(spec.scope.map(p=>p.id)))+STATUS_NOTE+keysNote;
+   if(!spec.readOnly&&!spec.selfApply)prompt+=preflightPrompt(spec.scope,WS_CHECK);
    if(spec.publish&&!spec.readOnly&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=EVIDENCE_PROMPT;
    if(!spec.readOnly&&spec.scope.length===1&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=exemplarPrompt(exemplars(store.state.prs,store.state.runs,spec.scope[0].repo,{branch:spec.scope[0].branch||null,others:store.state.projects.filter(p=>p.branchOf===spec.scope[0].id).map(p=>p.branch)}),spec.scope[0].repo);
    if(spec.issueTask==='implement'&&spec.publish)prompt+=LAUNCH_GOAL;
@@ -1591,7 +1601,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
     quotaAssertRun(run);
     const prepared=await refreshPreparation();
     if(run.status==='stopped'||shuttingDown)return 0;
-    const guidance=await stageGuidance({root,scope:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
+    const guidance=await stageGuidance({root,scope:spec.selfApply||spec.selfImprove?[]:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
     const policyReads=[];
     c={...c,args:[...c.args]};
     const duplicate=`Read ${root}/SKILL.md, ${root}/library/references/commands.md and the relevant project adapters before execution.`;
@@ -1599,7 +1609,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-    const runtimeContext=agentPreparationPrompt({...prepared,external:spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''});
+    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''});
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -3013,12 +3023,19 @@ server.on('request',async(req,res)=>{
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
       const f=(await loadFactory(root,project?.id||'')).config.improve||{},imp=store.state.improve||{};
       const num=new Map(store.state.prs.map(p=>[p.id,p.number]));
-      const runs=store.state.runs.filter(r=>r.autoImprove&&(!project||(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase()))).slice(0,30).map(r=>({id:r.id,kind:r.intent,auto:r.autoImprove,status:r.status,startedAt:r.startedAt,prs:(r.prIds||[]).map(id=>num.get(id)).filter(Boolean),fixes:(r.fixes||[]).length,error:r.autoApplyError||(r.status==='failed'?r.error:'')||''}));
-      const entries=project?await learningEntries(project):[],from=Date.now()-28*864e5;
-      return json(res,200,{afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),since:imp.since||null,weeklyAt:project?imp.weekly?.[project.id]?.weeklyAt||null:null,error:imp.error||'',runs,
-        engine:engineQueue(entries.filter(e=>Date.parse(e.at)>=from)).sort((a,b)=>b.savesMins-a.savesMins).slice(0,20).map(x=>({...x,problem:currentName(x.problem),proposal:currentName(x.proposal)})),
-        recurring:weeklyFixes(entries,{applied:imp.applied||[]}).fixes.map(x=>({...x,problem:currentName(x.problem),proposal:currentName(x.proposal),evidence:currentName(x.evidence)}))});
+      const all=await learningEntries(),from=Date.now()-28*864e5;
+      const findings=improvementQueue(all.filter(e=>Date.parse(e.at)>=from),{runs:store.state.runs}).filter(x=>!project||x.sources.some(s=>s.projectId===project.id)).map(x=>({...x,problem:currentName(x.problem),proposal:currentName(x.proposal)}));
+      const keys=new Set(findings.map(x=>x.key));
+      const runs=store.state.runs.filter(r=>r.autoImprove&&(!project||r.improvementKeys?.some(k=>keys.has(k))||(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase()))).slice(0,30).map(r=>({id:r.id,kind:r.intent,auto:r.autoImprove,status:r.status,startedAt:r.startedAt,project:r.improvementProject,prs:(r.prIds||[]).map(id=>num.get(id)).filter(Boolean),fixes:(r.fixes||[]).length,verifiedApplied:Object.values(r.improvementResults||{}).filter(x=>x.state==='applied').length,error:r.autoApplyError||(r.status==='failed'?r.error:'')||''}));
+      const automatic=(await loadFactory(root,'')).config.improve?.autoApply!==false&&f.autoApply!==false&&!project?.contributionPaused;
+      const projects=[];
+      for(const p of store.state.projects.filter(p=>!project||p.id===project.id)){
+       const items=findings.filter(x=>x.sources.some(s=>s.projectId===p.id));if(!items.length)continue;
+       projects.push({id:p.id,name:p.name,repo:p.repo,automatic:automatic&&!p.contributionPaused&&(await loadFactory(root,p.id)).config.improve?.autoApply!==false,pending:items.filter(x=>!['applied','skipped'].includes(x.state)).length});
+      }
+      return json(res,200,{afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
     }
+    if(url.pathname==='/api/factory/improve/run'&&req.method==='POST'){const data=await body(req);if(data.project&&!store.state.projects.some(p=>p.id===data.project))throw Error('Choose a tracked project.');await autoImproveTick(data.project||'');return json(res,202,{queued:true});}
     if(url.pathname==='/api/factory/benchmark'){
       const input=req.method==='POST'?await body(req):{},project=store.state.projects.find(p=>p.id===(input.project||url.searchParams.get('project')));
       if(!project)return json(res,400,{error:'Choose a project.'});
@@ -3544,9 +3561,12 @@ function archive(run){
    if(j)for(const r of store.state.runs){const mine=j.rounds.filter(x=>x.run===r.id&&(r.prIds||[]).some(id=>run.prIds?.includes(id)));if(mine.length)r.judge={by:run.id,summary:j.summary,rounds:mine};}
    store.save();}
   const pr=run.intent==='self-improve'&&store.state.prs.find(p=>(run.prIds||[]).includes(p.id));
-  if(pr&&await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)})){store.save();
-   if(run.autoImprove&&!run.autoApplied){run.autoApplied=true;store.save();const fixes=autoFixes(learnBlock(runReportText(run))?.findings);
-    if(fixes.length)await startCommand({command:'learn',target:prProject(pr)?.id,prIds:[pr.id],intent:'self-apply',fixes,autoImprove:'land'}).catch(e=>{run.autoApplyError=String(e.message||e);store.save();});}}}).catch(()=>{});
+  if(pr){
+   if(await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)}))store.save();
+   if(run.autoImprove)void autoImproveTick().catch(()=>{});
+  }
+  if(run.improvementKeys?.length){run.improvementResults=await verifyApplication({run,report:runReportText(run),root,exec});store.save();}
+ }).catch(()=>{});
 }
 /* Each finished run's spend is read once from its session log and kept on the run. Older runs are measured on demand,
    a few per request and one at a time, so opening the Factory page never reads every session log at once. */
@@ -3566,15 +3586,44 @@ async function repoReverts(repo,prs){
  let items=[];try{items=JSON.parse(await gh(['api','-X','GET','search/issues','-f',`q=repo:${repo} is:pr is:merged in:title revert`,'-f','per_page=100'])).items||[];}catch{return hit?revertedFrom(hit.items,prs):new Set();}
  revertCache.set(repo,{at:Date.now(),items});return revertedFrom(items,prs);
 }
-/* Automatic self-improvement, checked every ten minutes: one Self-improve at a time for a PR that landed after this was
-   turned on, and once a week the fixes that came back on several PRs. Each project's factory file can turn either off. */
-async function learningEntries(project){
- const any=store.state.prs.find(p=>prProject(p)?.id===project.id);if(!any)return [];
- const text=await readFile(learningFile(dataDir,any,store.state.projects),'utf8').catch(()=>'');
- return text.split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l);}catch{return null;}}).filter(Boolean);
+/* Each project has an automatic top-three queue across code, skills and checks.
+   Analysis runs after landing; adapter pruning and memory tidying keep their own schedules. */
+async function learningEntries(project=null){
+ const dir=join(dataDir,'learning');
+ const files=project?store.state.prs.filter(p=>prProject(p)?.id===project.id).map(p=>learningFile(dataDir,p,store.state.projects)):(await readdir(dir).catch(()=>[])).filter(n=>n.endsWith('.jsonl')).map(n=>join(dir,n));
+ const entries=[];
+ for(const file of new Set(files))for(const line of (await readFile(file,'utf8').catch(()=>'')).split('\n'))try{const e=JSON.parse(line);if(e&&e.pr){const pr=store.state.prs.find(p=>p.url===e.url),owner=pr&&prProject(pr);const entry={...e,projectId:owner?.id||e.projectId||file.split('/').at(-1).replace(/\.jsonl$/,'')};if(!project||entry.projectId===project.id)entries.push(entry);}}catch{}
+ return entries;
+}
+let autoImproving=false;
+async function reconcileImprovements(){
+ for(const run of store.state.runs.filter(r=>r.improvementKeys?.length&&!r.improvementResults&&!['running','queued'].includes(r.status))){
+  run.improvementResults=await verifyApplication({run,report:runReportText(run),root,exec});store.save();
+ }
+}
+async function autoImproveTick(projectId=''){
+ if(autoImproving||shuttingDown||devDraining())return;
+ autoImproving=true;
+ const imp=store.state.improve||={since:new Date().toISOString(),applied:[]};
+ try{
+  await reconcileImprovements();
+  const cfg=(await loadFactory(root,'')).config.improve||{};if(cfg.autoApply===false)return;
+  const projectIds=[];
+  for(const project of orderProjects(store.state.projects,store.state))if(!project.contributionPaused&&(await loadFactory(root,project.id)).config.improve?.autoApply!==false)projectIds.push(project.id);
+  if(projectId&&!projectIds.includes(projectId))return;
+  const plan=improvementPlan((await learningEntries()).filter(e=>Date.now()-Date.parse(e.at)<28*864e5),{runs:store.state.runs,prs:store.state.prs,projectIds,projectId});
+  if(!plan){delete imp.applyError;return;}
+  const target=plan.projectId;if(!target)return;
+  const dirty=(await exec('git',['-C',root,'status','--porcelain','--untracked-files=normal'],{timeout:15000})).stdout.trim();
+  if(dirty){imp.applyError='Automatic improvements are queued while this checkout has unfinished changes. Retrying automatically.';return;}
+  const run=await startCommand({command:'learn',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{improvementKeys:plan.keys,improvementProject:target});
+  imp.applyRun=run.id;delete imp.applyError;event('improve',`Applying ${plan.fixes.length} improvements for ${store.state.projects.find(p=>p.id===target)?.name||target} automatically.`);
+ }catch(error){imp.applyError=String(error.message||error).slice(0,300);}
+ finally{autoImproving=false;store.save();broadcast();}
 }
 async function improveTick(){
  if(devDraining())return;
+ await autoImproveTick();
  const now=Date.now(),imp=store.state.improve||={since:new Date(now).toISOString(),applied:[]};
  // A branch line (NemoClaw v1) learns from its own PRs; memory is the repository's, tidied once under its main project.
  for(const project of orderProjects(store.state.projects,store.state).filter(p=>!p.contributionPaused&&!projectAutomationHeld(p))){
@@ -3584,21 +3633,14 @@ async function improveTick(){
   const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id);
   if(f.afterLand){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
    if(pr)try{await startCommand({command:'learn',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
-  if(f.weekly&&weeklyDue(imp.weekly?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
-   const w=weeklyFixes(await learningEntries(project),{applied:imp.applied,now});
-   (imp.weekly||={})[project.id]={weeklyAt:new Date(now).toISOString(),fixes:w.fixes.length};
-   const anchor=w.anchor&&prs.find(p=>p.number===w.anchor.pr&&landedAt(p));
-   if(w.fixes.length&&anchor){imp.applied=[...new Set([...(imp.applied||[]),...w.keys])].slice(-500);store.save();
-    try{await startCommand({command:'learn',target:project.id,prIds:[anchor.id],intent:'self-apply',fixes:w.fixes,autoImprove:'weekly'});return;}catch(e){imp.error=`weekly: ${String(e.message||e).slice(0,200)}`;}}
-   store.save();
-  }
   if((f.prune??f.weekly)&&project.adapter&&pruneDue(imp.prune?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
    const since=now-PRUNE_WINDOW_DAYS*864e5,runs=store.state.runs.filter(r=>(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&Date.parse(r.startedAt)>=since&&r.agentStartedAt&&!r.intent);
    const anchor=prs.filter(p=>landedAt(p)).sort((a,b)=>landedAt(b)-landedAt(a))[0];
    if(runs.length>=PRUNE_MIN_RUNS&&anchor){
     const report=pruneReport({text:await readFile(project.adapter,'utf8').catch(()=>''),checks:project.checks,messages:runs.map(r=>`${r.output||''}\n${r.report||''}`)}),fix=pruneFix({file:project.adapter.slice(root.length+1),report});
-    (imp.prune||={})[project.id]={at:new Date(now).toISOString(),bytes:report.bytes,candidateBytes:report.candidateBytes};store.save();
-    if(fix)try{await startCommand({command:'learn',target:project.id,prIds:[anchor.id],intent:'self-apply',fixes:[fix],autoImprove:'prune'});return;}catch(e){imp.error=`prune: ${String(e.message||e).slice(0,200)}`;store.save();}
+    const receipt={at:new Date(now).toISOString(),bytes:report.bytes,candidateBytes:report.candidateBytes};
+    if(fix)try{await startCommand({command:'learn',target:project.id,prIds:[anchor.id],intent:'self-apply',fixes:[fix],autoImprove:'prune'});(imp.prune||={})[project.id]=receipt;store.save();return;}catch(e){imp.error=`prune: ${String(e.message||e).slice(0,200)}`;store.save();}
+    else{(imp.prune||={})[project.id]=receipt;store.save();}
    }
   }
  }
@@ -3649,7 +3691,7 @@ async function runBenchmark(bench,project){
  if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
-queueMicrotask(()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
+queueMicrotask(()=>{ console.log(`Warp Speed is ready at http://localhost:${port}`); void refreshYou(); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); setInterval(()=>void autoImproveTick(),60000); setTimeout(()=>void autoImproveTick(),30000).unref(); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 // The model and effort a resumed conversation runs at: those of its last round, else the run's own.
