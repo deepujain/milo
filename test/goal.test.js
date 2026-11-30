@@ -335,7 +335,7 @@ test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal with
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e:{state:'failed',members:[{name:job,state:'failed'},{name:'other',state:'failed'}]},waitingOn}).reason,d.reason,'a job the fix does not cover is still worked on');
  assert.notEqual(goalDecision({entry,pr:pr([run('unit','SUCCESS')]),round:2,e2e,waitingOn:{...waitingOn,head:'fff0000'}}).reason,d.reason,'a new head is evaluated again');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const waitingOn=publication\?null:await openDependency\(pr\);\n[\s\S]*?\n  let d=publication\?savedPublicationDecision[^\n]+:goalDecision\(\{[^\n]*rabbitChallenge:Boolean\(prProject\(pr\)\?\.rabbitChallenge\),waitingOn,shared,/);
+ assert.match(server,/const waitingOn=publication\?null:await openDependency\(pr\);\n[\s\S]*?\n  let d=publication\?savedPublicationDecision[^\n]+:metadata\|\|goalDecision\(\{[^\n]*rabbitChallenge:Boolean\(prProject\(pr\)\?\.rabbitChallenge\),waitingOn,shared,/);
  assert.match(server,/atReview = [^\n]*!\['tooling', 'upstream'\]\.includes\(handed\.outcome\) && !dep && !last\.goal\.end\.dependsOn\?\.length/,'a Goal waiting on a fix elsewhere is not carried on before it closes');
 });
 
@@ -570,7 +570,7 @@ test('a Goal started while checks run and nothing failed waits for them before s
  const direct=server.indexOf('const direct=first&&savedPublication',wait);
  const startAgent=server.indexOf('await once(continued,',direct);
  assert.ok(wait>=0&&direct>wait&&startAgent>direct,'the wait comes before the agent starts');
- assert.match(server,/code=await once\(run\.threadId&&!newPublication\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+,\{publication:Boolean\(publication\|\|d\.prerequisite\)\}\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
+ assert.match(server,/const command=run\.threadId&&!newPublication\?agentResumeCommand\([^\n]*:fresh\(prompt,\w+,\{publication:Boolean\(publication\|\|d\.prerequisite\)\}\)/,'a Goal that skipped its agent round starts the agent fresh for its first step');
  assert.match(server,/if\(direct&&\(!direct\.head\|\|scoped\.some\(pr=>pr\.number===direct\.number&&pr\.headRefOid===direct\.head\)\)\)run\.prNext=\{\.\.\.run\.prNext,\[direct\.number\]:direct\.entry\};/);
  // The readiness sweep skips PRs with a running run, so each wait poll stores readiness for the stations itself.
  assert.match(server,/async function goalPoll\(pr,run\)\{\n const sig=pollSignature\(pr\),g=run\?\.goal\|\|\{\},full=g\.pollSig!==sig\|\|Date\.now\(\)-\(g\.pollFullAt\|\|0\)>=POLL_FULL_MS;\n try\{await liveReadiness\(pr,false,\{only:\{evidence:full,facts:full\}\}\);/,'a poll spends REST reads only when the checks moved or ten minutes passed');
@@ -790,10 +790,10 @@ test('a PR has a daily round budget across its Goals; past it the Goal stops and
 test('a saved repair the agent did not push is pushed by Warp Speed, even when the agent said nothing is left, and retried once',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/\['local','tooling','blocked','nothing-to-fix'\]\.includes\(entry\.outcome\)/);
- assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)continue;/);
+ assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)\{reject\('push-limit',[^;]+;continue;\}/);
  assert.match(server,/const agentSlots=async\(\)=>\(await loadFactory\(root,''\)\)\.config\.compute\?\.maxAgents\|\|2;/,'and only a few agent rounds run their builds and hooks at once');
  assert.equal(JSON.parse(readFileSync(new URL('../factory/default.json',import.meta.url),'utf8')).compute.maxAgents,2);
- assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n  (?:const newPublication=[^\n]+;\n  )?let code;try\{code=await once\(/);
+ assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n  const newPublication=[^\n]+;[\s\S]*?code=await once\(command,/);
  assert.match(server,/\}finally\{release\(\);\}/);
  assert.match(resumePrompt({round:2,message:'m'}),/One push meets every gate \(PR maintenance playbook\)/);
  const book=readFileSync(new URL('../library/playbooks/pr-maintenance.md',import.meta.url),'utf8');

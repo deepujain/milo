@@ -1,4 +1,12 @@
 {
+  "openingReport": {
+    "validator": "tools/ci/pr-session-report.rs",
+    "workflow": ".github/workflows/commit-lint.yaml",
+    "job": "commit-lint",
+    "step": "Check the posted opening report",
+    "missing": "PR author or repository maintainer must post an opening report comment",
+    "maintainers": true
+  },
   "preflight": [
     {
       "name": "Commit hooks and commit messages over the PR",

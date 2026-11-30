@@ -136,6 +136,14 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  assert.equal(await git(candidate,'rev-parse','HEAD'),replacement);
  assert.match(savedPublicationDecision(run,pr,movedTip,{canResume:true,cap:4}).message,/fresh isolated worktree at that exact commit/);
  assert.equal((await publish(run,{...pr,headRefOid:replacement},[checkout])).publication.code,'published-head');
+ const dispatched={head,signature:next.signature,publication:next.publication,refusal:'The trusted validator could not load the locked provider.'};
+ const decide=round=>savedPublicationDecision({...run,goal:{round:1,rounds:[round]}},pr,{commit,path:candidate},{canResume:true,cap:4});
+ assert.equal(decide(dispatched).resume,true,'publication had not been admitted');
+ const replay=decide({...dispatched,publicationStarted:'at-start'});
+ assert.deepEqual(next.publication,{repo:pr.repo,number:pr.number,head,path:candidate,commit});
+ assert.equal(replay.stop,'blocked');
+ assert.match(replay.reason,/trusted validator could not load the locked provider/);
+ assert.equal((await publish({...run,permissions:{publish:false}},pr,[checkout])).publication.code,'publish-permission');
  const absent='f'.repeat(40);
  run.prNext[7].localCommit=absent;
  assert.equal((await publish(run,pr,[checkout])).publication.code,'saved-object');

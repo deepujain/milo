@@ -1,4 +1,11 @@
 {
+  "openingReport": {
+    "validator": "tools/ci/pr-session-report.rs",
+    "workflow": ".github/workflows/pr-metadata.yml",
+    "job": "Session report format",
+    "step": "Check the posted opening report",
+    "missing": "PR author must post an opening report comment"
+  },
   "preflight": [
     {
       "name": "Rust formatting",
