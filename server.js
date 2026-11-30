@@ -36,7 +36,7 @@ import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
 import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
-import {parkStatuses,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from './lib/goal.js';
+import {parkStatuses,unsignedCla,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from './lib/goal.js';
 import {fetchHookCommit,hookMissingCommit,hookToolEnv,hostPublicationBlocked} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
@@ -53,7 +53,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
-import {askable,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS} from './lib/schedules.js';
@@ -1333,7 +1333,7 @@ async function closedProject(repo){
  }
  return '';
 }
-async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,fromQueue=false,improvementKeys=[],improvementProject=''}={}){
+async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject=''}={}){
  const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId);
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
@@ -1378,6 +1378,12 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
+ // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
+ const advisorPermissions=advisorStrategy||advisorNudge?data:(waited?.advisorStrategy||waited?.advisorNudge)&&waited.permissions;
+ if(advisorPermissions){
+  spec.publish=spec.publish&&advisorPermissions.publish===true;
+  spec.markReady=spec.publish&&spec.markReady&&advisorPermissions.markReady===true;
+ }
  const assertEngineWriter=()=>{if(spec.selfApply&&store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))throw busyError('Warp Speed is already applying an improvement. The next fixes stay queued.');};
  const assertImprovementCheckout=async()=>{
   if(spec.selfApply&&data.autoImprove&&(await exec('git',['-C',root,'status','--porcelain','--untracked-files=normal'],{timeout:15000})).stdout.trim())throw busyError('Automatic improvements are queued while this checkout has unfinished changes. Retrying automatically.');
@@ -1415,6 +1421,9 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
  if(savedPublication)run.savedRepairRecovery=savedPublication.key;
  if(gateRecovery)run.gateRecovery=gateRecovery.key;
  if(prerequisiteRecovery)run.prerequisiteRecovery=prerequisiteRecovery;
+ if(advisorStrategy)run.advisorStrategy=advisorStrategy;
+ if(advisorNudge)run.advisorNudge=advisorNudge;
+ const continuationMessage=data.continuationMessage||(run.advisorStrategy?advisorStrategyDirection(run.advisorStrategy.attempts[0][0]):'');
 
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
@@ -1529,7 +1538,7 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    if(run.userPRBody)prompt+='\nUSER-WRITTEN PR DESCRIPTION: the user reviewed the final diff and wrote the PR description below. Use it verbatim as the PR body: do not rewrite, extend, summarize or translate it. Place it in the repository PR template where the template requires; add only template fields the user left out that you can state as fact (issue link, AI disclosure level), and stop instead if that would need new prose.\n<<<\n'+run.userPRBody+'\n>>>';
    if(run.userCommitMessage)prompt+=commitMessageBrief(run,spec.publish);
    if(!spec.readOnly&&!scratch)prompt+=SCRATCH_PROMPT;
-   if(data.continuationMessage)prompt+='\nWARPSPEED CONTINUATION: '+data.continuationMessage;
+   if(continuationMessage)prompt+='\nWARPSPEED CONTINUATION: '+continuationMessage;
    if(spec.command==='goal')prompt+='\nThis Goal already owns the selected PR. Repair it within this run; do not call Warp Speed APIs to launch another Repair or Goal for the same PR. That duplicate cannot acquire your current slot. Report the exact signed local commit and saved checkout when handing publication to the host; the host discovers both linked worktrees and PR-scoped standalone checkouts.';
    await refreshYou();prompt=withYou(prompt);
    appendRunLog(dataDir,run.id,'prompt',prompt);
@@ -1661,10 +1670,10 @@ async function startCommand(data,batchId=null,{projectReport=true,savedPublicati
    const direct=first&&savedPublication?{number:first.number,note:`Checking saved repair ${savedPublication.commit.slice(0,12)} before resuming publication.`,head:savedPublication.head,entry:savedPublication.entry}:
     first&&prerequisiteRecovery?{number:first.number,note:`Recovering prepared prerequisite ${prerequisiteRecovery.commit.slice(0,12)}.`,head:prerequisiteRecovery.head,entry:prerequisiteRecovery.entry}:
     first&&gateRecovery?{number:first.number,note:'Refreshing the Advisor and its specialist artifacts.',head:gateRecovery.head,entry:gateRecovery.entry}:
-    first&&!spec.direction&&!data.continuationMessage?goalDirect(first)||await goalShared(first):null;
+    first&&!spec.direction&&!continuationMessage?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
    const freshLaunch=()=>command(`${prompt}\n\n${resumeLaunchPrompt(previous,run.issueUrls)}${run.userCommitMessage?commitMessageBrief(run,spec.publish):''}`);
-   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(data.continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous?freshLaunch():cmd;
+   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous?freshLaunch():cmd;
    let code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
    if(code!==0&&resumed&&run.status!=='stopped'&&!shuttingDown&&missingAgentSession(`${run.error||''}\n${run.diagnostics||''}`)){
     run.sessionRecovery={threadId:resumed.threadId,at:new Date().toISOString()};
@@ -2526,6 +2535,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }else if(read.rollup)pr.statusCheckRollup=read.rollup;
   if(pr.readinessFacts?.head!==pr.headRefOid||pr.readinessFacts?.baseHead!==pr.baseRefOid||pr.readinessFacts?.threadsRequired===undefined)pr.readinessFacts={...await readinessFacts(pr,gh),base:pr.baseRefName,baseHead:pr.baseRefOid};
   const ev=pr.evidence,gates=ev&&ev.head===pr.headRefOid&&!ev.ciError?ev.linked||[]:[],e2e=dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)});
+  const advisorMayWrite=!(run.advisorStrategy||run.advisorNudge)||Boolean(run.permissions?.publish);
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
   const project=spec.scope?.find(p=>String(p.repo||'').toLowerCase()===String(pr.repo||'').toLowerCase()),rules=project?.localReview||'',tests=project?.localTests||'',checks=project?.checks||prProject(pr)?.checks||null;
   const next=run.prNext?.[pr.number];
@@ -2600,9 +2610,11 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(stopped())return;
   let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap}):metadata||goalDecision({prerequisite,prerequisitesAllowed:Boolean(prerequisite&&await maintainerRole(pr.repo)),prerequisiteRounds:prerequisite?store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)).flatMap(r=>r.goal?.rounds||[]):[],rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,openingReportJob:openingPolicy?.job,expected:expectedGates(store.state.prs,pr),
    qualification,markReady,promotedAt:run.goal.promotedAt||0,
-   e2e,baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
+   e2e,awaitingDispatchedE2E:run.goal.dispatchedWait,advisorStrategyGate:run.advisorStrategy?.head===pr.headRefOid&&run.advisorStrategy.base===(pr.baseRefOid||'')?run.advisorStrategy.attempts[0][0]:'',
+   baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:advisorMayWrite&&Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
   // Once the Goal waited out the evaluation a hand-back was given during, the results that came in decide, not the hand-back.
   if(d.verdict)run.goal.settled=true;
+  if(d.dispatchedE2E)run.goal.dispatchedWait=d.dispatchedE2E;
   // A note from the person wakes a waiting Goal, or keeps one from stopping, for a round that acts on it.
   {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
   if(!publication&&!prerequisite&&!qualification&&!metadata&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
@@ -2615,6 +2627,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
    if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
+  if(d.rerun&&!advisorMayWrite)d={stop:'blocked',owner:'you',reason:'Rerunning hosted checks requires publication authority for this Goal.'};
   if(d.rerun){
    const done=[];let denied='';for(const t of d.rerun){try{await gh(['run','rerun',String(t.id),...(t.full?[]:['--failed']),'--repo',pr.repo]);done.push(t.name);}catch(error){denied=cleanDiagnostic(String(error.stderr||error.message||'')).trim().split('\n').at(-1);}}
    if(!done.length)d={stop:'blocked',owner:run.prNext?.[pr.number]?.owner,reviewGate:d.reviewGate,reason:`GitHub did not accept the ${d.rerun.some(t=>t.full)?'full workflow retry':'failed-job retry'} on ${String(pr.headRefOid||'').slice(0,7)}.${denied?` ${denied}`:''}`};
@@ -2644,7 +2657,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const round={round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),...(d.publication?{publication:d.publication}:{}),route:rw.route,at:new Date().toISOString()};
   const beforePublication=run.prNext?.[pr.number]?.reason;
   run.goal.rounds.push(round);
-  run.goal.round++;run.goal.state='working';delete run.goal.settled;store.save();broadcast();
+  run.goal.round++;run.goal.state='working';delete run.goal.settled;delete run.goal.dispatchedWait;store.save();broadcast();
   const hints=stationHints(checks,failedChecks(pr),{tool:WS_CHECK,project:project?.id||prProject(pr)?.id||'',base:pr.baseRefName||'main',tests:pr.goalFailures?.head===pr.headRefOid?[...new Set((pr.goalFailures.items||[]).flatMap(f=>f.tests||[]))]:[]})+
    (d.prerequisite?openingReportPrompt([repoProject(pr.repo)||project].filter(Boolean)):'');
   const prompt=resumePrompt({round:run.goal.round,max:cap,message:d.message+hints+githubMessageGuidance([pr.repo]),local:!publication&&!d.prerequisite&&Boolean((rules||tests||checks)&&run.permissions?.publish),prerequisite:Boolean(d.prerequisite)});
@@ -4259,6 +4272,7 @@ async function carryOnGoals() {
     if (mine.some(active)) continue;
     const last = mine.find(r => r.action === 'goal' || r.action === 'launch');
     if(last?.resumeGoal)continue;
+    const advisorContext=last?.advisorNudge||last?.advisorStrategy;
     const target = last && (last.projectIds?.[0] || store.state.projects.find(p => p.repo === last.scope?.[0] && !p.branchOf)?.id);
     if(store.state.monitor?.pausedProjects?.includes(target))continue;
     const exits = Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn);
@@ -4272,7 +4286,7 @@ async function carryOnGoals() {
       if(!await maintainerRole(pr.repo))continue;
       try{
         const recovery={...prepared,key,head:pr.headRefOid,entry:{...last.prNext[pr.number],prerequisite:prepared}};
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],publish:last.permissions.publish,merge:last.permissions.merge,markReady:last.permissions.markReady,fullAccess:last.permissions.fullAccess,standing:last.standing,next:true,direction:last.direction},null,{prerequisiteRecovery:recovery});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],publish:last.permissions.publish,merge:last.permissions.merge,markReady:last.permissions.markReady,fullAccess:last.permissions.fullAccess,standing:last.standing,next:true,direction:last.direction},null,{prerequisiteRecovery:recovery,advisorNudge:advisorContext});
         run.carriedFrom=last.id;last.carriedOn=true;store.save();broadcast();
         event('goal',`Repair is recovering publication of prepared prerequisite ${prepared.commit.slice(0,12)} for #${pr.number}.`,pr.id);
       }catch(e){last.carryError=e.message;store.save();}
@@ -4316,7 +4330,8 @@ async function carryOnGoals() {
     const dep = publicationHold?waitedOn(last,pr,publicationHold):candidate||publicationEnd?null:pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried ? pr.dependsOn : last?.dependencyContinuation?.head===pr.headRefOid?{...last.dependencyContinuation,jobs:last.goal?.end?.jobs||[]}:waitedOn(last,pr)||monitored;
     /* A Goal that ended on a hand-back only waiting for review had stations left; the next one takes them. One that
        waits on a fix elsewhere is carried on only when that fix closes. */
-    const atReview = !candidate&&!publicationEnd&&last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish;
+    const atReview = !candidate&&!publicationEnd&&last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish &&
+      (!pr.evidence?.linked?.length||!advisorStrategyPlan({pr,runs:mine,entry:shepherdEntry}));
     const gate=last?.status==='completed'&&last.permissions?.publish&&end?.head===pr.headRefOid&&
       ['blocked','stuck'].includes(end.kind)&&pr.evidence?.head===pr.headRefOid&&!candidate&&!publicationEnd&&!dep&&incompleteAdvisor(pr);
     const atGate=gate&&!mine.some(r=>r.gateRecovery===gate.key||r.goal?.rounds?.some(round=>round.retryKeys?.includes(gate.key)));
@@ -4330,13 +4345,15 @@ async function carryOnGoals() {
     const tested = mine.find(r => r.intent === 'testing');
     const proof = last?.goal?.end?.kind === 'blocked' && !last.carriedOn && last.permissions?.publish && tested?.status === 'completed' && (tested.head || tested.prHeads?.[pr.id]) === pr.headRefOid && Date.parse(tested.startedAt || 0) > Date.parse(last.finishedAt || 0) ? await readTesting(testingDir(dataDir, pr, store.state.projects)) : null;
     const atTesting = Boolean(proof && (proof.comment || proof.images.length) && Date.parse(proof.at || 0) > Date.parse(last.finishedAt || 0));
+    // Shepherd owns Advisor follow-ups. Explicitly recover saved work, a new incomplete attempt, or a verified prerequisite.
+    if(advisorContext&&!atSaved&&!atHost&&!atGate&&!atDependency&&advisorStrategyPlan({pr,runs:mine,entry:shepherdEntry}))continue;
     if (!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atReview || atRabbit || atTesting) || last.carriedOn || last.resumeGoal || !atBudget && !atRabbit && !atTesting && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (!atSaved && !atHost && !atPaths && !atPreparation && !atGate && mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
     try {
       const run = await startCommand({ command: 'goal', target, prIds: [pr.id], prUrls: '', publish: last.permissions?.publish, merge: last.permissions?.merge, markReady, fullAccess: last.permissions?.fullAccess, standing: last.standing, next: true,
-        direction: last.direction, continuationMessage: atSaved&&repairSaved ? `Address the independent review findings on the signed local candidate ${candidate} for #${pr.number}, then validate and independently review the resulting candidate before guarded publication. Do not publish the rejected commit. Repair only in scope and follow the checks on the resulting head.` : atSaved ? `Continue the signed local repair ${candidate} for #${pr.number}, still published at ${pr.headRefOid}. Locate the exact commit in this PR's saved worktree, then complete the project's independent review, trusted local validation and guarded publication with existing permissions. Recheck the remote PR and branch, keep the saved commit, and follow the checks on the resulting head. If publication is blocked, report outcome local with the commit and why. Do not rerun the old failing CI jobs or rebuild the saved fix.` : atPaths ? 'Warp Speed now resolves moved-project writable roots to their physical filesystem paths. The previous executor rejected a symlink before work could run. Inspect and preserve this PR’s saved work, refresh its head and checks, and continue the same repair with its original permissions and required publication gates.' : atPreparation ? 'The host preparation bug is fixed. Use the current physical checkout and exact base/store facts appended to this turn, with the configured storage. Preserve saved candidates. Earlier disk-placement, temporary-clone and profile recommendations are not extra prerequisites. Continue the same selected PR with its original permissions and all required repository validation and publication gates.' : atGate ? 'Refresh the Advisor on this head and recover its incomplete workflow attempt.' : atHost ? 'The previous Repair could not publish its staged work. Verify this PR and its base. Preserve the staged repair in the selected worktree and report any outstanding host publication issue as tooling, not as an upstream CI failure. Warp Speed runs the signed commit and its hooks with the worktree tools and can fetch a missing receipt commit on the host. Once it publishes, continue through the current-head checks to ready for review.' : atLaunch ? `This PR was opened as a draft by a launch that opened ${last.prIds.length} PRs at once. Carry it to ready for review: read every failed job's log and every open finding on the current head, repair them in one batch, and mark it ready for review once every station before review is green.` : atTesting ? `The previous Repair stopped before ready for review: ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Since then a before and after test of ${pr.headRefOid.slice(0, 7)} saved ${[proof.images.length && `${proof.images.length} picture${proof.images.length > 1 ? 's' : ''}`, proof.comment && 'a comment'].filter(Boolean).join(' and ')}. Its comment:\n${proof.comment.slice(0, 2000)}\nIf it shows the change works, it is the test evidence for any E2E coverage the Advisor still lists as unresolved: Warp Speed posts that comment on the PR itself, so do not post it. Name that gap and this evidence in the description, request reviewers, and mark the PR ready for review. If it shows a failure, repair it.` : atDependency ? dep?.note ? `${deps.map(n => `#${n}`).join(', ')} has landed. ${dep.note}` : `The previous Repair stopped because ${(dep?.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Warp Speed could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `The previous Repair on this PR stopped at its daily round budget without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atRabbit ? `The previous Repair stopped waiting on CodeRabbit's review of ${pr.headRefOid.slice(0, 7)}; that review is on the PR now. Read its findings on this head, settle each one, and continue to the next station.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Warp Speed's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` },null,{savedPublication:atSaved?{key:recovery,head:pr.headRefOid,commit:candidate,entry:{...last.prNext[pr.number],outcome:'local',...(candidate.length===40?{localCommit:candidate}:{})}}:null,gateRecovery:atGate?{key:gate.key,head:pr.headRefOid,entry:handed||{next:'wait-review'}}:null});
+        direction: last.direction, continuationMessage: atSaved&&repairSaved ? `Address the independent review findings on the signed local candidate ${candidate} for #${pr.number}, then validate and independently review the resulting candidate before guarded publication. Do not publish the rejected commit. Repair only in scope and follow the checks on the resulting head.` : atSaved ? `Continue the signed local repair ${candidate} for #${pr.number}, still published at ${pr.headRefOid}. Locate the exact commit in this PR's saved worktree, then complete the project's independent review, trusted local validation and guarded publication with existing permissions. Recheck the remote PR and branch, keep the saved commit, and follow the checks on the resulting head. If publication is blocked, report outcome local with the commit and why. Do not rerun the old failing CI jobs or rebuild the saved fix.` : atPaths ? 'Warp Speed now resolves moved-project writable roots to their physical filesystem paths. The previous executor rejected a symlink before work could run. Inspect and preserve this PR’s saved work, refresh its head and checks, and continue the same repair with its original permissions and required publication gates.' : atPreparation ? 'The host preparation bug is fixed. Use the current physical checkout and exact base/store facts appended to this turn, with the configured storage. Preserve saved candidates. Earlier disk-placement, temporary-clone and profile recommendations are not extra prerequisites. Continue the same selected PR with its original permissions and all required repository validation and publication gates.' : atGate ? 'Refresh the Advisor on this head and recover its incomplete workflow attempt.' : atHost ? 'The previous Repair could not publish its staged work. Verify this PR and its base. Preserve the staged repair in the selected worktree and report any outstanding host publication issue as tooling, not as an upstream CI failure. Warp Speed runs the signed commit and its hooks with the worktree tools and can fetch a missing receipt commit on the host. Once it publishes, continue through the current-head checks to ready for review.' : atLaunch ? `This PR was opened as a draft by a launch that opened ${last.prIds.length} PRs at once. Carry it to ready for review: read every failed job's log and every open finding on the current head, repair them in one batch, and mark it ready for review once every station before review is green.` : atTesting ? `The previous Repair stopped before ready for review: ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Since then a before and after test of ${pr.headRefOid.slice(0, 7)} saved ${[proof.images.length && `${proof.images.length} picture${proof.images.length > 1 ? 's' : ''}`, proof.comment && 'a comment'].filter(Boolean).join(' and ')}. Its comment:\n${proof.comment.slice(0, 2000)}\nIf it shows the change works, it is the test evidence for any E2E coverage the Advisor still lists as unresolved: Warp Speed posts that comment on the PR itself, so do not post it. Name that gap and this evidence in the description, request reviewers, and mark the PR ready for review. If it shows a failure, repair it.` : atDependency ? dep?.note ? `${deps.map(n => `#${n}`).join(', ')} has landed. ${dep.note}` : `The previous Repair stopped because ${(dep?.jobs || []).join(', ') || 'its failures'} waited on ${deps.map(n => `#${n}`).join(', ')}, whose repair is now verified on ${pr.baseRefName}. Update the branch from its base if it is behind on what those jobs exercise, rerun the failed jobs once on the current head, and continue to the next station.` : atDraft ? 'The previous Repair stopped at draft only because Warp Speed could not take the PR out of draft. It can now: when every station before review is green on the current head, mark it ready for review and continue.' : atBudget ? `The previous Repair on this PR stopped at its daily round budget without reaching ready for review. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: update from the base, read every failed job's log and every open finding, and repair them in one batch.` : atCap ? `The previous Repair on this PR used all its rounds without finishing. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Continue from the PR's current state: read every failed job's log; a job that failed before its tests started needs its setup fixed in this PR or one rerun, and a test failure needs a code repair.` : atRabbit ? `The previous Repair stopped waiting on CodeRabbit's review of ${pr.headRefOid.slice(0, 7)}; that review is on the PR now. Read its findings on this head, settle each one, and continue to the next station.` : atSandbox ? `The previous Repair could not write the PR worktree's git metadata, which Warp Speed's sandbox made read-only; that is fixed now. ${String(last.goal.end.reason || '').replace(/\s+/g, ' ').slice(0, 300)} Its repair is still uncommitted in the PR worktree: check git status there, keep that work, rerun the focused checks, commit, push, and continue to the next station.` : `The previous Repair on this PR ended on an error, not a decision: ${String(last.error || '').replace(/\s+/g, ' ').slice(0, 240)} Continue from the PR's current state.` },null,{savedPublication:atSaved?{key:recovery,head:pr.headRefOid,commit:candidate,entry:{...last.prNext[pr.number],outcome:'local',...(candidate.length===40?{localCommit:candidate}:{})}}:null,gateRecovery:atGate?{key:gate.key,head:pr.headRefOid,entry:handed||{next:'wait-review'}}:null,advisorNudge:advisorContext});
       run.carriedFrom = last.id;if(atPreparation)run.preparationRecovery=preparationKey;if(atPaths)run.storagePathRecovery=pathRecovery;if(atSaved)run.savedRepairRecovery=recovery;if(atHost)run.hostPublicationRecovery=pr.headRefOid;if (atLaunch) last.carriedPRs = [...(last.carriedPRs || []), pr.id]; else last.carriedOn=true;if(atDependency){if(dep)dep.carried=true;if(dep===monitored&&monitored)shepherdEntry.dependencyCarried=monitored.key;delete last.dependencyContinuation;}store.save(); broadcast();
       if(atGate)event('goal', `Repair is checking the incomplete Advisor attempt on #${pr.number} before a full workflow retry.`, pr.id);
       else event('goal', `Carried #${pr.number} on: its last ${last.action === 'launch' ? 'Launch' : 'Repair'} ${repairSaved&&atSaved ? 'received changes requested on its saved repair' : atSaved ? 'left a signed repair awaiting publication' : atHost ? 'was blocked during host publication' : atPaths ? 'was stopped by the now-fixed storage alias executor error' : atPreparation ? 'was blocked by the now-fixed host preparation' : atLaunch ? 'opened it with other PRs' : atDependency ? `waited on ${deps.map(n => `#${n}`).join(', ')}, now closed` : atDraft ? 'stopped at draft' : atBudget ? 'used its rounds yesterday' : atCap ? 'used all its rounds' : atRabbit ? 'waited on a CodeRabbit review that has now come' : atTesting ? 'stopped before a before and after test that has now saved its evidence' : atSandbox ? "could not commit in Warp Speed's sandbox" : atReview ? 'stopped before its last stations' : 'ended on an error'}, so Warp Speed started Repair again.`, pr.id);
@@ -4532,6 +4549,13 @@ async function monitorTick({only=null,retry=false}={}){
       if(pr.state==='MERGED'){const n=(e.nudges||[]).filter(x=>x.runId).at(-1);if(n&&!n.landed){n.landed=true;n.landedAt=new Date(now).toISOString();monitorLog(m,`Landed #${pr.number}: ${n.why?`credit to the nudge "${String(n.why).slice(0,120)}"`:'credit to its last nudge'}.`,pr,true);}}
       delete e.paused;delete e.off;
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
+      const strategy=['stalled','waiting'].includes(cls.state)&&!cls.publication&&!cls.dependencyHandoff&&!cls.qualification&&!cls.approval&&cls.owner!=='ci'&&!unsignedCla(pr)
+       ?advisorStrategyPlan({pr,runs,entry:e}):null;
+      if(strategy?.act==='hold'){
+       Object.assign(e,{state:'waiting',owner:'reviewer',hold:'The Advisor strategy already ran. Waiting for a new head, base, human response, or Advisor result.'});
+       delete e.retryAt;delete e.rfrSince;delete e.pingDraft;continue;
+      }
+      if(strategy)cls={...cls,state:'stalled',gateHandoff:false,key:`${cls.key}|advisor:${JSON.stringify(strategy.evidence)}`};
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
       if(e.waitKey&&(cls.publication||!monitorWait(e,cls,{pr,role,quiet})))delete e.waitKey;
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;e.owner=e.diagnosis?.owner||'';}
@@ -4542,18 +4566,34 @@ async function monitorTick({only=null,retry=false}={}){
       if(!manualGitHubMessages(pr.repo)&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
-      const plan=only?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
+      const plan=only&&!strategy?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
       delete e.retryAt;
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||!backgroundReads(store.state.rateLimit))continue;
       if(devDraining())break;
+      if(strategy?.act==='strategy'){
+       const last=cls.last,target=last.projectIds?.[0]||project?.id,permissions=last.permissions||{};
+       try{
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],publish:permissions.publish===true,merge:false,markReady:permissions.markReady===true,
+         fullAccess:permissions.fullAccess===true,standing:last.standing,next:true},null,{advisorStrategy:strategy.evidence});
+        run.carriedFrom=last.id;nudged++;
+        e.advisorEvidence=strategy.evidence;delete e.waitKey;delete e.diskHold;delete e.error;
+        const why='The same Advisor blocker ended two Goals on this head.';
+        e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why}].slice(-20);
+        Object.assign(e,{state:'working',reason:why});
+        monitorLog(m,`Started one Advisor strategy for #${pr.number}: ${why}`,pr);event('goal',`Shepherd started an Advisor strategy for #${pr.number}.`,pr.id);
+        store.save();broadcast();
+       }catch(err){if(err.diskHold)setDiskHold(pr,e,err);else e.error=cleanDiagnostic(err.message);}
+       continue;
+      }
       // Diagnosis reads GitHub and saved reports. Reserve build headroom only if it actually starts Repair.
       try{await diskAdmission.check(diskSpec({command:'read',readOnly:true,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
       catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
       if(!only){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
       const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
+      const advisorNudge=strategy?.evidence||last?.advisorNudge||last?.advisorStrategy;
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
       const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent().agent,phase:'Reading the checks, job logs and reviews',progress:[]};
@@ -4570,6 +4610,8 @@ async function monitorTick({only=null,retry=false}={}){
       if(diag.error){e.looks=e.looks.filter(l=>l!==look);e.error=diag.error;closeDiag([`**Diagnosis failed:** ${diag.error}`],'failed');monitorLog(m,`Could not diagnose #${pr.number}: ${diag.error}`,pr);const health=agentHealth([diag],diag.agent);if(health){m.error=health.message;break;}continue;}
       if(shuttingDown){e.looks=e.looks.filter(l=>l!==look);diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       e.checkedAt=new Date().toISOString();
+      if(advisorNudge&&last?.permissions?.publish!==true&&['review','close'].includes(d?.action))
+       d={action:'wait',owner:'you',why:'The Advisor follow-up has no authority to write to GitHub.'};
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Shepherd tries again at the next check.`]);
       else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
       if(weak)e.ungrounded=cls.key;else delete e.ungrounded;
@@ -4577,9 +4619,9 @@ async function monitorTick({only=null,retry=false}={}){
       delete e.error;
       e.diagnosis={...d,at:e.checkedAt};
       if(d.action!=='wait')delete e.waitKey;
-      if(d.action==='wait'){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;e.owner=d.owner||'';monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
+      if(d.action==='wait'){if(strategy)e.advisorEvidence=strategy.evidence;e.waitKey=cls.key;e.state='waiting';e.reason=d.why||cls.reason;e.owner=d.owner||'';monitorLog(m,`#${pr.number} waits: ${e.reason}`,pr);store.save();continue;}
       if(d.action==='review'){
-        try{await monitorReviewAction(m,pr,e,cls,d);closeDiag([`**${manualGitHubMessages(pr.repo)?'Review handoff':'Asked the reviewers'}.** ${e.reason||d.why||''}`,String(d.comment||'')]);}
+        try{await monitorReviewAction(m,pr,e,cls,d);if(strategy)e.advisorEvidence=strategy.evidence;closeDiag([`**${manualGitHubMessages(pr.repo)?'Review handoff':'Asked the reviewers'}.** ${e.reason||d.why||''}`,String(d.comment||'')]);}
         catch(err){e.error=String(err.message||err).slice(0,300);closeDiag([`**Could not ask the reviewers:** ${e.error}`],'failed');}
         store.save();continue;}
       if(d.action==='close'){
@@ -4593,7 +4635,8 @@ async function monitorTick({only=null,retry=false}={}){
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&['running','queued'].includes(r.status))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??true,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??true,next:true,direction:d.direction});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??!advisorNudge,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??!advisorNudge,next:true,direction:d.direction,...(advisorNudge?{standing:last?.standing}:{})},null,{advisorNudge});
+        if(strategy)e.advisorEvidence=strategy.evidence;
         delete e.waitKey;delete e.diskHold;
         if(room?.left)run.budgetUsd=room.left;
         run.monitorNudge=diag.id;run.carriedFrom=last?.id;nudged++;diag.startedRun=run.id;
@@ -4613,7 +4656,7 @@ async function monitorTick({only=null,retry=false}={}){
 async function spendRoom(pr,last,runs){
   const f=(await loadFactory(root,runProjectId(last))).config,{run:b}=runBudget(f,[pr]);
   const size=`a ${b.size} PR (${b.files} files, ${b.lines} lines)`;
-  const today=runs.filter(r=>r.monitorNudge&&(r.budgetUsd??0)>=b.usd&&r.goal?.end?.kind==='spend'&&Date.now()-(Date.parse(r.finishedAt||0)||0)<24*3600000).length;
+  const today=runs.filter(r=>(r.monitorNudge||r.advisorStrategy)&&(r.budgetUsd??0)>=b.usd&&r.goal?.end?.kind==='spend'&&Date.now()-(Date.parse(r.finishedAt||0)||0)<24*3600000).length;
   return today?{left:0,text:`A nudged run already used a full $${b.usd} budget today; the next fresh run starts tomorrow.`}
    :{left:b.usd,text:`Its last Goal reached its spending limit. As ${size} each run gets $${b.usd}, so a fresh run carries it on.`};
 }

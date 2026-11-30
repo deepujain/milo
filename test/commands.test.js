@@ -223,7 +223,7 @@ test('repairs, Goals, Autopilot, Launch and status runs carry no standing instru
     assert.equal(spec.standing,null,JSON.stringify(data));assert.doesNotMatch(commandPrompt(spec,'/lib'),/STANDING INSTRUCTIONS/);
   }
   const adapter=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
-  for(const rule of [/\*\*Scope lock\.\*\* Lock the PR to its accepted outcome/,/\*\*Stable candidate\.\*\* Keep the pushed head stable/,/\*\*Workflow approval\.\*\*/,/\*\*No weakened checks\.\*\* Never weaken tests, raise budgets/])assert.match(adapter,rule);
+  for(const rule of [/\*\*Scope lock\.\*\* Freeze the accepted outcome and source in the first\s+publication receipt/,/\*\*Stable candidate\.\*\* Keep the pushed head stable/,/\*\*Workflow approval\.\*\*/,/\*\*No weakened checks\.\*\* Never weaken tests, raise budgets/])assert.match(adapter,rule);
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.doesNotMatch(app,/function standingSection|function bulkStanding/,'no standing picker in the Repair or batch dialogs');
 });

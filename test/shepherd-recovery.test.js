@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import * as monitor from '../lib/monitor.js';
+import {commandSpec} from '../lib/commands.js';
 import {preparedPrerequisite,savedRepairCommit,publicationHookBlocker} from '../public/live-journey.js';
 import {prerequisiteSignature,legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold} from '../lib/goal.js';
 import {nextAction,agentStateKey} from '../public/pr-status.js';
@@ -21,7 +22,7 @@ function carry(state){
   legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,hostPublicationBlocked,maintainerRole:async()=>'maintain',
   SANDBOX_BLOCK:/sandbox/,CARRY_DAY:864e5,CARRY_MAX:3,
   startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {id:'new'};},broadcast(){},event(){}};
- vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals()'),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery}));
+ vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals()'),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery,advisorStrategyPlan:monitor.advisorStrategyPlan}));
  return {calls,invoke:context.invoke};
 }
 
@@ -107,11 +108,82 @@ test('a full-length grounded direction reaches Repair without a prefix exceeding
  const start=server.indexOf("const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:''");
  const statement=server.slice(start,server.indexOf(';',start)+1);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const invoke=new AsyncFunction('startCommand','target','pr','last','d','cls',statement+'return run;');
+ const invoke=new AsyncFunction('startCommand','target','pr','last','d','advisorNudge',statement+'return run;');
  const direction='Read the current review and preserve the signed candidate. '+ 'x'.repeat(3920)+' Publish only after guarded validation.';
  const d=monitor.parseMonitor('```warpspeed-monitor\n'+JSON.stringify({action:'goal',direction})+'\n```');
  assert.equal(d.direction.length,4000);
- await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,{reason:'r'.repeat(600)});
+ await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,null);
+});
+
+test('Shepherd spends one strategy on two identical Advisor stops and wakes only on new evidence',()=>{
+ const url='https://github.com/o/r/actions/runs/7/attempts/2',gate={name:'PR Advisor',url,attempt:2,status:'completed',conclusion:'failure'};
+ const current={...pr,baseRefOid:commit,baseRefName:'main',author:{login:'contributor'},evidence:{head,linked:[gate]}};
+ const ended=(id,date)=>({...completed,id,startedAt:`2026-11-${date}T11:00:00Z`,finishedAt:`2026-11-${date}T12:00:00Z`,
+  goal:{end:{...completed.goal.end,reviewGate:url,reason:'The Advisor needs a same-hardware scenario.'}}});
+ const before=[ended('second','28'),ended('first','27')];
+ const plan=(patch={},runs=before,entry)=>monitor.advisorStrategyPlan({pr:{...current,...patch},runs,entry});
+ assert.equal(plan({},before.slice(1)),null);
+ assert.equal(plan({statusCheckRollup:[{name:'Unit tests',status:'COMPLETED',conclusion:'FAILURE'}]}),null);
+ assert.equal(plan({evidence:{head,linked:[gate,{...gate,name:'Another gate'}]}}),null);
+ assert.equal(plan({evidence:{head,linked:[{...gate,missingArtifact:true}]}}),null);
+ const different=structuredClone(before);
+ different[1].goal.end.reviewGate=url.replace('/2','/1');
+ assert.equal(plan({},different),null);
+ const historical=before.map((r,i)=>({...r,goal:{end:{kind:'blocked',head,reason:'PR Advisor stays red on required hardware.'}},
+  prNext:{7:{outcome:'blocked',next:'wait-maintainer',reason:`Hardware boundary described by worker ${i}`}}}));
+ assert.equal(plan({},historical).act,'strategy','the same engine finding can have different report wording');
+ const strategy=plan();
+ assert.equal(strategy.act,'strategy');
+ const direction=monitor.advisorStrategyDirection(strategy.gate);
+ for(const phrase of ['same hardware','prerequisite PR','Decision, Reason, Placement and Validation','existing permissions'])assert.ok(direction.includes(phrase));
+ const ran={...ended('strategy','29'),advisorStrategy:strategy.evidence};
+ const runs=[ran,...before];
+ assert.equal(plan({},runs).act,'hold');
+ assert.equal(plan({evidence:{head,linked:[]}},runs).act,'hold','an unavailable read is not new evidence');
+ assert.equal(plan({evidence:{head,linked:[{...gate,attempt:3,status:'queued'}]}},runs).act,'hold','wait for a rerun result');
+ const comment={author:{login:'reviewer'},createdAt:'2026-11-30T00:00:00Z'};
+ for(const patch of [
+  {baseRefOid:'new-base'},
+  {baseRefOid:'new-base',evidence:{head,linked:[]}},
+  {comments:[comment]},
+  {comments:[{...comment,author:current.author}]},
+  {reviews:[{author:comment.author,submittedAt:comment.createdAt}]},
+  {evidence:{head,linked:[{...gate,attempt:3}]}},
+ ]){
+  const wake=plan(patch,runs);
+  assert.equal(wake.act,'nudge');
+  assert.equal(plan(patch,runs,{advisorEvidence:wake.evidence}).act,'hold');
+ }
+ const moved={headRefOid:'new-head'},wake=plan(moved,runs);
+ assert.equal(wake.act,'nudge','an advanced head wakes repair');
+ const followed={...ended('wake','30'),advisorNudge:wake.evidence};
+ assert.equal(plan(moved,[followed,...runs],{advisorEvidence:wake.evidence}),null,'a new-head follow-up returns to ordinary monitoring');
+ assert.equal(plan({comments:[{...comment,author:{login:'github-actions[bot]'}}]},runs).act,'hold');
+});
+
+test('an Advisor run at its cap does not trigger an ordinary carry-on',async()=>{
+ const last={...completed,permissions:{publish:false,markReady:false,fullAccess:false},finishedAt:new Date().toISOString(),
+  advisorStrategy:{head,base:'',branch:'',human:'',attempts:[]},goal:{end:{kind:'cap',head}}};
+ const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:pr.repo,draftExitOptIn:true}]});
+ await c.invoke();
+ assert.equal(c.calls.length,0);
+});
+
+test('Advisor continuations cannot acquire implicit Goal publication or draft-exit authority',()=>{
+ const start=server.indexOf(' const spec=commandSpec(data,store.state.projects,registry,store.state.prs);');
+ const end=server.indexOf(' const assertEngineWriter=',start);
+ const spec=new Function('data','commandSpec','store','registry','waited','advisorStrategy','advisorNudge',server.slice(start,end)+'\nreturn spec;');
+ const store={state:{projects:[{id:'project',repo:pr.repo,name:'Project',draftExitOptIn:true}],prs:[{...pr,url:'https://github.com/o/r/pull/7'}]}};
+ const input={command:'goal',target:'project',prIds:[pr.id],publish:false,markReady:false};
+ assert.equal(spec(input,commandSpec,store,'',null,null,null).publish,true,'ordinary Goals keep their existing defaults');
+ for(const [waited,strategy,nudge] of [[null,{},null],[null,null,{}],[{advisorStrategy:{},permissions:input},null,null]]){
+  const result=spec(input,commandSpec,store,'',waited,strategy,nudge);
+  assert.equal(result.publish,false);
+  assert.equal(result.markReady,false);
+ }
+ const publishing=spec({...input,publish:true},commandSpec,store,'',null,{},null);
+ assert.equal(publishing.publish,true);
+ assert.equal(publishing.markReady,false);
 });
 
 test('retry holds expire at the first available rolling allowance, without raising the cap',()=>{

@@ -128,7 +128,8 @@ test('the server runs Shepherd on its own timer and only starts a Goal when noth
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/setInterval\(\(\)=>\{void monitorTick\(\)/);
   assert.match(server,/if\(store\.state\.runs\.some\(r=>r\.kind==='command'&&\(r\.prIds\|\|\[\]\)\.includes\(pr\.id\)&&\['running','queued'\]\.includes\(r\.status\)\)\)\{closeDiag\(/);
-  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?true,merge:false/,'Shepherd never merges');
+  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],prUrls:'',publish:last\?\.permissions\?\.publish\?\?!advisorNudge,merge:false/,'Shepherd never merges');
+  assert.match(server,/startCommand\(\{command:'goal',target,prIds:\[pr\.id\],publish:permissions\.publish===true,merge:false/,'an Advisor strategy never merges');
 });
 
 test('a nudge is a win only when its Goal moved the PR: landed, ready for review, a conflict cleared, checks fixed or a new head', ()=>{

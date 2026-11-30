@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand} from '../lib/agent-runtime.js';
+import {dispatchRow} from '../public/readiness.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
 const run=(name,conclusion,status='COMPLETED')=>({__typename:'CheckRun',name,status,conclusion,detailsUrl:`https://ci/${name}`});
@@ -316,7 +317,7 @@ test('CI failing the same way on other open PRs is tied to its fix instead of re
  const mixed=goalDecision({entry,pr:pr([run(name,'FAILURE'),run('lint','FAILURE')]),round:2,shared:{checks:{[name]:[13651,13662],lint:[]},dep:null}});
  assert.match(mixed.message,/Also failing right now on other open PRs, so outside this PR; do not repair or rerun them: PR build/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/first&&!spec\.direction&&!data\.continuationMessage\?goalDirect\(first\)\|\|await goalShared\(first\):null;/);
+ assert.match(server,/first&&!spec\.direction&&!continuationMessage\?goalDirect\(first\)\|\|await goalShared\(first\):null;/);
  assert.match(server,/dependencyComment\(\{ jobs: d\.jobs, head: pr\.headRefOid, open, ci: d\.ci \}\)/,'a shared outage names its fix once on the PR');
 });
 
@@ -545,6 +546,58 @@ test('an E2E failure the agent called upstream and reran is waited on, and stops
  assert.equal(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'failed',members:[job(''),{name:'other',state:'failed'}]}}).resume,true,'a new failure is diagnosed');
  assert.equal(goalDecision({entry:upstream,pr:green,round:3,rounds,now,e2e:{state:'passed',members:[]}}).stop,'rfr');
  assert.equal(goalDecision({entry:{...upstream,next:'wait-upstream'},pr:green,round:3,rounds,now}).stop,'blocked','an upstream owner with nothing queued still ends the Goal');
+});
+
+test('a live exact-head dispatch takes precedence over a blocked or upstream report and a red E2E lane',()=>{
+ const head='abc1234def',green=pr([run('unit','SUCCESS')]);
+ const dispatch=(id,status,conclusion='')=>({id,status,conclusion,attempt:2,name:`suite ${id}`,startedAt:`2026-10-20T10:0${id}:00Z`,
+  selection:{targets:[`target-${id}`],jobs:[]},list:[{name:`suite ${id}`,test:true,state:conclusion==='failure'?'failed':conclusion==='success'?'passed':'pending'}]});
+ const withRuns=(...dispatched)=>({...green,evidence:{head,dispatched}});
+ const old=dispatch(1,'completed','failure'),before=withRuns(old);
+ for(const outcome of ['blocked','upstream']){
+  const entry={outcome,next:'none',owner:'upstream',reason:'The previous E2E was blocked.'};
+  const args={entry,round:2,pr:before,e2e:dispatchRow(before)};
+  assert.equal(goalDecision(args).stop,'blocked','without a live dispatch the hand-back still applies');
+  let awaited;
+  for(const status of ['queued','in_progress']){
+   const current=withRuns(old,dispatch(2,status)),e2e=dispatchRow(current);
+   assert.equal(e2e.state,'failed','the row stays red while another lane is live');
+   const decision=goalDecision({...args,pr:current,e2e});
+   assert.equal(decision.wait,true);
+   assert.equal(decision.reason,'Waiting for the dispatched E2E on abc1234');
+   awaited=decision.dispatchedE2E;
+   assert.deepEqual(awaited.runs,[[2,2]]);
+  }
+  const failed=withRuns(dispatch(2,'completed','failure')),passed=withRuns(dispatch(2,'completed','success'));
+  const unknown={...before,evidence:{head,dispatchError:'GitHub could not list dispatches'}};
+  const priorAttempt=withRuns({...dispatch(2,'completed','success'),attempt:1});
+  for(const current of [before,unknown,priorAttempt])
+   assert.equal(goalDecision({...args,pr:current,e2e:dispatchRow(current),awaitingDispatchedE2E:awaited}).wait,true,'wait until the tracked attempt is observed');
+  assert.match(goalDecision({...args,pr:failed,e2e:dispatchRow(failed),awaitingDispatchedE2E:awaited}).signature,/dispatched E2E failed: suite 2/);
+  assert.equal(goalDecision({...args,pr:passed,e2e:dispatchRow(passed),awaitingDispatchedE2E:awaited}).stop,'rfr');
+  const waitingOn={head,numbers:[8],jobs:['separate capability']},dependency={...entry,next:'wait-upstream',reason:'The prerequisite #8 remains open.'};
+  assert.equal(goalDecision({...args,entry:dependency,pr:passed,e2e:dispatchRow(passed),awaitingDispatchedE2E:awaited,waitingOn}).stop,'blocked');
+  const stale=withRuns(old,{...dispatch(2,'queued'),earlier:true});
+  assert.equal(goalDecision({...args,pr:stale,e2e:dispatchRow(stale)}).stop,'blocked','an earlier-head dispatch does not defer the decision');
+  const moved={...before,headRefOid:'moved'};
+  assert.equal(goalDecision({...args,pr:moved,e2e:dispatchRow(moved),awaitingDispatchedE2E:awaited}).stop,'blocked','the prior head does not hold the new head');
+  const overlap=withRuns(dispatch(2,'queued'),dispatch(3,'in_progress'));
+  const both=goalDecision({...args,pr:overlap,e2e:dispatchRow(overlap)}).dispatchedE2E;
+  const partial=withRuns(dispatch(2,'completed','success'),dispatch(3,'in_progress'));
+  const remaining=goalDecision({...args,pr:partial,e2e:dispatchRow(partial),awaitingDispatchedE2E:both}).dispatchedE2E;
+  assert.deepEqual(remaining.runs,[[3,2]]);
+  const final=withRuns(dispatch(3,'completed','success'));
+  assert.equal(goalDecision({...args,pr:final,e2e:dispatchRow(final),awaitingDispatchedE2E:remaining}).stop,'rfr','a verified result can roll out of the listing');
+ }
+});
+
+test('an unchanged Advisor strategy decision ends the Goal without another ordinary repair',()=>{
+ const entry={outcome:'blocked',next:'wait-maintainer',owner:'maintainer',reason:'Decision: defer. Reason: test requires unavailable hardware. Placement: existing hardware lane. Validation: run the supported scenario.'};
+ const gate={name:'PR Advisor',status:'completed',conclusion:'failure',url:'https://github.com/o/r/actions/runs/7/attempts/2'};
+ const args={entry,pr:pr([run('unit','SUCCESS')]),round:1,gates:[gate],advisorStrategyGate:gate.url};
+ assert.deepEqual(goalDecision(args),{stop:'blocked',owner:'maintainer',reviewGate:gate.url,reason:entry.reason});
+ assert.equal(goalDecision({...args,gates:[{...gate,url:'https://github.com/o/r/actions/runs/7/attempts/3'}]}).resume,true);
+ assert.equal(goalDecision({...args,e2e:{state:'running'}}).wait,true);
 });
 
 test('the Goal reads and writes the PR object the store holds now, so evidence read while waiting reaches the page', async () => {

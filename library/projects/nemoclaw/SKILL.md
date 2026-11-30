@@ -259,8 +259,9 @@ redundant explicit `validate:pr` immediately before it (details in
 [lessons](references/lessons.md#tooling-and-local-validation)).
 
 Prepare the trusted PR template, including PR-body DCO, before the separate PR
-creation write. Before writing any branch, apply the current upstream
-source-repository eligibility gate. If required CI or manual PR E2E is
+creation write and record the [scope lock](#80-repair-rules). Before writing any
+branch, apply the current upstream source-repository eligibility gate. If
+required CI or manual PR E2E is
 same-repository-only, use an authorized `NVIDIA/NemoClaw` branch or stop before
 publication for an identified repository-branch owner; never open a predictably
 ineligible fork PR as a draft. Use a fork only when every required path supports
@@ -471,14 +472,16 @@ does not prevent independent contributor work.
 
 ### 8.0 Repair rules
 
-- **Scope lock.** Lock the PR to its accepted outcome before repairing it: an
-  explicit maintainer scope comment, else the linked issue's acceptance
-  criteria, else the PR description. Fix in this PR a real defect in that
-  outcome, a regression, a security or credential risk or a broken recovery
-  path, with regression coverage. Do not implement a valid finding outside it;
-  record where it belongs in the handoff. Only a maintainer widens the lock. A
-  finding showing the outcome itself is wrong stays in scope however late it
-  arrives.
+- **Scope lock.** Freeze the accepted outcome and source in the first
+  publication receipt. Use explicit maintainer direction, including dispositions on
+  prior closed PRs for the same issue, then the issue's acceptance criteria,
+  then the original PR description. For an existing PR, recover that baseline
+  from its publication history. Only explicit maintainer direction widens it.
+  Fix defects, regressions, security risks and broken recovery within the
+  locked outcome, with regression coverage.
+  Hand back any finding that needs a scope change with **Decision** (defer or
+  request a scope change), **Reason** (the boundary and source), **Placement**
+  (where the work belongs), and **Validation** (the evidence and checks needed).
 - **Stable candidate.** Keep the pushed head stable while its checks run.
   Being behind the base alone does not justify updating it; integrate only for
   a real conflict, a needed dependency or a repository rule. Do not push

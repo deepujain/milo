@@ -1,5 +1,15 @@
 # NemoClaw learning decisions
 
+## 2026-11-30: repair scope at publication
+
+Source: https://github.com/NVIDIA/NemoClaw/pull/14517
+
+- Advisor repair expanded a narrow address-pin fix into behavior previously
+  rejected for the same issue. Freeze the publication scope using prior
+  dispositions and hand back proposals that require a wider contract.
+- Merged the separate late-finding exception into the rule that fixes within
+  the locked outcome stay in scope. Net change in the adapter is three lines added.
+
 ## 2026-10-20: configuration isolation and unavailable E2E coverage
 
 Source: https://github.com/NVIDIA/NemoClaw/pull/13504
