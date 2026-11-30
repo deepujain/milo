@@ -14,9 +14,11 @@ test('a PR is improved once it lands, if Warp Speed worked on it, one run at a t
   {prIds:['f'],agentStartedAt:ago(9)},{prIds:['f'],intent:'self-improve',startedAt:ago(2)}];
  assert.deepEqual(landedForImprove({prs,runs,since,now}).map(p=>p.number),[1,2],'oldest landing first; open, before-since, unworked and improved PRs are left out');
  assert.deepEqual(landedForImprove({prs,runs:[...runs,{autoImprove:'land',status:'running',startedAt:ago(1)}],since,now}),[],'one automatic run at a time');
- const today=Array.from({length:4},()=>({autoImprove:'land',status:'completed',startedAt:ago(3)}));
+ const today=Array.from({length:4},()=>({intent:'self-improve',autoImprove:'land',status:'completed',startedAt:ago(3)}));
  assert.deepEqual(landedForImprove({prs,runs:[...runs,...today],since,now}),[],'at most four a day');
  assert.deepEqual(landedForImprove({prs,runs:[...runs,...today.slice(0,3)],since,now}).map(p=>p.number),[1]);
+ const applications=Array.from({length:20},()=>({intent:'self-apply',autoImprove:'project',status:'completed',startedAt:ago(3)}));
+ assert.deepEqual(landedForImprove({prs,runs:[...runs,...applications],since,now}).map(p=>p.number),[1,2],'per-project application batches cannot starve future analysis');
  assert.deepEqual(landedForImprove({prs,runs:[...runs,{prIds:['e'],intent:'self-improve',agentStartedAt:ago(1)}],since,now}).map(p=>p.number),[1,2],'a Self-improve run is not work on the PR');
 });
 
