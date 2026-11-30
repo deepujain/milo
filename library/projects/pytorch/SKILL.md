@@ -165,14 +165,14 @@ If the user points to an existing PR, use that branch. Do not open a duplicate P
 
 ## 4. Implement
 
-- Before adding validation or changing error timing, trace the call path into the parser/native/C++ layer and compare sibling modules. Prefer the lowest shared layer that fixes all callers; avoid one-off Python constructor guards unless nearby modules already do the same or a maintainer asks for fail-fast behavior.
-- Put regression tests next to the subsystem tests that already exercise the behavior. Recent merged fixes usually changed both implementation and a focused test file such as `test/inductor/*`, `test/dynamo/*`, backend tests, or docs tests.
-- Keep public API/backward compatibility front and center. If changing public Python API, operator schema, serialization, binary shims, dispatch behavior, or generated code, look for dedicated policy docs and recent analogous PRs first.
-- If touching `native_functions.yaml`, codegen, schemas, type stubs, generated files, or workflow templates, run the matching regeneration command and check generated diffs. If adding a new function or defaulted argument in `native_functions.yaml`, respect the forward-compatibility window: split C++ functionality and Python usage into separate PRs when required.
-- Verify every referenced path, class, method, include, and generated symbol with `rg` or a build/lint check. PyTorch CI has caught PRs that referenced non-existent headers or misspelled helper methods.
-- For performance changes, include a benchmark with before/after numbers, hardware, precision, backend, and variance. Do not claim speedups from intuition.
-- Read [Implementation lessons](references/lessons.md#implementation-lessons) for compiler/backend, `TORCH_CHECK`, OpInfo/ModuleInfo, optimizer-test, stale-PR revival, cleanup, config-knob, generator, and platform-specific fixes.
-- If the change was AI-assisted, the human contributor must personally review the entire diff before submission. Prefer draft PRs until the human can explain the implementation. Do not add fake or unverified `Co-authored-by` trailers; EasyCLA can block commits with unknown or mismatched coauthor identity.
+- For validation or error timing changes, trace into the parser or native layer and compare sibling modules. Prefer the lowest shared fix. Avoid one-off Python constructor guards unless siblings do the same or a maintainer requests fail-fast behavior.
+- Place regression tests with existing subsystem tests. Verify referenced paths and symbols with `rg`, a build, or lint.
+- Check compatibility policy and analogous PRs before changing public Python APIs, operator schemas, serialization, binary shims, dispatch, or generated code.
+- Regenerate and inspect diffs for changes to `native_functions.yaml`, codegen, schemas, type stubs, generated files, or workflow templates. Honor the forward-compatibility window for new native functions and defaulted arguments. Split C++ functionality and Python use into separate PRs when required.
+- Benchmark performance changes before and after and report hardware, precision, backend, and variance.
+- For AI-assisted changes, the contributor must review the entire diff before submission. Prefer a draft until the contributor can explain the implementation.
+
+Read [Implementation lessons](references/lessons.md#implementation-lessons) for subsystem-specific fixes.
 
 ## 5. Validate locally
 
@@ -203,18 +203,9 @@ Validation rules:
 
 ## 6. Commit and push
 
-PyTorch uses EasyCLA. Use the user's GitHub-linked identity and avoid unknown coauthor trailers.
+Commit with the contributor's GitHub-linked identity and a `[module] Short imperative summary`. EasyCLA can reject fake, unverified, or mismatched `Co-authored-by` trailers. Check the commit summary, author, and trailers before pushing to the fork.
 
-```bash
-cd {{you.checkouts}}/worktrees/pytorch/pytorch
-git add <files>
-git -c user.name="{{you.name}}" -c user.email="{{you.email}}" commit -m '[module] Short imperative summary'
-git show --stat --oneline --decorate -1        # inspect before pushing
-git log -1 --format='%an <%ae>%n%B'
-git push --set-upstream origin fix/<issue>-short-description
-```
-
-If EasyCLA reports "Missing ID" or "Not Signed", fix the commit email/coauthor trailers, force-push, then request exact-content approval before posting `/easycla`.
+If EasyCLA reports "Missing ID" or "Not Signed", correct the email or trailers, follow [push safeguards](#1-local-setup) when force-pushing, and get exact-content approval before posting `/easycla`.
 
 ## 7. PR body and labels
 
@@ -274,17 +265,13 @@ Read [Bot commands](references/lessons.md#bot-commands) for PyTorchBot syntax; e
 
 ## 9. Fixing an open PR
 
-When the user shares a PR, check it out (`gh pr checkout <pr> --repo pytorch/pytorch`, then `git fetch upstream`) and inspect before editing: PR body, labels, linked issue, commit authors, EasyCLA status; Dr. CI/HUD status, pending workflow approval, active SEVs; all review bodies and inline comments, not only checks; closed or open related PRs touching the same issue/files; merge/rebase state and whether the branch is stale; and whether recent closed-unmerged PRs reveal that the issue is already fixed, unsupported, tied to a dead check, or solved at the wrong abstraction layer.
+Check out the existing PR with `gh pr checkout` and fetch upstream. Before editing, inspect the body, linked issue, related open and closed PRs, commit authors, EasyCLA, mergeability, branch staleness, and all reviews, including inline comments on older commits. Check labels, bot comments, Dr. CI/HUD, pending workflow approval, and active SEVs even if reviews only approve.
 
-Address concrete reviewer, bot, and CI feedback, including inline review comments attached to old commits, run focused validation, push to the existing branch, and prepare a short reviewer-facing comment with the exact fix and validation for the user to review/post. Do not treat a top-level acknowledgement as sufficient until every unresolved inline comment has been mapped to a code change, PR-body update, or explicit reason it no longer applies. If reviews are only terse approvals, still verify bot comments, labels, and Dr. CI/HUD before considering the PR healthy.
+Address actionable review, bot, and CI feedback. Account for each unresolved inline comment with a code change, a body update, or a reason it no longer applies. Validate fixes, use the existing branch for pushes, and refresh stale summaries, file references, and test commands. Draft concise replies with the fix and validation for the user to rewrite and approve.
 
-After reviewer-driven code changes, reread the PR body before reporting done. Update stale summaries, changed-file references, and test commands so the body matches the latest diff; stale PR bodies make otherwise-fixed review threads look unattended.
+If a reviewer raises AI policy, stop public activity on that thread until the contributor personally reviews the patch and decides whether to respond. For an AI-policy closure, record the lesson and avoid arguing, reopening, immediately reposting, or submitting duplicates. Revisit only if the contributor can independently explain and own the work.
 
-Reviewer replies are requests for the contributor's own understanding and judgment. Do not answer by pasting raw or lightly reviewed AI-generated text. Keep suggested replies short and specific, and ask the user to rewrite/approve them before posting. If a reviewer mentions AI policy, stop all public PR activity on that thread until the user has personally reviewed the patch and decided whether to respond.
-
-If a PR is closed with an AI-policy comment, treat it as a trust/process failure, not a normal code-review closure. Do not argue, reopen, or immediately repost. Capture the lesson, avoid duplicate PRs, and only consider a future attempt if the human contributor can independently explain and own the work.
-
-Read [Closed-unmerged repair](references/lessons.md#closed-unmerged-repair) when an audit finds a closed-unmerged pattern, and [Docs evidence](references/lessons.md#docs-evidence) before repairing docs PRs.
+Read [Closed-unmerged repair](references/lessons.md#closed-unmerged-repair) for those patterns and [Docs evidence](references/lessons.md#docs-evidence) before repairing docs PRs.
 
 ## Repair reporting and replenishment
 
