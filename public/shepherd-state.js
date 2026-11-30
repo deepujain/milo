@@ -1,7 +1,7 @@
 import {projectAutomationHold} from './quota-policy.js';
 import {runCoversPR} from './run-progress.js';
 import {inProject} from './project-lines.js';
-import {currentExecution} from './pr-execution.js';
+import {currentExecution} from './pr-status.js';
 
 // Explain a zero-worker dashboard using current project holds, rather than
 // implying that there is no unfinished work or quoting an unrelated disk hold.
