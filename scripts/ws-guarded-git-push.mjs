@@ -1,6 +1,18 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
+import {verifyHookToolchain} from '../lib/git-hooks.js';
+
+// A repository that requires a different guarded transport can still verify
+// the exact candidate in the project environment used by that transport.
+export async function guardedToolchain({cwd,commit},exec=promisify(execFile)){
+ if(!cwd||!/^[a-f0-9]{40}$/.test(commit||''))throw Error('Provide the worktree and exact candidate SHA.');
+ const git=async(dir,args)=>(await exec('git',['-C',dir,...args],{timeout:20000})).stdout.trim();
+ if(await git(cwd,['rev-parse','HEAD'])!==commit||await git(cwd,['status','--porcelain','--untracked-files=no']))
+  throw Error('Use a clean worktree at the exact candidate.');
+ await git(cwd,['verify-commit',commit]);
+ return {commit,...await verifyHookToolchain({git,exec,dir:cwd,commit,env:process.env})};
+}
 
 // The caller owns project authority, trusted validation, hook isolation and review.
 // This helper owns one existing branch update, without shell-expanded refspecs or retries.
@@ -12,6 +24,7 @@ export async function guardedGitPush({cwd,remote,branch,commit,expected},exec=pr
  if((await git(['rev-parse','HEAD'])).trim()!==commit||(await git(['status','--porcelain','--untracked-files=no'])).trim())throw Error('Validate the clean worktree at the exact candidate before publication.');
  await git(['verify-commit',commit]);
  await git(['merge-base','--is-ancestor',expected,commit]);
+ await verifyHookToolchain({git:async(_dir,args)=>(await git(args)).trim(),exec,dir:cwd,commit,env:process.env});
  let target=remote;
  if((await git(['remote'])).trim().split(/\s+/).includes(remote)){
   const urls=(await git(['remote','get-url','--push','--all',remote])).trim().split('\n').filter(Boolean);
@@ -32,6 +45,9 @@ export async function guardedGitPush({cwd,remote,branch,commit,expected},exec=pr
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [cwd,remote,branch,commit,expected,...extra]=process.argv.slice(2);
- try{if(extra.length)throw Error('Expected exactly five arguments.');console.log(await guardedGitPush({cwd,remote,branch,commit,expected}));}
+ try{
+  if(cwd==='--verify-toolchain'&&remote&&branch&&!commit)console.log(JSON.stringify(await guardedToolchain({cwd:remote,commit:branch})));
+  else{if(extra.length)throw Error('Expected exactly five arguments.');console.log(await guardedGitPush({cwd,remote,branch,commit,expected}));}
+ }
  catch(error){console.error(error.stderr||error.message);process.exitCode=1;}
 }

@@ -6,7 +6,49 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
-import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked } from '../lib/git-hooks.js';
+import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked, publicationAuthorityDenied,verifyHookToolchain } from '../lib/git-hooks.js';
+import {classify,nudgePlan} from '../lib/monitor.js';
+import {savedPublicationDecision} from '../lib/goal.js';
+
+test('a saved publication receipt is consumed only for the same commit, base and verified toolchain',()=>{
+ const pr={repo:'o/r',number:7,headRefOid:'old',baseRefOid:'base',url:'https://github.com/o/r/pull/7'};
+ const candidate={commit:'a'.repeat(40),path:'/work',toolchain:{versions:{node:'24.18.0',npm:'11.16.0'}}};
+ const run={goal:{round:1,rounds:[]}},opts={canResume:true,cap:4};
+ const admitted=savedPublicationDecision(run,pr,candidate,opts);
+ assert.match(admitted.message,/--verify-toolchain/);
+ run.goal.rounds.push({head:'old',signature:admitted.signature,publication:admitted.publication,publicationStarted:'started'});
+ assert.equal(savedPublicationDecision(run,pr,candidate,opts).stop,'blocked');
+ assert.equal(savedPublicationDecision(run,{...pr,baseRefOid:'new-base'},candidate,opts).resume,true);
+ assert.equal(savedPublicationDecision(run,pr,{...candidate,toolchain:{versions:{node:'24.19.0'}}},opts).resume,true);
+});
+
+test('explicit GitHub write denial parks the exact conflict candidate without another diagnosis',()=>{
+ assert.equal(publicationAuthorityDenied('remote: Permission to o/r.git denied to someone.'),true);
+ assert.equal(publicationAuthorityDenied('remote: Write access to repository not granted.'),true);
+ assert.equal(publicationAuthorityDenied('fatal: could not access hook cache: Permission denied'),false);
+ const pr={id:'p',repo:'o/r',number:7,state:'OPEN',mergeable:'CONFLICTING',headRefOid:'head',baseRefOid:'base'};
+ const run={action:'goal',permissions:{publish:true},goal:{end:{kind:'blocked',head:'head',base:'base',publication:'saved',
+  publicationCode:'publication-authority',reason:'GitHub refused write access.'}}};
+ const parked=classify({pr,runs:[run]});
+ assert.equal(parked.owner,'maintainer');assert.equal(parked.publicationHold,true);
+ assert.deepEqual(nudgePlan({cls:parked}),{act:'skip'});
+ assert.equal(classify({pr:{...pr,baseRefOid:'other'},runs:[run]}).authorityHold,undefined);
+ assert.equal(classify({pr:{...pr,headRefOid:'other'},runs:[run]}).authorityHold,undefined);
+});
+
+test('the hook toolchain probes checked-in pins in the supplied environment',async()=>{
+ const sha='a'.repeat(40),env={PATH:'/pinned/bin'},dir='/work',calls=[];
+ const git=async(_dir,args)=>{
+  assert.ok(args.includes(sha)||args[1].startsWith(sha+':'));
+  return args[0]==='ls-tree'?'.nvmrc\npackage.json':args[1].endsWith('.nvmrc')?'v24.18.0':'{"packageManager":"pnpm@11.16.0+sha512.hash"}';
+ };
+ const exec=async(tool,args,opts)=>{
+  assert.equal(opts.cwd,dir);assert.equal(opts.env,env);assert.deepEqual(args,['--version']);calls.push(tool);
+  return {stdout:tool==='node'?'v24.18.0\n':'11.16.0\n'};
+ };
+ const receipt=await verifyHookToolchain({git,exec,dir,commit:sha,env});
+ assert.deepEqual(receipt.versions,{node:'24.18.0',pnpm:'11.16.0'});assert.deepEqual(calls,['node','pnpm']);
+});
 
 test('host publication runs hooks with the worktree tools as a fallback to the host PATH',()=>{
   const env=hookToolEnv(['/pr-worktree','/checkout','/pr-worktree'],{PATH:'/usr/bin'});

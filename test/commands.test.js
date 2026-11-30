@@ -252,10 +252,10 @@ test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp 
  assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
  assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Warp Speed pushes it with every hook/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const local=prerequisite\?null:heldCommit\?\{publication:\{commit:heldCommit\}\}:await publishSaved\(run,pr,dirs,\{rules,tests,checks,worker,stopped\}\);/);
+ assert.match(server,/const local=prerequisite\?null:heldCommit\?\{publication:\{commit:heldCommit,base:holdBase\}\}:await publishSaved\(run,pr,dirs,\{rules,tests,checks,worker,stopped\}\);/);
  assert.match(server,/\n  if\(!publication&&!prerequisite\)await settleLocalClaim\(run,pr\);\n  const waitingOn=/);
  const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('const dropCheckout='));
- for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,'HEAD'/,/'--format=%G\?'\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
+ for(const guard of [/run\.permissions\?\.publish/,/'status','--porcelain','--untracked-files=no'/,/'merge-base','--is-ancestor',pr\.headRefOid,head/,/'--format=%G\?',head\]\)!=='G'/,/'ls-remote',remote,`refs\/heads\/\$\{pr\.headRefName\}`\]\)\)\.split\(\/\\s\/\)\[0\]!==pr\.headRefOid/,/run\.goal\.published\?\.\[head\]/])assert.match(fn,guard);
  assert.doesNotMatch(fn,/--no-verify|--force(?!-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\})/,'hooks always run, and the only forced push is a lease on the PR head');
  assert.match(fn,/const work=dirty\?await cleanCheckout\(d,head\)/,'stray edits in the worktree do not strand a signed commit');
  for(const use of [/runPreflight\(\{dir:work,/,/reviewLocally\(\{run,worker,dir:work,/,/publishGit\(work,\['push',/,/finally\{if\(work!==d\)await dropCheckout\(d,work\);\}/])assert.match(fn,use);

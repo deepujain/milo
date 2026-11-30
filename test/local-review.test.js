@@ -2,6 +2,9 @@ import {pushTarget,ownFork,baseRemote} from '../lib/push-target.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import vm from 'node:vm';
+import {hookMissingCommit,hookToolEnv,publicationAuthorityDenied} from '../lib/git-hooks.js';
 import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage,pushFailedMessage} from '../lib/local-review.js';
 import {resumePrompt} from '../lib/goal.js';
 import {evidenceFor} from '../lib/evidence.js';
@@ -72,12 +75,51 @@ test('a coverage-only local receipt returns to repair before the production push
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues',src+'return publishSaved;')(
-  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[]);
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','hookToolEnv','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues',src+'return publishSaved;')(
+  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,()=>({}),{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[]);
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);
  assert.deepEqual(run.goal.localReviews[head].e2e.unresolved,v.e2e.unresolved,'the full specialist receipt survives for the evaluated local commit');
+});
+
+test('the publisher binds a validated signed candidate to its original head and preserves an authority refusal',async()=>{
+ const head='a'.repeat(40),base='b'.repeat(40),commit='c'.repeat(40),moved='d'.repeat(40),path='/repo/pr-7';
+ const pr={id:'p',repo:'o/r',number:7,headRefName:'fix',headRefOid:head,baseRefName:'main',baseRefOid:base};
+ const run={permissions:{publish:true},prNext:{7:{outcome:'local',localCommit:commit}},goal:{rounds:[]}};
+ const calls=[];let currentHead=head,mode='move',reviews=0;
+ const context={createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'fix',path}],
+  exec:async(_bin,args)=>{
+   calls.push(args);
+   if(args.includes('rev-parse'))return {stdout:commit};
+   if(args.includes('log'))return {stdout:'G'};
+   if(args.includes('cat-file'))return {stdout:'commit'};
+   if(args.includes('get-url'))return {stdout:'git@github.com:o/r.git'};
+   if(args.at(-1)==='remote')return {stdout:'origin'};
+   if(args.includes('ls-remote'))return {stdout:`${args.at(-1)==='refs/heads/main'?base:currentHead} ${args.at(-1)}`};
+   if(args.includes('push'))throw Object.assign(Error('GitHub denied write'),{stderr:'remote: Write access to repository not granted.'});
+   return {stdout:''};
+  },
+  savedRepairCommit,publicationHookBlocker:()=>false,linkedIssues:()=>[],basename:()=> 'pr-7',commitFileFor:()=>'',existsSync:()=>false,
+  store:{state:{runs:[run]},save(){},flush:()=>true},LOCAL_PASSES,addProgress(){},broadcast(){},agentSlot:async()=>()=>{},
+  reviewLocally:async()=>{reviews++;if(mode==='move')pr.headRefOid=currentHead=moved;return {blocking:[]};},
+  localReviewPrompt,headRepoOf:async(_pr,live)=>{Object.assign(live,{headRepo:'o/r',prState:'OPEN',headOid:currentHead,headBranch:'fix',baseOid:base,baseBranch:'main'});return 'o/r';},
+  pushTarget,baseRemote,ownFork,githubIdentity:async()=> 'me',evidenceFor,hookToolEnv,hookMissingCommit,publicationAuthorityDenied,
+  verifyHookToolchain:async()=>({pins:[],versions:{}})};
+ vm.runInNewContext(server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'))+'\nglobalThis.publish=publishSaved;',context);
+ const opts={rules:'read repository rules',worker:{}};
+ const raced=await context.publish(run,pr,[path],opts);
+ assert.equal(raced.publication.code,'published-head');assert.equal(calls.some(a=>a.includes('push')),false);
+ assert.ok(calls.some(a=>a.includes('--is-ancestor')&&a.at(-2)===head&&a.at(-1)===commit));
+ pr.headRefOid=currentHead=head;mode='deny';
+ const denied=await context.publish(run,pr,[path],opts);
+ assert.equal(denied.publication.code,'publication-authority');assert.equal(denied.publication.base,base);
+ assert.equal(reviews,1,'an unchanged candidate reuses its verified review and check receipts');
+ assert.equal(run.evidence[commit].publicationValidation.complete,true);
+ const push=calls.find(a=>a.includes('push'));
+ assert.ok(push.includes(`--force-with-lease=refs/heads/fix:${head}`));
+ assert.equal((await context.publish(run,pr,[path],opts)).publication.code,'publication-authority');
+ assert.equal(calls.filter(a=>a.includes('push')).length,1);
 });
 
 test('findings go back to the same conversation with the commit unpushed, and the last pass says Warp Speed pushes next',()=>{
@@ -102,7 +144,7 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
 });
 
 test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
-  assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&!run\.goal\.published\?\.\[head\]\)\{/);
+  assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation\)\{/);
   assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[pr\.headRefOid\]:\(run\.goal\.localPasses\?\.\[pr\.headRefOid\]\|\|0\)\+1\}/);
   // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.
   assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[pr\.headRefOid\]\|\|0\),0\);/);

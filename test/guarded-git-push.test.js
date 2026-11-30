@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {guardedGitPush} from '../scripts/ws-guarded-git-push.mjs';
+import {guardedGitPush,guardedToolchain} from '../scripts/ws-guarded-git-push.mjs';
 const exec=promisify(execFile);
 async function fixture(t){
  const dir=await mkdtemp(join(tmpdir(),'warp-guarded-push-'));t.after(()=>rm(dir,{recursive:true,force:true}));
@@ -47,4 +47,16 @@ test('guarded publication refuses a dirty or different validation worktree',asyn
  await writeFile(join(f.cwd,'file'),'unvalidated\n');await assert.rejects(guardedGitPush(f.spec),/clean worktree/);
  await f.git(['checkout','--','file']);await f.git(['checkout','--detach',f.expected]);
  await assert.rejects(guardedGitPush(f.spec),/exact candidate/);assert.equal(await f.head(),f.expected);
+});
+
+test('guarded publication refuses a signed candidate whose pinned Node or npm is unavailable',async t=>{
+ const f=await fixture(t);await f.hook(0);
+ await writeFile(join(f.cwd,'.nvmrc'),process.version+'\n');
+ await writeFile(join(f.cwd,'package.json'),'{"packageManager":"npm@99.97.0"}\n');
+ await f.git(['add','.nvmrc','package.json']);await f.git(['commit','-qm','Pin validation tools']);
+ const commit=(await f.git(['rev-parse','HEAD'])).trim();
+ await assert.rejects(guardedToolchain({cwd:f.cwd,commit}),/package.json pins npm 99.97.0/);
+ await assert.rejects(guardedGitPush({...f.spec,commit}),/package.json pins npm 99.97.0/);
+ assert.equal(await f.head(),f.expected);
+ await assert.rejects(readFile(join(f.cwd,'hook-ran')),error=>error.code==='ENOENT');
 });

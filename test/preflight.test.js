@@ -23,6 +23,7 @@ test('a check runs only when files it watches change, with {files} and {base} fi
  const checks={preflight:[{name:'All',run:'npm run validate'},{name:'TS',run:'tsc {files}',files:'\\.ts$'},{name:'Range',run:'prek --from-ref {base}'}]};
  assert.deepEqual(preflightPlan(checks,['README.md'],{base:'v1'}),[{name:'All',command:'npm run validate'},{name:'Range',command:"prek --from-ref 'origin/v1'"}]);
  assert.equal(preflightPlan(checks,['a.ts',"it's.ts"])[1].command,`tsc 'a.ts' 'it'\\''s.ts'`);
+ assert.equal(preflightPlan(checks,['README.md'],{base:'v1',baseRef:'a'.repeat(40)})[1].command,`prek --from-ref '${'a'.repeat(40)}'`);
  assert.deepEqual(preflightPlan(null,['a.ts']),[]);
 });
 
@@ -65,7 +66,7 @@ test('the agent is told the checks and that a failing commit is not pushed; the 
 
 test('every push Warp Speed makes runs the preflight first: Goal repairs and new PRs alike',()=>{
  assert.match(server,/async function publishSaved\(run,pr,dirs,\{rules='',tests='',checks=null,worker,stopped=\(\)=>false\}=\{\}\)/);
- assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:work,plan,exec,env:\{PR_TITLE:pr\.title\|\|''\}\}\);/);
+ assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:work,plan,exec,env:\{\.\.\.env,PR_TITLE:pr\.title\|\|''\}\}\);/);
  assert.match(server,/return tries\+1>=PREFLIGHT_TRIES\?\{preflightStuck:\{commit:head,failed\}\}:\{preflight:\{failed,tries\},commit:head\};/);
  assert.match(server,/if\(local\?\.preflightStuck\)\{[\s\S]{0,300}kind:'blocked'/);
  assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:h\.path,plan,exec,env:\{PR_TITLE:title,PR_BODY:body\}\}\);/);

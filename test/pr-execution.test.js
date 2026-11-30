@@ -13,6 +13,15 @@ const pr=()=>({id:'p',repo:'o/r',number:7,url:'https://github.com/o/r/pull/7',st
 const run=()=>({id:'worker',kind:'command',action:'goal',status:'running',prIds:['p'],scope:['o/r'],startedAt:new Date(now-60000).toISOString(),agentExecuting:true,goal:{state:'working'}});
 const stateFor=p=>({prs:[p],runs:[],monitor:{prs:{}}});
 
+test('a saved publication authority denial stays external even when the published head conflicts',()=>{
+ const p={...pr(),mergeable:'CONFLICTING'};
+ const r={...run(),status:'completed',permissions:{publish:true},goal:{end:{kind:'blocked',head,base:p.baseRefOid,
+  publication:'c'.repeat(40),publicationCode:'publication-authority',reason:'GitHub refused branch write access.'}}};
+ const parked=executionRecord({pr:p,runs:[r],now});
+ assert.equal(parked.state,'external');assert.equal(parked.action,'none');assert.equal(parked.owner,'maintainer');
+ assert.notEqual(executionRecord({pr:{...p,baseRefOid:'new-base'},runs:[r],now}).state,'external');
+});
+
 test('every actionable PR has a durable deadline, and repeated UI reads cannot move it away',()=>{
  const p=pr(),state=stateFor(p);
  assert.equal(reconcileExecutions({state,now}),1);assert.equal(p.execution.state,'scheduled');

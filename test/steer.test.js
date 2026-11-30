@@ -71,11 +71,13 @@ test('the turn loop resumes the same conversation for a note, after a finished t
 
 test('a note turns a waiting or finishing Goal into a round that acts on it, not a merged or closed one',()=>{
  const i=server.indexOf('  {const notes=pendingNotes(run);'),src=server.slice(i,server.indexOf('\n',i));
- const decide=(d,run)=>new Function('pendingNotes','run','d',`${src}\nreturn d;`)(pendingNotes,run,d);
+ const decide=(d,run,authority=false)=>new Function('pendingNotes','run','d','authority',`${src}\nreturn d;`)(pendingNotes,run,d,authority);
  const run={threadId:'t',notes:[{id:'n1',state:'waiting'}]};
  for(const d of [{wait:true,reason:'CI running'},{stop:'rfr',reason:'ready'},{rerun:[{id:1}]}])
   assert.deepEqual(decide(d,run),{signature:'note n1',message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'});
  for(const d of [{stop:'merged'},{stop:'closed'},{promote:true}])assert.equal(decide(d,run),d);
+ const denied={stop:'blocked',owner:'maintainer'};
+ assert.equal(decide(denied,run,true),denied,'a note does not replace an explicit publication refusal');
  assert.deepEqual(decide({wait:true},{...run,threadId:''}),{wait:true},'a Goal with no conversation yet keeps the note for its first turn');
  assert.deepEqual(decide({wait:true},{threadId:'t',notes:[{id:'n1',state:'sent'}]}),{wait:true});
 });

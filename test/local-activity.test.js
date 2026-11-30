@@ -10,6 +10,7 @@ import {parseWorktrees,parseShortstat,localActivity,worktreeActivity,prWorktree}
 import {baseRemote,ownFork,verifySavedCandidate} from '../lib/push-target.js';
 import {prCheckouts} from '../lib/checkouts.js';
 import {publicationHookBlocker,savedRepairCommit} from '../public/live-journey.js';
+import {hookToolchainPins} from '../lib/git-hooks.js';
 import {savedPublicationDecision} from '../lib/goal.js';
 
 test('shortstat parsing handles singular and missing parts', () => {
@@ -100,9 +101,9 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  const run={permissions:{publish:true},goal:{round:1,rounds:[]},prNext:{7:{outcome:'local',reason:`Signed commit ${commit} awaits independent review.`}}};
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const publishSource=source.slice(source.indexOf('async function publishSaved'),source.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','prWorktree','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead',`${publishSource}\nreturn publishSaved;`)(prCheckouts,()=>root,()=>root,exec,parseWorktrees,prWorktree,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main'});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head);
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','prWorktree','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead','hookToolchainPins',`${publishSource}\nreturn publishSaved;`)(prCheckouts,()=>root,()=>root,exec,parseWorktrees,prWorktree,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main',baseOid:head});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head,hookToolchainPins);
  const before=calls.length;
- assert.deepEqual(await publish(run,pr,[checkout]),{publication:{commit,path:candidate}});
+ assert.deepEqual(await publish(run,pr,[checkout]),{publication:{commit,path:candidate,base:head,toolchain:{pins:[]}}});
  const local=await localActivity({prs:[pr],checkoutFor:async()=>checkout,exec});
  assert.ok(local.some(item=>item.path===candidate&&item.ahead===1));
  assert.ok(local.every(item=>!item.path.endsWith('/pr-70-old')));
@@ -132,7 +133,7 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  run.goal.rounds=[];
  run.prNext[7]={outcome:'local',next:'wait-review',localCommit:commit};
  const movedTip=(await publish(run,pr,[checkout])).publication;
- assert.deepEqual(movedTip,{commit,path:join(root,'pr-7'),restore:true});
+ assert.deepEqual(movedTip,{commit,path:join(root,'pr-7'),restore:true,base:head,toolchain:{pins:[]}});
  assert.equal(await git(candidate,'rev-parse','HEAD'),replacement);
  assert.match(savedPublicationDecision(run,pr,movedTip,{canResume:true,cap:4}).message,/fresh isolated worktree at that exact commit/);
  assert.equal((await publish(run,{...pr,headRefOid:replacement},[checkout])).publication.code,'published-head');
@@ -153,11 +154,12 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  run.goal.rounds=[];
  run.prNext[7]={outcome:'tooling',reported:'local',next:'wait-review',localCommit:commit,reason};
  const restored=(await publish(run,pr,[checkout])).publication;
- assert.deepEqual(restored,{commit,path:checkout,restore:true});
+ assert.deepEqual(restored,{commit,path:checkout,restore:true,base:head,toolchain:{pins:[]}});
  const retry=savedPublicationDecision(run,pr,restored,{canResume:true,cap:4});
  assert.match(retry.message,/fresh isolated worktree at that exact commit.*verify the installed hook and its child processes/s);
- run.goal.rounds.push({head,signature:retry.signature});
- assert.deepEqual(savedPublicationDecision(run,pr,restored,{canResume:true,cap:4}),{stop:'blocked',reason});
+ run.goal.rounds.push({head,signature:retry.signature,publication:retry.publication,publicationStarted:'started',refusal:reason});
+ const refused=savedPublicationDecision(run,pr,restored,{canResume:true,cap:4});
+ assert.equal(refused.stop,'blocked');assert.ok(refused.reason.endsWith(reason));
  const moved={...pr,headRefOid:'f'.repeat(40)};
  assert.match((await publish(run,moved,[checkout])).publication.blocked,/no longer matches/);
  assert.ok(calls.slice(before).every(call=>!['push','commit'].includes(call[3])));

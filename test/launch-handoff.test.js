@@ -80,5 +80,5 @@ test('a Goal commits a repair the agent staged because the hooks cannot run in i
   assert.match(fn,/publishGit\(d,\['commit','-S','-F',msgFile\]/,'signed, every hook running');
   assert.match(fn,/exec\('git',\['-C',d,\.\.\.args\],\{timeout,maxBuffer:[^,]+,env:hookToolEnv\(toolDirs\)\}/,'publication runs Git with the worktree hook tools');
   assert.match(fn,/return \{pushFailed:\{commit:before,output\}\};/,'a hook rejection goes back to the agent');
-  assert.ok(fn.indexOf("'commit','-S','-F',msgFile")<fn.lastIndexOf("'merge-base','--is-ancestor',pr.headRefOid,'HEAD'"),'it commits before the push checks read HEAD');
+  assert.ok(fn.indexOf("'commit','-S','-F',msgFile")<fn.lastIndexOf("'merge-base','--is-ancestor',pr.headRefOid,head"),'it commits before the push checks verify ancestry');
 });

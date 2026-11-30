@@ -34,17 +34,19 @@ test('evidence is kept per commit, an agent prefix finds Warp Speed\'s full comm
 });
 
 test('a screenshot is served only when it is a real image inside a scratch folder',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'ws-ev-')),scratch=join(dir,'.ws-tmp','evidence');mkdirSync(scratch,{recursive:true});
+ const dir=mkdtempSync(join(tmpdir(),'ws-ev-')),scratch=join(dir,'.ws-tmp','fixture-scratch');
+ const read=path=>shotFile(path,{scratch:'fixture-scratch'});
+ mkdirSync(scratch,{recursive:true});
  writeFileSync(join(scratch,'after.png'),PNG);
  writeFileSync(join(scratch,'fake.png'),'not an image at all');
  writeFileSync(join(dir,'outside.png'),PNG);
  writeFileSync(join(dir,'secret.txt'),'token');
  symlinkSync(join(dir,'secret.txt'),join(scratch,'link.png'));
  symlinkSync(join(dir,'outside.png'),join(scratch,'out.png'));
- assert.equal((await shotFile(join(scratch,'after.png'))).type,'image/png');
- for(const p of ['fake.png','link.png','out.png'])assert.equal(await shotFile(join(scratch,p)),null,p);
- assert.equal(await shotFile(join(dir,'outside.png')),null);
- assert.equal(await shotFile('relative/.ws-tmp/a.png'),null);
+ assert.equal((await read(join(scratch,'after.png'))).type,'image/png');
+ for(const p of ['fake.png','link.png','out.png'])assert.equal(await read(join(scratch,p)),null,p);
+ assert.equal(await read(join(dir,'outside.png')),null);
+ assert.equal(await read('relative/fixture-scratch/a.png'),null);
  const run={evidence:{abcdef1234567890:{at:'x',shots:[{path:join(scratch,'after.png')},{path:join(scratch,'fake.png')}]}}},keep=join(dir,'kept');
  assert.equal(await keepShots(run,keep),1);
  const [a,b]=run.evidence.abcdef1234567890.shots;
@@ -55,9 +57,9 @@ test('a screenshot is served only when it is a real image inside a scratch folde
 });
 
 test('Warp Speed records preflight, tests, review and the push for each commit, asks agents for theirs, and shows it',()=>{
- assert.match(server,/evidenceFor\(run,head\)\.preflight=preflightEvidence\(plan,failed,skipped\)/);
- assert.match(server,/evidenceFor\(run,head\)\.tests=\{command,files:files\.length,result:/);
- assert.match(server,/evidenceFor\(run,head\)\.review=\{ran:Boolean\(found\)/);
+ assert.match(server,/pack\.preflight=receipts\.preflight=preflightEvidence\(plan,failed,skipped\)/);
+ assert.match(server,/pack\.tests=receipts\.tests=\{command,files:files\.length,result:/);
+ assert.match(server,/pack\.review=receipts\.review=\{ran:Boolean\(found\)/);
  assert.match(server,/Object\.assign\(evidenceFor\(run,head\),\{pushed:new Date\(\)\.toISOString\(\),pr:pr\.number/);
  assert.match(server,/if\(sha\)evidenceFor\(run,sha\)\.preflight=preflightEvidence/);
  assert.match(server,/if\(sha\)Object\.assign\(evidenceFor\(run,sha\),\{pushed:/);

@@ -28,7 +28,7 @@ test('Warp Speed fetches each PR\'s base before the agent starts and pushes to t
   assert.match(preparation,/'diff','--output=\/dev\/null',pr\.headRefOid,ref\]/,'a partial clone gets the contents a rebase needs before the agent starts');
   assert.match(server,/remote=pushTarget\(baseUrl,pr\.repo,headRepo,baseRemoteName\);if\(!remote\)\{reject\('push-target',[^;]+;continue;\}/);
   assert.match(server,/\['ls-remote',remote,/);
-  assert.match(server,/'push',\.\.\.rebased\?.*?remote,`\$\{head\}:refs\/heads\/\$\{pr\.headRefName\}`/);
+  assert.match(server,/'push',\.\.\.\(rebased\|\|saved\)\?.*?remote,`\$\{head\}:refs\/heads\/\$\{pr\.headRefName\}`/);
   assert.match(server,/spendingLimit\(run,'',\{ahead:true\}\)/,'a Goal stops before a turn that would pass its dollar limit');
 });
 
@@ -42,7 +42,7 @@ test('only a branch on a fork the signed-in account owns may be rebased, and the
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/if\(!own\)\{reject\('unowned-rebase',[^;]+;continue;\}/);
   assert.match(server,/marks\.some\(m=>m!=='G'\)\)\{reject\('signature',[^;]+;continue;\}/,'every rebased commit is signed');
-  assert.match(server,/rebased\?\[`--force-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\}`\]:\[\]/);
+  assert.match(server,/\(rebased\|\|saved\)\?\[`--force-with-lease=refs\/heads\/\$\{pr\.headRefName\}:\$\{pr\.headRefOid\}`\]:\[\]/);
 });
 
 test('saved rebases use the upstream repository and stop if the fork, base or signatures no longer verify', async () => {

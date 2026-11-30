@@ -1,6 +1,7 @@
 import {preparationRecovery} from '../lib/agent-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,savedPublicationDecision,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from '../lib/goal.js';
@@ -287,18 +288,93 @@ test('a Goal stopped on a missing CodeRabbit review carries on once that review 
  await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/that review is on the PR now/);assert.equal(last.carriedOn,true);
 });
 
-test('a Goal stopped before ready for review carries on once a before and after test of the same head saved evidence',async()=>{
- const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',baseRefName:'main'};
- const last={id:'old',kind:'command',action:'goal',status:'completed',finishedAt:'2026-01-01T00:00:00Z',prIds:['p'],scope:['o/r'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head',reason:'Advisor E2E coverage unresolved in delivery-flow.'}}};
- const tested={id:'t',kind:'command',action:'repair',intent:'testing',status:'failed',head:'head',startedAt:'2026-01-02T00:00:00Z',prIds:['p']};
- let proof={images:[],comment:'',at:null};const calls=[];
- const context={preparedPrerequisite,prerequisiteSignature,store:{state:{prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[tested,last]},save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencyLanded,hostPublicationBlocked,savedRepairCommit,dataDir:'/d',
-  testingDir:()=>'/d/testing',readTesting:async()=>proof,gh:async()=>'{}',startCommand:async data=>{calls.push(data);return {id:'new'};},broadcast(){},event(){},Date:{now:()=>Date.parse('2026-01-02T01:00:00Z'),parse:Date.parse}};
- vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals('),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery}));
- await context.invoke();assert.equal(calls.length,0,'a failed test carries nothing');
- tested.status='completed';await context.invoke();assert.equal(calls.length,0,'no evidence saved');
- proof={images:[{name:'7-after.png'}],comment:'Before: stuck. After: the turn completes.',at:'2026-01-02T00:30:00Z'};
- await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/1 picture and a comment[\s\S]*the turn completes[\s\S]*mark the PR ready for review/);assert.equal(last.carriedOn,true);
+test('same-head testing proof survives refused admission and reload until an accepted child run is recorded',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head'};
+ const project={id:'project',repo:'o/r'};
+ const last={id:'parent',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head'}}};
+ const tested={id:'test',intent:'testing',status:'completed',head:'head',startedAt:'2026-01-02',prIds:['p']};
+ const state={prs:[pr],projects:[project],runs:[tested,last]},calls=[];
+ let proof={images:[],comment:'',at:null},mode='busy',saved=0;
+ const install=target=>{
+  const context={shuttingDown:false,devDraining:()=>false,createHash,prProject:()=>project,projectAutomationHeld:()=>false,backgroundReads:()=>1,
+   cleanDiagnostic:String,store:{state:target,save(){},flush(){saved++;return true;}},dataDir:'/d',testingDir:()=>'/d/testing',
+   readTesting:async()=>proof,broadcast(){},startCommand:async (data,_batch,opts)=>{
+    assert.ok(saved,'queue saved before admission');calls.push({data,opts});
+    if(mode==='busy')throw Error('worker busy');
+    const child={id:'child-'+calls.length,intent:'testing-proof',status:'running',prIds:['p'],proofContinuation:opts.proofContinuation};
+    if(mode==='accepted')target.runs.unshift(child);
+    return child;
+   }};
+  vm.runInNewContext(source.slice(source.indexOf('const proofStarting='),source.indexOf('async function updateTestingDescription'))+'\nglobalThis.invoke=continueTestingProof;',context);
+  return context.invoke;
+ };
+ const invoke=install(state);
+ await invoke('p');assert.equal(calls.length,0,'no proof, no queue');
+ proof={images:[{name:'7-after.png'}],comment:'Before: hangs. After: completes.',at:'2026-01-02T01:00:00Z'};
+ await Promise.all([invoke('p'),invoke('p')]);
+ assert.equal(calls.length,1);assert.equal(tested.proofContinuation.error,'worker busy');
+ assert.equal(tested.proofContinuation.childRunId,undefined);
+ const reloaded=JSON.parse(JSON.stringify(state)),resumed=install(reloaded);
+ reloaded.runs.unshift({...last,id:'newer',finishedAt:'2026-01-03',permissions:{publish:false}});
+ await resumed();assert.equal(calls.length,1,'a later nonpublishing Goal keeps the proof queued');
+ reloaded.runs[0].permissions.publish=true;
+ mode='unrecorded';await resumed();assert.equal(reloaded.runs[1].proofContinuation.childRunId,undefined);
+ mode='accepted';await resumed();assert.equal(reloaded.runs[2].proofContinuation.childRunId,'child-3');
+ assert.equal(calls[2].opts.proofContinuation.key,tested.proofContinuation.key);
+ assert.deepEqual(JSON.parse(JSON.stringify(calls[2].data)),{command:'repair',target:'project',prIds:['p'],publish:true});
+ await resumed();reloaded.runs[0].status='completed';await resumed();assert.equal(calls.length,3);
+ reloaded.prs[0].headRefOid='moved';await resumed();assert.equal(calls.length,3);
+});
+
+test('the proof child rechecks author permission, body and head before a description-only write',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head'},project={id:'project'},head='head';
+ const proof={images:[{name:'after.png'}],comment:'Before it hung. After it completed.',at:'2026-01-02'};
+ const key=createHash('sha256').update(JSON.stringify([head,proof.at,proof.comment,proof.images])).digest('hex');
+ const receipt={key,head,prId:'p',testRunId:'test',parentRunId:'parent'};
+ const run={status:'running',permissions:{publish:true},proofContinuation:receipt},parent={id:'parent',action:'goal',prIds:['p'],goal:{end:{head}},permissions:{publish:true}};
+ let body='Existing text',authority=true,move=false,unavailable=false,reads=0,writes=0;
+ const context={store:{state:{prs:[pr],runs:[run,parent,{id:'test',proofContinuation:receipt}]},save(){},flush:()=>true},
+  shuttingDown:false,cleanDiagnostic:String,prProject:()=>project,projectAutomationHeld:()=>false,manualGitHubMessages:()=>false,policyLabels:()=>[],
+  bodyProblem:()=>'',proofRead:async()=>proof,proofKey:()=>key,localReference:()=>false,prTextProblems:()=>[],you:{},homedir:()=>'/h',
+  root:'/workspace',githubMessageGuidance:()=>'',readOnlyTurn:async opts=>{assert.equal(opts.localOnly,true);return '{"evidence":"The scenario completed after the fix."}';},
+  gh:async args=>{
+   if(args.includes('PATCH')){writes++;assert.equal(args[3],'repos/o/r/pulls/7');body=args.at(-1).slice(5);return '{}';}
+   if(unavailable&&writes)throw Error('readback interrupted');
+   return JSON.stringify({data:{repository:{pullRequest:{state:'OPEN',headRefOid:move&&++reads>=2?'moved':head,body,viewerCanUpdate:authority,viewerDidAuthor:true}}}});
+  },addProgress(){},updatePR(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function updateTestingDescription'),source.indexOf('/* A before and after test saved for'))+'\nglobalThis.invoke=updateTestingDescription;',context);
+ authority=false;await assert.rejects(context.invoke(run,{}),/author edit permission/);assert.equal(writes,0);
+ authority=true;move=true;await assert.rejects(context.invoke(run,{}),/exact proof head/);assert.equal(writes,0);
+ move=false;unavailable=true;await context.invoke(run,{});assert.equal(writes,1);
+ assert.match(body,/^Existing text[\s\S]*The scenario completed after the fix/);assert.equal(run.status,'interrupted');
+ const reloaded={...run,status:'running',proofDraft:undefined};
+ context.store.state.runs=[reloaded,...context.store.state.runs];unavailable=false;
+ await context.invoke(reloaded,{});assert.equal(writes,1,'a write already visible on GitHub is only reconciled');
+ assert.equal(reloaded.proofResult.state,'verified');
+});
+
+test('the closure watcher finalizes a parked Goal and blocks a resume while GitHub is stale',async()=>{
+ const pr={id:'p',repo:'o/r',number:7,state:'OPEN',headRefOid:'a'};
+ const historical={id:'older',prIds:['p'],goal:{end:{kind:'rfr',head:'a'}},status:'completed'};
+ const parked={id:'parked',prIds:['p'],goal:{end:{kind:'blocked',head:'a'}},status:'interrupted',resumeGoal:true};
+ let now=Date.parse('2026-01-02'),response=null,starts=0,reads=0,landings=0;
+ const Clock=class extends Date{constructor(){super(now);}static now(){return now;}};
+ const context={Date:Clock,shuttingDown:false,processes:new Map(),EXECUTION_POLL_MS:60000,backgroundReads:()=>1,
+  store:{state:{projects:[],runs:[parked,historical],prs:[pr]},save(){}},quotaRunProjects:()=>[],
+  gh:async()=>{reads++;if(!response)throw Error('GitHub unavailable');return JSON.stringify(response);},
+  startCommand:async()=>{starts++;},updatePR:(p,next,extra)=>Object.assign(p,next,extra),
+  cleanDiagnostic:String,broadcast(){},finalizeGoalReport(){},addProgress(){},canCelebrate:(_old,next)=>next.state==='MERGED',
+  recordLanding:(_pr,opts)=>{assert.equal(opts.deferAssignment,true);landings++;}};
+ vm.runInNewContext(source.slice(source.indexOf('const closureReads='),source.indexOf('setTimeout(() => { void resumeGoals();'))+
+  '\nglobalThis.invoke={watchGoalClosures,resumeGoals};',context);
+ await context.invoke.watchGoalClosures();assert.match(pr.error,/status is stale/);
+ await context.invoke.resumeGoals();assert.equal(starts,0);assert.equal(reads,1);assert.equal(parked.resumeGoal,true);
+ now+=60001;response={state:'MERGED',headRefOid:'b',mergedAt:'2026-01-02',updatedAt:'2026-01-02'};
+ await context.invoke.watchGoalClosures();await context.invoke.resumeGoals();
+ assert.equal(starts,0);assert.equal(pr.state,'MERGED');assert.equal(pr.error,null);assert.equal(landings,1);
+ assert.equal(parked.goal.end.kind,'merged');assert.equal(parked.goal.end.head,'b');
+ assert.equal(parked.resumeGoal,undefined);assert.equal(parked.status,'completed');
+ assert.equal(historical.goal.end.kind,'rfr');
 });
 
 test('a Goal that named the PR it waits on carries on with that reason once it lands',async()=>{
@@ -314,7 +390,7 @@ test('a Goal that named the PR it waits on carries on with that reason once it l
 
 test('saved polling continuation resumes the same run once with unchanged permissions',async()=>{
  const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r'],permissions:{publish:false,merge:false,markReady:false,fullAccess:false},direction:'Original scope',standing:'maintainer'};
- const calls=[],context={quotaRunProjects:()=>[{id:'project'}],store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
+ const calls=[],context={quotaRunProjects:()=>[{id:'project'}],store:{state:{runs:[run],prs:[{id:'p',state:'OPEN'}],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,verifyGoalClosure:async()=>true,
   startCommand:async data=>{calls.push(data);run.status='running';run.resumeGoal=undefined;},broadcast(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals('),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',Object.assign(context,{preparationRecovery}));
  await context.invoke();await context.invoke();assert.equal(calls.length,1);
@@ -324,7 +400,7 @@ test('saved polling continuation resumes the same run once with unchanged permis
 
 test('a busy agent slot retains the saved polling continuation for the next attempt',async()=>{
  const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r']};
- const context={quotaRunProjects:()=>[{id:'project'}],store:{state:{runs:[run],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,
+ const context={quotaRunProjects:()=>[{id:'project'}],store:{state:{runs:[run],prs:[{id:'p',state:'OPEN'}],projects:[{id:'project',repo:'o/r'}]},save(){}},shuttingDown:false,verifyGoalClosure:async()=>true,
   startCommand:async()=>{throw Object.assign(new Error('slots busy'),{busy:true});},broadcast(){}};
  vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals('),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',Object.assign(context,{preparationRecovery}));
  await context.invoke();assert.equal(run.resumeGoal,true);assert.equal(run.status,'interrupted');
