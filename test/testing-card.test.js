@@ -32,6 +32,7 @@ test('before and after testing makes two pictures with the card and a plain comm
  assert.match(p,/node \/ws\/scripts\/testing-card\.js --side before\|after --title "BEFORE · PR #7 base <short merge base SHA>"/);
  assert.match(p,/"Before \(base of this PR\): \.\.\." and "After \(this PR\): \.\.\."/);
  assert.match(p,/no headings, lists, tables, tool versions, picture file names or reproduction scripts/);
+ assert.match(p,/do not wrap paragraphs in Markdown quote markers \(>\) or add an AI-assisted opening/);
  assert.doesNotMatch(p,/before-2/);
  assert.match(p,/put it in the same transcript as a line !\[what it shows\]\(that-file\.png\)/,'a product page goes through the same card');
  assert.match(p,/Never write your own HTML header for a picture\./);

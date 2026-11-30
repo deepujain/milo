@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pngSize,readTesting,retryAutoTest,savedTestingComparison,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
@@ -52,6 +52,16 @@ test('testing evidence lists before before after, keeps the problem and the comm
 test('a PR with no testing folder has no evidence', async()=>{
  const t=await readTesting(join(tmpdir(),'warpspeed-testing-missing-'+Date.now()));
  assert.deepEqual([t.images,t.problem,t.comment,t.at],[[],'','',null]);
+});
+
+test('saved testing comments use the same format in the API as copying and publication',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-testing-format-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const original='> AI-assisted local testing ran the same case.\n>\n> Before (base of this PR): failed.\n>\n> After (this PR): returned the expected value.\n';
+ await writeFile(join(dir,'comment.md'),original);await writeFile(join(dir,'problem.md'),'The real problem.\n');
+ const saved=await readTesting(dir);
+ assert.equal(saved.comment,'Local testing ran the same case.\n\nBefore (base of this PR): failed.\n\nAfter (this PR): returned the expected value.');
+ assert.equal(saved.problem,'The real problem.');
+ assert.equal(await readFile(join(dir,'comment.md'),'utf8'),original,'a read does not rewrite agent evidence');
 });
 
 test('a saved comparison uses only a complete pair belonging to this PR and exact head',async()=>{

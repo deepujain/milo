@@ -12,7 +12,7 @@ import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
-import {publicOnly} from './public-text.js';
+import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
 import {assignedStatus,mainPR} from './assigned-issues.js';
@@ -5453,6 +5453,7 @@ function proofLanes(run,pr){
 /* Before and after pictures and a comment saved for the PR: a lane at Approval that opens them. It is evidence for the
    reviewer, not a check, so it counts toward no station. */
 const testingCache=new Map();
+const fetchTesting=async pr=>{const data=await api(`/api/prs/${pr.id}/testing`);return {...data,comment:testingComment(data.comment),...(data.draft&&{draft:{...data.draft,body:testingComment(data.draft.body)}})};};
 function currentTestingCache(pr){
  const c=testingCache.get(pr.id);
  return c?.data?.comparisonHead&&c.data.comparisonHead!==pr.headRefOid?null:c;
@@ -5462,7 +5463,7 @@ function testingFor(pr){
  const ran=state.runs.some(r=>r.intent==='testing'&&r.prIds?.includes(pr.id)&&Date.parse(r.finishedAt||0)>(c?.at||0));
  if(readsFor(pr)&&!c?.loading&&(!c||ran||Date.now()-c.at>60000)){
   testingCache.set(pr.id,{...c,loading:true});
-  api(`/api/prs/${pr.id}/testing`).then(data=>{const was=JSON.stringify(c?.data||null);testingCache.set(pr.id,{data,at:Date.now()});if(JSON.stringify(data)!==was)renderSoon();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));
+  fetchTesting(pr).then(data=>{const was=JSON.stringify(c?.data||null);testingCache.set(pr.id,{data,at:Date.now()});if(JSON.stringify(data)!==was)renderSoon();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));
  }
  return c?.data||null;
 }
@@ -5501,7 +5502,7 @@ const testingSrc=(pr,f,download)=>`/api/prs/${encodeURIComponent(pr.id)}/testing
 const testingTabs=new Map();
 function testingDialog(pr){
  const c=currentTestingCache(pr);
- if(!c?.data&&!c?.loading){testingCache.set(pr.id,{...c,loading:true});api(`/api/prs/${pr.id}/testing`).then(data=>{testingCache.set(pr.id,{data,at:Date.now()});refreshModal();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));}
+ if(!c?.data&&!c?.loading){testingCache.set(pr.id,{...c,loading:true});fetchTesting(pr).then(data=>{testingCache.set(pr.id,{data,at:Date.now()});refreshModal();},()=>testingCache.set(pr.id,{...c,loading:false,at:Date.now()}));}
  const t=c?.data||{images:[],comment:''};
  const fig=f=>f?`<figure class="testing-shot"><figcaption><code title="${esc(f.name)}">${esc(f.name)}</code><a class="icon-button" href="${esc(testingSrc(pr,f,true))}" download="${esc(f.name)}" title="Download ${esc(f.name)}" aria-label="Download ${esc(f.name)}">${icon('download')}</a></figcaption><a href="${esc(testingSrc(pr,f))}" target="_blank" rel="noopener noreferrer"><img src="${esc(testingSrc(pr,f))}" alt="${esc(f.label||f.name)}"${f.width&&f.height?` style="aspect-ratio:${f.width}/${f.height}"`:''}></a>${f.label?`<p class="hint">${esc(f.label)}</p>`:''}</figure>`:'<span class="testing-gap"></span>';
  // Pictures pair by name, 14127-before-2.png with 14127-after-2.png, so each row shows one scenario before and after.
@@ -7856,9 +7857,9 @@ const actions={
  },
  openTesting:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)openModal(testingDialog(pr),{kind:'wide testing-dialog',label:'dialog-title',render:()=>testingDialog(pr)});},
  testingTab:t=>{testingTabs.set(t.dataset.id,t.dataset.tab);refreshModal();},
- postTesting:async t=>{const id=t.dataset.id,c=testingCache.get(id),d=c?.data?.draft,text=document.getElementById('testing-draft')?.value.trim();if(!d||!text)return;
+ postTesting:async t=>{const id=t.dataset.id,c=testingCache.get(id),d=c?.data?.draft,text=testingComment(document.getElementById('testing-draft')?.value);if(!d||!text)return;
   t.disabled=true;try{const out=await api(`/api/prs/${id}/comment`,{key:d.key,body:text});c.data.draft={...d,body:text,posted:{at:new Date().toISOString(),url:out.url}};toast(`Posted the testing comment on #${out.number}.`);refreshModal();}catch(e){t.disabled=false;toast(e.message,'error');}},
- copyTesting:async t=>{const c=document.getElementById('testing-draft')?.value||testingCache.get(t.dataset.id)?.data?.comment;if(!c)return;try{await copyWorkspaceText(c);const l=t.querySelector('span');l.textContent='Copied';setTimeout(()=>{if(l.isConnected)l.textContent='Copy';},1800);}catch{toast('Could not copy: select the comment and copy it.');}},
+ copyTesting:async t=>{const c=testingComment(document.getElementById('testing-draft')?.value||testingCache.get(t.dataset.id)?.data?.comment);if(!c)return;try{await copyWorkspaceText(c);const l=t.querySelector('span');l.textContent='Copied';setTimeout(()=>{if(l.isConnected)l.textContent='Copy';},1800);}catch{toast('Could not copy: select the comment and copy it.');}},
  downloadTesting:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id);
   const files=testingCache.get(pr?.id)?.data?.images||[];

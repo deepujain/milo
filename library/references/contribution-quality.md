@@ -234,7 +234,11 @@ permission. Read-only investigation and local validation can proceed.
 Across every project, PR descriptions, comments, reviews, replies, and
 before-and-after evidence must omit unsolicited AI-authorship disclaimers,
 Drafted-by footers, and agent signatures. Preserve the repository's required
-PR-template disclosure fields.
+PR-template disclosure fields. Testing drafts keep the established plain
+paragraphs: what was tested, Before (base of this PR), then After (this PR).
+Do not prefix them with AI-assisted or wrap their paragraphs in Markdown quote
+markers. A project's human-authorship or publication requirements still apply;
+they do not change this private draft format.
 
 Respect reviewer time: omit test totals, generic statements that tests, Breeze,
 lint, or CI passed, routine push/rebase updates, and timing differences without

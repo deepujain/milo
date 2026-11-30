@@ -2,6 +2,13 @@
 const LOCAL_PATH=/(?:^|[\s`'"(])(?:~\/|\/Users\/|\/home\/|\/private\/var\/|\/var\/folders\/|[A-Z]:\\Users\\)\S*/;
 const LOCAL_WORK=/\b(?:uncommitted|unpushed|not (?:yet )?pushed|saved locally|local (?:logs?|worktree|checkout|repair|changes?|commits?)|worktrees?)\b/i;
 
+// One format for the saved testing draft, its preview, clipboard and PR comment.
+export function testingComment(value){
+ return String(value||'').split(/\r?\n/).map(line=>line.replace(/^\s*(?:>\s*)+/,'')).join('\n').trim()
+  .replace(/^AI[- ]assisted[ \t]+([a-z])/i,(_,letter)=>letter.toUpperCase())
+  .replace(/\s*[\u2014\u2013]\s*/g,', ').replace(/\n{3,}/g,'\n\n').trim().slice(0,6000);
+}
+
 // A review of someone else's code may discuss worktrees or uncommitted files, so it checks paths only.
 export function localReference(text,{work=true}={}){
  const m=String(text||'').match(LOCAL_PATH);
