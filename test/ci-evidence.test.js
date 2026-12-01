@@ -41,6 +41,18 @@ test('CodeRabbit uses latest timestamp and failed requests remain unknown',async
  });assert.equal(e.ciError,true);assert.equal(e.rabbit.state,'pending');assert.equal(e.rabbit.at,'2026-09-22');
 });
 
+test('approval evidence excludes a different PR at the same head',async()=>{
+ const pr={repo:'a/b',number:7,headRefOid:'head'};
+ const held=(id,pull_requests)=>({id,workflow_id:id,event:'pull_request',head_sha:'head',name:'Tests',
+  status:'completed',conclusion:'action_required',pull_requests});
+ const e=await fetchEvidence(pr,async args=>{
+  if(args[1].includes('/actions/runs?head_sha='))return JSON.stringify([{workflow_runs:[held(1,[{number:8}]),held(2,[{number:7}]),held(3,[])]}]);
+  if(args[1].includes('/check-runs'))return JSON.stringify([{check_runs:[]}]);
+  return JSON.stringify([]);
+ });
+ assert.deepEqual(e.workflows.map(r=>r.id).sort(),[2,3]);
+});
+
 test('CodeRabbit keeps its status text, so a green "Review skipped" status is not read as a review',async()=>{
  const e=await fetchEvidence({repo:'a/b',headRefOid:'head'},async args=>{
   if(args[1].includes('/actions/'))throw new Error('offline');

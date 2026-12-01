@@ -397,6 +397,66 @@ test('saved polling continuation resumes the same run once with unchanged permis
  const next=calls[0];assert.equal(next.continueGoal,'r');assert.deepEqual(Array.from(next.prIds),['p']);assert.equal(next.publish,false);assert.equal(next.merge,false);assert.equal(next.direction,'Original scope');
 });
 
+test('a persisted approval wait spends no turns until GitHub reports a tracked run transitioning',async()=>{
+ const {workflowApprovalChanged}=await import('../lib/goal.js');
+ const {qualificationState}=await import('../lib/qualification-runs.js');
+ const head='a'.repeat(40),pr={id:'pr',number:7,repo:'o/r',state:'OPEN',headRefOid:head};
+ const permissions={publish:false,merge:false,markReady:false,fullAccess:false};
+ const saved={id:'launch',action:'launch',status:'completed',scope:['o/r'],prIds:[pr.id],permissions,direction:'Original scope',
+  goal:{approvalWait:{head,runIds:[11,22]}},prNext:{7:{next:'wait-maintainer',outcome:'upstream'}}};
+ const run=JSON.parse(JSON.stringify(saved)),calls=[],messages=[];
+ let now=1_000_000,rows=null,paused=false,readCount=0,busy=true,qualification=null;
+ const clock=class extends Date{static now(){return now;}};
+ const seen=(id,status,conclusion,head_sha=head)=>({id,status,conclusion,head_sha});
+ const state={runs:[run],prs:[pr],projects:[{id:'project',repo:'o/r',draftExitOptIn:true}]};
+ const context={Date:clock,GOAL_POLL_MS:120_000,store:{state,save(){}},supersededGoal:()=>false,devDraining:()=>false,backgroundReads:()=>1,shuttingDown:false,
+  quotaRunProjects:()=>[],prProject:()=>state.projects[0],projectAutomationHeld:()=>paused,workflowApprovalChanged,qualificationState,
+  readQualificationRuns:async({entry})=>(entry.qualification=qualification),
+  verifyGoalClosure:async()=>true,fetchPR:async()=>({...pr}),updatePR:Object.assign,cleanDiagnostic:String,broadcast(){},addProgress:(_r,_s,msg)=>messages.push(msg),
+  gh:async()=>{readCount++;if(!rows)throw Error('API unavailable');return JSON.stringify([{workflow_runs:rows}]);},
+  startCommand:async data=>{calls.push(data);if(busy)throw Object.assign(Error('busy'),{busy:true});run.status='running';delete run.resumeGoal;}};
+ vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals('),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',context);
+ const tick=async()=>{now+=120_000;await context.invoke();};
+ await tick();
+ assert.equal(calls.length,0,'API failure retains the wait');
+ rows=[seen(11,'completed','action_required'),seen(99,'completed','success'),seen(22,'queued',null,'old-head')];
+ await tick();
+ assert.equal(calls.length,0,'unchanged, untracked, and stale results do not wake the Goal');
+ rows=[seen(11,'queued',null),seen(22,'completed','action_required')];
+ paused=true;await tick();assert.equal(readCount,2,'the project pause is honored');
+ paused=false;state.runs.unshift({intent:'testing',status:'running',prIds:[pr.id]});
+ await tick();assert.equal(readCount,2,'independent testing owns its slot until it finishes');
+ state.runs.shift();
+ await tick();
+ assert.equal(calls.length,1);
+ assert.equal(run.resumeGoal,true,'busy admission retains the same continuation');
+ busy=false;await tick();await tick();
+ assert.equal(calls.length,2);
+ assert.equal(messages.length,1);
+ for(const next of calls){
+  assert.equal(next.continueGoal,saved.id);
+  assert.equal(next.direction,saved.direction);
+  for(const [key,value] of Object.entries(permissions))assert.equal(next[key],value);
+ }
+ assert.equal(run.prNext[7].next,'wait-review');
+
+ Object.assign(run,JSON.parse(JSON.stringify(saved)));
+ run.goal.approvalWait.markReady=true;
+ run.permissions.publish=true;
+ rows=null;
+ qualification={runs:[{repo:'fork/r',id:55,status:'in_progress'}]};
+ await tick();assert.equal(calls.length,2,'pending fork proof leaves the Goal parked');
+ qualification.runs[0]={...qualification.runs[0],status:'completed',conclusion:'success'};
+ await tick();assert.equal(calls.length,3,'verified fork proof resumes the original Goal even if upstream Actions is unreadable');
+ assert.equal(run.goal.approvalWait.released,'qualification');
+ assert.equal(calls.at(-1).continueGoal,saved.id);
+ assert.equal(calls.at(-1).publish,true);
+ assert.equal(calls.at(-1).markReady,true,'the Launch draft-exit permission is saved separately');
+ run.status='completed';run.resumeGoal=true;state.projects[0].draftExitOptIn=false;
+ await tick();
+ assert.equal(calls.at(-1).markReady,false,'live project policy can withdraw draft exit');
+});
+
 
 test('a busy agent slot retains the saved polling continuation for the next attempt',async()=>{
  const run={id:'r',resumeGoal:true,status:'interrupted',action:'goal',prIds:['p'],scope:['o/r']};

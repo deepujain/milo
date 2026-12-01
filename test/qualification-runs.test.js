@@ -70,5 +70,5 @@ test('unavailable or malformed proof results cannot be treated as running or pas
   assert.equal(qualificationState({key:'k'},result).state,'stalled');
  }
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(source,/if\(!busy&&pr\.state==='OPEN'&&backgroundReads\(store\.state\.rateLimit\)\)cls=qualificationState\(cls,await readQualificationRuns/);
+ assert.match(source,/if\(!busy&&pr\.state==='OPEN'&&!cls\.last\?\.goal\?\.approvalWait&&backgroundReads\(store\.state\.rateLimit\)\)cls=qualificationState\(cls,await readQualificationRuns/);
 });

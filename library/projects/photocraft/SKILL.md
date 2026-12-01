@@ -44,8 +44,7 @@ and [learning log](references/learning-log.md) for PR precedents. Follow the
   undo and parity checklist in `docs/contributing.md`.
 - Keep the web implementation in Rust; the loader is generated. UI changes
   should use theme tokens, preserve keyboard focus and expose accessibility
-  semantics. Use English translation keys and show before/after visual proof
-  in the PR description when publication is authorized.
+  semantics. Use English translation keys.
 
 ## Validation
 
@@ -54,6 +53,13 @@ Use the Rust toolchain pinned in `rust-toolchain.toml`. Start with
 check workspace formatting with `cargo fmt --all -- --check`. Add a regression
 for a behavior or crash fix; do not weaken tests to clear CI.
 
+- For shared UI changes, start with the app harness in
+  `docs/development.md` (offscreen UI snapshots and the control protocol).
+  Compare the same inputs on base and head. Record exactly what the harness
+  observes, including the distinction between app output and an OS- or
+  browser-rendered result. Use the harness evidence for the launch screenshot
+  request. Add browser proof when the issue or repository requires it, and
+  include the evidence in the PR description when authorized.
 - Workspace boundaries: `cargo xtask layers`; UI routing:
   `cargo xtask panel-commands`; portable changes: `cargo xtask wasm`.
 - New commands: `cargo xtask parity`, include the updated

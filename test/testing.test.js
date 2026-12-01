@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pngSize,readTesting,retryAutoTest,savedTestingComparison,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+import vm from 'node:vm';
+import {pngSize,readTesting,retryAutoTest,savedTestingComparison,savedTestingPlan,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
 
 test('failed testing setup is retried after cooldown without retrying completed, stopped or running tests',()=>{
  const now=Date.parse('2026-11-26T18:00:00Z'),head='a'.repeat(40);
@@ -87,6 +88,47 @@ test('a saved comparison uses only a complete pair belonging to this PR and exac
   assert.equal(await savedTestingComparison(root,{...pr,headRefOid:'b'.repeat(40)},[run]),null);
   assert.equal(await savedTestingComparison(root,pr,[{...run,prIds:['other']}]),null);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('automatic testing reuses a same-head app comparison and regression and scopes a partial follow-up',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'warpspeed-auto-test-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',readiness:{head,state:'handoff'}};
+ const repro={command:'test hover',before:'Failed: ordinary hover returned the wrong cursor.',after:'Passed: 1 test, 0 failures.'};
+ const kept=['aaaaaaaaaaaa-0.png','aaaaaaaaaaaa-1.png'];
+ const launch={id:'launch',status:'completed',prIds:[pr.id],evidence:{[head]:{repro,shots:kept.map((name,i)=>({kept:name,label:i?'After: app cursor output':'Before: app canvas'}))}}};
+ const dir=join(root,'evidence',launch.id);
+ await mkdir(dir,{recursive:true});
+ await Promise.all(kept.map((name,i)=>writeFile(join(dir,name),Buffer.from([i]))));
+ const before=[launch],starts=[],source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const context={dataDir:root,shuttingDown:false,store:{state:{prs:[pr],runs:before},save(){}},
+  githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan,e2eCovered:()=>false,testingCovered:()=>false,
+  event(){},startCommand:async (...args)=>{starts.push(args);return {id:'new-test'};}};
+ vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+
+  '\nglobalThis.invoke=autoTest;',context);
+ assert.equal(await savedTestingPlan(root,pr,[{...launch,prIds:['other']}]),null);
+ assert.equal(await savedTestingPlan(root,{...pr,headRefOid:'b'.repeat(40)},before),null);
+ await context.invoke();
+ assert.equal(pr.autoTest.covered,true);
+ assert.equal(starts.length,0);
+ delete pr.autoTest;
+ launch.prNext={7:{proof:[{step:'acceptance',state:'not-run',detail:'Check compositor rendering on the required platform.'}]}};
+ before.push({id:'old-test',intent:'testing',head:'b'.repeat(40),status:'completed',finishedAt:new Date().toISOString(),prIds:[pr.id],prNext:{7:{outcome:'nothing-to-fix'}}});
+ await context.invoke();
+ assert.equal(starts.length,1);
+ assert.equal(starts[0][0].publish,false);
+ assert.deepEqual(starts[0][2].testingFollowUp,{head,regression:repro,comparison:true,gaps:['Check compositor rendering on the required platform.']});
+ assert.equal(pr.autoTest.runId,'new-test');
+ const rejected=[
+  {before:'Passed: 1 test, 0 failures.'},
+  {before:'Failed: permission denied before the test ran.'},
+  {after:'Passed: 1 test. Failed: assertion on the second case.'},
+  {after:'Permission denied before the test ran.'}
+ ];
+ for(const patch of rejected){
+  const invalid={...launch,evidence:{[head]:{...launch.evidence[head],repro:{...repro,...patch}}}};
+  assert.equal(await savedTestingPlan(root,pr,[invalid]),null,JSON.stringify(patch));
+ }
 });
 
 test('only plain image names can be served from the folder', ()=>{

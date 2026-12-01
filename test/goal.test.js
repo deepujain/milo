@@ -437,6 +437,10 @@ test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor
  assert.match(dispatch.message,/recommends E2E for operability-recovery, verification-mistake-proofing.*Dispatch it now for this exact head/s);
  assert.doesNotMatch(dispatch.message,/Checks that failed/,'the Advisor is not handed to the agent as a failure');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:null,canDispatch:true}).signature,'dispatch E2E on abc1234','no dispatch history yet still dispatches');
+ const held={...green,parkedRuns:{head:green.headRefOid,approval:['Tests'],approvalIds:[42]}};
+ const wait=goalDecision({entry:ready,pr:held,round:1,now,gates:asks,e2e:{state:'pending'},canDispatch:true});
+ assert.deepEqual(wait.approvalWait,{head:green.headRefOid,runIds:[42]});
+ assert.equal(wait.rerun,undefined,'an approval wait cannot rerun the Advisor before E2E passes');
  assert.match(goalDecision({entry:ready,pr:green,round:1,now,gates:asks,e2e:{state:'running',members:[]},canDispatch:true}).reason,/Waiting for the dispatched E2E/);
  const passed={state:'passed',at:'2026-10-18T10:50:00Z',members:[{name:'Selected E2E',state:'passed'}]},nothing={outcome:'nothing-to-fix',next:'wait-review',owner:'reviewer',reason:'The E2E covers every recommendation.'};
  const rerun=goalDecision({entry:nothing,pr:green,round:2,now,gates:asks,e2e:passed,canDispatch:true});
@@ -637,13 +641,12 @@ test('a Goal started while checks run and nothing failed waits for them before s
 test('a Goal waiting on GitHub when Warp Speed restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
- assert.match(server,/const markReady = run\.action === 'launch' \? Boolean\(store\.state\.projects\.find\(p => p\.id === target\)\?\.draftExitOptIn\) : run\.permissions\?\.markReady;/,'a resumed Launch keeps its draft rule');
  assert.match(server,/if \(goalWaiting\(run, child\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a waiting Goal resumable');
  assert.match(server,/else if \(goalTurn\(run\)\) \{ const turn = run\.goal\?\.rounds\?\.at\(-1\); if \(turn && !turn\.ended\) turn\.interrupted = true; run\.resumeGoal = true;/,'shutdown keeps a Goal stopped mid-turn resumable too');
  assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => \{ const run = store\.state\.runs\.find\(r => r\.id === id\); return !goalWaiting\(run, child\)/,'a waiting Goal does not hold a dev restart');
  assert.match(server,/continueGoal: run\.id/,'the boot resume reuses the run');
  assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');
- assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; if\(e.busy\)continue; run\.resumeGoal = undefined;/);
+ assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; if\(e.busy\)continue;/);
  assert.match(server,/const run=made\|\|Object\.assign\(waited,\{status:'running'/);
  assert.match(server,/run\.goal=run\.goalStage==='rounds'&&run\.goal\?\{\.\.\.run\.goal,state:'working'\}/,'rounds and promotion survive');
 });
@@ -903,10 +906,54 @@ test('a status a finished workflow left pending is parked: the Goal reads past i
  const gh=async args=>JSON.stringify(args[1].includes('?head_sha=')?{workflow_runs:[]}:{status:args[1].endsWith('/1')?'completed':'in_progress'});
  assert.deepEqual(pendingChecks(pr),['gate 1','gate 2']);
  await parkStatuses(pr,gh);
- assert.deepEqual(pr.parkedRuns,{head:'h',ids:['1'],names:['gate 1'],approval:[]});
+ assert.deepEqual(pr.parkedRuns,{head:'h',ids:['1'],names:['gate 1'],approval:[],approvalIds:[]});
  assert.equal(pendingChecks({...pr,statusCheckRollup:[status(1)]}).length,0,'the finished run is a verdict');
  assert.equal(pendingChecks({...pr,statusCheckRollup:[status(2)]}).length,1,'a run still going is still pending');
  assert.equal(pendingChecks({...pr,headRefOid:'new',statusCheckRollup:[status(1)]}).length,1,'a new head is read again');
+ pr.parkedRuns.approval=['CI'];pr.parkedRuns.approvalIds=[45];
+ pr.statusCheckRollup=[status(3)];
+ await parkStatuses(pr,async args=>{
+  if(args[1].includes('?head_sha='))throw Error('Actions list unavailable');
+  return JSON.stringify({status:'completed'});
+ });
+ assert.deepEqual(pr.parkedRuns,{head:'h',ids:['3'],names:['gate 3'],approval:['CI'],approvalIds:[45],approvalError:true});
+});
+
+test('a fork approval hand-back becomes a wait for the exact run IDs while independent work still proceeds',async()=>{
+ const {parkStatuses,approvalRepairPending,approvalWaitOwner}=await import('../lib/goal.js');
+ const p=pr([],{id:'pr',repo:'o/r',number:5,mergeable:'MERGEABLE'});
+ const held=(id,head_sha=p.headRefOid,number=p.number)=>({id,name:'Tests',head_sha,conclusion:'action_required',pull_requests:[{number}]});
+ await parkStatuses(p,async()=>JSON.stringify({workflow_runs:[held(22),held(11),held(33,'older'),held(44,p.headRefOid,9)]}));
+ p.statusCheckRollup=[{...run('Tests','ACTION_REQUIRED'),detailsUrl:'https://github.com/o/r/actions/runs/22/job/1'}];
+ const entry={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'Tests require workflow approval on this fork.'};
+ const args={entry,pr:p,round:1,e2e:{state:'pending'},canDispatch:true};
+ const d=goalDecision(args),wait={head:p.headRefOid,runIds:[11,22]};
+ assert.deepEqual(d.approvalWait,wait);
+ assert.equal(d.stop,'blocked');
+ const parked={status:'completed',action:'goal',prIds:[p.id],goal:{approvalWait:wait}};
+ assert.equal(approvalWaitOwner(p,[parked]),parked);
+ assert.equal(approvalWaitOwner({...p,headRefOid:'new'},[parked]),null);
+ assert.equal(approvalRepairPending(p,args.e2e),false);
+ const draft={...p,isDraft:true,statusCheckRollup:[]};
+ assert.equal(goalDecision({...args,pr:draft,markReady:true,settling:true}).promote,undefined);
+ assert.equal(promoteNow({pr:draft,markReady:true,ready:{state:'eligible',head:p.headRefOid},decision:d}),false);
+ const unlisted={...p,parkedRuns:{head:p.headRefOid,approval:[],approvalIds:[]},statusCheckRollup:[run('lint','SUCCESS')],
+  evidence:{head:p.headRefOid,workflows:[{id:55,conclusion:'action_required'}]}};
+ assert.deepEqual(goalDecision({...args,pr:unlisted}).approvalWait,{head:p.headRefOid,runIds:[55]});
+ unlisted.evidence.workflows[0].id=undefined;
+ const unkeyed=goalDecision({...args,pr:unlisted,entry:ready,e2e:null});
+ assert.equal(unkeyed.stop,'blocked','a positive approval signal with no run IDs still prevents readiness');
+ assert.equal(unkeyed.approvalWait,undefined);
+ const conflict={...p,mergeable:'CONFLICTING'};
+ assert.equal(approvalRepairPending(conflict),true);
+ assert.match(goalDecision({...args,pr:conflict}).signature,/merge conflict/);
+ const failed={...p,statusCheckRollup:[...p.statusCheckRollup,run('compiler','FAILURE')]};
+ assert.equal(approvalRepairPending(failed),true);
+ assert.match(goalDecision({...args,pr:failed}).signature,/compiler/);
+ const linked={...p,evidence:{head:p.headRefOid,linked:[{name:'Review gate',status:'completed',conclusion:'failure'}]}};
+ assert.equal(approvalRepairPending(linked),true);
+ const proof=goalDecision({...args,qualification:{runs:[{repo:'fork/r',id:55,status:'completed',conclusion:'success'}]}});
+ assert.equal(proof.resume,true,'separate proof continues without discharging upstream approval');
 });
 
 test('a draft held only by a parked status ends with its owner; a conflict still gets its round first',()=>{

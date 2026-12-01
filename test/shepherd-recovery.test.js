@@ -184,6 +184,9 @@ test('Advisor continuations cannot acquire implicit Goal publication or draft-ex
  const publishing=spec({...input,publish:true},commandSpec,store,'',null,{},null);
  assert.equal(publishing.publish,true);
  assert.equal(publishing.markReady,false);
+ const approvalWait={goal:{approvalWait:{markReady:true}},permissions:{publish:false,fullAccess:false}};
+ const resumed=spec({...input,publish:true,markReady:true,fullAccess:true},commandSpec,store,'',approvalWait,null,null);
+ for(const key of ['publish','markReady','fullAccess'])assert.equal(resumed[key],false,key);
 });
 
 test('retry holds expire at the first available rolling allowance, without raising the cap',()=>{
