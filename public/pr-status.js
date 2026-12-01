@@ -1,4 +1,5 @@
 // One current-head execution record is shared by the engine and both interfaces.
+import {hostedStation} from './readiness.js';
 export const EXECUTION_VERSION=1;
 export const EXECUTION_STATES=['running','waiting','scheduled','external','paused','ready','done'];
 export function executionFacts(pr){
@@ -298,7 +299,8 @@ export function stationApplies(pr,station,{project={},rows}={}){
   Boolean(pr.readinessFacts?.head===pr.headRefOid&&pr.readinessFacts.coderabbitConfig)||
   (pr.statusCheckRollup||[]).some(c=>/coderabbit/i.test(c.name||c.context||''))||
   (pr.reviews||[]).some(r=>rabbitName(r.author?.login));
- if(station==='images')return project?.images!==false&&has(r=>r.id==='checks:images');
+ if(station==='images')return project?.images!==false&&has(r=>r.id==='checks:images'&&r.state!=='skipped'&&
+  (['pending','running','needs-assessment'].includes(r.state)||!pr.statusCheckRollup?.length||pr.statusCheckRollup.some(c=>hostedStation(c)==='images')));
  if(station==='e2e')return Boolean(project?.e2e)||has(r=>r.id==='dispatch')||Boolean(ev?.dispatched?.length);
  if(station==='ci')return has(r=>r.kind==='checks'||r.id==='ok-to-test'||r.id==='promotion')||Boolean(pr.statusCheckRollup?.length||ev?.workflows?.length);
  return true;

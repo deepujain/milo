@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {e2eChecks} from '../lib/projects.js';
 import {tagE2E,category,readiness} from '../public/readiness.js';
+import {stationApplies} from '../public/pr-status.js';
 
 const run=(workflowName,name,conclusion='SUCCESS')=>({__typename:'CheckRun',workflowName,name,status:'COMPLETED',conclusion,startedAt:'2026-10-01T10:00:00Z',completedAt:'2026-10-01T10:05:00Z'});
 const project={e2e:e2eChecks('Warp Speed E2E checks: Lifecycle, `Live / Kind`\nwarpspeed E2E selection: Rust / plan / Select checks\n')};
@@ -34,9 +35,10 @@ test('a station a project does not use leaves the journey and the others keep th
  assert.equal(less(7),less(8),'a hidden station sits where the next shown one is');
  assert.ok(less(6.5)>less(6)&&less(6.5)<less(8),'travel between shown stations stays in order');
  assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(isLive\?stationsUnused\(/,'leaving draft is an event on the line, never a station');
- assert.match(app,/const has=test=>read\.some\(x=>x\.readiness\.rows\.some\(r=>r\.state!=='skipped'&&test\(r\)\)\);/,'a station whose checks every PR skipped is not one the project uses');
- assert.match(app,/if\(!projectPRs\(p\)\.some\(rabbitSeen\)\)out\.add\(JS\.rabbit\)/,'CodeRabbit leaves a project whose PRs show no CodeRabbit');
- assert.match(app,/r\.id==='coderabbit'\|\|r\.id==='findings'&&r\.tally\?\.rabbit>0/,'a gate Warp Speed could not assess still counts');
+ const p=rows=>({headRefOid:'h',readiness:{head:'h',rows}});
+ assert.equal(stationApplies(p([{id:'checks:images',state:'skipped'}]),'images'),false,'a station whose checks every PR skipped is not shown');
+ assert.equal(stationApplies(p([]),'rabbit'),false,'CodeRabbit leaves a project whose PRs show no CodeRabbit');
+ assert.equal(stationApplies(p([{id:'coderabbit',state:'needs-assessment'}]),'rabbit'),true,'a gate Warp Speed could not assess still counts');
  assert.match(app,/const parShown=\(\)=>PARALLEL\.filter\(i=>!jlHidden\.has\(i\)\)/);
  assert.match(app,/\[JS\.e2e\]:planCaption\(byArea\(e2eLanes\(pr\)\?\?\(h=>h\.length&&!dispatchMembers\(pr\)\.length\?h:\[\.\.\.h,\.\.\.dispatchLanes\(pr\)\]\)\(hostedE2ELanes\(pr\)\)\)\)/);
  assert.match(app,/caption:"Dispatched tests: chosen by the PR's risk plan"/,'the E2E station says who picked the dispatched tests');

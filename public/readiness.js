@@ -20,7 +20,7 @@ const CATEGORIES=[
  ['automation','Automation and routing',/^automation\b|dispatch|(^|\s)changes$|paths?-filter/i],
  ['docs','Documentation',/\bdocs?\b|documentation|preview|netlify|readthedocs|vercel|mkdocs|sphinx/i],
  ['security','Security scanning',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|shellcheck|\bhash(es)?\b|dependency review/i],
- ['images','Container images',/\bimages?\b|docker|container|arm64|amd64|activation|startup/i],
+ ['images','Container images',/\bimages?\b|docker|container|activation|startup/i],
  ['e2e','E2E in CI',/\be2e\b|end-to-end|qualif|podman|smoke|rootless|platform/i],
  ['static','Static checks',/static|\blint|typecheck|type-check|mypy|ruff|eslint|pre-commit|format|(^|\s)checks$/i],
  ['build','Build',/\bbuild\b|compile|package|artifact|bundle/i],

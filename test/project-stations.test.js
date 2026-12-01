@@ -75,3 +75,13 @@ test('where branch rules require no check, a PR is not ready for review while it
  // Repositories with required checks keep their rules: a non-required job still running does not hold the handoff.
  assert.equal(readiness(pr([check('lint'),check('docs-preview','','IN_PROGRESS')]),facts(['lint'])).summary.state,'handoff');
 });
+
+test('CPU architecture names are CI, not evidence of a container Images station',()=>{
+ for(const name of ['macos-py3-arm64 / build','linux-jammy-aarch64-py3.11 / test (default, 1, 7, mt-l-arm64g4-16-62)','linux-amd64 / unit-test']){
+  const c=check(name,'FAILURE');assert.equal(hostedStation(c),'ci');
+  const p={...pr([c]),readiness:{head:'h',rows:[{id:'checks:images',kind:'checks',state:'failed'}]}};
+  assert.equal(stationApplies(p,'images'),false,'a cached classification cannot invent a station');
+ }
+ assert.equal(hostedStation(check('build linux/arm64 image')),'images','actual image build jobs retain their station');
+ assert.equal(hostedStation(check('managed startup (amd64)')),'images','the existing managed-image activation station remains intact');
+});
