@@ -41,6 +41,10 @@ test('host preparation refreshes every distinct saved object store, again on lat
   await prepareAgentBases({...input,directories:[saved],previousBases:prepared.bases.map(b=>({...b,head:'different'})),exec:hydrationExec});
   assert.deepEqual(hydrateCalls[1],[head,newer],'a different PR head requires full hydration');
   assert.deepEqual(historyCalls,[`${newer}..${head}`],'unchanged PR history is already covered by the earlier verified receipt');
+  let active=0,peak=0;
+  const slowHydration=async(binary,args,options)=>{if(!args.includes('diff'))return hostExec(binary,args,options);active++;peak=Math.max(peak,active);await new Promise(ok=>setTimeout(ok,50));try{return await hostExec(binary,args,options);}finally{active--;}};
+  await Promise.all([7,8].map(number=>prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],number}],exec:slowHydration})));
+  assert.equal(peak,1,'repairs sharing a partial clone hydrate it one at a time');
   const before=calls.length,slowExec=async(binary,args,options)=>{if(args.includes('fetch'))await new Promise(ok=>setTimeout(ok,100));return hostExec(binary,args,options);};
   const parallel=await Promise.all([7,8].map(number=>prepareAgentBases({...input,directories:[primary],prs:[{...input.prs[0],number}],exec:slowExec})));
   assert.equal(calls.length-before,1,'different PRs sharing a Git store share the in-flight base fetch');
@@ -112,4 +116,6 @@ test('preparation recovery is scoped, versioned and limited to typed tooling fai
  assert.equal(preparationRecovery(transport,live),'host-preparation-fetch-v1:p:head');
  assert.equal(preparationRecovery({...transport,id:'a-later-attempt'},live,[{preparationRecovery:'host-preparation-fetch-v1:p:head'}]),null,'host transport recovery cannot repeat on the same head');
  assert.equal(preparationRecovery({...transport,error:transport.error+'fatal: authentication failed'},live),null,'access errors are not silently retried as interrupted transport');
+ for(const step of [`diff --output=/dev/null ${'a'.repeat(40)} ${'b'.repeat(40)}`,`log -p --output=/dev/null ${'b'.repeat(40)}..head`])
+  assert.equal(preparationRecovery({...failed,error:`Command failed: git -C /saved ${step}\n`},live),'host-preparation-fetch-v1:p:head','a cut-off partial-clone hydration is retried once like a cut-off fetch');
 });
