@@ -15,6 +15,8 @@ test('All projects aggregates lessons and the real dispatcher automatically appl
  for(const [i,p] of projects.entries())await writeFile(join(data,'learning',p.id+'.jsonl'),JSON.stringify({pr:7,url:prs[i].url,run:'learn'+i,at:new Date().toISOString(),findings:[0,1,2,3].map(j=>({fix:['engine','library','project','check'][j],problem:`Issue ${i}-${j}`,proposal:'A general engine correction',file:'lib/goal.js',savesMins:100-i*10-j}))})+'\n');
  await writeFile(join(data,'state.json'),JSON.stringify({projects,prs,runs:[],settings:{agent:'codex',herdr:false,priorityRepairOnly:true,externalStorage:{volume:'/missing',id:'missing'},projectStorage:{'a/one':{location:'external'}}}}));
  await writeFile(join(bin,'package.json'),'{}');
+ const factory=join(dir,'factory'),config=JSON.parse(await readFile(resolve('factory','default.json'),'utf8'));
+ await mkdir(factory);await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{afterLand:true,weekly:true,prune:true,autoApply:true}}));
  const script=`#!/usr/bin/env node
 const name=require('node:path').basename(process.argv[1]),a=process.argv.slice(2);
 if(name==='gh'){
@@ -28,7 +30,7 @@ else{process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringif
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),script,{mode:0o755});
  const probe=net.createServer();await new Promise(ok=>probe.listen(0,'127.0.0.1',ok));const port=probe.address().port;await new Promise(ok=>probe.close(ok));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),FIXTURE_GIT_META:meta,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_FACTORY_DIR:factory,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),FIXTURE_GIT_META:meta,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const sleep=()=>new Promise(ok=>setTimeout(ok,50));
  try{
