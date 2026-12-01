@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {availableDisk,createDiskAdmission,diskWorkBytes,DISK_RESERVE_BYTES,setDiskHold} from '../lib/disk-admission.js';
+import {availableDisk,createDiskAdmission,diskRequest,diskWorkBytes,DISK_RESERVE_BYTES,setDiskHold} from '../lib/disk-admission.js';
 import {nextAction,prSignals} from '../public/pr-status.js';
+import {mkdtemp,mkdir,symlink,realpath,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {externalProjectTempEnv} from '../lib/agent-runtime.js';
 
 const GiB=2**30,scope=[{repo:'o/r'}],write={command:'goal',scope,paths:['/work']};
 
@@ -80,6 +84,73 @@ test('external jobs reserve build space on their drive while preserving internal
  local=44*GiB;external=30*GiB;
  await assert.rejects(guard.reserve('external-full',spec),e=>e.diskHold);
  guard.release('external');
+});
+
+test('external temporary files leave only log headroom internally in the reported 192/168 GiB scenario',async()=>{
+ const ext={id:'external',repo:'outside/repo'},core={id:'core',repo:'home/repo'};
+ const measurement={projects:[{repo:ext.repo,checkout:GiB,trees:Array.from({length:12},(_,i)=>({number:i+1,bytes:GiB}))},{repo:core.repo,checkout:GiB,trees:[{number:1,bytes:GiB},{number:2,bytes:GiB},{number:3,bytes:88*GiB}]}]};
+ const guard=createDiskAdmission({probe:async paths=>paths.includes('/external')?1000*GiB:192*GiB,paths:()=>['/internal'],measurements:async()=>measurement});
+ for(let number=1;number<=12;number++)await guard.reserve('external-'+number,{command:'goal',scope:[ext],prs:[{repo:ext.repo,number}],volume:'external-id',workPaths:['/external'],paths:['/external'],tempOnWorkVolume:true});
+ for(let number=1;number<=2;number++)await guard.reserve('core-'+number,{command:'goal',scope:[core],prs:[{repo:core.repo,number}],paths:['/internal']});
+ assert.equal(guard.status.reservedBytes,36*GiB,'12 GiB for external logs plus 24 GiB for the two internal repairs');
+ assert.equal(guard.status.blocked,false);
+ const claims=guard.status.reservations.filter(r=>r.volume==='external-id');
+ assert.equal(claims.reduce((sum,r)=>sum+r.bytes,0),144*GiB,'all external build growth remains reserved on the work drive');
+ assert.ok(claims.every(r=>r.internalBytes===GiB));
+ await guard.reserve('core-next',{command:'goal',scope:[core],prs:[{repo:core.repo,number:3}],paths:['/internal']});
+ assert.equal(guard.status.reservedBytes,58*GiB,'the 22 GiB Core repair now fits without borrowing the system reserve');
+});
+
+test('external admission still protects each volume and preserves local holds until both volumes recover',async()=>{
+ let local=21*GiB,external=1000*GiB;
+ const guard=createDiskAdmission({probe:async paths=>paths.includes('/external')?external:local,paths:()=>['/internal']});
+ const spec={...write,volume:'external-id',workPaths:['/external'],paths:['/external'],tempOnWorkVolume:true};
+ await guard.reserve('first',spec);assert.equal(guard.status.reservedBytes,GiB);
+ await assert.rejects(guard.reserve('second',spec),/internal disk.*1.0 GiB for logs/);
+ assert.equal(guard.status.deferred.length,1);
+ await guard.refresh();assert.equal(guard.status.deferred.length,1,'ample external capacity does not clear an internal shortage');
+ guard.release('first');assert.equal(guard.status.deferred.length,0);
+ local=100*GiB;external=30*GiB;
+ await assert.rejects(guard.reserve('external-full',spec),/external drive/);
+ assert.equal(guard.status.reservations.length,0);
+ external=1000*GiB;await guard.reserve('recovered',spec);assert.equal(guard.status.blocked,false);
+});
+
+test('simultaneous external starts cannot spend the same internal log budget twice',async()=>{
+ const guard=createDiskAdmission({probe:async paths=>paths.includes('/external')?1000*GiB:21*GiB,paths:()=>['/internal']});
+ const spec={...write,volume:'external-id',workPaths:['/external'],paths:['/external'],tempOnWorkVolume:true};
+ const results=await Promise.allSettled([guard.reserve('a',spec),guard.reserve('b',spec)]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(guard.status.reservedBytes,GiB);
+ const winner=results[0].status==='fulfilled'?'a':'b';
+ await guard.reserve(winner,spec);assert.equal(guard.status.reservedBytes,GiB,'refreshing one owner cannot double-charge it');
+ guard.release(winner);assert.equal(guard.status.reservedBytes,0);
+});
+
+test('host disk requests lower internal temp reservations only for a known single-project external run',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ws-temp-budget-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const external=join(dir,'external'),alias=join(dir,'alias');await mkdir(external);await symlink(external,alias,'dir');
+ const project={id:'outside',repo:'outside/repo'},other={id:'other',repo:'other/repo'};
+ const state={projects:[project,other],prs:[],settings:{externalStorage:{id:'drive',root:external},projectStorage:{[project.repo]:{location:'external'},[other.repo]:{location:'external'}},workspaces:{[project.repo]:join(alias,'checkout')}}};
+ const request=diskRequest(state,{command:'goal',scope:[project]}, {},'/engine');
+ assert.equal(request.volume,'drive');assert.equal(request.tempOnWorkVolume,true);
+ const env=await externalProjectTempEnv(alias,{TMPDIR:'/internal'});
+ assert.equal(env.TMPDIR,await realpath(join(external,'.ws-tmp','tmp')));assert.equal(env.TMP,env.TMPDIR);assert.equal(env.TEMP,env.TMPDIR);
+ assert.equal(diskRequest(state,{command:'goal',scope:[project,other]}).tempOnWorkVolume,false);
+ assert.equal(diskRequest(state,{command:'goal',scope:[project]},{workspace:'/unverified'}).tempOnWorkVolume,false);
+ assert.equal(diskRequest(state,{command:'read',scope:[project],readOnly:true}).tempOnWorkVolume,false);
+ const missing=diskRequest({...state,settings:{...state.settings,externalStorage:{}}},{command:'goal',scope:[project],volume:'forged',tempOnWorkVolume:true});
+ assert.equal(missing.volume,'internal');assert.equal(missing.tempOnWorkVolume,false);
+ const maintenance=diskRequest(state,{command:'learn',scope:[project],selfApply:true,volume:'forged',tempOnWorkVolume:true},{},'/engine');
+ assert.equal(maintenance.volume,'internal');assert.deepEqual(maintenance.paths,['/engine']);
+});
+
+test('host disk requests preserve project-line selection for repository-wide repairs',()=>{
+ const main={id:'main',repo:'o/r',defaultBranch:'main'},v1={id:'v1',repo:'o/r',branch:'v1',branchOf:'main'};
+ const prs=[{id:'a',repo:'o/r',state:'OPEN',baseRefName:'main',headRefName:'a'},{id:'b',repo:'o/r',state:'OPEN',baseRefName:'v1',headRefName:'b'}];
+ const state={projects:[main,v1],prs,settings:{}};
+ assert.deepEqual(diskRequest(state,{command:'repair',scope:[main]}).prs.map(p=>p.id),['a']);
+ assert.deepEqual(diskRequest(state,{command:'repair',scope:[v1]}).prs.map(p=>p.id),['b']);
 });
 
 test('simultaneous starts cannot reserve the same free space; release and a later disk recovery unblock work',async()=>{

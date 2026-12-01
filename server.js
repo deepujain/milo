@@ -49,7 +49,7 @@ import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTi
 import {diskUsage} from './lib/disk-usage.js';
 import {findIdleProjects,findBuildCaches,removeIdleResources} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
-import {createDiskAdmission,setDiskHold} from './lib/disk-admission.js';
+import {createDiskAdmission,diskRequest,setDiskHold} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees,prWorktree} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter,runBudget,prSize,usdOf} from './lib/budget.js';
@@ -1322,10 +1322,7 @@ async function diskRefresh(){
  catch{}finally{diskBusy=false;broadcast();}
 }
 const diskAdmission=createDiskAdmission({paths:()=>[dataDir,worktreeBase(),tmpdir()],measurements:diskRead,onChange:()=>queueMicrotask(broadcast)});
-const diskSpec=(spec,data={})=>spec.selfImprove||spec.selfApply?{...spec,scope:[{repo:'warpspeed/engine'}],prs:[],paths:[root]}:({...spec,
- prs:spec.prs?.length?spec.prs:!spec.readOnly&&!spec.issueTask?store.state.prs.filter(pr=>pr.state==='OPEN'&&(spec.scope||[]).some(p=>inProject(pr,p))):[],
- ...((spec.scope||[]).length&&(spec.scope||[]).every(p=>store.state.settings.projectStorage?.[p.repo?.toLowerCase()]?.location==='external')?{volume:store.state.settings.externalStorage?.id,workPaths:[store.state.settings.externalStorage?.root].filter(Boolean)}:{}),
- paths:[data.workspace,...(spec.scope||[]).map(p=>store.state.settings.workspaces?.[p.repo?.toLowerCase()])].filter(Boolean)});
+const diskSpec=(spec,data={})=>diskRequest(store.state,spec,data,root);
 setInterval(()=>{void diskAdmission.refresh();},60000).unref();
 setTimeout(()=>{void diskAdmission.refresh();},1000).unref();
 function brevFollowUp(run,spec){
