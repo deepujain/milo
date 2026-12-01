@@ -82,3 +82,65 @@ test('a Goal commits a repair the agent staged because the hooks cannot run in i
   assert.match(fn,/return \{pushFailed:\{commit:before,output\}\};/,'a hook rejection goes back to the agent');
   assert.ok(fn.indexOf("'commit','-S','-F',msgFile")<fn.lastIndexOf("'merge-base','--is-ancestor',pr.headRefOid,head"),'it commits before the push checks verify ancestry');
 });
+
+test('a published launch PR that no Goal covers is owned by the launch, retried after a failed read and handed to a Goal',async()=>{
+  const {launchHandoffOwed,reconcileLaunchHandoffs,goalCovers}=await import('../lib/launch-handoff.js');
+  const now=Date.parse('2026-12-01T00:00:00Z');
+  const launch=(extra={})=>({id:'l1',kind:'command',action:'launch',issueTask:'implement',status:'completed',permissions:{publish:true},scope:['o/r'],openedPRs:[7],startedAt:'2026-11-30T20:00:00Z',finishedAt:'2026-11-30T21:00:00Z',...extra});
+  const pr={id:'p7',number:7,state:'OPEN'};
+  assert.equal(launchHandoffOwed(launch(),now),true);
+  for(const [why,run] of [['a Goal already carried it in the same run',launch({goal:{state:'done'}})],['a launch that cannot publish',launch({permissions:{publish:false}})],['work saved but not published',launch({savedWork:true})],['no PR named',launch({openedPRs:[]})],['already settled',launch({launchHandoff:{state:'done'}})],['a launch still running',launch({status:'running'})],['too old to matter',launch({finishedAt:'2026-10-01T00:00:00Z'})]])
+    assert.equal(launchHandoffOwed(run,now),false,why);
+
+  const notes=[],failing=launch(),runs=[failing];
+  let read=0;const resolve=async()=>{if(!read++)throw new Error('GitHub connection failed.\nstack');return [pr];};
+  assert.equal(await reconcileLaunchHandoffs({runs,resolve,note:(r,t)=>notes.push(t),now}),true);
+  assert.deepEqual({...failing.launchHandoff,at:undefined},{state:'pending',error:'GitHub connection failed.',at:undefined,tries:1,nextAt:'2026-12-01T00:02:00.000Z'},'the attach error stays on the run, with its first retry in two minutes');
+  assert.match(notes[0],/could not be handed to a Goal yet \(GitHub connection failed\.\)/);
+  assert.equal(failing.launchGoals,undefined);
+
+  // A failed read backs off, so it is not read again at once; the same error later changes nothing to save or tell,
+  // and the next read that succeeds gives the PR its Goal.
+  let calls=0;const again=async()=>{calls++;if(calls<2)throw new Error('GitHub connection failed.');return [pr];};
+  assert.equal(await reconcileLaunchHandoffs({runs,resolve:again,note:(r,t)=>notes.push(t),now:now+60000}),false);
+  assert.equal(calls,0,'inside the backoff nothing is read');
+  assert.equal(await reconcileLaunchHandoffs({runs,resolve:again,note:(r,t)=>notes.push(t),now:now+3*60000}),false);
+  assert.equal(failing.launchHandoff.tries,2);assert.equal(notes.length,1);
+  assert.equal(await reconcileLaunchHandoffs({runs,resolve:again,note:(r,t)=>notes.push(t),now:now+10*60000}),true);
+  assert.deepEqual(failing.prIds,['p7']);assert.equal(failing.launchGoals,true);assert.equal(failing.launchHandoff.state,'owned');
+  assert.match(notes.at(-1),/#7 still needs its Goal/);
+
+  // Ownership survives a restart (it is on the run); once a Goal run covers the PR the launch is settled.
+  const goal={id:'g1',kind:'command',action:'goal',prIds:['p7'],status:'running'};
+  assert.equal(goalCovers([failing,goal],failing,pr),true);
+  assert.equal(await reconcileLaunchHandoffs({runs:[failing,goal],resolve:async()=>[pr],now:now+30*60000}),true);
+  assert.equal(failing.launchHandoff.state,'done');
+  const later=launch({id:'l3'}),carried={id:'l4',kind:'command',action:'launch',goal:{state:'done'},prIds:['p7']};
+  assert.equal(goalCovers([later,carried],later,pr),true,'a later launch that carried the PR as a Goal in its own run covers it');
+  const closed=launch({id:'l2'});await reconcileLaunchHandoffs({runs:[closed],resolve:async()=>[{...pr,state:'MERGED'}],now});
+  assert.equal(closed.launchHandoff.state,'done','a PR that closed needs no Goal');
+  const watched=launch({id:'l5'});await reconcileLaunchHandoffs({runs:[watched],resolve:async()=>[{...pr,watch:true}],now});
+  assert.equal(watched.launchHandoff.state,'done','a PR Warp Speed only watches is not started');
+
+  // A bounded number of launches is read per tick, and one that was read waits for its recheck, so later launches get their turn.
+  const many=Array.from({length:8},(_,i)=>launch({id:`m${i}`})),seen=[];
+  const stuck=async run=>{seen.push(run.id);throw new Error('not found');};
+  await reconcileLaunchHandoffs({runs:many,resolve:stuck,now});
+  assert.equal(seen.length,5);
+  await reconcileLaunchHandoffs({runs:many,resolve:stuck,now:now+60000});
+  assert.deepEqual(seen.slice(5),['m5','m6','m7'],'the stuck launches read first are deferred, not read again ahead of the rest');
+});
+
+test('a launch that cannot attach its PR records why and is reconciled at startup and on a timer',()=>{
+  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(s,/await launchedGoal\(run,spec\)\.catch\(error=>launchHandoffFailed\(run,error\)\)/,'an attach failure is kept, not swallowed');
+  assert.doesNotMatch(s,/launchedGoal\(run,spec\)\.catch\(\(\)=>null\)/);
+  assert.match(s,/run\.launchHandoff=\{state:'pending',error:message/);
+  assert.match(s,/const own=await launchOwnedPRs\(run,spec\.scope\[0\]\.repo\);/,'launch and reconcile resolve PRs the same way');
+  assert.match(s,/reconcileLaunchHandoffs\(\{runs:store\.state\.runs,resolve:run=>launchOwnedPRs\(run,run\.scope\[0\]\)/);
+  const tick=/async function launchHandoffTick[\s\S]*?\n}\n/.exec(s)[0];
+  assert.doesNotMatch(tick,/carryOnGoals\(/,'carryOnGoals starts the Goal on its own round, so one PR never gets two starts');
+  assert.match(tick,/if\(changed\)\{store\.save\(\);broadcast\(\);\}/);
+  assert.match(s,/\$\{last\.prIds\.length>1\?`that opened \$\{last\.prIds\.length\} PRs at once`:'that never handed it to a Goal'\}/,'a single PR is not described as one of many');
+  assert.match(s,/setTimeout\(\(\) => \{ void launchHandoffTick\(\)[\s\S]*?\}, 12000\)\.unref\(\);\nsetInterval\(\(\) => \{ void launchHandoffTick\(\)[\s\S]*?\}, 120000\)\.unref\(\);/,'after a restart and every two minutes');
+});

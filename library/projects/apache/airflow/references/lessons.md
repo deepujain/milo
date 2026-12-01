@@ -57,8 +57,6 @@ Provider tests (S4d):
 - **Verify 0 PRs means 0 open AND 0 closed.** A closed PR may indicate a failed attempt with useful context (reviewer feedback, rejected approach).
 - **Do not use an old issue as cover for a different cleanup.** PR #69158 was closed because the 2.x UI failure was not reproduced and the main-branch change only addressed an adjacent `None` display behavior. If the reproduced behavior differs from the issue, state that before coding and either skip, ask, or open only with a clear "does not fix X" scope.
 - **Version labels matter.** If an issue is labeled `affected_version:main_branch`, targeting `main` is normal. If the report is for 2.9/2.10/2.11, first decide whether the PR should target `main`, `v2-11-test`, or no PR at all.
-- Duplicate evidence: [PR #63201 was closed as duplicate of #63104](https://github.com/apache/airflow/pull/63201).
-
 ## Closure patterns to avoid
 
 - **Factually wrong docs are worse than no docs PR.** PR #64704 was closed because the Task SDK publishing clarification was wrong even though the docs checks passed. For docs, prove the statement against the real publishing/build path or maintainer guidance before opening.
@@ -70,7 +68,7 @@ Provider tests (S4d):
 ## Review handling
 
 - **Be open to reversing the approach.** Reviewers may suggest the opposite fix (e.g. "don't add X here; remove X from places that don't need it"). Treat that as valid design feedback and rework the PR accordingly; don't defend the original approach unless there's a strong reason.
-- **Address every comment.** If a reviewer asks for a follow-up (e.g. "Y also doesn't need this"), apply the same logic to Y and push an update. One round of "same change elsewhere" is common.
+- **Address every comment, and every sibling path.** If a reviewer asks for a follow-up (e.g. "Y also doesn't need this"), apply the same logic to Y. Before any push, check that paired paths (filtered and unfiltered, old and new attempt) read the same structure source and use the same counting unit, share a repeated helper, and have a parity test plus a superseded-attempt test. A PR whose CI needs maintainer approval gets an independent full-diff review first, because each extra push queues another approval.
 - **Title changes by maintainers are normal.** A maintainer may change the PR title to match the final scope (e.g. from "Add X to A, B, C" to "Remove X from A, B, C"). No need to object.
 - **Update tests when behavior changes.** If your rework changes which code paths or components get a config/annotation, update the relevant test expectations (e.g. helm test assertions) so CI stays green.
 - **Rebase and retest before adding more code.** For an existing PR, first rebase onto current `apache/main` and rerun the closest relevant local check. Do not assume the branch needs new edits until the rebased branch still reproduces the problem.
