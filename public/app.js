@@ -10,7 +10,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
-import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld} from './pr-status.js';
+import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,currentPRStatus,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
@@ -5555,7 +5555,7 @@ function relatedLane(pr){
 }
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
 // ok-to-test is the approval that lets a PR's CI run (Prow), so it sits at CI, not with the review gates.
-const STATION_OF=r=>IMAGE_ROWS.includes(r.id)?JS.images:r.id==='promotion'?JS.ready:r.kind==='checks'||r.id==='ok-to-test'?JS.ci:r.id==='signatures'?JS.commit:['merge','pull-ref','push-hooks'].includes(r.id)?JS.push:r.id==='dispatch'?JS.e2e:['human','protection','findings'].includes(r.id)?JS.queue:r.kind==='local'?JS.local:r.kind==='follow-up'?JS.queue:r.id==='coderabbit'?JS.rabbit:JS.review;
+const STATION_OF=r=>JS[readinessStation(r)];
 /* Review gates run in different places; the station caption cannot say which. An Advisor-style gate is a GitHub Actions
    workflow that starts after CI finishes, on the base branch's code, so it is not in the PR's checks list. */
 const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push; its findings are its open threads in the PR Files tab.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
@@ -5615,7 +5615,8 @@ function liveFrame(pr,run,local,worktree=local){
  const pushed=pushedTag(pr),last=run||runsForPR(pr).find(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask)||runsForPR(pr).find(r=>r.issueTask==='implement'&&r.agentStartedAt);
  // A run speaks for the head it started on or pushed. A head pushed after it, outside Warp Speed, has none of its trouble or checks.
  const onHead=r=>{const heads=[r?.prHeads?.[pr.id],r?.prResults?.find(x=>x.prId===pr.id)?.headAfter].filter(Boolean);return !r||r.status==='running'||!heads.length||heads.includes(pr.headRefOid);};
- const named=(onHead(last)&&last?.prTrouble?.[pr.id])||journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[named]||named]);
+ const named=(onHead(last)&&last?.prTrouble?.[pr.id])||journeyTrouble(pr);
+ const applicable=stationApplies(pr,STATION_NAME[named]||named,{project:projectOf(pr),rows:readyRows(pr)})?named:journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[applicable]||applicable]);
  const subs={[JS.push]:pushed||'pushed'},g=checks.gates||{};
  const own={passed:checks.passed-(g.passed||0),failed:checks.failed-(g.failed||0),pending:checks.pending-(g.pending||0),skipped:checks.skipped-(g.skipped||0),total:checks.total-(g.total||0)};
  if(own.total&&!own.pending)subs[JS.ci]=`${own.passed}/${own.total-own.skipped} passed`;else if(own.failed)subs[JS.ci]=`${own.failed} failing`;
@@ -5663,7 +5664,7 @@ function liveFrame(pr,run,local,worktree=local){
   const ps=run.progress||[],turn=ps.findLastIndex(p=>/^Round \d+ of \d+: /.test(String(p.text||''))),edited=ps.slice(turn+1).some(p=>p.stage==='repair');
   const now=ps.at(-1)?.stage,stage=now==='checks'&&!edited?'review':now||(run.agentStartedAt?'review':'prepare'),sent=runPushedPR(run,pr)&&!(run.goal?.state==='working'&&run.goal.rounds?.at(-1)?.head===pr.headRefOid);
   const map={prepare:trouble,review:trouble,repair:JS.change,checks:JS.local,delivery:JS.push};
-  const reading={[JS.push]:'reading the conflict',[JS.ci]:'reading CI failures',[JS.images]:'reading image failures',[JS.rabbit]:'reading CodeRabbit feedback',[JS.review]:'reading review feedback',[JS.e2e]:'reading E2E failures'}[trouble];
+  const reading={[JS.push]:pr.mergeable==='CONFLICTING'?'reading the conflict':'checking publication',[JS.ci]:'reading CI failures',[JS.images]:'reading image failures',[JS.rabbit]:'reading CodeRabbit feedback',[JS.review]:'reading review feedback',[JS.e2e]:'reading E2E failures'}[trouble];
   const verbs={prepare:'preparing',review:reading,repair:'repairing',checks:'testing locally',delivery:'pushing'};
   let caption='';for(const l of [...(prRunActivity(run,pr)?.logs||[])].reverse().slice(0,40)){if(l.stage&&l.stage!==stage)break;if((caption=humanStep(l.text,pr)))break;}
   const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
@@ -6735,7 +6736,9 @@ function stationStatus(f){
  if(failed.length||running.length>1||running.length&&old(f.station))return [failed.length&&`${failed.map(name).join(', ')} failed`,running.length&&`${running.map(name).join(', ')} running`].filter(Boolean).join(' · ');
  if(old(f.station))return `${name(f.station)} ${f.idle?'waiting':'running'}`;
  if(f.approval&&f.station===JS.ci)return `${name(JS.ci)} awaits approval`;
- const t=f.subTones?.[f.station],word=f.tone==='ruby'||t==='fail'?'failed':f.tone==='emerald'||t==='pass'?'passed':f.idle?'waiting':'running';
+ const t=f.subTones?.[f.station];
+ if(!t)return f.status;
+ const word=t==='fail'?'failed':t==='pass'?'passed':f.idle?'waiting':'running';
  return `${JOURNEY_STATIONS[f.station][1]} ${word}`;
 }
 /* The latest round box of the PR's timeline, {no,text}: what the timeline drew last, else the same rules without the
@@ -6885,20 +6888,10 @@ function pickMenu(pr){
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
    none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Warp Speed could not assess
    keeps its station, and the station returns once a PR shows the activity. */
-const RABBIT=/^coderabbit(?:ai)?(?:\[bot\])?$/i;
-const rabbitSeen=pr=>(pr.readiness?.rows||[]).some(r=>r.id==='coderabbit'||r.id==='findings'&&r.tally?.rabbit>0)
- ||(pr.statusCheckRollup||[]).some(c=>/coderabbit/i.test(c.name||c.context||''))||(pr.reviews||[]).some(r=>RABBIT.test(r.author?.login||''));
 function stationsUnused(p){
- const read=p?projectPRs(p).filter(x=>x.readiness?.rows?.length):[],out=new Set();
- if(!read.length)return out;
- if(!read.some(x=>x.readiness.rows.some(r=>STATION_OF(r)===JS.review&&r.id!=='human')))out.add(JS.review);
- if(!projectPRs(p).some(rabbitSeen))out.add(JS.rabbit);
- // Image builds and E2E are a project's own workflows: a project none of whose PRs ever reported them has no such station.
- // E2E jobs that only run among a project's CI checks (Kubernetes' Prow e2e jobs) are CI, not a station of their own.
- // A station whose checks every PR skipped (a path-filtered job) never ran for the project either.
- const has=test=>read.some(x=>x.readiness.rows.some(r=>r.state!=='skipped'&&test(r)));
- if(p.images===false||!has(r=>IMAGE_ROWS.includes(r.id)))out.add(JS.images);
- if(!p.e2e&&!has(r=>r.id==='dispatch'))out.add(JS.e2e);
+ const out=new Set();if(!p)return out;
+ for(const [name,station] of [['review',JS.review],['rabbit',JS.rabbit],['images',JS.images],['e2e',JS.e2e]])
+  if(!projectPRs(p).some(pr=>stationApplies(pr,name,{project:p,rows:readyRows(pr)})))out.add(station);
  // A project whose PRs open ready for review never leaves draft.
  if(!projectPRs(p).some(x=>x.isDraft||x.readiness?.rows?.some(r=>r.id==='promotion'&&r.applicability==='required')))out.add(JS.ready);
  return out;

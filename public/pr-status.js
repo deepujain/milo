@@ -271,6 +271,38 @@ const READINESS_STEPS={
   return null;},
 };
 export const READINESS_STATION={'ok-to-test':'ci','pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
+
+// An unrecognized readiness row is not an Advisor finding. Only actual review
+// gates belong there; authorization, people and repository rules stay at Approval.
+export function readinessStation(row){
+ if(row.id==='checks:images')return 'images';
+ if(row.id==='promotion')return 'ready';
+ if(row.kind==='checks'||row.id==='ok-to-test')return 'ci';
+ if(row.id==='signatures')return 'commit';
+ if(['merge','pull-ref','push-hooks'].includes(row.id))return 'push';
+ if(row.id==='dispatch')return 'e2e';
+ if(row.kind==='local')return 'local';
+ if(row.id==='coderabbit')return 'rabbit';
+ if(row.kind==='gate')return 'review';
+ return 'queue';
+}
+
+// Positive evidence, scoped to this PR/head, owns optional station visibility.
+// A saved run's trouble label and a different project's stations are not evidence.
+export function stationApplies(pr,station,{project={},rows}={}){
+ const current=rows||(pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[]);
+ const has=test=>current.some(r=>r.applicability!=='n/a'&&r.state!=='n/a'&&test(r));
+ const ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
+ if(station==='review')return has(r=>r.kind==='gate')||Boolean(ev?.expected?.length||ev?.linked?.length);
+ if(station==='rabbit')return has(r=>r.id==='coderabbit'||r.id==='findings'&&r.tally?.rabbit>0)||
+  Boolean(pr.readinessFacts?.head===pr.headRefOid&&pr.readinessFacts.coderabbitConfig)||
+  (pr.statusCheckRollup||[]).some(c=>/coderabbit/i.test(c.name||c.context||''))||
+  (pr.reviews||[]).some(r=>rabbitName(r.author?.login));
+ if(station==='images')return project?.images!==false&&has(r=>r.id==='checks:images');
+ if(station==='e2e')return Boolean(project?.e2e)||has(r=>r.id==='dispatch')||Boolean(ev?.dispatched?.length);
+ if(station==='ci')return has(r=>r.kind==='checks'||r.id==='ok-to-test'||r.id==='promotion')||Boolean(pr.statusCheckRollup?.length||ev?.workflows?.length);
+ return true;
+}
 // A blocker that CI cannot change (an open review thread, a stale pull ref, unsigned commits) stays current for the whole head;
 // everything else is current only while CI, review and mergeability are as they were when it was read.
 const HEAD_BLOCKERS=new Set(['findings','pull-ref','signatures','coderabbit']);
@@ -351,7 +383,10 @@ export function journeyTrouble(pr){
  if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&threads?.rabbit&&!threads.others&&!checksFailed)return 'rabbit';
  // Open threads from people are review conversations, which the merge rules gate at Approval, not Advisor findings.
  if(currentReadiness(pr)?.state==='blocked'&&currentReadiness(pr).gate==='findings'&&!checksFailed)return 'queue';
- return checksFailed?'ci':'review';
+ if(checksFailed)return 'ci';
+ if(ci.gates?.failed||stationApplies(pr,'review')&&(pr.readiness?.rows||[]).some(r=>r.kind==='gate'&&['failed','blocked','missing','stale','running','pending'].includes(r.state)))return 'review';
+ if(reviewDisposition(pr)!=='none'||pr.reviewDecision==='CHANGES_REQUESTED')return 'queue';
+ return pr.isDraft?'push':'change';
 }
 export function currentPRStatus(pr){
  if(landed(pr))return {label:pr.acceptance?'Merged upstream':'Merged',tone:'green'};

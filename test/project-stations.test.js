@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {readiness,tagE2E,hostedStation} from '../public/readiness.js';
 import {imageBuilds} from '../lib/projects.js';
+import {journeyTrouble,readinessStation,stationApplies} from '../public/pr-status.js';
 
 const check=(name,conclusion='SUCCESS',status='COMPLETED')=>({workflowName:'CI',name,status,conclusion,startedAt:'2026-10-27T05:00:00Z',completedAt:'2026-10-27T05:01:00Z'});
 const facts=required=>({required,signaturesRequired:false,coderabbitConfig:false,readyWorkflows:[],commits:{total:1,unverified:0},threads:{unresolved:0,bots:0,humans:0,rabbit:0,rabbitItems:[]},rabbit:null,pullRef:'h'});
@@ -19,9 +20,40 @@ test('a project whose adapter builds no images has no Images station: its Docker
  assert.ok(!rows.includes('checks:images')&&rows.includes('checks:ci'),rows.join(','));
  assert.deepEqual(tagE2E([smoke],{}),[smoke],'a project without the line keeps its checks untouched');
  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/if\(p\.images===false\|\|!has\(r=>IMAGE_ROWS\.includes\(r\.id\)\)\)out\.add\(JS\.images\);/);
+ assert.equal(stationApplies({...pr([]),readiness:{head:'h',rows:[{id:'checks:images',kind:'checks',state:'failed'}]}},'images',{project:{images:false}}),false);
  const adapter=await readFile(new URL('../library/projects/skillspector/SKILL.md',import.meta.url),'utf8');
  assert.match(adapter,/^Warp Speed image builds: none$/m);
+});
+
+test('absent stations never become the repair target, including historical trouble labels',async()=>{
+ const p={...pr([]),isDraft:true,readiness:{head:'h',rows:[{id:'merge',state:'passed'},{id:'promotion',state:'pending'},{id:'authorization',kind:'authorization',state:'blocked'}]}};
+ assert.equal(journeyTrouble(p),'push','a draft with no checks has no Advisor failure');
+ for(const station of ['review','rabbit','images','e2e'])assert.equal(stationApplies(p,station),false,station);
+ assert.equal(readinessStation(p.readiness.rows[2]),'queue');
+ assert.equal(readinessStation({id:'new-policy',kind:'policy'}),'queue','new row types never fall through to Advisor');
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const JS={ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9};
+ const status=new Function('JS','JOURNEY_STATIONS','e2eFailedEarlier',/function stationStatus[\s\S]*?\n}\n/.exec(app)[0]+';return stationStatus;')(JS,{4:['','CI'],6:['','PR Advisor']},()=>false);
+ assert.equal(status({station:JS.review,status:'preparing',tone:'ruby'}),'preparing','a repair color cannot invent a hosted failure');
+ assert.equal(status({station:JS.review,status:'reading review feedback',tone:'ruby',subTones:{6:'fail'}}),'PR Advisor failed','an actual failed station still shows its failure');
+ assert.match(app,/stationApplies\(pr,STATION_NAME\[named\]\|\|named/,'saved run labels are checked against current station evidence');
+ const hidden=new Function('JS','projectPRs','stationApplies','readyRows',/function stationsUnused[\s\S]*?\n}\n/.exec(app)[0]+';return stationsUnused;')(JS,p=>p.prs,stationApplies,p=>p.readiness?.rows||[]);
+ assert.deepEqual([...hidden({prs:[p]})],[JS.review,JS.rabbit,JS.images,JS.e2e]);
+ const other={...p,readiness:{head:'h',rows:[{kind:'gate',id:'gate:advisor',state:'failed'}]}};
+ assert.equal(hidden({prs:[other]}).has(JS.review),false,'a project that uses Advisor retains it');
+ assert.equal(hidden({prs:[p]}).has(JS.review),true,'another project cannot inherit that Advisor station');
+});
+
+test('station applicability follows each project and current head, preserving pending and failed gates',()=>{
+ const p=pr([]),withRows=rows=>({...p,readiness:{head:'h',rows}});
+ for(const [station,row] of [['review',{kind:'gate',id:'gate:advisor'}],['images',{kind:'checks',id:'checks:images'}],['rabbit',{id:'coderabbit'}],['e2e',{id:'dispatch'}]]){
+  for(const state of ['pending','running','failed','needs-assessment'])assert.equal(stationApplies(withRows([{...row,state}]),station),true,`${station} ${state}`);
+  assert.equal(stationApplies(withRows([{...row,state:'n/a',applicability:'n/a'}]),station),false);
+  assert.equal(stationApplies({...p,readiness:{head:'old',rows:[{...row,state:'failed'}]}},station),false,'a stale head cannot create a current station');
+ }
+ assert.equal(stationApplies({...p,evidence:{head:'h',expected:['Advisor after CI']}},'review'),true,'a configured gate remains visible before it runs');
+ assert.equal(stationApplies({...p,evidence:{head:'old',linked:[{name:'Advisor',conclusion:'failure'}]}},'review'),false);
+ assert.equal(journeyTrouble(withRows([{kind:'gate',id:'gate:advisor',state:'failed'}])),'review');
 });
 
 test('where branch rules require no check, a PR is not ready for review while its CI still runs',()=>{

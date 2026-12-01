@@ -138,7 +138,8 @@ test('open CodeRabbit threads show at CodeRabbit and put the trouble there; othe
   // No CodeRabbit lane is made up for a repository without CodeRabbit, and an unknown count leaves the rows as read.
   assert.deepEqual(fn([{id:'findings',state:'passed'}]),[]);
   assert.deepEqual(fn([check,{...row,tally:null}]),[check,{...row,tally:null}]);
-  assert.match(app,/r\.id==='coderabbit'\?JS\.rabbit/);
+  const {readinessStation}=await import('../public/pr-status.js');
+  assert.equal(readinessStation({id:'coderabbit'}),'rabbit');
   assert.match(app,/gate==='findings'&&journeyTrouble\(pr\)==='rabbit'\?JS\.rabbit/);
   // Push with a pre-push hooks lane that has no record, and CI with jobs skipped by design, are green once the rest passed.
   const src=['laneAside','laneTone'].map(n=>new RegExp(`const ${n}=[\\s\\S]*?\\};\\n`).exec(app)[0]).join('');
@@ -214,8 +215,8 @@ test('the timeline records its last round box only after the helpers that box re
 
 test('each project shows only the stations its PRs pass through',async()=>{
   const app=await (await import('node:fs/promises')).readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/if\(p\.images===false\|\|!has\(r=>IMAGE_ROWS\.includes\(r\.id\)\)\)out\.add\(JS\.images\);/);
-  assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
+  assert.match(app,/\['review',JS\.review\],\['rabbit',JS\.rabbit\],\['images',JS\.images\],\['e2e',JS\.e2e\]/);
+  assert.match(app,/stationApplies\(pr,name,\{project:p,rows:readyRows\(pr\)\}\)/);
   assert.match(app,/jlHidden=new Set\(\[JS\.ready,\.\.\.\(isLive\?stationsUnused\(compact\?project:project\|\|\(entry&&!entry\.issue\?projectOf\(entry\.pr\):null\)\):\[\]\)\]\);/,'the single-PR journey too, not only the compact one');
   assert.match(app,/const g=ids\.filter\(i=>!jlHidden\.has\(i\)\);return g\.length<2\?'':`<i class="jl-par"/,'no run-together frame around one station');
   assert.match(app,/TL_ROWS\.filter\(\(\[i,k\]\)=>k!=='ready'&&\(k==='agent'\|\|!jlHidden\.has\(i\)\)\)/,'the timeline key lists only shown stations');

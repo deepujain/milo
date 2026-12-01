@@ -40,6 +40,9 @@ test('dependency recovery preserves symlink destinations and surfaces failed pre
 test('only the relevant prior repair failure requests dependency recovery',()=>{
  const pr={id:'p',number:7};const failed={action:'goal',status:'completed',prIds:['p'],goal:{end:{reason:'Dependency preflight stops at third_party/protobuf with 20 source markers missing.'}}};
  assert.equal(needsDependencyPreparation(pr,[{...failed,status:'running'},failed]),true);
+ const fetchFailure={action:'goal',status:'failed',prIds:['p'],error:'Command failed: git fetch origin main'};
+ assert.equal(needsDependencyPreparation(pr,[fetchFailure,failed]),true,'a pre-agent transport failure preserves the actual repair diagnosis');
+ assert.equal(needsDependencyPreparation(pr,[{...fetchFailure,agentStartedAt:'2026-12-01T10:00:00Z'},failed]),false,'a newer executed repair supersedes the older diagnosis');
  assert.equal(needsDependencyPreparation(pr,[{...failed,prIds:['other']}]),false);
  assert.equal(needsDependencyPreparation(pr,[{...failed,goal:{end:{reason:'The author must review the exact patch.'}}}]),false);
 });
