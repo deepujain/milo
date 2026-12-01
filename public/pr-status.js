@@ -410,6 +410,9 @@ export function maintainerApprovalRequired(pr){
   return {owner:'Maintainer',detail:denial.reason||denial.detail,evidence:pr.url,kind:'draft-promotion'};
  if(ci.approvalRequired||ci.awaitingOkToTest||approvalHeld(pr))
   return {owner:'Maintainer',detail:ci.awaitingOkToTest?'A project member must approve CI with /ok-to-test.':'A maintainer must approve the CI workflows before they can run.',evidence:pr.url,kind:'ci-approval'};
+ // Vetted runners (NVIDIA's /ok to test <sha>) report the same boundary as a readiness row.
+ const vetting=rows.find(r=>r.id==='ok-to-test'&&r.state==='blocked');
+ if(vetting)return {owner:'Maintainer',detail:vetting.reason||'A project member must approve CI for this commit.',evidence:pr.url,kind:'ci-approval'};
  if(ci.reviewApprovalRequired)return {owner:'Maintainer',detail:'A code owner must approve this PR.',evidence:pr.url,kind:'review-approval'};
  const e=currentExecution(pr);
  if(e?.state==='external'&&e.owner==='maintainer')return {owner:'Maintainer',detail:e.reason,evidence:e.evidence||pr.url,kind:'permission'};

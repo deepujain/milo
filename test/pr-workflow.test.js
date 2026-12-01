@@ -41,6 +41,10 @@ test('current-head CI approval and draft-promotion denials are stable approval s
  assert.equal(prWorkflowStatus(p).key,'approval','approval-gated jobs that GitHub never created are not code failures');
  assert.equal(prWorkflowStatus(p,{run:{status:'running',agentExecuting:false,goal:{state:'waiting'}}}).key,'approval','a model-free approval wait is not running checks');
  assert.equal(prWorkflowStatus(p,{run:{status:'running',agentExecuting:true,action:'goal'}}).key,'repairing','an executing worker remains visible');
+ const vetting='No CI has started on this head. NVIDIA\'s runners run it only after a vetter comments /ok to test with this commit.';
+ const vetted={...base(),readiness:{head,rows:[{id:'ok-to-test',kind:'authorization',state:'blocked',reason:vetting},{id:'checks:ci',kind:'checks',state:'skipped'},{id:'human',state:'pending'}]}};
+ assert.deepEqual([prWorkflowStatus(vetted).key,prWorkflowStatus(vetted).detail],['approval',vetting],'a vetted-runner /ok to test wait is a maintainer approval stop');
+ assert.equal(prWorkflowStatus({...vetted,readiness:{head,rows:[...vetted.readiness.rows,{id:'signatures',state:'failed'}]}}).key,'queued','contributor work still comes first');
  const unverified={...base(),agentNext:{head,next:'wait-maintainer',owner:'maintainer',reason:'Ask someone'}};
  assert.equal(maintainerApprovalRequired(unverified),null,'a model assertion is not approval evidence');
 });
