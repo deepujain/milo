@@ -10,6 +10,10 @@ The watchdog reconciles records on startup and once per minute. Each pass handle
 
 `GET /api/execution` reads current records. `POST /api/execution/reconcile` runs a bounded recovery pass. State and delta responses include the same records for both clients. Fixture servers using `WARPSPEED_DATA_DIR` require the explicit POST instead of automatic watchdog dispatch.
 
+An explicit user grant can persist standing Repair approval through `POST /api/settings` with `repairAuthority: {projectId, enabled}`. The stored record includes the grant time and existing reviewed PR heads. Repair, Shepherd and the independent publication reviewer receive the same scoped instruction on subsequent turns. The grant does not expand a run without publication permission, authorize new issue work or merges, waive technical checks, or establish human review of future diffs. Setting `enabled: false` revokes it.
+
+When a previous repair stopped on missing pinned submodule sources, host preparation initializes only missing or empty dependency directories in the selected PR checkout. Populated sources and symlink destinations are preserved. The resulting receipt is source preparation evidence, never build or regression proof. A failed dependency download remains available to the worker as a concrete diagnostic.
+
 ## Project verification
 
 `library/projects/<adapter>/checks.json` owns local recipes. Existing `preflight`, `stations`, `title` and `body` declarations continue to work. Optional `requirements` declare read-only tool/environment probes with an ID, command and setup hint. A recipe's `requires` selects its probes; prerequisites marked `optional` apply only when selected. Probes time out after 15 seconds and are cached within a preflight run. They do not install tools or relocate project storage.

@@ -65,7 +65,7 @@ test('the agent is told the checks and that a failing commit is not pushed; the 
 });
 
 test('every push Warp Speed makes runs the preflight first: Goal repairs and new PRs alike',()=>{
- assert.match(server,/async function publishSaved\(run,pr,dirs,\{rules='',tests='',checks=null,worker,stopped=\(\)=>false\}=\{\}\)/);
+ assert.match(server,/async function publishSaved\(run,pr,dirs,\{rules='',tests='',checks=null,worker,stopped=\(\)=>false,userAuthority=''\}=\{\}\)/);
  assert.match(server,/const \{failed,skipped\}=await runPreflight\(\{dir:work,plan,exec,env:\{\.\.\.env,PR_TITLE:pr\.title\|\|''\}\}\);/);
  assert.match(server,/return tries\+1>=PREFLIGHT_TRIES\?\{preflightStuck:\{commit:head,failed\}\}:\{preflight:\{failed,tries\},commit:head\};/);
  assert.match(server,/if\(local\?\.preflightStuck\)\{[\s\S]{0,300}kind:'blocked'/);

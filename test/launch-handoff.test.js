@@ -30,7 +30,7 @@ test('the server prepares Cursor launches before the prompt and publishes them b
  assert.match(handoffPrompt([{path:'/w/issue-7',prFile:'/w/issue-7.pr.md'}],true,{}),/separate authoring-session opening report.*\/w\/issue-7\.opening-report\.md/);
  assert.match(s,/let sent=spec\.publish&&run\.handoff\?\.length\?await publishHandoff\(run,spec\):0;[\s\S]*?if\(!sent\)await noteSavedWork\(run\);/,'a published branch is not also saved work, which would stop the Goal');
  const pub=/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0];
- for(const gate of [/status','--porcelain','--untracked-files=no'/,/s!=='G'/,/'push',target\.remote,`HEAD:refs\/heads\/\$\{h\.branch\}`/,/'pr','list','-R',repo,'--head',h\.branch/,/'pr','create','-R',repo,\.\.\.\(draftDenied\(repo\)\?\[\]:\['--draft'\]\)/,/'ls-files','--others','--exclude-standard','--directory'/,/pr:\{number,action:open\.length\?'continued':'opened'\}/])assert.match(pub,gate);
+ for(const gate of [/status','--porcelain','--untracked-files=no'/,/s!=='G'/,/'push',target\.remote,`HEAD:refs\/heads\/\$\{h\.branch\}`/,/'pr','list','-R',repo,'--head',h\.branch/,/'pr','create','-R',repo,'--draft'/,/'ls-files','--others','--exclude-standard','--directory'/,/pr:\{number,action:open\.length\?'continued':'opened'\}/])assert.match(pub,gate);
  const prep=/async function prepareLaunch[\s\S]*?\n}\n/.exec(s)[0];
  assert.match(prep,/if\(existsSync\(path\)\)branch=await git\(path,\['branch','--show-current'\]\);/,'an existing issue worktree is reused');
  assert.match(prep,/\['-b',branch,path,`origin\/\$\{base\}`\]/);

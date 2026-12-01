@@ -83,14 +83,15 @@ test('a coverage-only local receipt returns to repair before the production push
  assert.deepEqual(run.goal.localReviews[head].e2e.unresolved,v.e2e.unresolved,'the full specialist receipt survives for the evaluated local commit');
 });
 
-test('the publisher binds a validated signed candidate to its original head and preserves an authority refusal',async()=>{
- const head='a'.repeat(40),base='b'.repeat(40),commit='c'.repeat(40),moved='d'.repeat(40),path='/repo/pr-7';
- const pr={id:'p',repo:'o/r',number:7,headRefName:'fix',headRefOid:head,baseRefName:'main',baseRefOid:base};
+test('the publisher binds a reported rebase in a second PR worktree to its original head and preserves an authority refusal',async()=>{
+ const head='a'.repeat(40),base='b'.repeat(40),commit='c'.repeat(40),moved='d'.repeat(40),path='/repo/pr-7-recovery';
+ const pr={id:'p',repo:'o/r',number:7,headRefName:'fix',headRefOid:head,baseRefName:'main',baseRefOid:'e'.repeat(40)};
  const run={permissions:{publish:true},prNext:{7:{outcome:'local',localCommit:commit}},goal:{rounds:[]}};
- const calls=[];let currentHead=head,mode='move',reviews=0;
- const context={createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'fix',path}],
+ const calls=[];let currentHead=head,currentBase=base,mode='move',reviews=0;
+ const context={createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
   exec:async(_bin,args)=>{
    calls.push(args);
+   if(args.includes('--is-ancestor')&&args.at(-2)===head)throw Object.assign(Error('diverged'),{code:1});
    if(args.includes('rev-parse'))return {stdout:commit};
    if(args.includes('log'))return {stdout:'G'};
    if(args.includes('cat-file'))return {stdout:'commit'};
@@ -100,24 +101,33 @@ test('the publisher binds a validated signed candidate to its original head and 
    if(args.includes('push'))throw Object.assign(Error('GitHub denied write'),{stderr:'remote: Write access to repository not granted.'});
    return {stdout:''};
   },
-  savedRepairCommit,publicationHookBlocker:()=>false,linkedIssues:()=>[],basename:()=> 'pr-7',commitFileFor:()=>'',existsSync:()=>false,
+  savedRepairCommit,publicationHookBlocker:()=>false,linkedIssues:()=>[],basename:d=>d.split('/').at(-1),commitFileFor:()=>'',existsSync:()=>false,
   store:{state:{runs:[run]},save(){},flush:()=>true},LOCAL_PASSES,addProgress(){},broadcast(){},agentSlot:async()=>()=>{},
-  reviewLocally:async()=>{reviews++;if(mode==='move')pr.headRefOid=currentHead=moved;return {blocking:[]};},
-  localReviewPrompt,headRepoOf:async(_pr,live)=>{Object.assign(live,{headRepo:'o/r',prState:'OPEN',headOid:currentHead,headBranch:'fix',baseOid:base,baseBranch:'main'});return 'o/r';},
+  reviewLocally:async()=>{reviews++;if(mode==='move')pr.headRefOid=currentHead=moved;if(mode==='base-move')currentBase=moved;return {blocking:[]};},
+  localReviewPrompt,headRepoOf:async(_pr,live)=>{Object.assign(live,{headRepo:'me/r',prState:'OPEN',headOid:currentHead,headBranch:'fix',baseOid:base,baseBranch:'main'});return 'me/r';},
   pushTarget,baseRemote,ownFork,githubIdentity:async()=> 'me',evidenceFor,hookToolEnv,hookMissingCommit,publicationAuthorityDenied,
+  verifySavedCandidate:async({commit,path})=>({commit,path,rebase:{base:currentBase,needsRefresh:true}}),
+  branchHead:async()=>currentHead,hookToolchainPins:async()=>[],
+  gh:null,publicationBase:async snapshot=>{if(snapshot.headRefOid!==currentHead)throw Error('PR head changed');return currentBase;},
+  prepareAgentBases:async({prs})=>({bases:[{sha:prs[0].publicationBase}]}),
   verifyHookToolchain:async()=>({pins:[],versions:{}})};
  vm.runInNewContext(server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'))+'\nglobalThis.publish=publishSaved;',context);
  const opts={rules:'read repository rules',worker:{}};
  const raced=await context.publish(run,pr,[path],opts);
  assert.equal(raced.publication.code,'published-head');assert.equal(calls.some(a=>a.includes('push')),false);
  assert.ok(calls.some(a=>a.includes('--is-ancestor')&&a.at(-2)===head&&a.at(-1)===commit));
- pr.headRefOid=currentHead=head;mode='deny';
+ pr.headRefOid=currentHead=head;mode='base-move';
+ delete run.evidence[commit].publicationValidation;
+ const baseRace=await context.publish(run,pr,[path],opts);
+ assert.equal(baseRace.publication.base,moved);assert.equal(baseRace.publication.rebase.needsRefresh,true);assert.equal(calls.some(a=>a.includes('push')),false);
+ currentBase=base;mode='deny';
  const denied=await context.publish(run,pr,[path],opts);
  assert.equal(denied.publication.code,'publication-authority');assert.equal(denied.publication.base,base);
- assert.equal(reviews,1,'an unchanged candidate reuses its verified review and check receipts');
+ assert.equal(reviews,2,'an unchanged candidate reuses its verified review and check receipts');
  assert.equal(run.evidence[commit].publicationValidation.complete,true);
  const push=calls.find(a=>a.includes('push'));
  assert.ok(push.includes(`--force-with-lease=refs/heads/fix:${head}`));
+ assert.ok(push.includes('git@github.com:me/r.git'));
  assert.equal((await context.publish(run,pr,[path],opts)).publication.code,'publication-authority');
  assert.equal(calls.filter(a=>a.includes('push')).length,1);
 });
@@ -145,9 +155,9 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
 
 test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
   assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation\)\{/);
-  assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[pr\.headRefOid\]:\(run\.goal\.localPasses\?\.\[pr\.headRefOid\]\|\|0\)\+1\}/);
+  assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[passKey\]:\(run\.goal\.localPasses\?\.\[passKey\]\|\|0\)\+1\}/);
   // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.
-  assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[pr\.headRefOid\]\|\|0\),0\);/);
+  assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[passKey\]\|\|0\),0\);/);
   assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n\s+let found;try\{found=await reviewLocally\(/);
   assert.match(server,/if\(found\?\.blocking\.length\)\{[^\n]*\n\s+return \{findings:found\.blocking,commit:head,pass:passes\+1\};\}/);
   assert.match(server,/agentCommand\(\{agent:worker\.agent,readOnly:true,cwd:dir,/,'the reviewer is read-only');

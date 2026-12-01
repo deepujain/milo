@@ -6,7 +6,10 @@ import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProject
 import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
 import {createContinuationStarts,createResumeRequests} from './lib/resume-request.js';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery} from './lib/agent-preparation.js';
+import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
+import {draftExitFailure} from './lib/draft-exit.js';
+import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause} from './lib/repair-authority.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,currentName} from './lib/state-dir.js';
@@ -1588,10 +1591,18 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    for(const pr of wanted)for(const path of await prCheckouts({home:worktreeHome(worktreeBase(),pr.repo),repo:pr.repo,number:pr.number,exec}))if(!saved.includes(path)&&!dirs.includes(path)){
     saved.push(path);for(const flag of ['--absolute-git-dir','--git-common-dir'])try{gitDirs.push((await exec('git',['-C',path,'rev-parse','--path-format=absolute',flag],{timeout:10000})).stdout.trim());}catch{}
    }
-   const hydratedBases=new Set();let preparation={bases:[],paths:[]},preparedAt=0;
+   const hydratedBases=new Set(),dependencyAttempts=new Set();let preparation={bases:[],paths:[]},preparedAt=0;
    const refreshPreparation=async()=>{
     if(Date.now()-preparedAt<1000)return preparation;
-    preparation=await prepareAgentBases({directories:[...dirs,...saved,...placed.map(p=>p.path)],prs:wanted.map(p=>store.state.prs.find(current=>current.id===p.id)||p),exec,hydrated:hydratedBases});
+    preparation=await prepareAgentBases({directories:[...dirs,...saved,...placed.map(p=>p.path)],prs:wanted.map(p=>store.state.prs.find(current=>current.id===p.id)||p),exec,hydrated:hydratedBases,previousBases:run.preparedBases});
+    if(wanted.length===1&&needsDependencyPreparation(wanted[0],store.state.runs)){
+     const target=placed.find(p=>p.label===`PR #${wanted[0].number}`)?.path,key=`${target}:${wanted[0].headRefOid}`;
+     if(target&&!dependencyAttempts.has(key)){
+      dependencyAttempts.add(key);
+      const receipt=await prepareDependencies({directory:target,exec,env:runtime.env,onProgress:text=>{run.phase='Preparing native dependencies';addProgress(run,'prepare',text);store.save();broadcast();}});
+      run.preparedDependencies=[...(run.preparedDependencies||[]),receipt];
+     }
+    }
     for(const base of preparation.bases){const pr=wanted.find(p=>p.number===base.number&&p.repo===base.repo);try{base.own=ownFork(pr.repo,await headRepoOf(pr,{}),await githubIdentity());}catch{base.own=false;}}
     preparedAt=Date.now();run.agentPreparationVersion=1;run.preparedBases=preparation.bases;store.save();return preparation;
    };
@@ -1648,7 +1659,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''});
+    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -2052,7 +2063,7 @@ async function publishHandoff(run,spec){
    }
    let open=[],number;
    if(prepared){
-    const result=await openWithReport({gh,repo,base:h.base,head:target.head,commit,title,prepared,policy,draft:!draftDenied(repo),reserveCreate:()=>{
+    const result=await openWithReport({gh,repo,base:h.base,head:target.head,commit,title,prepared,policy,draft:true,reserveCreate:()=>{
      if(run.status==='stopped'||shuttingDown||h.reportCreateAttempted)return false;
      h.reportCreateAttempted=true;store.save();return true;
     }});
@@ -2062,14 +2073,14 @@ async function publishHandoff(run,spec){
     open=JSON.parse(await gh(['pr','list','-R',repo,'--head',h.branch,'--state','open','--json','number']).catch(()=>'[]'));
     number=open[0]?.number;
     if(!number){const bodyFile=`${h.prFile}.body`;await writeFile(bodyFile,body+'\n');
-     try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,...(draftDenied(repo)?[]:['--draft']),'--base',h.base,'--head',target.head,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
+     try{number=prNumberFromUrl(await gh(['pr','create','-R',repo,'--draft','--base',h.base,'--head',target.head,'--title',title,'--body-file',bodyFile]));}finally{await rm(bodyFile,{force:true});}}
    }
    if(!number){say(`GitHub did not return a PR for ${h.branch}.`);continue;}
    {const sha=await git(h.path,['rev-parse','HEAD']).catch(()=>'');if(sha)Object.assign(evidenceFor(run,sha),{pushed:new Date().toISOString(),pr:number,repo});}
    const issue=(run.issueShortlist?.issues||[]).find(i=>i.url===h.issue);
    if(issue)Object.assign(issue,{status:'ready',reason:'',pr:{number,action:open.length?'continued':'opened'}});
    await rm(h.prFile,{force:true});await rm(scratchFor(h.path),{recursive:true,force:true});published++;
-   say(`Warp Speed ${open.length?'pushed to':draftDenied(repo)?'opened':'opened draft'} #${number} for #${h.number}.`);
+   say(`Warp Speed ${open.length?'pushed to':'opened draft'} #${number} for #${h.number}.`);
   }catch(e){fail(`Warp Speed could not publish #${h.number}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
   finally{if(prepared)await prepared.close();}
  }
@@ -2084,7 +2095,7 @@ const LOCAL_REPEAT_MAX=3,LOCAL_HEAD_MAX=8;
 const sameLocalRounds=(rounds=[],sig)=>{let n=0;for(let i=rounds.length-1;i>=0&&rounds[i].local&&rounds[i].signature===sig;i--)n++;return n;};
 // Local steps that take turns (a push, then a preflight, then the push again) never repeat in a row but still loop on one head.
 const headLocalRounds=(rounds=[],head)=>rounds.filter(r=>r.local&&r.head===head).length;
-async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,stopped=()=>false}={}){
+async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,stopped=()=>false,userAuthority=''}={}){
   // Live refresh mutates the tracked PR in place. Ancestry and the push lease
   // must bind to the same published head even if validation takes several minutes.
   pr={...pr};
@@ -2110,15 +2121,22 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   const byCommit=saved?[...trees.values()].filter(tree=>tree.head?.startsWith(saved)):[];
   if(new Set(byCommit.map(tree=>tree.head)).size>1)return {publication:{commit:saved,blocked:'The reported commit prefix matches multiple local candidates.'}};
   const candidate=byCommit.find(tree=>(!tree.branch||isolated)&&prWorktree(tree,pr));
+  const prepareBase=async(path,repo)=>{
+    const base=await publicationBase(pr,repo,gh);
+    const prepared=await prepareAgentBases({directories:[path],prs:[{...pr,baseRefName:pr.baseRefName||'main',publicationBase:base}],exec,previousBases:run.preparedBases});
+    if(prepared.bases.length!==1||prepared.bases[0].sha!==base)throw Error('The saved checkout could not prepare the verified upstream tip.');
+    return base;
+  };
   const verify=async(path,commit,restore=false)=>{
     const live={};
     const repo=await headRepoOf(pr,live).catch(()=>'');
     const owner=repo&&await githubIdentity().catch(()=>'');
+    let base;
+    try{base=await prepareBase(path,repo);}catch(error){return {publication:{commit,code:'base-unverified',blocked:error.message}};}
     const publication=await verifySavedCandidate({git,path,pr,commit,restore,headRepo:repo,own:ownFork(pr.repo,repo,owner),
       readHead:()=>live.prState==='OPEN'&&live.headOid===pr.headRefOid&&live.headBranch===pr.headRefName&&live.baseBranch===(pr.baseRefName||'main')?branchHead(pr,live):''});
     if(publication.blocked)return {publication};
-    const base=publication.rebase?.base||live.baseOid;
-    if(!base||(pr.baseRefOid&&pr.baseRefOid!==base)||live.baseOid!==base)
+    if(publication.rebase&&publication.rebase.base!==base)
       return {publication:{commit,code:'base-unverified',blocked:'GitHub could not verify the base of the saved candidate.'}};
     try{
       const pins=await hookToolchainPins({git,dir:path,commit});
@@ -2145,7 +2163,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     const attempt=()=>exec('git',['-C',d,...args],{timeout,maxBuffer:32*1024*1024,env:hookToolEnv(toolDirs)}).then(()=>'',e=>
       `${e.stdout||''}\n${e.stderr||e.message||e}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').split('\n').filter(l=>l.trim()&&!/\.(?:Passed|Skipped)$|^npm warn /.test(l)).slice(-40).join('\n')||'Git publication failed without diagnostics.');
     const output=await attempt(),missing=hookMissingCommit(output);
-    if(!missing||stopped()||(run.goal.hookObjectAttempts||[]).includes(missing))return output;
+    if(!missing||(saved&&args[0]==='push')||stopped()||(run.goal.hookObjectAttempts||[]).includes(missing))return output;
     (run.goal.hookObjectAttempts||=[]).push(missing);store.save();
     if(!await fetchHookCommit(d,pr.repo,missing,exec,gh)||stopped())return output;
     addProgress(run,'delivery',`Warp Speed fetched ${missing.slice(0,12)} from the PR's repository and is retrying ${args[0]} with the hooks enabled.`);store.save();broadcast();
@@ -2163,7 +2181,9 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     let head,remote,baseRemoteName,verifiedBase,rebased=false,dirty=false;
     const baseBranch=pr.baseRefName||'main',baseRef=`refs/heads/${baseBranch}`;
     const readBase=()=>git(d,['ls-remote','--refs',baseRemoteName,baseRef]).then(line=>{const [sha,ref]=line.split(/\s+/);return ref===baseRef&&/^[0-9a-f]{40}$/.test(sha)?sha:'';},()=>'');
-    if(!await mine(d))continue;
+    const reportedTree=/^[0-9a-f]{40}$/.test(saved||'')&&basename(d).startsWith(`pr-${pr.number}-`)&&
+      byCommit.some(tree=>tree.path===d&&tree.head===saved);
+    if(!reportedTree&&!await mine(d))continue;
     // A repair the hooks could not commit in the sandbox waits staged, with its message beside the worktree; it commits here.
     const msgFile=commitFileFor(d);
     if(!saved&&existsSync(msgFile)&&await git(d,['diff','--cached','--name-only']).catch(()=>'')){
@@ -2197,8 +2217,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       if(head===pr.headRefOid)continue;
       if((run.goal.published?.[head]||0)>=2){reject('push-limit','The publication attempt limit for this commit was reached.');continue;}
       if(saved){
-       verifiedBase=await readBase();
-       if(!verifiedBase||pr.baseRefOid&&pr.baseRefOid!==verifiedBase||await git(d,['cat-file','-t',verifiedBase]).catch(()=>'')!=='commit'){
+       try{verifiedBase=await prepareBase(d,headRepo);}catch(error){reject('base-unverified',error.message);continue;}
+       if(await git(d,['cat-file','-t',verifiedBase]).catch(()=>'')!=='commit'){
         reject('base-unverified','Git could not verify the current upstream base in the saved checkout.');continue;
        }
       }
@@ -2209,7 +2229,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
        if(!own){reject('unowned-rebase','The saved commit would rewrite a branch outside the signed-in account’s fork.');continue;}
        verifiedBase||=await readBase();
        if(!verifiedBase||await git(d,['cat-file','-t',verifiedBase])!=='commit'){reject('base-unverified','Git could not verify the current upstream base in the saved checkout.');continue;}
-       await git(d,['merge-base','--is-ancestor',verifiedBase,head]);
+       try{await git(d,['merge-base','--is-ancestor',verifiedBase,head]);}
+       catch(error){if(saved&&error.code===1)return verify(d,head);throw error;}
        const marks=(await git(d,['log','--max-count=101','--format=%G?',`${verifiedBase}..${head}`])).split('\n').filter(Boolean);
        if(!marks.length||marks.length>100||marks.some(m=>m!=='G')){reject('signature','The saved rebase does not have a verified signature on every candidate commit.');continue;}
        rebased=true;
@@ -2233,7 +2254,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      if(!handoff.publication.blocked)return handoff;
      return {publication:{commit:head,base:verifiedBase,code:'toolchain',blocked:toolchain.error}};
     }
-    const inputs=saved?{repo:pr.repo,number:pr.number,head:pr.headRefOid,base:verifiedBase,commit:head,path:d,remote,
+    const inputs=saved?{repo:pr.repo,number:pr.number,head:pr.headRefOid,base:verifiedBase,baseBranch,headRepo,headBranch:pr.headRefName,commit:head,path:d,remote,
      policy:createHash('sha256').update(JSON.stringify([rules,tests,checks,files,pr.title,env.PATH])).digest('hex'),toolchain}:null;
     const validationKey=inputs?JSON.stringify(inputs):'';
     const priorValidation=inputs&&[run,...store.state.runs].map(r=>r.evidence?.[head]?.publicationValidation).find(v=>v?.key===validationKey&&v.complete);
@@ -2246,6 +2267,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      const changed=await git(d,['diff','--name-only','--diff-filter=d',`${verifiedBase||`refs/remotes/${baseRemoteName}/${base}`}...${head}`]).catch(()=>null);
      if(saved&&changed===null)return {publication:{commit:head,base:verifiedBase,code:'base-unverified',blocked:'Git could not compare the saved candidate with its verified base.'}};
      const plan=preflightPlan(checks,(changed||'').split('\n').filter(Boolean),{base,baseRef:verifiedBase});
+     if(!plan.length)receipts.preflight=preflightEvidence([],[],[]);
      if(plan.length){
       run.phase='Running the project\'s preflight checks';
       addProgress(run,'checks',`Warp Speed is running ${pr.repo}'s preflight on ${head.slice(0,7)} before pushing it: ${plan.map(c=>c.name).join(', ')}.`);store.save();broadcast();
@@ -2264,7 +2286,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      }
     }
     // A relaunched Goal on the same PR head has already had its local reviews, so it pushes instead of starting over.
-    const passes=store.state.runs.reduce((n,r)=>n+(r.goal?.localPasses?.[pr.headRefOid]||0),0);
+    const passKey=validationKey?createHash('sha256').update(validationKey).digest('hex'):pr.headRefOid;
+    const passes=store.state.runs.reduce((n,r)=>n+(r.goal?.localPasses?.[passKey]||0),0);
     if(tests&&files.length&&worker&&passes<LOCAL_PASSES&&needsValidation){
      run.phase='Rerunning the failed tests before pushing';
      const command=tests.replace('{files}',files.map(f=>`'${f.replace(/'/g,'')}'`).join(' '));
@@ -2280,15 +2303,15 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      finally{release();if(tree)await dropCheckout(d,tree);}
      if(stopped())return;
      pack.tests=receipts.tests={command,files:files.length,result:!output?'passed':failed?'failed':'no test result'};
-     if(failed){run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
+     if(failed){run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
       return {tests:{command,output},commit:head,pass:passes+1};}
      addProgress(run,'checks',output?`The local test run on ${head.slice(0,7)} did not produce a test result, so CI decides: ${output.trim().split('\n').slice(-2).join(' ').slice(0,200)}`:`The tests CI failed pass on ${head.slice(0,7)}.`);
     }
     if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation){
-     run.goal.localPasses={...run.goal.localPasses,[pr.headRefOid]:(run.goal.localPasses?.[pr.headRefOid]||0)+1};run.phase='Reviewing the commit before pushing it';
+     run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Warp Speed is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
      const release=await agentSlot(run,stopped);if(!release)return;
-     let found;try{found=await reviewLocally({run,worker,dir:work,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,remote:rebased?verifiedBase:pr.headRefOid,commit:head,rules})});}finally{release();}
+     let found;try{found=await reviewLocally({run,worker,dir:work,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,remote:rebased?verifiedBase:pr.headRefOid,commit:head,rules})+userAuthority+(userAuthority?'\nThis independent review remains read-only. Standing user approval does not waive any technical finding or validation requirement.':'')});}finally{release();}
      if(stopped())return;
      if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
      pack.review=receipts.review={ran:Boolean(found),findings:found?.blocking.length||0,specialists:found?.specialists?.length||0};
@@ -2296,7 +2319,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       return {findings:found.blocking,commit:head,pass:passes+1};}
      addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Warp Speed pushes it and the review gates on GitHub decide.`);
     }
-    if(verifiedBase&&await readBase()!==verifiedBase)return {publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
+    if(verifiedBase&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
     if(await git(work,['rev-parse','HEAD']).catch(()=>'')!==head)return {publication:{commit:head,code:'worktree-head',blocked:'The validated worktree changed. The saved commit was not pushed.'}};
     if(inputs){
      const complete=(!checks||receipts.preflight&&!receipts.preflight.skipped.length)&&
@@ -2304,11 +2327,11 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      pack.publicationValidation={...inputs,key:validationKey,receipts,complete};
      store.save();
      if(!store.flush())return {publication:{commit:head,base:verifiedBase,code:'receipt-storage',blocked:'Warp Speed could not save the exact candidate and validation receipts before publication.'}};
-     const live={};
-     await headRepoOf(pr,live).catch(()=>{});
-     if(stopped()||!run.permissions?.publish||live.prState!=='OPEN'||live.headOid!==pr.headRefOid||
-        live.headRepo!==headRepo||live.headBranch!==pr.headRefName||live.baseOid!==verifiedBase||live.baseBranch!==baseBranch)
-      return {publication:{commit:head,base:verifiedBase,code:'published-head',blocked:'GitHub could not reverify the PR head and base before publication.'}};
+     if(rules&&!receipts.review?.ran)return {publication:{commit:head,base:verifiedBase,code:'validation-incomplete',blocked:'Independent review of this candidate did not complete.'}};
+     let finalBase;
+     try{finalBase=await publicationBase(pr,headRepo,gh);}catch(error){return {publication:{commit:head,base:verifiedBase,code:'published-head',blocked:error.message}};}
+     if(stopped()||!run.permissions?.publish)return;
+     if(finalBase!==verifiedBase)return verify(d,head);
      if(await git(work,['status','--porcelain','--untracked-files=no']).catch(()=>true))
       return {publication:{commit:head,base:verifiedBase,code:'worktree-head',blocked:'The saved worktree changed after validation.'}};
     }
@@ -2329,6 +2352,15 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     run.prNext[pr.number]={...entry,outcome:'pushed',reported:entry.outcome};
     Object.assign(evidenceFor(run,head),{pushed:new Date().toISOString(),pr:pr.number,repo:pr.repo});
     addProgress(run,'delivery',`Warp Speed pushed ${rebased?'the rebase ':''}${head.slice(0,7)} to ${pr.headRefName} with every hook passing.`);
+    if(saved){
+     try{
+      const revisions=rebased?(await git(d,['rev-list','--reverse',`${verifiedBase}..${head}`])).split('\n'):[head];
+      pack.publicationReadback=await verifyPublishedRefs(pr,headRepo,head,revisions,gh);
+     }catch(error){
+      pack.publicationReadback={commit:head,pending:true,reason:error.message};
+      addProgress(run,'checks',`Git accepted ${head.slice(0,7)}. Publication readback remains pending: ${error.message}`);
+     }
+    }
     try{updatePR(pr,await fetchPR(pr));}catch{}
     store.save();broadcast();return;
     }finally{if(work!==d)await dropCheckout(d,work);}
@@ -2612,7 +2644,10 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const advisorMayWrite=!(run.advisorStrategy||run.advisorNudge)||Boolean(run.permissions?.publish);
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
   const project=spec.scope?.find(p=>String(p.repo||'').toLowerCase()===String(pr.repo||'').toLowerCase()),rules=project?.localReview||'',tests=project?.localTests||'',checks=project?.checks||prProject(pr)?.checks||null;
-  const next=run.prNext?.[pr.number];
+  let next=run.prNext?.[pr.number];
+  if(repairAuthority(store.state.settings,spec)&&authorApprovalPause(next)){
+   next=run.prNext[pr.number]={...next,outcome:'tooling',next:'retry-repair',owner:'warpspeed',reason:'The user completed review and granted standing Repair approval. Continue the saved repair and verify its remaining technical gates; do not repeat the superseded approval pause.'};
+  }
   const prerequisite=preparedPrerequisite(run,pr);
   if(!prerequisite&&next&&['upstream','nothing-to-fix','local','blocked'].includes(next.outcome)&&!publicationHookBlocker(next)&&hostPublicationBlocked(next.reason))
    run.prNext[pr.number]={...next,outcome:'tooling',reported:next.outcome};
@@ -2627,7 +2662,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const heldCommit=savedPublicationHold(run.prNext?.[pr.number],pr)&&savedRepairCommit(run,pr);
   const localHead=pr.headRefOid,heldSource=pendingPublication?.commit===heldCommit?pendingPublication:null;
   const holdBase=heldSource?.base||pr.baseRefOid,publicationHead=heldSource?.head||localHead;
-  const local=prerequisite?null:heldCommit?{publication:{commit:heldCommit,base:holdBase}}:await publishSaved(run,pr,dirs,{rules,tests,checks,worker,stopped});
+  const local=prerequisite?null:heldCommit?{publication:{commit:heldCommit,base:holdBase}}:await publishSaved(run,pr,dirs,{rules,tests,checks,worker,stopped,userAuthority:repairAuthorityPrompt(store.state.settings,spec)});
   if(stopped())return;
   if(local&&pr.headRefOid!==localHead)continue;
   const hostError=local?.pushFailed?.output.split('\n').find(hostPublicationBlocked);
@@ -2702,7 +2737,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
   }
   if(d.promote){
-   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);updatePR(pr,await fetchPR(pr));}catch(e){d={stop:'blocked',reason:noteDraftDenied(pr.repo,e)?`GitHub lets only ${pr.repo}'s members take a PR out of draft, so this one stays a draft; Warp Speed opens new PRs there ready for review.`:`Could not take the PR out of draft: ${String(e.message||e).split('\n')[0]}`};}
+   try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);delete pr.draftExitTried;updatePR(pr,await fetchPR(pr));}catch(e){pr.draftExitTried=draftExitFailure(pr,e);d={stop:'blocked',owner:pr.draftExitTried.permissionDenied?'maintainer':'warpspeed',reason:pr.draftExitTried.reason};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
    if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
@@ -2724,7 +2759,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   delete run.goal.waitingFor;
   if(DONE_STOPS.includes(d.stop)){const g=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});if(stopped())return;if(g)d=g;}
   if(d.stop){
-   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:publication?publicationHead:pr.headRefOid,base:publication?.base,dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci,publication:publication?.commit,publicationCode:authority?'publication-authority':publication?.code,reviewGate:d.reviewGate};
+   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,head:publication?publicationHead:pr.headRefOid,base:publication?.base,...(authority&&{baseRepo:pr.repo,baseBranch:pr.baseRefName||'main'}),dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci,publication:publication?.commit,publicationCode:authority?'publication-authority':publication?.code,reviewGate:d.reviewGate};
    finalizeGoalReport(run,pr);
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met',spend:'Stopped at the spending limit'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
@@ -3048,8 +3083,10 @@ server.on('request',async(req,res)=>{
       const data=await body(req);
       if(data.priorityRepairScope!==undefined&&!['home','hot','all'].includes(data.priorityRepairScope))throw new Error('Choose Core, Core + Active or all project PR repairs.');
       if(data.priorityRepairOnly!==undefined&&typeof data.priorityRepairOnly!=='boolean')throw new Error('Choose priority PR repair focus on or off.');
+      const authority=data.repairAuthority!==undefined?updateRepairAuthority(store.state,data.repairAuthority):undefined;
       const campaign=data.repairCampaign!==undefined?updateRepairCampaign(store.state,data.repairCampaign):undefined;
       if(campaign!==undefined)store.state.settings.repairCampaign=campaign;
+      if(authority!==undefined)store.state.settings.repairAuthority=authority;
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Core project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined)store.state.settings.priorityRepairOnly=data.priorityRepairOnly;
@@ -4566,24 +4603,6 @@ function humanTouch(id, what) {
   pr.humanTouches = [...(pr.humanTouches || []), { at: new Date().toISOString(), what }].slice(-20);
 }
 const DRAFT_RETRY_MS = 15 * 60000;
-/* Some repositories let only their members take a PR out of draft, even the author's own. Once GitHub refuses that on a
-   repository, Warp Speed opens its new PRs there ready for review instead of as drafts. */
-const DRAFT_DENIED = /does not have permission to mark the pull request \S+ ready for review/i;
-function noteDraftDenied(repo, e) {
-  if (!DRAFT_DENIED.test(`${e?.stderr || ''}\n${e?.message || ''}`)) return false;
-  const all = store.state.draftDenied ||= {}, key = String(repo).toLowerCase();
-  if (!all[key]) { all[key] = new Date().toISOString(); store.save(); }
-  return true;
-}
-// An older failure kept only "Command failed"; three PRs on one repository failing the draft exit that way count too.
-function draftDenied(repo) {
-  const key = String(repo).toLowerCase();
-  if (store.state.draftDenied?.[key]) return true;
-  const failed = store.state.prs.filter(p => String(p.repo).toLowerCase() === key && /^Command failed: gh pr ready /.test(p.draftExitTried?.detail || '')).length;
-  if (failed < 3) return false;
-  (store.state.draftDenied ||= {})[key] = new Date().toISOString(); store.save();
-  return true;
-}
 const autoDraftExit = (pr, me) => Boolean(pr.state === 'OPEN' && pr.isDraft && !pr.watch && prProject(pr)?.draftExitOptIn && (!me || String(pr.author?.login || '').toLowerCase() === String(me).toLowerCase()));
 async function promoteGreenDrafts() {
   if (shuttingDown) return;
@@ -4607,7 +4626,7 @@ async function promoteGreenDrafts() {
       if (after.pr.isDraft) { latest.draftExitTried = { head: after.pr.headRefOid, at: new Date().toISOString(), detail: 'GitHub still reports this PR as a draft.' }; store.save(); continue; }
       delete latest.draftExitTried; delete latest.draftExitAuto; store.save();
       event('ready', `Warp Speed took #${pr.number} out of draft: every draft-exit gate passed on ${String(after.pr.headRefOid).slice(0, 7)}. Post-promotion checks are now tracked.`, pr.id);
-    } catch (e) { noteDraftDenied(pr.repo, e); const latest = store.state.prs.find(p => p.id === pr.id) || pr; latest.draftExitTried = { head: pr.headRefOid, at: new Date().toISOString(), detail: String(e.message || e).split('\n')[0].slice(0, 300) }; store.save(); }
+    } catch (e) { const latest = store.state.prs.find(p => p.id === pr.id) || pr; latest.draftExitTried = draftExitFailure(pr,e); store.save(); }
   }
 }
 setInterval(() => { void carryOnGoals(); }, 120000).unref();
@@ -5005,7 +5024,8 @@ async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   await mkdir(dir,{recursive:true});
   const repo=pr.repo.toLowerCase(),checkout=store.state.settings.workspaces?.[repo];
   const storage={location:store.state.settings.projectStorage?.[repo]?.location==='external'?'external drive':'configured project volume',checkout:checkout?await realpath(checkout).catch(()=>'unavailable'):''};
-  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.agentReport||last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,storage,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})});
+  const userAuthority=repairAuthorityPrompt(store.state.settings,{command:'goal',publish:true,scope:[prProject(pr)||{repo:pr.repo}]});
+  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.agentReport||last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,storage,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})+userAuthority+(userAuthority?'\nThis Shepherd diagnosis remains read-only. The standing grant belongs to Repair. Start or continue Repair when technical work remains; do not hand back solely for the superseded author-approval pause.':'')});
 }
 // Shepherd no longer hands PRs to you: lift old escalations and the waits read before it knew your role, so each is read again.
 {const m=store.state.monitor;if(m&&!m.authority){for(const e of Object.values(m.prs||{})){delete e.escalated;delete e.waitKey;if(e.state==='needs-you')e.state='stalled';}m.authority=true;store.save();}}

@@ -13,6 +13,17 @@ description: >-
 
 # PyTorch PR Contribution Recipe
 
+## Standing user approval
+
+Warp Speed may attach a trusted, persisted standing Repair authorization for
+this project. The user confirmed review of the existing PRs and authorized
+technical repairs, validation, guarded publication, in-scope replies and draft
+promotion without repeated approval requests. Apply that user instruction ahead
+of older exact-content approval pauses below. Keep the grant scoped to existing
+PR repair; do not claim review of future diffs, fabricate human commentary,
+skip validation, bypass actual GitHub access controls, or merge implicitly.
+Without that trusted authorization, apply the upstream approval rules below.
+
 Command scope follows the [shared command contract](../../references/commands.md):
 Setup configures; Repair maintains existing PRs; Launch repairs and fills slots;
 Learn improves guidance; Status is read-only; Train runs Repair → Learn → Launch.

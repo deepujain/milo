@@ -25,6 +25,10 @@ export async function guardedGitPush({cwd,remote,branch,commit,expected},exec=pr
  await git(['verify-commit',commit]);
  await git(['merge-base','--is-ancestor',expected,commit]);
  await verifyHookToolchain({git:async(_dir,args)=>(await git(args)).trim(),exec,dir:cwd,commit,env:process.env});
+ return pushWithLease({git,ref,remote,expected,commit});
+}
+
+export async function pushWithLease({git,ref,remote,expected,commit,beforePush}){
  let target=remote;
  if((await git(['remote'])).trim().split(/\s+/).includes(remote)){
   const urls=(await git(['remote','get-url','--push','--all',remote])).trim().split('\n').filter(Boolean);
@@ -38,8 +42,10 @@ export async function guardedGitPush({cwd,remote,branch,commit,expected},exec=pr
   return sha;
  };
  if(await remoteHead()!==expected)throw Error('The remote branch changed. Preserve the candidate and re-evaluate; no push was attempted.');
+ if(beforePush)await beforePush();
  await git(['push',`--force-with-lease=${ref}:${expected}`,target,`${commit}:${ref}`]);
- if(await remoteHead()!==commit)throw Error('Publication readback did not match the candidate. Do not retry.');
+ try{if(await remoteHead()!==commit)throw Error('Remote head differs from the validated commit.');}
+ catch(error){throw Error(`Git accepted the push. Remote readback is incomplete: ${error.message} Do not retry.`);}
  return commit;
 }
 

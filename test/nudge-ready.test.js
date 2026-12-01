@@ -100,12 +100,11 @@ test('the dashboard Lanes view shows each lane\'s room, what it is doing, and la
   assert.match(server,/url\.pathname==='\/api\/lanes' && req\.method==='GET'/);
 });
 
-test('a repository that refuses the author\'s draft exit gets its new PRs opened ready for review', ()=>{
+test('an old draft-exit refusal never opens later PRs as ready to bypass promotion', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  const re=new RegExp(server.match(/const DRAFT_DENIED = \/(.+)\/i;/)[1],'i');
-  assert.ok(re.test('GraphQL: deepujain does not have permission to mark the pull request PR_kwDOA-j9z88AAAABPZ2gPg ready for review. (markPullRequestReadyForReview)'));
-  assert.ok(!re.test('Command failed: gh pr ready 1 -R a/b\nconnection reset'));
-  assert.match(server,/\.\.\.\(draftDenied\(repo\)\?\[\]:\['--draft'\]\)/);
+  assert.doesNotMatch(server,/draftDenied\(repo\)/);
+  assert.match(server,/'pr','create','-R',repo,'--draft'/);
+  assert.match(server,/prepared,policy,draft:true/);
 });
 
 test('every run records whether you or Warp Speed started it', ()=>{

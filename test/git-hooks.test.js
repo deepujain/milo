@@ -34,6 +34,9 @@ test('explicit GitHub write denial parks the exact conflict candidate without an
  assert.deepEqual(nudgePlan({cls:parked}),{act:'skip'});
  assert.equal(classify({pr:{...pr,baseRefOid:'other'},runs:[run]}).authorityHold,undefined);
  assert.equal(classify({pr:{...pr,headRefOid:'other'},runs:[run]}).authorityHold,undefined);
+ Object.assign(run.goal.end,{baseRepo:pr.repo,baseBranch:'main'});
+ assert.equal(classify({pr:{...pr,baseRefOid:'old'},runs:[run]}).publicationHold,true);
+ assert.equal(classify({pr:{...pr,baseRefName:'release'},runs:[run]}).authorityHold,undefined);
 });
 
 test('the hook toolchain probes checked-in pins in the supplied environment',async()=>{

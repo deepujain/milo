@@ -67,7 +67,8 @@ test('one refused ssh holds Brev tests back for three days, not for good', ()=>{
 
 test('a Goal commits and pushes only its own PR worktrees and stops after three identical local rounds', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/if\(!await mine\(d\)\)continue;/);
+  assert.match(server,/if\(!reportedTree&&!await mine\(d\)\)continue;/);
+  assert.match(server,/reportedTree=\/\^\[0-9a-f\]\{40\}\$\/.test\(saved\|\|''\)&&basename\(d\).startsWith\(`pr-\$\{pr.number\}-`\)/);
   assert.match(server,/names=new Set\(\[`pr-\$\{pr\.number\}`,\.\.\.linkedIssues\(pr\)/);
   assert.match(server,/sameLocalRounds\(run\.goal\.rounds,sig\)>=LOCAL_REPEAT_MAX\|\|onHead>=LOCAL_HEAD_MAX/);
 });

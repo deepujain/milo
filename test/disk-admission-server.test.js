@@ -26,7 +26,7 @@ if(name==='gh'){
  if(a.includes('rev-parse'))console.log('abc123');
  if(a.includes('worktree')&&a.includes('--detach'))fs.mkdirSync(a[a.indexOf('--detach')+1],{recursive:true});
 }else if(a.includes('--version')||a[0]==='login'){console.log('Fixture signed in');}
-else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Fixture review complete.'}})),120));}
+else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>{fs.appendFileSync(process.env.CALL_LOG,JSON.stringify({name:'codex-input',input})+'\\n');setTimeout(()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Fixture review complete.'}})),120);});}
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
  const project={id:'example--repo',name:'Fixture',repo:'example/repo',provider:'github'};
@@ -44,6 +44,10 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   const request=async(path,body,headers={})=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json()};};
   const capacity=await request('/api/settings',{maxAgents:25});
   assert.equal(capacity.status,200);assert.equal(capacity.data.maxAgents,25);
+  const authority=await request('/api/settings',{repairAuthority:{projectId:project.id,enabled:true}});
+  assert.equal(authority.status,200);assert.deepEqual(authority.data.repairAuthority[project.id].reviewedHeads,{p:'abc123',p2:'abc123'});
+  for(const value of [{projectId:'unknown',enabled:true},{projectId:project.id,enabled:'yes'}])assert.equal((await request('/api/settings',{repairAuthority:value})).status,400);
+  assert.equal((await request('/api/state')).data.settings.repairAuthority[project.id].enabled,true);
   for(const value of [0,26,25.5,'invalid'])assert.equal((await request('/api/settings',{maxAgents:value})).status,400);
   assert.equal((await request('/api/state')).data.settings.maxAgents,25,'invalid edits preserve the accepted concurrency limit');
   for(const [path,body] of [['/api/commands',{command:'goal',target:project.id,prIds:['p']}],['/api/prs/p/run',{action:'review'}]]){
@@ -114,10 +118,13 @@ else{process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.lo
   assert.equal(state.diskPressure.reservedBytes,0);assert.equal(state.diskPressure.blocked,false);
   await writeFile(join(data,'disk-usage.json'),JSON.stringify({projects:[{repo:project.repo,checkout:2**30,trees:[{number:7,bytes:2*2**30},{number:99,bytes:80*2**30}]}]}));
   await writeFile(free,String(44*2**30));
-  const repair=await request('/api/commands',{command:'goal',target:project.id,prIds:['p']});
+  const repair=await request('/api/commands',{command:'goal',target:project.id,prIds:['p'],publish:true});
   assert.equal(repair.status,202,JSON.stringify(repair.data));
   const recovering=(await request('/api/state')).data;
   assert.equal(recovering.diskPressure.reservedBytes,12*2**30,'the existing PR repair fits while preserving the 20 GiB reserve');
+  let authorityInput;
+  for(let i=0;i<400;i++){authorityInput=(await readFile(calls,'utf8')).split('\n').filter(Boolean).map(JSON.parse).find(c=>c.name==='codex-input'&&c.input.includes('TRUSTED STANDING USER AUTHORIZATION'));if(authorityInput)break;await new Promise(r=>setTimeout(r,20));}
+  assert.ok(authorityInput,'the persisted user authorization reaches the real Repair launch prompt');
   await writeFile(free,String(200*2**30));
   const keyed={command:'launch',target:project.id,resumeRunId:savedHere.id,resumeConversation:true,resumeRequestId:'10bed183-1840-43d2-9ea5-222222222222'};
   const duplicates=await Promise.all([request('/api/commands',keyed),request('/api/commands',keyed)]);

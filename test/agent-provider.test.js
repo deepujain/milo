@@ -27,10 +27,12 @@ test('quota is an account failure, distinct from project budgets and transient c
  assert.equal(providerFailure('This run spent about $25, its limit is $25.'),null);
  assert.equal(providerFailure('429 too many requests; try again later'),null);
  const failed={id:'f',agent:'cursor',status:'failed',finishedAt:'2026-11-22T15:40:00Z',error:quota};
- assert.equal(agentHealth([failed],'cursor').kind,'quota');
- assert.equal(agentHealth([failed],'codex'),null,'switching providers removes the unrelated account warning');
- assert.equal(agentHealth([failed,{agent:'cursor',status:'completed',finishedAt:'2026-11-22T15:41:00Z'}],'cursor'),null,'a successful later turn proves recovery');
- assert.equal(agentHealth([failed,{agent:'cursor',status:'completed',finishedAt:'2026-11-22T15:39:00Z'}],'cursor').kind,'quota','an earlier success does not clear the failure');
+ const now=Date.parse('2026-11-22T15:42:00Z');
+ assert.equal(agentHealth([failed],'cursor',now).kind,'quota');
+ assert.equal(agentHealth([failed],'codex',now),null,'switching providers removes the unrelated account warning');
+ assert.equal(agentHealth([failed,{agent:'cursor',status:'completed',finishedAt:'2026-11-22T15:41:00Z'}],'cursor',now),null,'a successful later turn proves recovery');
+ assert.equal(agentHealth([failed,{agent:'cursor',status:'completed',finishedAt:'2026-11-22T15:39:00Z'}],'cursor',now).kind,'quota','an earlier success does not clear the failure');
+ assert.equal(agentHealth([failed],'cursor',Date.parse('2026-12-01T12:00:00Z')),null,'last month’s exhausted quota does not block the reset month');
 });
 const reply=(script,agent='cursor')=>readAgentReply({binary:process.execPath,args:['-e',script],cwd:process.cwd(),env:process.env,agent,timeout:3000});
 test('read-only agent preserves the real quota failure from stderr and nonzero exit',async()=>{

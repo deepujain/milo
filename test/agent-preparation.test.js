@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery} from '../lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs} from '../lib/agent-preparation.js';
 const exec=promisify(execFile);
 
 test('host preparation refreshes every distinct saved object store, again on later turns, without changing work',async()=>{
@@ -26,12 +26,21 @@ test('host preparation refreshes every distinct saved object store, again on lat
   const input={directories:[primary,alias,linked,saved,other],prs:[{repo:'owner/project',number:7,baseRefName:'main',headRefOid:head}],exec:hostExec};
   const prepared=await prepareAgentBases(input);
   assert.equal(calls.length,2,'linked aliases share a store; a standalone saved clone requires its own fetch');
+  await assert.rejects(prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],publicationBase:head}]}),/branch moved/);
   assert.equal(prepared.bases.length,2);assert.ok(prepared.bases.every(b=>b.sha===tip));
   for(const path of [primary,saved,linked]){assert.equal(await git(path,['rev-parse','origin/main']),tip);assert.equal(await git(path,['rev-parse','HEAD']),head,'preparation does not rebase or reset the candidate');}
   assert.equal(await git(other,['rev-parse','origin/main']),head,'an unrelated repository never gets this base');
   assert.equal(await readFile(join(primary,'saved.patch'),'utf8'),'keep this candidate');assert.equal(await readFile(join(saved,'uncommitted'),'utf8'),'keep this work');
   const newer=await commit('three');await git(source,['push',bare,'main']);
   const next=await prepareAgentBases(input);assert.ok(next.bases.every(b=>b.sha===newer),'later agent turns receive a fresh base rather than the original startup receipt');
+  await git(saved,['config','remote.origin.partialclonefilter','blob:none']);
+  const hydrateCalls=[],historyCalls=[];
+  const hydrationExec=(binary,args,options)=>{if(args.includes('diff'))hydrateCalls.push(args.slice(-2));if(args.includes('log'))historyCalls.push(args.at(-1));return hostExec(binary,args,options);};
+  await prepareAgentBases({...input,directories:[saved],previousBases:prepared.bases,exec:hydrationExec});
+  assert.deepEqual(hydrateCalls,[[tip,newer]],'the same head in the same store only needs newly introduced base blobs');
+  await prepareAgentBases({...input,directories:[saved],previousBases:prepared.bases.map(b=>({...b,head:'different'})),exec:hydrationExec});
+  assert.deepEqual(hydrateCalls[1],[head,newer],'a different PR head requires full hydration');
+  assert.deepEqual(historyCalls,[`${newer}..${head}`],'unchanged PR history is already covered by the earlier verified receipt');
   const before=calls.length,slowExec=async(binary,args,options)=>{if(args.includes('fetch'))await new Promise(ok=>setTimeout(ok,100));return hostExec(binary,args,options);};
   const parallel=await Promise.all([7,8].map(number=>prepareAgentBases({...input,directories:[primary],prs:[{...input.prs[0],number}],exec:slowExec})));
   assert.equal(calls.length-before,1,'different PRs sharing a Git store share the in-flight base fetch');
@@ -48,6 +57,42 @@ test('host preparation refreshes every distinct saved object store, again on lat
   assert.match(prompt,/Configured storage: external drive/);assert.ok(prompt.includes(newer)&&prompt.includes(saved));
   assert.match(prompt,/not additional prerequisites/);assert.match(prompt,/human approval boundaries/);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('publication resolves the live base branch independently of PR metadata and rejects retargets',async()=>{
+ const head='a'.repeat(40),old='b'.repeat(40),tip='c'.repeat(40);
+ const pr={repo:'upstream/r',number:7,headRefName:'fix/hooks',headRefOid:head,baseRefName:'main',baseRefOid:old};
+ const observed={state:'open',baseRepo:pr.repo,baseBranch:'main',headRepo:'author/r',headBranch:'fix/hooks',head};
+ let fork=head;
+ const gh=async([,path])=>{
+  if(path==='repos/upstream/r/pulls/7')return JSON.stringify(observed);
+  if(path==='repos/upstream/r/git/ref/heads/main')return tip;
+  if(path==='repos/author/r/git/ref/heads/fix/hooks')return fork;
+  assert.fail(path);
+ };
+ const read=()=>publicationBase(pr,'author/r',gh);
+ assert.equal(await read(),tip);
+ for(const [key,value] of Object.entries({state:'closed',baseRepo:'other/r',baseBranch:'release',headRepo:'other/r',headBranch:'other',head:tip})){
+  const saved=observed[key];observed[key]=value;
+  await assert.rejects(read,/no longer match/);observed[key]=saved;
+ }
+ fork=old;
+ await assert.rejects(read,/fork branch/);
+});
+
+test('publication readback requires the fork, upstream pull ref and each GitHub signature',async()=>{
+ const a='a'.repeat(40),b='b'.repeat(40),pr={repo:'up/r',number:7,baseRefName:'main',headRefName:'fix'};
+ let pull=b,unsigned='';
+ const gh=async([,path])=>{
+  if(path.endsWith('/pulls/7'))return JSON.stringify({state:'open',baseRepo:'up/r',baseBranch:'main',headRepo:'me/r',headBranch:'fix',head:b});
+  if(path.includes('/git/ref/pull/'))return pull;
+  if(path.includes('/git/ref/heads/'))return b;
+  const sha=path.split('/').at(-1);return JSON.stringify({sha,verified:sha!==unsigned,reason:'unsigned'});
+ };
+ const read=()=>verifyPublishedRefs(pr,'me/r',b,[a,b],gh);
+ assert.deepEqual(await read(),{fork:b,pull:b,signatures:[a,b]});
+ pull=a;await assert.rejects(read,/upstream pull ref/);
+ pull=b;unsigned=a;await assert.rejects(read,/GitHub signature/);
 });
 
 test('preparation recovery is scoped, versioned and limited to typed tooling failures',()=>{

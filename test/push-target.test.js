@@ -25,7 +25,7 @@ test('Warp Speed fetches each PR\'s base before the agent starts and pushes to t
   assert.match(server,/preparation=await prepareAgentBases\(/);
   assert.match(preparation,/'fetch','--quiet','--no-tags',remote,`\+refs\/heads\/\$\{pr\.baseRefName\}:\$\{base\}`/);
   assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
-  assert.match(preparation,/'diff','--output=\/dev\/null',pr\.headRefOid,ref\]/,'a partial clone gets the contents a rebase needs before the agent starts');
+  assert.match(preparation,/'diff','--output=\/dev\/null',from,prepared\.sha\]/,'a partial clone gets the contents a rebase needs before the agent starts');
   assert.match(server,/remote=pushTarget\(baseUrl,pr\.repo,headRepo,baseRemoteName\);if\(!remote\)\{reject\('push-target',[^;]+;continue;\}/);
   assert.match(server,/\['ls-remote',remote,/);
   assert.match(server,/'push',\.\.\.\(rebased\|\|saved\)\?.*?remote,`\$\{head\}:refs\/heads\/\$\{pr\.headRefName\}`/);
