@@ -40,6 +40,11 @@ test('the PR row names its current dependency and keeps independent new failures
  run.prNext={7:{outcome:'local',next:'wait-maintainer',owner:'maintainer',reason:'The push failed before the hook: zsh expanded :r in the source refspec.'}};
  assert.equal(context.render(target,'idle',0).keys.status,'Queued');
  assert.match(context.render(target,'idle',0).html,/corrected publication command/);
+ context.workflowOf=()=>({key:'ready',label:'Ready for review',tone:'green',owner:'Reviewer / maintainer',detail:'All current technical gates passed.'});
+ run.goal.end={kind:'blocked',head:'h',reason:'An old run was waiting for approval.'};
+ const readyRow=context.render(target,'idle',0);
+ assert.match(readyRow.html,/All current technical gates passed/);
+ assert.doesNotMatch(readyRow.html,/>An old run was waiting for approval/,'an old run cannot contradict current readiness');
 });
 
 /* Every state a head can be in, read once. Each view (station, Clock and Rounds headers, chart column, chip) takes its

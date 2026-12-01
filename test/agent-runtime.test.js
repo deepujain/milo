@@ -2,6 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
+test('Cursor cannot report connected when model discovery rejects its cached login',async()=>{
+ const {cursorConnection}=await import('../lib/agent-runtime.js');
+ const result=await cursorConnection(async(_binary,args)=>{
+  if(args[0]==='status')return {stdout:'Login successful!\nLogged in (unable to fetch user details)',stderr:''};
+  throw Object.assign(new Error('Authentication required'),{stderr:'Please run agent login first.'});
+ },async()=>({binary:'/bin/cursor-agent',env:{PATH:'/bin'}}));
+ assert.equal(result.connected,false);assert.equal(result.state,'signed-out');
+});
 test('new and resumed workers retain the user restriction against Slack messages',()=>{
  for(const readOnly of [true,false])for(const fullAccess of [true,false]){
   const start=agentCommand({cwd:'/w',readOnly,fullAccess,prompt:'Continue the repair.'});
