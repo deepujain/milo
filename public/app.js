@@ -7456,8 +7456,8 @@ function agentRows(){
  const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
  const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Cursor default';
  const row=(t,h,c)=>`<div class="setting-row"><span><strong>${t}</strong><small>${h}</small></span>${c}</div>`;
- const choice=id=>{const c=connections[id],on=selectedAgent()===id,off=!on&&!c?.connected;
-  return `<button type="button" data-do="agentChoice" data-value="${id}" aria-pressed="${on}"${off?` disabled title="Connect ${AGENT_NAMES[id]} to use it"`:''}>${AGENT_NAMES[id]}</button>`;};
+ const choice=id=>{const on=selectedAgent()===id;
+  return `<button type="button" data-do="agentChoice" data-value="${id}" aria-pressed="${on}">${AGENT_NAMES[id]}</button>`;};
  const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'];
  const head=[row('Agent','Runs reviews, repairs and commands. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Agent Warp Speed runs with">${choice('codex')}${choice('cursor')}</div>`),
   cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
