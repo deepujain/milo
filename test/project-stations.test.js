@@ -56,6 +56,15 @@ test('station applicability follows each project and current head, preserving pe
  assert.equal(journeyTrouble(withRows([{kind:'gate',id:'gate:advisor',state:'failed'}])),'review');
 });
 
+test('waiting frames select the actual pending station rather than defaulting to Advisor',async()=>{
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const pendingJourneyStation=new Function('readinessStation',/function pendingJourneyStation[\s\S]*?\n}\n/.exec(app)[0]+';return pendingJourneyStation;')(readinessStation);
+ assert.equal(pendingJourneyStation([{id:'coderabbit',state:'running'}]),'rabbit','CodeRabbit running is never an invented Advisor run');
+ assert.equal(pendingJourneyStation([{id:'checks:static',kind:'checks',state:'pending'}]),'ci');
+ assert.equal(pendingJourneyStation([{id:'human',state:'pending'}]),'queue');
+ assert.equal(pendingJourneyStation([{id:'gate:removed',kind:'gate',state:'pending',applicability:'n/a'}]),'queue');
+});
+
 test('where branch rules require no check, a PR is not ready for review while its CI still runs',()=>{
  const running=pr([check('lint'),check('test-unit','','IN_PROGRESS')]);
  const held=readiness(running,facts([])).summary;

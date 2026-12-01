@@ -5556,6 +5556,10 @@ function relatedLane(pr){
 /* What readiness knows about the PR, Review and CI stations: a short label, its tone and a hover summary of every gate. */
 // ok-to-test is the approval that lets a PR's CI run (Prow), so it sits at CI, not with the review gates.
 const STATION_OF=r=>JS[readinessStation(r)];
+function pendingJourneyStation(rows=[]){
+ const pending=rows.filter(r=>r.applicability!=='n/a'&&['running','pending','needs-assessment'].includes(r.state));
+ return ['review','rabbit','e2e','ci','queue'].find(s=>pending.some(r=>readinessStation(r)===s))||'queue';
+}
 /* Review gates run in different places; the station caption cannot say which. An Advisor-style gate is a GitHub Actions
    workflow that starts after CI finishes, on the base branch's code, so it is not in the PR's checks list. */
 const REVIEW_WHERE=x=>x.kind==='gate'?['GitHub Actions','Runs in GitHub Actions after CI finishes; it is not in the PR checks list.']:x.id==='coderabbit'?['GitHub app','Runs as the CodeRabbit GitHub app on each push; its findings are its open threads in the PR Files tab.']:x.id==='findings'?['GitHub','Open review threads on GitHub.']:x.id==='human'?['people','Maintainers reviewing on GitHub.']:null;
@@ -5672,7 +5676,8 @@ function liveFrame(pr,run,local,worktree=local){
   const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
   // A Goal waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
   const waiting=run.goal?.state==='waiting'&&run.goal.waitingFor;
-  if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),at=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
+  if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),proposed=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
+   const at=stationApplies(pr,Object.keys(JS).find(k=>JS[k]===proposed),{project:projectOf(pr),rows:readyRows(pr)})?proposed:JS[pendingJourneyStation(readyRows(pr))];
    const busy=at===JS.e2e&&/Waiting for the dispatched E2E on/.test(w)?{subs:{...runSubs,[JS.e2e]:'running'},subTones:{...base.subTones,[JS.e2e]:'run'}}:{subs:runSubs};
    // A failure the Goal traced outside this PR is a wait on what the Goal polls, not on the agent's last note, which ages.
    const outside=/outside this PR/i.test(w),on=outside&&(/#(\d+)/.exec(w)?.[0]||/Waiting for E2E on (\S+) to pass/.exec(w)?.[1]||'main');
@@ -5748,7 +5753,7 @@ function liveFrame(pr,run,local,worktree=local){
   return {...base,...lap,station:JS.e2e,status:'E2E failed',tone:'ruby',caption:failLine('E2E',jobs,next.label),detail:since+finished,marks:['bad'],note:checkNote,fresh};}
  if(readyNow?.state==='review-running'){const rows=readyRows(pr),dispatch=rows.find(r=>r.id==='dispatch')?.state,e2e=['running','pending'].includes(dispatch)&&!rows.some(r=>STATION_OF(r)===JS.review&&['running','pending'].includes(r.state));
   // A pending dispatch row means the selected E2E have not started on this head, not that they are running.
-  return {...base,...lap,station:e2e?JS.e2e:JS.review,status:e2e?(dispatch==='running'?'E2E running':'E2E not started'):'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};}
+  return {...base,...lap,station:e2e?JS.e2e:JS[pendingJourneyStation(rows)],status:e2e?(dispatch==='running'?'E2E running':'E2E not started'):pendingJourneyStation(rows)==='rabbit'?'CodeRabbit running':'review gates running',tone:'amethyst',caption:`CI is green. ${ready.detail}`,detail:since+finished,note:checkNote,fresh};}
  // The PR tab's rule decides whether a change request is answered, so both tabs agree.
  const review=reviewDisposition(pr);
  if(review==='addressed'){const who=reviewActivity(pr).filter(r=>r.state==='CHANGES_REQUESTED'&&!r.bot).map(r=>r.login);return {...base,loop:JS.queue,station:JS.queue,status:'awaiting re-review',tone:'amethyst',caption:`Fixes pushed on the current head and checks are green. Waiting for ${who.length?nameList([...new Set(who)]):'the reviewer'} to re-review.`,detail:since,marks:['good'],fresh};}
