@@ -301,7 +301,8 @@ export function stationApplies(pr,station,{project={},rows}={}){
   (pr.reviews||[]).some(r=>rabbitName(r.author?.login));
  if(station==='images')return project?.images!==false&&has(r=>r.id==='checks:images'&&r.state!=='skipped'&&
   (['pending','running','needs-assessment'].includes(r.state)||!pr.statusCheckRollup?.length||pr.statusCheckRollup.some(c=>hostedStation(c)==='images')));
- if(station==='e2e')return Boolean(project?.e2e)||has(r=>r.id==='dispatch')||Boolean(ev?.dispatched?.length);
+ if(station==='e2e')return Boolean(project?.e2e)||has(r=>r.id==='dispatch')||Boolean(ev?.dispatched?.length)||
+  (pr.statusCheckRollup||[]).some(c=>hostedStation(c)==='e2e');
  if(station==='ci')return has(r=>r.kind==='checks'||r.id==='ok-to-test'||r.id==='promotion')||Boolean(pr.statusCheckRollup?.length||ev?.workflows?.length);
  return true;
 }
@@ -390,29 +391,57 @@ export function journeyTrouble(pr){
  if(reviewDisposition(pr)!=='none'||pr.reviewDecision==='CHANGES_REQUESTED')return 'queue';
  return pr.isDraft?'push':'change';
 }
-export function currentPRStatus(pr){
- if(landed(pr))return {label:pr.acceptance?'Merged upstream':'Merged',tone:'green'};
- if(pr.state==='CLOSED')return {label:'Closed',tone:'muted'};
- if(pr.isDraft)return {label:'Draft',tone:'muted'};
- if(pr.error)return {label:'Status unavailable',tone:'muted'};
- if(pr.mergeable==='CONFLICTING')return {label:'Conflicts',tone:'amber'};
- const {ci}=prSignals(pr);
- if(ci.approvalRequired)return {label:'Awaiting CI approval',tone:'amber'};
- if(ci.failed)return {label:'Checks failing',tone:'amber'};
- const review=reviewDisposition(pr);
- if(review==='addressed')return {label:'Awaiting re-review',tone:'muted',detail:'Fixes pushed'};
- if(review==='actionable')return {label:'Changes requested',tone:'amber',detail:'Review findings need attention'};
- if(review==='unknown')return {label:'Changes requested',tone:'amber',detail:'Requested on an earlier commit · newer commits not yet checked against it'};
- if(ci.pending||['draft-running','review-running'].includes(currentReadiness(pr)?.state))return {label:'Checks running',tone:'purple'};
- if(ci.reviewApprovalRequired)return {label:'Waiting for code-owner approval',tone:'amber'};
- if(pr.reviewDecision==='APPROVED')return {label:'Approved',tone:'green'};
- // Otherwise the status names whoever the next step waits on, so the two columns read as one answer.
- const owner=nextAction(pr).owner;
- if(owner==='Maintainer')return {label:'Awaiting maintainer',tone:'purple'};
- if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length||owner==='Reviewer / maintainer')return {label:'Awaiting review',tone:'purple'};
- if(owner==='CI')return {label:'CI not started',tone:'amber'};
- return {label:'Open',tone:'muted'};
+export const PR_WORKFLOW=[
+ ['queued','Queued','muted'],['building','Building','purple'],['repairing','Repairing','purple'],
+ ['checks','Checks running','purple'],['approval','Maintainer Approval Required','amber'],
+ ['ready','Ready for review','green'],['merged','Merged','green'],['paused','Paused','muted'],['closed','Closed','muted'],
+];
+
+// Approval is an evidenced external boundary, never a generic model hand-back.
+// Independent code, conflict and review work must be settled before parking here.
+export function maintainerApprovalRequired(pr){
+ if(pr.state!=='OPEN'||pr.mergeable==='CONFLICTING')return null;
+ const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr);
+ if(ci.failed||['actionable','unknown'].includes(reviewDisposition(pr))||rows.some(r=>
+  !['human','protection','promotion','ok-to-test'].includes(r.id)&&r.kind!=='authorization'&&
+  !(held&&r.kind==='checks'&&['missing','blocked'].includes(r.state))&&['failed','blocked','missing','stale'].includes(r.state)))return null;
+ const denial=pr.draftExitTried;
+ if(pr.isDraft&&denial?.head===pr.headRefOid&&denial.permissionDenied)
+  return {owner:'Maintainer',detail:denial.reason||denial.detail,evidence:pr.url,kind:'draft-promotion'};
+ if(ci.approvalRequired||ci.awaitingOkToTest||approvalHeld(pr))
+  return {owner:'Maintainer',detail:ci.awaitingOkToTest?'A project member must approve CI with /ok-to-test.':'A maintainer must approve the CI workflows before they can run.',evidence:pr.url,kind:'ci-approval'};
+ if(ci.reviewApprovalRequired)return {owner:'Maintainer',detail:'A code owner must approve this PR.',evidence:pr.url,kind:'review-approval'};
+ const e=currentExecution(pr);
+ if(e?.state==='external'&&e.owner==='maintainer')return {owner:'Maintainer',detail:e.reason,evidence:e.evidence||pr.url,kind:'permission'};
+ return null;
 }
+
+// One presentation of the PR workflow, shared by every page and the native bridge.
+// Execution, failed checks and recovery reasons remain separate from this label.
+export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
+ const execution=currentExecution(pr),ready=currentReadiness(pr),ci=prSignals(pr).ci;
+ const make=(key,detail='',owner='Warp Speed')=>{const [,label,tone]=PR_WORKFLOW.find(x=>x[0]===key);return {key,label,tone,detail,owner};};
+ if(landed(pr))return make('merged','GitHub confirms this change landed.','None');
+ if(pr.state==='CLOSED')return make('closed','Closed without merging.','None');
+ const live=run?.status==='running',approval=maintainerApprovalRequired(pr);
+ if(live&&run.kind!=='nudge'){
+  if(run.goal?.state==='waiting'&&run.agentExecuting!==true)return approval?make('approval',approval.detail,approval.owner):make('checks',run.goal.waitingFor||run.phase,'GitHub');
+  if(run.agentExecuting===false&&(!run.agentStartedAt||/Starting|Preparing|Checkout/i.test(run.phase||'')))return make('queued',run.phase||'Preparing the worker.');
+  const first=run.issueTask==='implement'&&Date.parse(pr.createdAt)>=Date.parse(run.startedAt)&&
+   !run.issueShortlist?.issues?.some(i=>i.pr?.number===pr.number&&i.pr.action==='continued');
+  return make(first?'building':'repairing',run.phase||'Working on this PR.');
+ }
+ if(execution?.state==='running'&&!live)return make(/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
+ if(paused||execution?.state==='paused')return make('paused',execution?.reason||entry?.reason||'Work is deliberately paused.');
+ if(approval)return make('approval',approval.detail,approval.owner);
+ if(entry?.state==='waiting'&&['you','author'].includes(entry.owner))return make('queued',entry.reason,'You');
+ if(entry?.state==='held')return make('queued',entry.reason||entry.hold||'Shepherd will retry when this hold clears.');
+ if(!pr.isDraft&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Technical gates pass; human review or merge is next.','Reviewer / maintainer');
+ const repair=pr.mergeable==='CONFLICTING'||ci.failed||['actionable','unknown'].includes(reviewDisposition(pr));
+ if(!repair&&(ci.pending||execution?.state==='waiting'||['draft-running','review-running'].includes(ready?.state)))return make('checks',ready?.detail||execution?.reason||'Automated validation is underway.','GitHub');
+ return make('queued',pr.error||execution?.reason||entry?.reason||nextAction(pr,{execution:false}).detail||ready?.detail||'Shepherd will continue this PR.');
+}
+export const currentPRStatus=pr=>prWorkflowStatus(pr);
 export function projectChecks(pr){
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  const workflows=[...(evidence?.workflows||[]),...(evidence?.linked||[])].map(w=>({name:w.name,status:w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
@@ -581,11 +610,13 @@ export function projectHealth(project,prs=[],now=Date.now()){
 export const isStale=(project,prs,now)=>projectHealth(project,prs,now)?.kind==='stale';
 
 
-// A running workflow or an approval banner is not a review-ready handoff.
+// The repair campaign settles at RFR, a verified maintainer approval stop, or a terminal PR.
 export function campaignReady(pr){
  if(!pr)return false;
  if(['MERGED','CLOSED'].includes(pr.state))return true;
- if(pr.state!=='OPEN'||pr.isDraft||pr.error||pr.checksIncomplete||pr.mergeable!=='MERGEABLE')return false;
+ if(pr.state!=='OPEN'||pr.error||pr.checksIncomplete||pr.mergeable!=='MERGEABLE')return false;
+ if(maintainerApprovalRequired(pr))return true;
+ if(pr.isDraft)return false;
  const ready=currentReadiness(pr),ci=prSignals(pr).ci;
  return ready?.state==='handoff'&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&nextAction(pr,{execution:false}).action!=='repair';
 }
@@ -594,7 +625,7 @@ export function repairCampaignHold(state,project){
  if(!c?.laterProjectIds?.includes(project?.id))return null;
  const pending=c.primaryPRIds.filter(id=>!campaignReady(state.prs?.find(p=>p.id===id)));
  if(!pending.length)return null;
- return {kind:'campaign',label:'Queued after current repairs',message:`Waiting for ${pending.length} earlier PR${pending.length===1?'':'s'} to reach Ready for review.`,pending};
+ return {kind:'campaign',label:'Queued after current repairs',message:`Waiting for ${pending.length} earlier PR${pending.length===1?'':'s'} to reach Ready for review or a verified maintainer approval stop.`,pending};
 }
 export function updateRepairCampaign(state,value){
  if(value===null)return null;

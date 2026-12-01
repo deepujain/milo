@@ -115,21 +115,15 @@ test('Home + Hot automation and dashboard holds agree while explicit pauses and 
  assert.match(projectAutomationHold(state,other).message,/Core \+ Active PR repairs/);
 });
 
-test('dashboard partitions use current holds and actual workers while preserving verified readiness',()=>{
- const state=fixture(),projects=[home,other,paused];
- state.prs=projects.map((p,i)=>({id:p.id,repo:p.repo,number:i+1,state:'OPEN'}));
- state.monitor.prs={home:{state:'stalled'},other:{state:'held',diskHold:'Old disk hold'},paused:{state:'working'}};
+test('dashboard partitions consume the canonical workflow once for every eligible PR',async()=>{
+ const {prWorkflowStatus}=await import('../public/pr-status.js');
+ const projects=[home,other,paused],state={prs:projects.map((p,i)=>({id:p.id,repo:p.repo,number:i+1,state:'OPEN'}))};
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const source=app.match(/function openPRStates\(prs=state.prs\)\{[\s\S]*?\n\}/)[0];
- let ready=false,running=false;
- const projectOf=p=>projects.find(q=>q.id===p.id);
- const statuses=new Function('state','projectOf','shepherdView','isRepairingPR','isReadyNow','onMaintainer','needsYou',`let renderReads=null;${source};return openPRStates;`)(state,projectOf,p=>shepherdEntry(state,p,{project:projectOf(p),running:running&&p.id==='paused'}),p=>running&&p.id==='paused',p=>ready&&p.id==='other',()=>false,()=>false);
- assert.deepEqual([...statuses().values()],['stalled','held','held']);
- running=true;assert.equal(statuses().get('paused'),'repair');
- ready=true;assert.equal(statuses().get('other'),'ready','being paused does not invalidate verified readiness');
- ready=false;state.settings.priorityRepairOnly=false;
- state.monitor.prs.other={state:'held',retryAt:'2099-01-01T00:00:00Z',reason:'Unfinished repair exhausted its read allowance'};
- assert.equal(statuses().get('other'),'stalled','a retry-limited unfinished repair remains visible as stalled');
- state.monitor.prs.other.diskHold='Insufficient free space';
- assert.equal(statuses().get('other'),'held','disk admission is a resource hold');
+ let active=false,stop=false;
+ const statuses=new Function('state','projectOf','workflowOf',`let renderReads=null;${source};return openPRStates;`)(state,p=>projects.find(q=>q.id===p.id),p=>prWorkflowStatus(p,{paused:stop&&p.id==='paused',run:active&&p.id==='home'?{status:'running',action:'repair',agentExecuting:true}:null}));
+ assert.deepEqual([...statuses().values()],['queued','queued','queued']);
+ active=true;assert.equal(statuses().get('home'),'repairing');
+ stop=true;assert.equal(statuses().get('paused'),'paused');
+ state.prs[1].watch=true;assert.equal(statuses().has('other'),false,'outside ownership is not a duplicate repair slot');
 });

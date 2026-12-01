@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked, publicationAuthorityDenied,verifyHookToolchain } from '../lib/git-hooks.js';
 import {classify,nudgePlan} from '../lib/monitor.js';
 import {savedPublicationDecision} from '../lib/goal.js';
+import {readinessStation} from '../public/pr-status.js';
 
 test('a saved publication receipt is consumed only for the same commit, base and verified toolchain',()=>{
  const pr={repo:'o/r',number:7,headRefOid:'old',baseRefOid:'base',url:'https://github.com/o/r/pull/7'};
@@ -162,7 +163,9 @@ test('the config is read at the PR head; a repository without one is false, an u
 test('Commit and Push stations carry the hooks git runs at each, with no PR station or marker', () => {
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const HOOK_STAGES=\[\['pre-commit','Pre-commit hooks','l-commit',JS\.commit\],\['commit-msg','Commit message hooks','l-commit',JS\.commit\],\['post-commit','Post-commit hooks','l-commit',JS\.commit\],\['pre-push','Pre-push hooks','l-push',JS\.push\]\]/);
-  assert.match(app,/r\.id==='signatures'\?JS\.commit:\['merge','pull-ref','push-hooks'\]\.includes\(r\.id\)\?JS\.push:/,'signatures belong to Commit; mergeability and the pull ref to Push');
+  assert.match(app,/const STATION_OF=r=>JS\[readinessStation\(r\)\]/);
+  assert.equal(readinessStation({id:'signatures'}),'commit');
+  for(const id of ['merge','pull-ref','push-hooks'])assert.equal(readinessStation({id}),'push');
   assert.doesNotMatch(app,/jl-pr-flag/,'there is no PR opened marker');
   assert.match(app,/ if\(landed\(pr\)\|\|s\.merged\)return \{\.\.\.base,station:JS\.main/,'a maintainer-landed close reaches Land in Live');
   assert.match(app,/if\(pr\.state!=='CLOSED'\|\|landed\(pr\)\|\|/,'and is not listed as closed without merging');

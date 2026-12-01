@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
-import {agentResumeCommand} from '../lib/agent-runtime.js';
+import {agentResumeCommand,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {dispatchRow} from '../public/readiness.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
@@ -353,7 +353,7 @@ test('Codex resumes the same session with the sandbox as config, not -s, -C or -
 
 test('Cursor resumes the same chat',()=>{
  const c=agentResumeCommand({agent:'cursor',threadId:'chat-9',cwd:'/w',prompt:'go'});
- assert.deepEqual(c.args.slice(-3),['--resume','chat-9','go']);assert.ok(c.args.includes('--force'));
+ assert.deepEqual(c.args.slice(-3),['--resume','chat-9',`${NO_SLACK_MESSAGES}\n\ngo`]);assert.ok(c.args.includes('--force'));
 });
 
 test('a Goal run exits at ready for review or names why not, and says when it waits on GitHub',async()=>{

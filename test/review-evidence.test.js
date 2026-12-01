@@ -12,12 +12,12 @@ function fixture(){
 test('exact-head repair receipt changes owner without changing GitHub status',()=>{
  const f=fixture(),reviewRepair=assessRepair(f.pr,f.reviews,f.comments,f.receipt);
  const pr={...f.pr,evidence:{head:'new',reviewRepair:{...reviewRepair,head:'new'}}};
- assert.equal(nextAction(pr).owner,'Maintainer');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');assert.equal(currentPRStatus(pr).detail,'Fixes pushed');assert.equal(pr.reviewDecision,'CHANGES_REQUESTED');
+ assert.equal(nextAction(pr).owner,'Maintainer');assert.equal(currentPRStatus(pr).label,'Queued');assert.match(currentPRStatus(pr).detail,/Repairs are verified for this head/);assert.equal(pr.reviewDecision,'CHANGES_REQUESTED');
  pr.statusCheckRollup=[{conclusion:'FAILURE'}];assert.equal(nextAction(pr).label,'Investigate CI failures');
 });
 test('new or edited reviewer feedback restores repair action',()=>{
  for(const edited of [false,true]){const f=fixture();if(edited)f.comments[0].body+=' More';else f.comments.push({id:4,user:{login:'reviewer'},created_at:'2026-01-03',body:'Still wrong'});
- const reviewRepair=assessRepair(f.pr,f.reviews,f.comments,f.receipt);assert.equal(reviewRepair.state,'new-feedback');assert.equal(nextAction({...f.pr,evidence:{head:'new',reviewRepair:{...reviewRepair,head:'new'}}}).action,'repair');assert.equal(currentPRStatus({...f.pr,evidence:{head:'new',reviewRepair:{...reviewRepair,head:'new'}}}).label,'Changes requested');}
+ const reviewRepair=assessRepair(f.pr,f.reviews,f.comments,f.receipt);assert.equal(reviewRepair.state,'new-feedback');assert.equal(nextAction({...f.pr,evidence:{head:'new',reviewRepair:{...reviewRepair,head:'new'}}}).action,'repair');assert.equal(currentPRStatus({...f.pr,evidence:{head:'new',reviewRepair:{...reviewRepair,head:'new'}}}).label,'Queued');}
 });
 test('new commit, passing checks or author reply is not proof',()=>{
  const f=fixture();assert.equal(assessRepair(f.pr,f.reviews,f.comments,null).state,'unknown');f.receipt.head='old';assert.equal(assessRepair(f.pr,f.reviews,f.comments,f.receipt).state,'unknown');
@@ -30,16 +30,16 @@ test('the same classification applies to arbitrary repositories, not example PRs
  for(const repo of ['apache/spark','pytorch/pytorch','someone/new-project']){
   const f=fixture();f.pr.repo=repo;f.pr.number=918;f.receipt.repo=repo;f.receipt.number=918;
   const reviewRepair={...assessRepair(f.pr,f.reviews,f.comments,f.receipt),head:'new'};
-  assert.equal(currentPRStatus({...f.pr,evidence:{head:'new',reviewRepair}}).label,'Awaiting re-review');
-  assert.match(currentPRStatus(f.pr).detail,/not yet checked/);
+  assert.equal(currentPRStatus({...f.pr,evidence:{head:'new',reviewRepair}}).label,'Queued');
+  assert.match(currentPRStatus(f.pr).detail,/nothing confirms/);
   assert.equal(nextAction(f.pr).label,'Check fixes against the review');
   const actionable={...f.pr,reviews:[{state:'CHANGES_REQUESTED',author:{login:'reviewer'},commit:{oid:'new'}}]};
-  assert.equal(currentPRStatus(actionable).label,'Changes requested');
+  assert.equal(currentPRStatus(actionable).label,'Queued');
   assert.equal(nextAction(actionable).action,'repair');
-  assert.match(currentPRStatus({...f.pr,evidence:{head:'old',reviewRepair}}).detail,/not yet checked/);
+  assert.match(currentPRStatus({...f.pr,evidence:{head:'old',reviewRepair}}).detail,/nothing confirms/);
  }
 });
 test('missing review commit cannot assert current-head actionable feedback',()=>{
  const f=fixture();f.pr.reviews=[{state:'CHANGES_REQUESTED',author:{login:'reviewer'}}];
- assert.match(currentPRStatus(f.pr).detail,/not yet checked/);
+ assert.match(currentPRStatus(f.pr).detail,/nothing confirms/);
 });

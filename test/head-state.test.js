@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {failingChecks,upstreamWait,savedRepairCommit,savedPublicationBlocker,publicationHookBlocker,reviewGateHandoff} from '../public/live-journey.js';
 import {headState,headSignature,rowStation} from '../public/readiness.js';
-import {prSignals,currentPRStatus,nextAction} from '../public/pr-status.js';
+import {prSignals,currentPRStatus,nextAction,prWorkflowStatus} from '../public/pr-status.js';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const check=(name,conclusion,status='COMPLETED')=>({__typename:'CheckRun',name,workflowName:'CI',conclusion,status,startedAt:'2026-11-06T10:00:00Z'});
@@ -22,21 +22,23 @@ test('the PR row names its current dependency and keeps independent new failures
   failingChecks,upstreamWait,savedRepairCommit,savedPublicationBlocker,publicationHookBlocker,reviewGateHandoff,
   livePRFrame:()=>frame,roundBox:()=>box,prStarts:()=>[{run,a:'2026-11-27T09:00:00Z'}],headNow:()=>({verdict:{kind:'fail'},blockers:[]}),
   runsForPR:()=>[...active,run],sideRun:()=>false,prNext:()=>({}),failedStations:()=>[0],stationStatus:()=> 'Images failed',nextAction:()=>({label:''}),
-  headWhy:()=> 'Images failed',testCell:()=>({rank:-1,html:''}),activePRLabel:()=> 'Repairing',
+  headWhy:()=> 'Images failed',testCell:()=>({rank:-1,html:''}),workflowOf:p=>prWorkflowStatus(p,{run:active[0]}),
   badge:text=>`<b>${text}</b>`,esc:s=>String(s),clipText:s=>String(s||''),icon:()=>'',plural:(n,s)=>`${n} ${s}`,duration:()=>'',nextActs:()=>''};
  vm.runInNewContext(/function prColumns[\s\S]*?\n}\n/.exec(app)[0]+'\nglobalThis.render=prColumns;',context);
  const row=context.render(target,'idle',0);
- assert.equal(row.keys.status,'Waiting on upstream fix');assert.match(row.html,/https:\/\/github.com\/o\/r\/pull\/42/);
+ assert.equal(row.keys.status,'Queued');assert.match(row.html,/https:\/\/github.com\/o\/r\/pull\/42/);
  assert.match(row.html,/Waiting for .*#42.* to land/);assert.match(row.html,/>Upstream</);
  assert.equal(target.statusCheckRollup[0].conclusion,'FAILURE','the GitHub check remains failed');
  const independent={...target,statusCheckRollup:[...target.statusCheckRollup,check('unit','FAILURE')]};
- assert.equal(context.render(independent,'idle',0).keys.status,'failed','a new failure cannot hide behind the dependency');
+ assert.equal(context.render(independent,'idle',0).keys.status,'Queued','a new failure remains queued for repair');
+ assert.doesNotMatch(context.render(independent,'idle',0).html,/Waiting for .*#42.* to land/,'a new failure cannot hide behind the dependency');
  const older={...target,headRefOid:'new'};
- assert.equal(context.render(older,'idle',0).keys.status,'failed','a dependency receipt cannot outlive its head');
+ assert.equal(context.render(older,'idle',0).keys.status,'Queued','a dependency receipt cannot outlive its head');
+ assert.doesNotMatch(context.render(older,'idle',0).html,/Waiting for .*#42.* to land/);
  active=[{status:'running',action:'goal'}];assert.equal(context.render(target,'idle',0).keys.status,'Repairing');
  active=[];run.permissions={publish:true};run.goal.end={kind:'blocked',head:'h',publication:'b'.repeat(40)};
  run.prNext={7:{outcome:'local',next:'wait-maintainer',owner:'maintainer',reason:'The push failed before the hook: zsh expanded :r in the source refspec.'}};
- assert.equal(context.render(target,'idle',0).keys.status,'Publication recovery needed');
+ assert.equal(context.render(target,'idle',0).keys.status,'Queued');
  assert.match(context.render(target,'idle',0).html,/corrected publication command/);
 });
 
@@ -124,7 +126,7 @@ test('approval-only check failures wait on code owners; real failures retain pri
  const make=(checks=approvals,rows=green)=>({...pr(rows,{checks,state:'blocked'}),reviewDecision:'REVIEW_REQUIRED'});
  const p=make(),before=JSON.stringify(p),h=headState({pr:p,rows:green,rabbit:rabbit('passed')});
  assert.deepEqual(h.verdict,{kind:'wait',text:'Waiting for code-owner approval'});assert.equal(h.reviewApproval,true);assert.deepEqual(h.failedAt,[]);assert.equal(JSON.stringify(p),before,'raw GitHub failures remain intact');
- assert.equal(prSignals(p).ci.failed,0);assert.equal(prSignals(p).ci.reviewApprovalRequired,true);assert.equal(currentPRStatus(p).label,'Waiting for code-owner approval');assert.notEqual(nextAction(p).action,'repair');
+ assert.equal(prSignals(p).ci.failed,0);assert.equal(prSignals(p).ci.reviewApprovalRequired,true);assert.equal(currentPRStatus(p).label,'Maintainer Approval Required');assert.notEqual(nextAction(p).action,'repair');
  for(const [checks,rows] of [[approvals.concat(check('unit tests','FAILURE')),green],[approvals,[...green,{id:'findings',kind:'review',state:'failed'}]],[approvals,[...green,{id:'merge',kind:'mergeability',state:'failed'}]]]){
   const result=headState({pr:make(checks,rows),rows,rabbit:rabbit('passed')});assert.equal(result.verdict.kind,'fail');assert.equal(result.reviewApproval,undefined);
   if(checks.some(c=>c.name==='unit tests'))assert.equal(prSignals(make(checks,rows)).ci.failed,1);

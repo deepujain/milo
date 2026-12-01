@@ -8,7 +8,7 @@ import * as monitor from '../lib/monitor.js';
 import {commandSpec} from '../lib/commands.js';
 import {preparedPrerequisite,savedRepairCommit,publicationHookBlocker} from '../public/live-journey.js';
 import {prerequisiteSignature,legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold} from '../lib/goal.js';
-import {nextAction,agentStateKey} from '../public/pr-status.js';
+import {nextAction,agentStateKey,prWorkflowStatus} from '../public/pr-status.js';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -202,9 +202,7 @@ test('a ready automation summary cannot place a current human-owned handoff in t
  const p={...pr,readiness:{head,state:'handoff',detail:'Every automated check passed.'}};
  p.readiness.key=agentStateKey(p);
  const state={monitor:{prs:{p:{state:'waiting',owner:'you',reason:'Complete the required personal author declaration.'}}}};
- const needsYou=p=>state.monitor.prs[p.id]?.owner==='you';
- const source=app.match(/const stillReady=p=>[^\n]*/)[0]+'\n'+app.match(/const READY_LABELS=[^\n]*/)[0]+'\n'+app.match(/const isReadyNow=p=>[^\n]*/)[0];
- const ready=new Function('shepherdView','nextAction','needsYou',source+'\nreturn isReadyNow;')(p=>state.monitor.prs[p.id]||{},nextAction,needsYou);
+ const ready=p=>prWorkflowStatus(p,{entry:state.monitor.prs[p.id]}).key==='ready';
  assert.equal(ready(p),false);
  state.monitor.prs.p.owner='reviewers';assert.equal(ready(p),true,'an ordinary reviewer wait remains RFR');
  state.monitor.prs.p.state='held';assert.equal(ready(p),false,'a retry hold is not review readiness');

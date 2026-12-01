@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {upstreamWait,localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,reviewGateHandoff,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 import {rejectedDispatch,advisorUncovered,repairItems} from '../public/readiness.js';
+import {prWorkflowStatus} from '../public/pr-status.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
 const pr=(id,updated)=>({id,number:id,updatedAt:ago(updated)});
@@ -32,18 +33,17 @@ test('a maintainer handoff shows the current Advisor finding and required E2E be
 
 test('the first implementation builds a PR and follow-up agents repair it',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const source=/function activePRLabel\(run,pr\)\{[\s\S]*?\n\}/.exec(app)[0];
- const activePRLabel=new Function(`${source};return activePRLabel;`)();
- assert.match(app,/const status=working\?activePRLabel\(working,pr\):/);
- const launch={kind:'command',action:'launch',issueTask:'implement',startedAt:ago(2*h)};
+ const label=(run,p)=>prWorkflowStatus(p,{run}).label;
+ assert.match(app,/const status=workflow.label/);
+ const launch={kind:'command',action:'launch',status:'running',issueTask:'implement',startedAt:ago(2*h)};
  const opened={...pr(7,h),createdAt:ago(h)};
- const repair={kind:'command',action:'goal',monitorNudge:'shepherd',carriedFrom:'first-run',startedAt:ago(0)};
- assert.equal(activePRLabel(launch,opened),'Building');
- assert.equal(activePRLabel({...launch,startedAt:ago(0)},opened),'Repairing');
- assert.equal(activePRLabel({...launch,issueShortlist:{issues:[{pr:{number:7,action:'continued'}}]}},pr(7,h)),'Repairing');
- assert.equal(activePRLabel(repair,opened),'Repairing');
- assert.equal(activePRLabel({kind:'nudge',action:'nudge'},opened),'Diagnosing');
- assert.equal(activePRLabel({...repair,goal:{state:'waiting'}},opened),'Waiting on GitHub');
+ const repair={kind:'command',action:'goal',status:'running',monitorNudge:'shepherd',carriedFrom:'first-run',startedAt:ago(0)};
+ assert.equal(label(launch,opened),'Building');
+ assert.equal(label({...launch,startedAt:ago(0)},opened),'Repairing');
+ assert.equal(label({...launch,issueShortlist:{issues:[{pr:{number:7,action:'continued'}}]}},pr(7,h)),'Repairing');
+ assert.equal(label(repair,opened),'Repairing');
+ assert.equal(label({kind:'nudge',action:'nudge',status:'running'},opened),'Queued');
+ assert.equal(label({...repair,goal:{state:'waiting'}},opened),'Checks running');
 });
 
 test('a local handoff can identify its exact commit independently of its reason',async()=>{
@@ -665,15 +665,16 @@ test('a resumed round that has not edited yet is reading the failure, not testin
 
 test('the station column names the station the status is about: the first that failed', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/const st=f\?failedStations\(f\)\[0\]\?\?f\.station:-1,at=f&&JOURNEY_STATIONS\[st\]/);
+  assert.match(app,/const st=f\?failedStations\(f\)\[0\]\?\?\(f\.unused\?\.includes\(f\.station\)\?JS\.ci:f\.station\):-1,at=f&&JOURNEY_STATIONS\[st\]/);
   assert.match(app,/station:st,status:status/);
 });
 
-test('a run stopped by its spending limit, a failed status and checks GitHub runs each read as what they are', async ()=>{
+test('historical spending limits and failures remain detail while current PRs use shared workflow tones', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/if\(end\.kind==='spend'\)return \['wait','Spend limit'\];/);
-  assert.match(app,/\/\\bfailed\\b\/i\.test\(status\)\?'red':/);
-  assert.match(app,/gid==='motion'&&!nx\.running&&nx\.owner==='CI'\?'GitHub':/);
+  assert.match(app,/badge\(status\[0\]\.toUpperCase\(\)\+status\.slice\(1\),workflow\.tone\)/);
+  assert.match(app,/run\.status==='failed'\?run\.error/);
+  assert.match(app,/workflow.owner==='GitHub'\?'GitHub':workflow.owner/);
 });
 
 test('a PR report fenced as plain json still counts, and a facts block after it does not replace it', async ()=>{

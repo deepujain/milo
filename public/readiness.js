@@ -3,7 +3,7 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,APPROVAL_BOT} from './pr-status.js';
+import {latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,approvalHeld,APPROVAL_BOT} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 /* NVIDIA's copy-pr-bot runs no workflow from an outside author until a vetter comments "/ok to test <sha>" naming the
@@ -21,7 +21,7 @@ const CATEGORIES=[
  ['docs','Documentation',/\bdocs?\b|documentation|preview|netlify|readthedocs|vercel|mkdocs|sphinx/i],
  ['security','Security scanning',/codeql|security|secret|scan|audit|snyk|trivy|semgrep|bandit|gitleaks|\bsast\b|vuln|shellcheck|\bhash(es)?\b|dependency review/i],
  ['images','Container images',/\bimages?\b|docker|container|activation|startup/i],
- ['e2e','E2E in CI',/\be2e\b|end-to-end|qualif|podman|smoke|rootless|platform/i],
+ ['e2e','E2E in CI',/\be2e\b|end-to-end|qualif|podman|rootless/i],
  ['static','Static checks',/static|\blint|typecheck|type-check|mypy|ruff|eslint|pre-commit|format|(^|\s)checks$/i],
  ['build','Build',/\bbuild\b|compile|package|artifact|bundle/i],
  ['ci','Tests',/./],
@@ -78,7 +78,7 @@ function rollUp(members){
 function checkRows(pr,facts){
  const required=Array.isArray(facts.required)?new Set(facts.required):null;
  const members=checkMembers(pr,required),seen=new Set(members.map(m=>m.name));
- for(const name of required||[])if(!seen.has(name))members.push({name,workflow:'',state:'missing',url:'',at:'',required:true,category:category({name}),history:[]});
+ for(const name of required||[])if(!seen.has(name))members.push({name,workflow:'',state:approvalHeld(pr)?'blocked':'missing',url:'',at:'',required:true,category:category({name}),history:[]});
  return CATEGORIES.map(([id,name])=>{
   const list=members.filter(m=>m.category[0]===id);if(!list.length)return null;
   const req=list.filter(m=>m.required),gating=required?req:list;

@@ -46,7 +46,7 @@ test('the server attaches notes to the next turn, resumes for one, and can inter
 
 test('the turn loop resumes the same conversation for a note, after a finished turn or an interrupted one',async()=>{
  const body=server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
- const {agentResumeCommand}=await import('../lib/agent-runtime.js');const {transientAgentError}=await import('../lib/agent-runtime.js');
+ const {agentResumeCommand,NO_SLACK_MESSAGES}=await import('../lib/agent-runtime.js');const {transientAgentError}=await import('../lib/agent-runtime.js');
  for(const agent of ['codex','cursor']){
   const run={threadId:'sess-1',status:'running',notes:[]},calls=[],labels=[];
   const turn=async(c,label)=>{calls.push(c);labels.push(label);
@@ -57,7 +57,7 @@ test('the turn loop resumes the same conversation for a note, after a finished t
    turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume,'/p',[]);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,3,`${agent}: the first turn, one for the note after it, one for the interrupting note`);
-  const prompt=c=>agent==='cursor'?c.args.at(-1):c.input;
+  const prompt=c=>agent==='cursor'?c.args.at(-1).slice(NO_SLACK_MESSAGES.length+2):c.input;
   assert.equal(prompt(calls[1]),steerResume(false));assert.equal(prompt(calls[2]),steerResume(true));
   assert.ok(calls.slice(1).every(c=>agent==='cursor'?c.args.includes('--resume')&&c.args.includes('sess-1'):c.args.includes('resume')&&c.args.includes('sess-1')),'the same conversation');
   assert.deepEqual(labels.slice(1),[`Resumed ${agent} in the same conversation with your note`,`Resumed ${agent} in the same conversation with your note`]);

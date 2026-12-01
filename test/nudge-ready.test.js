@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {prWorkflowStatus,agentStateKey} from '../public/pr-status.js';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const src=/const prReady=pr=>[^\n]*/.exec(app)[0]+'\n'+/function nudgeReady\(pr\)\{[\s\S]*?\n\}\n/.exec(app)[0];
-const nudgeReady=new Function('needsYou','state',`${src};return nudgeReady;`)(()=>false,{});
-const pr=(over={})=>({state:'OPEN',isDraft:false,headRefOid:'h',statusCheckRollup:[{status:'COMPLETED',conclusion:'SUCCESS'}],...over});
+const nudgeReady=pr=>prWorkflowStatus(pr).key==='ready';
+const pr=(over={})=>{const p={state:'OPEN',isDraft:false,headRefOid:'h',statusCheckRollup:[{status:'COMPLETED',conclusion:'SUCCESS'}],...over};if(p.readiness?.head==='h')p.readiness.key=agentStateKey(p);return p;};
 
 test('Shepherd files a PR under ready for review only when its gates passed',()=>{
- assert.equal(nudgeReady(pr()),true,'green rollup, no readiness read yet');
+ assert.equal(nudgeReady(pr()),false,'a green rollup alone has not assessed all project gates');
  assert.equal(nudgeReady(pr({statusCheckRollup:[{context:'Workflow approval',state:'PENDING'},{status:'COMPLETED',conclusion:'SUCCESS'}]})),false,'a pending status context has not finished');
  assert.equal(nudgeReady(pr({statusCheckRollup:[{context:'ci',state:'EXPECTED'}]})),false);
- assert.equal(nudgeReady(pr({statusCheckRollup:[{context:'ci',state:'SUCCESS'}]})),true);
- assert.equal(nudgeReady(pr({readiness:{head:'h',state:'blocked'}})),false,'a readiness read of this head that is blocked decides, whatever the rollup says');
+ assert.equal(nudgeReady(pr({statusCheckRollup:[{context:'ci',state:'SUCCESS'}]})),false);
+ assert.equal(nudgeReady(pr({readiness:{head:'h',state:'blocked',detail:'A required check needs attention.'}})),false,'a readiness read of this head that is blocked decides, whatever the rollup says');
  assert.equal(nudgeReady(pr({readiness:{head:'h',state:'handoff'},statusCheckRollup:[]})),true);
- assert.equal(nudgeReady(pr({readiness:{head:'old',state:'blocked'}})),true,'a read of an older head does not decide');
+ assert.equal(nudgeReady(pr({readiness:{head:'old',state:'blocked',detail:'A required check needs attention.'}})),false,'an older assessment cannot assert readiness');
  assert.equal(nudgeReady(pr({isDraft:true})),false);
 });
 
@@ -47,9 +47,10 @@ test('Shepherd points live on one board on the Shepherd page, and Activity opens
  assert.doesNotMatch(app,/win\$\{m\.wins>1/,'points are the one reward: no separate win count');
 });
 
-test('a project journey shows only the stations it has: ok-to-test is CI, and CI e2e jobs make no E2E station',()=>{
- assert.match(app,/r\.kind==='checks'\|\|r\.id==='ok-to-test'\?JS\.ci:/);
- assert.match(app,/if\(!p\.e2e&&!has\(r=>r\.id==='dispatch'\)\)out\.add\(JS\.e2e\);/);
+test('a project journey uses per-project station applicability',()=>{
+ assert.match(app,/projectPRs\(p\)\.some\(pr=>stationApplies\(pr,name/);
+ assert.match(app,/jlHidden=new Set\(\[JS\.ready,/);
+ assert.match(app,/entry\?\.frame.unused/);
 });
 
 test('the home page shows the range: PRs opened, under repair, ready for review and landed, then its cost',()=>{
@@ -60,12 +61,12 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
  assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\);/);
  assert.doesNotMatch(f,/\['(stuck|approval)',/,'stuck and waiting are counts beside merged; their PRs are on the Shepherd page');
- assert.match(app,/heroGem\('emerald','merge',merged,'merged','prs','merged','','overall'\)\}\n   \$\{heroGem\('ruby','alert',stalled,'stalled','nudge'[\s\S]*?heroGem\('topaz','clock',waiting,'waiting on maintainer','nudge'[\s\S]*?heroGem\('amethyst','sparkles',activeRuns\(\)\.filter\(agentExecuting\)\.length,'agents running','activity',''\)/,'merged, stuck, waiting and agents running sit together top right');
+ assert.match(app,/heroGem\('violet','check',ready,'Ready for review'/);assert.match(app,/heroGem\('topaz','clock',waiting,'Maintainer Approval Required'/);assert.doesNotMatch(app,/Stalled now/);
  const states=/function openPRStates\(prs=state.prs\)\{[\s\S]*?\n\}/.exec(app)[0];
- assert.match(states,/isRepairingPR\(p\)\?'repair':isReadyNow\(p\)\?'ready':stalled\?'stalled':e\.state==='held'\?'held':onMaintainer\(p\)\?'maintainer':needsYou\(p\)\?'you':'waiting'/,'Repair execution and latest failures decide status before independent maintainer waits');
+ assert.match(states,/workflowOf\(p\)\.key/,'the canonical workflow partitions every open PR');
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
- assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Landed',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
  assert.match(f,/\$\{flowRow\(tiles,5\)\}/);
  assert.match(f,/const shown=ui\.showCost,hide=v=>shown\?v:'•••';/,'spend is hidden until shown');
  assert.match(f,/data-do="toggleCost"/,'the eye in the cost box shows it');
@@ -79,10 +80,11 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(app,/ui\.prFilter!=='open'&&PR_FILTERS\.includes\(ui\.prFilter\)\)url\.searchParams\.set\('filter',ui\.prFilter\)/,'the PR filter is written to the URL');
 });
 
-test('the Shepherd page heads with what it watches, took to ready for review, landed, and what is stuck now',()=>{
+test('the Shepherd page uses current workflow cards and retains its points board',()=>{
  const f=/function shepherdTiles\(p\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.match(f,/const by=state\.runs\.filter\(r=>r\.monitorNudge\)/,'only agents Shepherd started count as its work');
- assert.match(f,/'Under monitoring',watched[\s\S]*'Shepherded to ready for review',toReady[\s\S]*'Landed',landed[\s\S]*'Stalled now',stalled/);
+ assert.match(f,/PR_WORKFLOW\.filter/);
+ assert.match(f,/openPRStates\(open\)/);
+ assert.doesNotMatch(f,/Stalled now/);
  assert.match(app,/\$\{shepherdTiles\(p\)\}\$\{nudgeBoard\(m,p\)\}/);
 });
 

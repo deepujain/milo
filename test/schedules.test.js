@@ -1,5 +1,6 @@
 import {projectPriority} from '../public/project-priority.js';
 import test from 'node:test';
+import {PR_WORKFLOW} from '../public/pr-status.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {checkCadence,nextAt,cadenceText,checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULES_MAX,HISTORY_MAX} from '../lib/schedules.js';
@@ -89,7 +90,7 @@ test('the Schedules tab of a project lists each schedule with its next time, las
  const state={runs:[{id:'r1',status:'completed'}],schedules:[{id:'a',projectId:'P',label:'Issue triage',when:'Mondays at 09:00',nextAt:'2026-11-16T17:00:00Z',paused:false,history:[{at:'2026-11-09T17:00:00Z',runId:'r1'},{at:'2026-11-02T17:00:00Z',error:'Contributions are paused for this project.'}]},{id:'b',projectId:'P',label:'Repair open PRs',publish:true,when:'Daily at 02:00',paused:true,history:[]},{id:'z',projectId:'Other',label:'x',when:'y',history:[]}]};
  const ui={schedEvery:'week'};
  const themedPick=({id,change,value})=>`<pick id="${id}" change="${change}" value="${value}">`;
- const {fxSchedules}=new Function('esc','plural','state','ui','runState','gemDot','dayLabel','clock','themedPick',src+'return {fxSchedules};')(esc,(n,w)=>`${n} ${n===1?w:w+'s'}`,state,ui,()=>['Completed','green'],t=>`[${t}]`,()=>'Mon',()=>'9:00 AM',themedPick);
+ const {fxSchedules}=new Function('esc','plural','state','ui','runState','gemDot','dayLabel','clock','themedPick','PR_WORKFLOW',src+'return {fxSchedules};')(esc,(n,w)=>`${n} ${n===1?w:w+'s'}`,state,ui,()=>['Completed','green'],t=>`[${t}]`,()=>'Mon',()=>'9:00 AM',themedPick,PR_WORKFLOW);
  const html=fxSchedules({id:'P'},()=>'<section>');
  assert.match(html,/2 schedules/);assert.doesNotMatch(html,/>x</,'another project is not listed');
  assert.match(html,/<strong>Issue triage<\/strong><span>Mondays at 09:00<\/span><small>Next Mon 9:00 AM<\/small>/);

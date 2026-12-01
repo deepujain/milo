@@ -332,12 +332,12 @@ test('Shepherd moves what used to park: a maintainer step where you maintain, an
   for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of|deepujain/);
 });
 
-test('the Shepherd page groups PRs into sections led by Ready for review, says who a wait is on, and keeps its project filter in the URL', ()=>{
+test('the Shepherd page uses shared workflow sections and keeps its project filter in the URL', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/\['ready','Ready for review',/);
-  assert.match(app,/\['waiting','Waiting on others','Outside Warp Speed:/);
-  assert.match(app,/\['held','Held','Inside Warp Speed:/);
-  assert.match(app,/badge\(`Waiting on \$\{WAIT_ON\[/);
+  assert.match(app,/const MONITOR_STATES=Object.fromEntries\(PR_WORKFLOW/);
+  assert.match(app,/const NUDGE_SECTIONS=PR_WORKFLOW/);
+  assert.match(app,/badge\(e.workflow.label,e.workflow.tone\)/);
+  assert.doesNotMatch(app,/\['stalled','Stalled'|\['held','Held'|\['waiting','Waiting on others'/);
   assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
   assert.match(app,/case 'nudge':return pageHeader\('Shepherd','Shepherds every open PR until it lands\.',projectSelect\('nudge-project'\)\+shepherdPause\(\)\)/);
 });
@@ -346,7 +346,7 @@ test('a closed PR leaves the Shepherd page, and a landed one shows Shepherd is d
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/\.filter\(e=>e\.state!=='closed'&&/);
   assert.doesNotMatch(app,/\['closed','Closed',''\]/);
-  assert.match(app,/landed:\['Landed','green'\]/);
+  assert.match(app,/state:workflow.key,reason:workflow.detail/);
 });
 
 test('the Shepherd table has the same Screenshot button as the Pull requests table', ()=>{

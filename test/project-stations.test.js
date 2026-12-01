@@ -56,6 +56,17 @@ test('station applicability follows each project and current head, preserving pe
  assert.equal(journeyTrouble(withRows([{kind:'gate',id:'gate:advisor',state:'failed'}])),'review');
 });
 
+test('generic CI smoke checks never create an E2E station or a failed E2E label',async()=>{
+ const p={...pr([check('smoke passed')]),readiness:{head:'h',rows:[{id:'checks:e2e',kind:'checks',state:'missing'}]},evidence:{head:'h',dispatched:[]}};
+ assert.equal(stationApplies(p,'e2e'),false,'a generic smoke category is CI, not a configured E2E workflow');
+ assert.equal(hostedStation(p.statusCheckRollup[0]),'ci');
+ assert.equal(stationApplies({...p,statusCheckRollup:[{...check('suite'),workflowName:'E2E / qualification'}]},'e2e'),true,'real hosted E2E stays visible');
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),JS={ci:4,ready:7,e2e:9};
+ const failed=new Function('JS','JOURNEY_STATIONS','e2eFailedEarlier',/function failedStations[\s\S]*?\n}\n/.exec(app)[0]+';return failedStations;')(JS,{4:['','CI'],9:['','E2E']},()=>false);
+ assert.deepEqual(failed({station:JS.ci,unused:[JS.e2e],subTones:{9:'fail'}}),[],'a cached failed category cannot render an absent station');
+ assert.deepEqual(failed({station:JS.ci,unused:[],subTones:{9:'fail'}}),[JS.e2e]);
+});
+
 test('waiting frames select the actual pending station rather than defaulting to Advisor',async()=>{
  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
  const pendingJourneyStation=new Function('readinessStation',/function pendingJourneyStation[\s\S]*?\n}\n/.exec(app)[0]+';return pendingJourneyStation;')(readinessStation);

@@ -1,7 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime} from '../lib/agent-runtime.js';
+import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
+test('new and resumed workers retain the user restriction against Slack messages',()=>{
+ for(const readOnly of [true,false])for(const fullAccess of [true,false]){
+  const start=agentCommand({cwd:'/w',readOnly,fullAccess,prompt:'Continue the repair.'});
+  const policy=start.args.find(a=>a.startsWith('developer_instructions='));
+  assert.equal(JSON.parse(policy.split('=').slice(1).join('=')),NO_SLACK_MESSAGES);
+  const resume=agentResumeCommand({cwd:'/w',threadId:'existing',fullAccess,prompt:'Continue the repair.'});
+  assert.ok(resume.args.includes(policy),'resuming never drops the developer-level communication restriction');
+ }
+ for(const make of [agentCommand,agentResumeCommand]){
+  const c=make({agent:'cursor',cwd:'/w',threadId:'existing',readOnly:false,prompt:'Continue the repair.'});
+  assert.ok(c.args.at(-1).startsWith(NO_SLACK_MESSAGES));
+  assert.ok(c.args.at(-1).endsWith('Continue the repair.'));
+ }
+});
 test('local pre-push reviewers keep connector tools and network out of the local review boundary',()=>{
  const local=agentCommand({readOnly:true,localOnly:true,cwd:'/w',prompt:'Review the local candidate.'});
  assert.ok(local.args.includes('apps._default.enabled=false'));
@@ -81,7 +95,7 @@ test('agent selection defaults to Codex and its explicit model reaches the CLI',
 test('Cursor runs in print mode: read-only uses ask mode without force; writes stay sandboxed',async()=>{
  const {agentCommand}=await import('../lib/agent-runtime.js');
  const read=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',model:'claude-opus-5.5',prompt:'task'});
- assert.deepEqual(read.args,['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model','claude-opus-5.5','--workspace','/w','task']);assert.equal(read.input,'');
+ assert.deepEqual(read.args,['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model','claude-opus-5.5','--workspace','/w',`${NO_SLACK_MESSAGES}\n\ntask`]);assert.equal(read.input,'');
  const write=agentCommand({agent:'cursor',readOnly:false,cwd:'/w',prompt:'task'});
  assert.ok(write.args.includes('--force'));assert.ok(!write.args.includes('--mode'));assert.ok(!write.args.includes('--model'));assert.equal(write.args[write.args.indexOf('--sandbox')+1],'enabled');
 });

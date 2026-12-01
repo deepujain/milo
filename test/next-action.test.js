@@ -43,15 +43,15 @@ test('review required belongs to reviewer; unverified requested changes retain u
 });
 test('a current-head wait-review verdict answers an earlier change request in status and next step alike',()=>{
  const pr={state:'OPEN',headRefOid:'h2',reviewDecision:'CHANGES_REQUESTED'};
- assert.equal(reviewDisposition(pr),'unknown');assert.equal(currentPRStatus(pr).label,'Changes requested');
+ assert.equal(reviewDisposition(pr),'unknown');assert.equal(currentPRStatus(pr).label,'Queued');
  pr.agentNext={next:'wait-review',owner:'reviewer',reason:'Head h2 addresses the reviewed blockers.',head:'h2',key:agentStateKey(pr),runId:'r'};
- assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');assert.equal(nextAction(pr).label,'Await required review');
+ assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Queued');assert.equal(nextAction(pr).label,'Await required review');
  pr.headRefOid='h3';
  assert.equal(reviewDisposition(pr),'unknown','a verdict on an older head no longer counts');
 });
 test('a Repair or Goal that pushed the current head answers an earlier change request, unless it asked to retry',()=>{
  const pr={state:'OPEN',headRefOid:'h2',reviewDecision:'CHANGES_REQUESTED',repairPush:{head:'h2',runId:'r',action:'goal',next:null}};
- assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
+ assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Queued');
  assert.match(nextAction(pr).detail,/Goal pushed this head h2/);
  assert.equal(reviewDisposition({...pr,repairPush:{...pr.repairPush,next:'retry-repair'}}),'unknown');
  assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside Warp Speed is not covered');
@@ -61,7 +61,7 @@ test('a waiting or ready checklist never outranks failed checks, a CI approval o
  const base={state:'OPEN',headRefOid:'h',statusCheckRollup:[{name:'tests',status:'COMPLETED',conclusion:'FAILURE'}]};
  const at=pr=>({...pr,readiness:{state:'review-running',detail:'Waiting on Runs on ready for review.',head:'h',key:agentStateKey(pr),at:'2026-10-03T00:00:00Z'}});
  const failing=at(base);
- assert.equal(nextAction(failing).label,'Investigate CI failures');assert.equal(currentPRStatus(failing).label,'Checks failing');
+ assert.equal(nextAction(failing).label,'Investigate CI failures');assert.equal(currentPRStatus(failing).label,'Queued');
  const approved={state:'OPEN',headRefOid:'h',reviewDecision:'APPROVED'};
  const handoff={...approved,readiness:{state:'handoff',detail:'Every applicable gate passed on this head. Human review is next.',head:'h',key:agentStateKey(approved),at:'2026-10-03T00:00:00Z'}};
  assert.equal(nextAction(handoff).label,'Approved, awaits merge');
@@ -77,13 +77,13 @@ test('a waiting or ready checklist never outranks failed checks, a CI approval o
  const running={...quiet,readiness:{state:'review-running',detail:'Waiting on Runs on ready for review.',head:'h',key:agentStateKey(quiet),at:'2026-10-03T00:00:00Z'}};
  assert.equal(currentPRStatus(running).label,'Checks running');assert.equal(nextAction(running).label,'Wait for post-promotion checks');
  const waiting={...quiet,agentNext:{next:'wait-maintainer',owner:'maintainer',reason:'Only a maintainer can merge.',head:'h',key:agentStateKey(quiet),runId:'r'}};
- assert.equal(currentPRStatus(waiting).label,'Awaiting maintainer');
+ assert.equal(currentPRStatus(waiting).label,'Queued');
 });
 test('a verdict judged while CI ran survives CI finishing green, not a new failure',()=>{
  const pr={state:'OPEN',headRefOid:'h',reviewDecision:'CHANGES_REQUESTED',statusCheckRollup:[{name:'lint',status:'COMPLETED',conclusion:'SUCCESS'},{name:'test-unit',status:'IN_PROGRESS'}]};
  pr.agentNext={next:'wait-review',owner:'reviewer',reason:'Answers rng1995 review; unit CI running.',head:'h',key:agentStateKey(pr),runId:'r'};
  pr.statusCheckRollup=[pr.statusCheckRollup[0],{name:'test-unit',status:'COMPLETED',conclusion:'SUCCESS'}];
- assert.equal(nextAction(pr).label,'Await required review');assert.equal(currentPRStatus(pr).label,'Awaiting re-review');
+ assert.equal(nextAction(pr).label,'Await required review');assert.equal(currentPRStatus(pr).label,'Queued');
  pr.statusCheckRollup=[pr.statusCheckRollup[0],{name:'test-unit',status:'COMPLETED',conclusion:'FAILURE'}];
  assert.equal(nextAction(pr).label,'Investigate CI failures');
 });

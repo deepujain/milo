@@ -22,9 +22,11 @@ test('all-project repair focus admits quiet projects while preserving new-work, 
  const now=Date.now();s.quotaBudget={codex:{observation:{at:new Date(now).toISOString(),remainingPercent:0}}};
  assert.ok(quotaBlock(s,[later],'codex',now),'all-project focus does not override exhausted provider quota');
 });
-test('deferred repairs require every primary PR to be current and review ready',()=>{
+test('deferred repairs require a verified target outcome for every primary PR',()=>{
  assert.equal(campaignReady(ready()),true);
- const changes=[{isDraft:true},{state:'UNKNOWN'},{mergeable:'UNKNOWN'},{mergeable:'CONFLICTING'},{headRefOid:'new-head'},{error:'read failed'},{checksIncomplete:true},{statusCheckRollup:[{name:'Tests',status:'IN_PROGRESS'}]},{statusCheckRollup:[{name:'Tests',status:'COMPLETED',conclusion:'FAILURE'}]},{evidence:{head:'head',workflows:[{name:'Tests',status:'completed',conclusion:'action_required'}]}},{readiness:null}];
+ const waiting=state();waiting.prs[0].evidence={head:'head',workflows:[{name:'Tests',status:'completed',conclusion:'action_required'}]};
+ assert.equal(repairCampaignHold(waiting,later),null,'verified maintainer approval waits release independent repairs');
+ const changes=[{isDraft:true},{state:'UNKNOWN'},{mergeable:'UNKNOWN'},{mergeable:'CONFLICTING'},{headRefOid:'new-head'},{error:'read failed'},{checksIncomplete:true},{statusCheckRollup:[{name:'Tests',status:'IN_PROGRESS'}]},{statusCheckRollup:[{name:'Tests',status:'COMPLETED',conclusion:'FAILURE'}]},{readiness:null}];
  for(const change of changes){
   const s=state();Object.assign(s.prs[0],change);
   assert.equal(campaignReady(s.prs[0]),false,JSON.stringify(change));
