@@ -5,12 +5,15 @@ export function providerFailure(text){
  if(/not (?:logged|signed) in|authentication (?:failed|required)|invalid api key|unauthenticated/i.test(s))return 'authentication';
  return null;
 }
-export function agentHealth(runs=[],agent='codex',now=Date.now()){
+// verifiedAt is the last time this agent's sign-in was checked and connected; it supersedes older sign-in failures.
+export function agentHealth(runs=[],agent='codex',now=Date.now(),{verifiedAt=null}={}){
+ const signedIn=Date.parse(verifiedAt||'');
  const month=new Date(now);month.setDate(1);month.setHours(0,0,0,0);
  const ordered=runs.filter(r=>r.agent===agent&&r.finishedAt).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)));
  for(const r of ordered){
   const text=String(r.error||r.diagnostics||''),kind=providerFailure(text);
   if(kind==='quota'&&Date.parse(r.finishedAt)<month.getTime())continue;
+  if(kind==='authentication'&&signedIn>Date.parse(r.finishedAt))return null;
   if(kind)return {agent,kind,runId:r.id,at:r.finishedAt,message:kind==='quota'?`${agent==='cursor'?'Cursor':'Codex'} usage limit reached. Agents using this account cannot continue. Switch agent in Settings or restore its allowance.`:`${agent==='cursor'?'Cursor':'Codex'} sign-in needs attention. Reconnect in Settings.`};
   if(r.status==='completed'&&!r.error)return null;
  }

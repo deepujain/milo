@@ -790,7 +790,7 @@ function quotaBanner(){
  return `<div class="callout topaz" role="status">${icon('shield')}<div><strong>Quota protection: priority projects only</strong><p>${esc(h.reason)} Other projects have no new work or repairs until ${esc(new Date(h.until).toLocaleDateString())}.</p><button class="button small" data-do="nav" data-page="settings">Manage priorities</button></div></div>`;
 }
 function agentFailureBanner(){
- const h=agentHealth(state.runs,selectedAgent());
+ const agent=selectedAgent(),c=connections[agent],h=agentHealth(state.runs,agent,Date.now(),{verifiedAt:c?.connected&&c.verified!==false&&c.verifiedAt});
  if(!h)return '';
  return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}</p><button type="button" class="button small" data-do="nav" data-page="settings">Open Settings</button></div></div>`;
 }

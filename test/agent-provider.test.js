@@ -33,6 +33,11 @@ test('quota is an account failure, distinct from project budgets and transient c
  assert.equal(agentHealth([failed,{agent:'cursor',status:'completed',finishedAt:'2026-11-22T15:41:00Z'}],'cursor',now),null,'a successful later turn proves recovery');
  assert.equal(agentHealth([failed,{agent:'cursor',status:'completed',finishedAt:'2026-11-22T15:39:00Z'}],'cursor',now).kind,'quota','an earlier success does not clear the failure');
  assert.equal(agentHealth([failed],'cursor',Date.parse('2026-12-01T12:00:00Z')),null,'last month’s exhausted quota does not block the reset month');
+ const signedOut={id:'s',agent:'cursor',status:'failed',finishedAt:'2026-12-01T18:29:00Z',error:"Error: Authentication required. Please run 'agent login' first"},then=Date.parse('2026-12-01T19:00:00Z');
+ assert.equal(agentHealth([signedOut],'cursor',then).kind,'authentication');
+ assert.equal(agentHealth([signedOut],'cursor',then,{verifiedAt:'2026-12-01T18:59:45Z'}),null,'a sign-in verified after the failure clears it');
+ assert.equal(agentHealth([signedOut],'cursor',then,{verifiedAt:'2026-12-01T18:20:00Z'}).kind,'authentication','a sign-in verified before the failure does not');
+ assert.equal(agentHealth([{...failed,finishedAt:'2026-12-01T18:29:00Z'}],'cursor',then,{verifiedAt:'2026-12-01T18:59:45Z'}).kind,'quota','a verified sign-in does not restore an exhausted allowance');
 });
 const reply=(script,agent='cursor')=>readAgentReply({binary:process.execPath,args:['-e',script],cwd:process.cwd(),env:process.env,agent,timeout:3000});
 test('read-only agent preserves the real quota failure from stderr and nonzero exit',async()=>{

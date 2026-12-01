@@ -105,7 +105,7 @@ import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { githubCommentProblem,githubMessageGuidance,manualGitHubMessages,policyLabels } from './lib/policy.js';
 import {commitMessageProblems} from './public/commit-message.js';
 import { projectSkillPath } from './lib/issue-skills.js';
@@ -723,7 +723,17 @@ async function connections() {
   try { const user=await connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))); github = { connected: true, verifiedAt: new Date().toISOString(), login: user.login, name: user.name||'' }; } catch { github.message = 'Run gh auth login in your terminal.'; }
   const [codexState, cursor] = await Promise.all([codexConnection(exec), cursorConnection(exec)]);
   codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS, models: CODEX_MODELS, recommended: CODEX_RECOMMENDED };
+  for (const [agent, c] of [['codex', codex], ['cursor', cursor]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.verifiedAt;
   return { github, codex, cursor };
+}
+const signIns={};let signInCheckAt=0;
+const providerHealth=agent=>agentHealth(store.state.runs,agent,Date.now(),{verifiedAt:signIns[agent]});
+// A sign-in failure stays until a later turn succeeds or the sign-in is verified again; recheck it at most every five minutes.
+async function currentProviderHealth(agent){
+  const health=providerHealth(agent);
+  if(health?.kind!=='authentication'||Date.now()-signInCheckAt<300000)return health;
+  signInCheckAt=Date.now();await connections().catch(()=>{});
+  return providerHealth(agent);
 }
 // Codex does not report its model in the event stream; the run uses the top-level model of the user's Codex config.
 // --ignore-user-config drops the config's reasoning effort, so only write runs, which pass their own, name one.
@@ -1593,7 +1603,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    // The agent's sandbox has no git network, so Warp Speed fetches each PR's base into the checkouts of its repository.
    const fetched=[],wanted=!spec.readOnly&&!scratch?spec.prs.map(x=>store.state.prs.find(p=>p.url===x.url)).filter(p=>p?.baseRefName&&p.state==='OPEN'):[];
    for(const [i,d] of dirs.entries()){
-    try{const common=(await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim();gitDirs.push(common);if(!spec.readOnly)await ignoreScratch(common);}catch{}
+    try{const common=(await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:10000})).stdout.trim();if(isAbsolute(common)){gitDirs.push(common);if(!spec.readOnly)await ignoreScratch(common);}}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
     /* A worktree listed as its own writable root gets its git metadata made read-only by Codex, so one already inside a
        writable checkout is reachable through it, and one outside also gets its git dir listed as writable. */
@@ -2821,7 +2831,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
 }
 // The durable record is the common status contract and the watchdog's work queue.
 function reconcilePRExecutions(){
- const state=store.state,agent=selectedAgent(state.settings),health=agentHealth(state.runs,agent),holds=new Map();
+ const state=store.state,agent=selectedAgent(state.settings),health=providerHealth(agent),holds=new Map();
  return reconcileExecutions({state,live:new Set(processes.keys()),context:pr=>{
   const project=prProject(pr)||{repo:pr.repo};let hold=holds.get(project.id||project.repo);
   if(!holds.has(project.id||project.repo)){
@@ -4894,7 +4904,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
   m.on=true;delete m.offRepos;
   monitorBusy=true;monitorBusyAt=Date.now();m.checking=true;broadcast();
   try{
-    const health=agentHealth(store.state.runs,selectedAgent(store.state.settings));
+    const health=await currentProviderHealth(selectedAgent(store.state.settings));
     if(health&&!retry){m.error=health.message;return;}
     delete m.error;
     const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
