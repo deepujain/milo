@@ -5,7 +5,7 @@ import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
-import {createResumeRequests} from './lib/resume-request.js';
+import {createContinuationStarts,createResumeRequests} from './lib/resume-request.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
@@ -1343,7 +1343,8 @@ async function closedProject(repo){
  }
  return '';
 }
-async function startCommand(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,requireOpenPR=false}={}){
+const startCommand=createContinuationStarts(startCommandRun);
+async function startCommandRun(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,requireOpenPR=false}={}){
  const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId);
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
