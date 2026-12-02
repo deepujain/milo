@@ -143,7 +143,9 @@ label, or maintainer direction on the issue itself. Skip an issue whose fix
 lives in a component or flow the project's announced architecture direction
 replaces, unless the issue says the fix is still needed there. Every PR closes
 exactly one such issue; work with no linked issue has no acceptance signal and
-is not started without explicit maintainer direction.
+is not started without explicit maintainer direction. That includes a CI or
+tooling prerequisite another PR needs: report the need on that PR instead of
+publishing a separate one.
 
 ### 2.0 Recent merged contributor scan (before new work)
 

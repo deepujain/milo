@@ -105,6 +105,12 @@ vendor Warp Speed inside the target checkout.
   qualification. Separate simulated lifecycle proof from live inference.
 - Do not create features merely because the architecture talk listed them.
   Match current accepted scope and coordinate unresolved design decisions.
+- **Plan-fit gate.** NemoClaw closes a PR when its linked issue is closed as
+  not planned, however good the code is. Select only an open issue that is
+  still in plan on v1: not deferred by a maintainer comment, not superseded by
+  an accepted design change, and owned by a component v1 keeps. Every PR
+  closes exactly one such issue; work with no linked issue, including a CI or
+  tooling prerequisite, is not started without explicit maintainer direction.
 
 ## Shape the change before writing it
 
@@ -165,6 +171,13 @@ force-with-lease suggested by a generic recovery prompt. Preserve remote work
 and use permitted ancestry-preserving synchronization when necessary. Discover
 current signing requirements; do not assume main's examples apply or waive an
 actual gate. Merge, deploy and release authority remain separate.
+
+Before any repair step, re-read every issue the PR closes. When one is closed
+as not planned, or the PR closes no issue and has no explicit maintainer
+direction, stop: no commits, reruns, review requests or comments. Report the PR
+as `Issue not planned` (or `No linked issue`) with the issue URL as its Next
+Action Item; the user decides whether to close it. A reopened issue or new
+maintainer direction resumes repair.
 
 Own the agreed review/gate follow-up. Refresh head/base, branch rules, newest CI
 attempts, human/bot findings, draft state and applicable platform evidence.
