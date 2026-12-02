@@ -106,6 +106,7 @@ const harnessCache=new Map();
 import { creditRepos, acceptanceCredit } from './lib/acceptance.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
+import { gzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { githubCommentProblem,githubMessageGuidance,manualGitHubMessages,policyLabels } from './lib/policy.js';
@@ -2879,6 +2880,12 @@ function stateBody(){
   const etag=stateCache?.text===text?stateCache.etag:`"${createHash('sha1').update(text).digest('base64url')}"`;
   return stateCache={version:store.version,at:Date.now(),text,etag,rev:store.rev,storageWarning:store.storageWarning,diskPressure:diskAdmission.status};
 }
+// The full state runs to hundreds of megabytes; each version is compressed once, off the event loop, for every page that loads it.
+const gzipAsync=promisify(gzip);let stateGzip=null;
+function gzippedState(body){
+  if(stateGzip?.etag!==body.etag){const entry={etag:body.etag};entry.data=gzipAsync(body.text,{level:1}).catch(e=>{if(stateGzip===entry)stateGzip=null;throw e;});stateGzip=entry;}
+  return stateGzip.data;
+}
 // A page holding revision n of this server's state gets only the runs, PRs and keys that changed after it.
 function stateDelta(url){
   if(executionReady&&reconcilePRExecutions())store.save();
@@ -3005,7 +3012,11 @@ server.on('request',async(req,res)=>{
       }
       const head={ETag:body.etag,'Cache-Control':'no-cache','X-State-Rev':String(body.rev),'X-State-Epoch':store.epoch};
       if(req.headers['if-none-match']===body.etag){res.writeHead(304,head);return res.end();}
-      res.writeHead(200,{'Content-Type':'application/json',...head});return res.end(body.text);
+      if(/\bgzip\b/.test(req.headers['accept-encoding']||'')&&body.text.length>1<<20){
+        const data=await gzippedState(body);
+        res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip',Vary:'Accept-Encoding',...head});return res.end(data);
+      }
+      res.writeHead(200,{'Content-Type':'application/json',Vary:'Accept-Encoding',...head});return res.end(body.text);
     }
     if(url.pathname==='/api/projects/discover' && req.method==='POST') { await body(req); return json(res,200,await discover()); }
     const mapMatch=/^\/api\/projects\/([\w.-]+)\/codemap(?:\/(prs|churn))?$/.exec(url.pathname);
