@@ -3,8 +3,20 @@ import test from 'node:test';
 import {PR_WORKFLOW} from '../public/pr-status.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkCadence,nextAt,cadenceText,checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULES_MAX,HISTORY_MAX} from '../lib/schedules.js';
+import {checkCadence,nextAt,cadenceText,checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULES_MAX,HISTORY_MAX,liveTriage} from '../lib/schedules.js';
 import {commandSpec} from '../lib/commands.js';
+
+test('one triage runs per project; a branch line sharing the repository triages on its own',()=>{
+ const classic={id:'nvidia--nemoclaw',repo:'NVIDIA/NemoClaw'},v1={id:'nvidia--nemoclaw--v1',repo:'NVIDIA/NemoClaw',branchOf:'nvidia--nemoclaw'};
+ const runs=[{id:'t1',issueTask:'discover',readOnly:true,projectIds:[classic.id]},{id:'t0',issueTask:'discover',projectIds:[v1.id]}];
+ const live=new Set(['t1']);
+ assert.equal(liveTriage(runs,live,{issueTask:'discover',scope:[classic]})?.id,'t1','a schedule adopts the triage already screening the project');
+ assert.equal(liveTriage(runs,live,{issueTask:'discover',scope:[v1]}),null,'a finished triage and the other line do not hold it');
+ assert.equal(liveTriage(runs,live,{command:'repair',scope:[classic]}),null,'only triage is held');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const twin=liveTriage\(store\.state\.runs,processes,spec\);if\(twin\)throw busyError/,'read-only starts check for a live triage');
+ assert.match(server,/const t=liveTriage\(store\.state\.runs,processes,\{issueTask:'discover',scope:\[project\]\}\)\|\|await startCommand/,'the launch rule waits on the live triage instead of starting another');
+});
 
 const local=(y,mo,d,h=0,mi=0)=>new Date(y,mo-1,d,h,mi).getTime();
 const projects=[{id:'NVIDIA--NemoClaw',name:'NemoClaw',repo:'NVIDIA/NemoClaw',adapter:'/a'}];
@@ -80,7 +92,7 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.equal(b.history[0].waiting,true);assert.equal(Date.parse(b.nextAt),now+300000);
  assert.equal(c.history[0].error,'This project is untracked.');assert.ok(Date.parse(c.nextAt)>now+864e5-60000);
  assert.match(server,/setInterval\(\(\)=>\{void scheduleTick\(\)\.then\(reviewRulesTick\)\.catch/);
- assert.match(server,/else if\(processes.size>=maxAgents\(\)\)throw busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
+ assert.match(server,/else\{if\(processes.size>=maxAgents\(\)\)throw busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 
 test('the Schedules tab of a project lists each schedule with its next time, last runs and pause switch',()=>{

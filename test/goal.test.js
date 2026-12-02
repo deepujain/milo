@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,exhaustedRetry,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
 import {agentResumeCommand,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {dispatchRow} from '../public/readiness.js';
 
@@ -325,6 +325,17 @@ test('a review gate repair sweeps the whole change against the gate before its o
  const gates=[{name:'PR Review Advisor',conclusion:'failure',status:'completed',blockers:{count:2},updatedAt:new Date().toISOString()}];
  const d=goalDecision({entry:{outcome:'pushed',next:'wait-review'},pr:pr([run('unit','SUCCESS')]),round:2,gates});
  assert.match(d.message,/fix every instance of each finding's kind across the whole change/);
+});
+
+test('an inherited failure whose cause digest changes every attempt is rerun at most twice on one head',()=>{
+ // The audit's key is stable; the aggregate job that depends on it gets a new key on every attempt.
+ const failing=(n,head='abc1234def')=>({headRefOid:head,goalFailures:{head,items:[{id:'42',name:'reviewed-npm-audit',key:'audit'},{id:'42',name:'checks',key:`checks-${n}`}]}});
+ const target={id:'42',name:'reviewed-npm-audit'};
+ const tried=n=>({signature:'rerun failed jobs on abc1234: reviewed-npm-audit',head:'abc1234def',retryKeys:['audit',`checks-${n}`],by:'warpspeed'});
+ assert.equal(exhaustedRetry(failing(1),target,[]),false);
+ assert.equal(exhaustedRetry(failing(2),target,[tried(1)]),false,'a changed key earns one more attempt');
+ assert.equal(exhaustedRetry(failing(3),target,[tried(1),tried(2)]),true,'the third attempt on the head is not started');
+ assert.equal(exhaustedRetry(failing(3,'fff0000aaa'),target,[tried(1),tried(2)]),false,'a new head starts a new budget');
 });
 
 test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal without a rerun or an agent round',()=>{
