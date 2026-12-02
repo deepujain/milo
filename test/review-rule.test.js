@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText,launchTurns} from '../lib/review-rule.js';
+import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText,launchTurns,planSignal} from '../lib/review-rule.js';
 import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS,liveTriage} from '../lib/schedules.js';
 import {topUpSkip} from '../lib/top-up.js';
 import {commandSpec} from '../lib/commands.js';
@@ -100,6 +100,22 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  assert.deepEqual(m3.started.map(s=>[s.target,s.issueUrls[0]]),[[p.id,u(20)],[v1.id,u(30)],[p.id,u(21)]],'classic, v1, then classic again once v1 has nothing ready');
  assert.deepEqual(launchTurns({lastLine:p.id},[p,v1]).map(l=>l.id),[v1.id,p.id]);
  assert.deepEqual(launchTurns({},[p,v1]).map(l=>l.id),[p.id,v1.id]);
+});
+
+test('a plan-fit project launches only issues with a public in-plan signal',()=>{
+ const v1={issueLabel:'v1'};
+ assert.equal(planSignal({labels:[{name:'area: cli'},{name:'NV QA'}],projectItems:[{status:{name:'No Status'}}]}),'label','a QA label');
+ assert.equal(planSignal({labels:[{name:'v1'},{name:'area: ci'}]},v1),'label','the line label');
+ assert.equal(planSignal({milestone:{title:'GTC DC 2026'}}),'milestone');
+ assert.equal(planSignal({projectItems:[{status:{name:'In Progress'}}]}),'project status');
+ assert.equal(planSignal({comments:[{authorAssociation:'MEMBER'}]}),'maintainer comment');
+ assert.equal(planSignal({labels:[],projectItems:[],comments:[{authorAssociation:'NONE'}]}),'','a fresh report with no signal is not launched');
+ assert.equal(planSignal({labels:[{name:'v1'}]}),'','another line\'s label is no signal');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/project\?\.planFit&&!planSignal\(i,project\)\?'no public in-plan signal'/);
+ assert.match(server,/issueTaken\(project\.repo,[^\n]*,me,project\)/,'the launch rule reads the signal before starting');
+ const adapter=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
+ assert.match(adapter,/\*\*Plan-fit gate\.\*\*/,'NemoClaw declares the gate the loader reads');
 });
 
 test('the Schedules tab offers the rule with a reviewers field instead of a time',()=>{

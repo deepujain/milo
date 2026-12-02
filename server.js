@@ -64,7 +64,7 @@ import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nu
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
-import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns} from './lib/review-rule.js';
+import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -4401,16 +4401,16 @@ function reviewNote(rule,entry){
 }
 // Start the next issue for the rule: the latest fresh triage's next ready issue, or a triage first when there is none.
 // Why an issue is no longer free on GitHub: closed, a PR is open for it, or someone else is assigned; '' when free.
-async function issueTaken(repo,n,me){
- const i=JSON.parse(await gh(['issue','view',String(n),'-R',repo,'--json','state,assignees,closedByPullRequestsReferences']));
+async function issueTaken(repo,n,me,project=null){
+ const i=JSON.parse(await gh(['issue','view',String(n),'-R',repo,'--json',`state,assignees,closedByPullRequestsReferences${project?.planFit?',milestone,labels,projectItems,comments':''}`]));
  const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===repo.toLowerCase()),others=(i.assignees||[]).map(a=>a.login).filter(a=>a&&a.toLowerCase()!==me);
- return i.state!=='OPEN'?'closed':pr?`PR #${pr.number} is open for it`:others.length?`assigned to ${others.join(', ')}`:'';
+ return i.state!=='OPEN'?'closed':pr?`PR #${pr.number} is open for it`:others.length?`assigned to ${others.join(', ')}`:project?.planFit&&!planSignal(i,project)?'no public in-plan signal':'';
 }
 const NEXT_CHECKS=10;
 async function nextIssue(project){
  const me=String(await githubIdentity().catch(()=>'')).toLowerCase();
  for(const i of launchCandidates(project.id,{runs:store.state.runs,prs:store.state.prs,dropped:store.state.droppedIssues||{}}).slice(0,NEXT_CHECKS))
-  if(!await issueTaken(project.repo,i.number||Number(String(i.url).split('/').pop()),me).catch(()=>'unreadable'))return i.url;
+  if(!await issueTaken(project.repo,i.number||Number(String(i.url).split('/').pop()),me,project).catch(()=>'unreadable'))return i.url;
  return '';
 }
 // A project's branch lines share its rule and take turns with it, starting after the line launched last.
