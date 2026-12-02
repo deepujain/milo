@@ -1294,7 +1294,8 @@ function queueFinishedCleanup(){
  clearTimeout(finishedTimer);finishedTimer=setTimeout(()=>{finishedTimer=null;void finishedCleanup().catch(e=>console.error('Finished cleanup:',e.message));},1500);finishedTimer.unref();
 }
 async function finishedCleanup(){
- if(shuttingDown||finishedCleaning)return;
+ // Cleanup counts as storage work that a reload waits for; starting a scan every minute would hold the reload forever.
+ if(shuttingDown||finishedCleaning||devReload.pending())return;
  const s=store.state.settings,done=store.state.prs.filter(p=>p.state==='MERGED'||p.state==='CLOSED');
  if(finishedSeen&&!finishedHeld&&done.every(p=>finishedSeen.has(finishedKey(p))))return;
  finishedCleaning=true;finishedHeld=true;
