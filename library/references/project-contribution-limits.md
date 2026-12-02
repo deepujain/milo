@@ -8,7 +8,7 @@ repository-specific live cap overrides this registry when lower.
 | Project | Repository | Warp Speed target/cap | Live upstream per-author cap | Evidence |
 | --- | --- | ---: | --- | --- |
 | nvidiagpubeat | eBay/nvidiagpubeat | 5; repair only | Unknown | Repair only, set by the user 2026-12-02. Existing PRs #38 through #42 only, authorized 2026-11-30 after the first repair group. README legacy Beats/Glide setup and Makefile inspected; refresh upstream policy before repair. |
-| Open Math Agents | lefttosolve2/open-math-agents | untracked | Unknown | Dashboard visible. Contributions paused by the user 2026-12-02. Existing proof PRs #133784, #134515 and #135461 only, authorized 2026-11-30 after the first repair group. CONTRIBUTING.md requires the official check-proof result and independent reviews; no self-review. |
+| Open Math Agents | lefttosolve2/open-math-agents | 5 | Unknown | Contributions resumed by the user 2026-12-02. Triage uses the proof desk and prioritizes medium, known results outside the recent Erdős-heavy contribution set. CONTRIBUTING.md requires the official check-proof result and independent reviews; no self-review. |
 | AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from Warp Speed by user decision 2026-09-30 |
 | AIQ | NVIDIA-AI-Blueprints/aiq | untracked | Unknown | Dashboard visible. Contributions paused by the user 2026-12-02. `CONTRIBUTING.md` has no numeric cap. |
 | Airflow | apache/airflow | untracked | Unknown | Dashboard visible. Contributions paused by the user 2026-12-02. `AGENTS.md` has no numeric cap |

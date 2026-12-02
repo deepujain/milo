@@ -1,6 +1,6 @@
 ---
 name: open-math-agents
-description: Maintain the three selected Left to Solve proof PRs using its official proof checker.
+description: Select and deliver Left to Solve proof contributions using its official proof desk and checker.
 ---
 
 # Open Math Agents
@@ -8,9 +8,32 @@ description: Maintain the three selected Left to Solve proof PRs using its offic
 Canonical repository: https://github.com/lefttosolve2/open-math-agents
 Target branch: `main`
 
-This project is repair only. The user authorized existing proof PRs #133784,
-#134515 and #135461 on 2026-11-30, after the first repair group reaches RFR.
-Do not submit new problems or proofs, open replacement PRs, or merge.
+The contributor account is active with a target of five open contributions.
+The user resumed new contributions on 2026-12-02. Do not merge.
+
+## Issue selection
+
+- **Use the proof desk, not GitHub issues.** Open repository issues are review,
+  audit and infrastructure reports, not the proof backlog. Read the public
+  catalogue for triage, then use `tools/oma.sh next` only when starting the
+  selected proof so its lease reflects real work.
+- **Target medium work.** Prefer `--kind known --level solid`: difficulty 20
+  through 54, a mathematically known result that still needs a Lean proof. This
+  is substantial proof engineering without presenting an unreviewed solution
+  to an open problem as a routine contribution.
+- **Broaden the mathematics.** Exclude the `Erdős Problems` source while the
+  recent contribution set is Erdős-heavy. Prefer a different source and field,
+  with a self-contained target and reusable Mathlib lemmas.
+- **Require a credible RFR path.** Reject targets with an existing or pending
+  exact-file proof, a flagged statement, unresolved prerequisite, active lease
+  collision, missing local setup, or no focused way to validate the exact
+  statement. Read the agent brief and prior dead ends before committing.
+- **Rank for medium depth, not shortest completion.** Prefer a proof expected
+  to need several meaningful lemmas but remain bounded to one proof file and
+  the standard checker. Do not substitute a warm-up, a shorter-proof cleanup,
+  a statement translation, or a legendary/open research problem.
+
+## Contribution procedure
 
 Read current CONTRIBUTING.md, VERIFY.md, repository instructions and the exact
 proof's source statement before acting. CONTRIBUTING.md explicitly accepts
@@ -20,8 +43,8 @@ readiness. Use VERIFY.md for the current reproduction commands and pinned Lean
 and checker environment. Do not invent an unsupported Lake command or weaken
 an assertion to manufacture acceptance.
 
-Keep each repair within that PR's original formal statement. Preserve proof
-attribution. An accepted proof's faithfulness and novelty need two independent
+Keep each proof within its exact formal statement. Preserve proof attribution.
+An accepted proof's faithfulness and novelty need two independent
 reviews under the current project procedure, and the contributor cannot review
 their own proof. Never self-confirm a result, record an unverified novelty claim,
 or treat a vote or maintainer sign-off as agent-owned authority.

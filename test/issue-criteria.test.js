@@ -1,9 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { issueCriteria } from '../lib/projects.js';
 
 test('issue criteria come from the project skill selection section', () => {
   const text = `# X\n\n## 2. Pick an issue\n\n- **Treat scope labels as hard gates.** Do not branch.\n- Prefer \`gh\` for discovery. Run auth first.\n- Search for overlap:\n  - gh search prs\n- Trigger phrase: **"sweep"**.\n\n\`\`\`bash\ngh issue list\n\`\`\`\n\n### 2.1 Deep batch\n\n- **Not this one.**\n`;
   assert.deepEqual(issueCriteria(text), { section: '2. Pick an issue', items: ['Treat scope labels as hard gates', 'Prefer gh for discovery', 'Search for overlap'] });
   assert.equal(issueCriteria('# X\n\n## Validation\n\n- Run tests.\n'), null);
+});
+
+test('Open Math Agents triage selects medium proof-desk work beyond Erdős', () => {
+  const text = readFileSync(new URL('../library/projects/open-math-agents/SKILL.md', import.meta.url), 'utf8');
+  assert.deepEqual(issueCriteria(text), {
+    section: 'Issue selection',
+    items: [
+      'Use the proof desk, not GitHub issues',
+      'Target medium work',
+      'Broaden the mathematics',
+      'Require a credible RFR path',
+      'Rank for medium depth, not shortest completion',
+    ],
+  });
+  assert.match(text, /--kind known --level solid/);
+  assert.match(text, /Exclude the `Erdős Problems` source/);
 });
