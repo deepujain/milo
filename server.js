@@ -1,5 +1,5 @@
 import {updateRepairCampaign} from './public/pr-status.js';
-import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove,externalWritersFull} from './lib/project-storage.js';
+import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,externalStorageCandidates,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
@@ -897,7 +897,7 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
 // How many agents run at once, from Settings; AGENT_LIMITS bounds what Settings accepts.
-const AGENT_LIMITS={min:1,max:25,default:10};
+const AGENT_LIMITS={min:1,max:50,default:10};
 const maxAgents=()=>Number.isInteger(store.state.settings.maxAgents)?store.state.settings.maxAgents:AGENT_LIMITS.default;
 const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start this when one finishes.`;
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
@@ -1025,8 +1025,6 @@ async function tidyPlans(){
 function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
  if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
- const drive=externalWritersFull({repos,runs:store.state.runs,live:processes,storage:store.state.settings.projectStorage||{}});
- if(drive)throw busyError(drive);
  const want=new Set(repos.map(r=>r.toLowerCase()));
  if([...want].some(r=>cleaningProjects.has(r)))throw busyError('Project storage is being cleaned. Try again when it finishes.');
  const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls,issueTask));
