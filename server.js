@@ -831,11 +831,6 @@ async function storageAssert(spec,continuing=false){
   const repo=String(p.repo||'').toLowerCase(),move=store.state.storageMoves?.[repo];
   if(cleaningProjects.has(repo)||move&&!['completed','cancelled'].includes(move.phase))throw Object.assign(busyError('Project storage is moving or recovering. Work resumes when the move is verified.'),{storageHold:true});
   if(store.state.settings.projectStorage?.[repo]?.location==='external')await assertExternal(store.state.settings.externalStorage);
-  else if(!continuing&&storageMovePending(p)){
-   await assertExternal(store.state.settings.externalStorage);
-   void autoStorageTick();
-   throw Object.assign(busyError('Project storage is queued for the external drive. Work resumes after verification.'),{storageHold:true});
-  }
  }
 }
 function priorityAssert(spec){const hold=priorityWorkBlock(store.state.settings,spec,store.state);if(hold)throw Object.assign(busyError(hold.message),{priorityHold:hold});}
@@ -984,8 +979,9 @@ async function autoStorageTick(){
 }
 setInterval(()=>void autoStorageTick(),60000).unref();
 setTimeout(()=>void autoStorageTick(),15000).unref();
+// A pending reload waits for storage to finish, so finishing a started move must not wait for the reload.
 function recoverStorageTick(){
- if(storageMoving>=STORAGE_MOVE_LIMIT||shuttingDown||devReload.pending())return;
+ if(storageMoving>=STORAGE_MOVE_LIMIT||shuttingDown)return;
  for(const move of Object.values(store.state.storageMoves||{})){
   if(storageMoving>=STORAGE_MOVE_LIMIT)break;
   if(['completed','cancelled'].includes(move.phase)||cleaningProjects.has(move.repo)||idleProjectBusy(move.repo,move.home)||move.failedAt&&Date.now()-Date.parse(move.failedAt)<60000)continue;
@@ -2637,16 +2633,6 @@ async function lastTouched(run,pr,gates){
  try{run.goal.touched={from,to,files:touchedLines(JSON.parse(await gh(['api',`repos/${pr.repo}/compare/${from}...${to}`,'--jq','[.files[]?|{filename,patch}]'])))};return run.goal.touched.files;}
  catch{return null;}
 }
-// Called only between completed Goal turns, before any local publication work.
-// Hosted polling must not keep a project on the Mac indefinitely.
-function yieldGoalForStorage(run,spec){
- if(run.agentExecuting||!spec.scope?.some(storageMovePending))return false;
- run.resumeGoal=true;run.status='interrupted';run.goal.state='waiting';
- run.resumeNote='Project storage moved to the external drive. Repair continues from its saved work.';
- run.phase='Waiting for external storage';
- addProgress(run,'checks','Repair saved its place for the external storage move. It resumes automatically after verification.');
- store.save();broadcast();return true;
-}
 async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
@@ -2658,14 +2644,13 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const cap=run.goal.max||GOAL_MAX_ROUNDS;
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
- const nap=async ms=>{for(let t=0;t<ms&&!stopped()&&!pendingNotes(run).length&&!spec.scope.some(storageMovePending);t+=5000)await new Promise(r=>setTimeout(r,5000));};
+ const nap=async ms=>{for(let t=0;t<ms&&!stopped()&&!pendingNotes(run).length;t+=5000)await new Promise(r=>setTimeout(r,5000));};
  // A Goal that reached a spending limit stops between rounds, or right after the turn that reached it.
  const spent=async()=>{const over=run.spendStop||await spendingLimit(run,'',{ahead:true});if(!over)return false;
   run.goal.state='done';run.goal.end={kind:'spend',reason:over.text,head:pr.headRefOid};delete run.error;finalizeGoalReport(run,pr);
   addProgress(run,'result',`Stopped at the spending limit. ${over.text}`);store.save();broadcast();return true;};
  for(;;){
   if(stopped())return;
-  if(yieldGoalForStorage(run,spec))return;
   quotaAssertRun(run);
   // Live status replaces a PR's object in the store, so the Goal reads and writes the current one: evidence it reads
   // while waiting, such as the dispatched E2E and its jobs, then reaches the page.

@@ -37,6 +37,13 @@ test('repeated reload polls during storage work leave Shepherd and Repair admiss
  now+=30001;assert.equal(hold.pending(),false);assert.equal(hold.draining(),false,'an abandoned supervisor cannot leave scheduling paused');
 });
 
+test('a pending reload blocks new storage moves but not finishing a started one',()=>{
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const recover=/function recoverStorageTick\(\)\{\n([^\n]+)/.exec(source)[1],start=/async function autoStorageTick\(\)\{\n([^\n]+)/.exec(source)[1];
+ assert.doesNotMatch(recover,/devReload\.pending\(\)/,'the reload waits for storage, so recovery waiting for the reload never finishes');
+ assert.match(start,/devReload\.pending\(\)/);
+});
+
 test('an unsaved storage warning releases the agent drain while keeping reload pending',()=>{
  const hold=createReloadHold();hold.request({busy:false});assert.equal(hold.draining(),true);
  hold.request({busy:true,storageWarning:{code:'ENOSPC'}});
