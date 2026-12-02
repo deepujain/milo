@@ -87,6 +87,10 @@ test('a PR that was ready for review stalls again when something on it changes',
   assert.match(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T12:00:00Z'}]}),runs:[goal(end)]}).reason,/cv reviewed after its last Goal/);
   assert.equal(classify({pr:pr({reviews:[{author:{login:'cv'},state:'CHANGES_REQUESTED',submittedAt:'2026-11-14T09:00:00Z'}]}),runs:[goal(end)]}).state,'waiting','a change request the Goal already saw');
   assert.match(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[goal(end)]}).reason,/head moved to bbbbbbb/);
+  const gone=classify({pr:pr({statusCheckRollup:[]}),runs:[goal(end)]});
+  assert.deepEqual([gone.state,gone.owner],['waiting','maintainer'],'checks that vanished from the head are not ready for review');
+  assert.match(gone.reason,/No tests have run on aaaaaaa/);
+  assert.equal(classify({pr:pr({statusCheckRollup:[ok('DCO')]}),runs:[goal(end)]}).owner,'maintainer','a bookkeeping check alone is not tested');
 });
 
 test('working, held and landed PRs are left alone', ()=>{
