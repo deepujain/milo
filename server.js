@@ -1,5 +1,5 @@
 import {updateRepairCampaign} from './public/pr-status.js';
-import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
+import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove,externalWritersFull} from './lib/project-storage.js';
 import {orderProjects,projectPriority,externalStorageCandidates,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
@@ -1027,6 +1027,8 @@ async function tidyPlans(){
 function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
  if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
+ const drive=externalWritersFull({repos,runs:store.state.runs,live:processes,storage:store.state.settings.projectStorage||{}});
+ if(drive)throw busyError(drive);
  const want=new Set(repos.map(r=>r.toLowerCase()));
  if([...want].some(r=>cleaningProjects.has(r)))throw busyError('Project storage is being cleaned. Try again when it finishes.');
  const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls,issueTask));

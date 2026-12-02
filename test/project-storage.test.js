@@ -6,8 +6,19 @@ import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import net from 'node:net';
-import {configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
+import {configureExternal,externalStatus,moveProjectStorage,recoverStorageMove,externalWritersFull} from '../lib/project-storage.js';
 const exec=promisify(execFile);
+
+test('the external drive admits a bounded number of writers; internal projects and read-only runs do not count',()=>{
+ const storage={'big/repo':{location:'external'},'other/ext':{location:'external'}};
+ const run=(id,repo,extra={})=>({id,scope:[repo],...extra});
+ const runs=[run('a','big/repo'),run('b','other/ext'),run('c','Big/Repo'),run('d','big/repo',{readOnly:true}),run('e','home/repo'),run('f','big/repo')];
+ const live=new Set(['a','b','c','d','e']);
+ assert.match(externalWritersFull({repos:['big/repo'],runs,live,storage}),/3 agents are already working on the external drive/);
+ assert.match(externalWritersFull({repos:['other/ext'],runs,live,storage}),/external drive/,'the drive is shared across external projects');
+ assert.equal(externalWritersFull({repos:['home/repo'],runs,live,storage}),'','internal projects are not held by the drive');
+ assert.equal(externalWritersFull({repos:['big/repo'],runs,live:new Set(['a','b','d','e','f-gone']),storage}),'','read-only, internal and finished runs leave room');
+});
 async function fixture(){
  const dir=await mkdtemp(join(tmpdir(),'ws-storage-')),home=join(dir,'internal','owner','repo'),checkout=join(home,'checkout'),destination=join(dir,'external','owner','repo');
  await mkdir(checkout,{recursive:true});
