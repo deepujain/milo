@@ -44,7 +44,10 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
   assert.equal(JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).runs[0].progress[0].slim,long.text.length);
   for(let i=0;i<50;i++){store.state.prs.push({id:String(i)});store.save();}
   assert.equal(JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).prs.length,0,'fifty saves wait for one write');
-  assert.equal(JSON.parse(store.serialized()).prs.length,50,'a reader gets the pending state, written first');
+  assert.equal(JSON.parse(store.serialized()).prs.length,50,'a reader gets the pending state');
+  assert.equal(JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).prs.length,0,'reading leaves the write to the save timer');
+  assert.equal(store.delta(0)!==null,true);
+  assert.equal(JSON.parse(readFileSync(join(dir,'state.json'),'utf8')).prs.length,0,'a delta read does not write either');
   store.state.runs.unshift({id:'new',status:'running',progress:[long]});store.save();
   store.settleProgress(store.state.runs[0]);
   assert.ok(existsSync(join(dir,'progress','new.json')));
@@ -74,7 +77,9 @@ test('a full disk leaves the last checkpoint intact while coalescing and retryin
  syncBuiltinESMExports();
  try{
   store.state.settings.workspace='/first';store.save();
-  t.mock.timers.tick(250);
+  t.mock.timers.tick(999);
+  assert.equal(attempts,0,'saves wait a second to coalesce');
+  t.mock.timers.tick(1);
   assert.equal(attempts,1);
   assert.match(store.storageWarning,/volume is full/);
   assert.equal(JSON.parse(readFileSync(file,'utf8')).settings.workspace,'');
@@ -153,5 +158,6 @@ test('a reader holding a revision gets only the runs, PRs and keys that changed,
   assert.equal(less.runs,next.runs,'an unrelated update keeps the run list reference');
   const at=store.rev;store.state.prs.length=0;store.save();
   assert.deepEqual(mergeState(less,JSON.parse(store.delta(at))).prs,[],'a removed PR leaves the page');
+  store.flush();
  }finally{rmSync(dir,{recursive:true,force:true});}
 });

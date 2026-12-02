@@ -76,4 +76,5 @@ test('delta state stays small when an archived run changes and body updates rema
  run.issueShortlist={issues:[{status:'ready'}]};store.save();store.serialized();
  run.issueShortlist.issues[0].status='blocked';store.save();
  assert.equal(JSON.parse(store.serialized()).runs[0].issueShortlist.issues[0].status,'blocked','cached body encoding must not hide nested metadata edits');
+ store.flush();
 });
