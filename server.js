@@ -88,7 +88,7 @@ import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
 import {decisionSkillPath,parseDecision,prHistory} from './lib/pr-decision.js';
 import {issuePool,withBlank,withSkipped,blankText,screenReadRecovery,SCREEN_MAX,READY_TARGET,invitedLabels,labelQueries,mergeIssues,QA_LABELS} from './lib/issue-pool.js';
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
-import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
+import { readinessFacts, readyWorkflows, workflowFiles, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
 import {createGhPace,ghWrite} from './lib/gh-pace.js';
 import {missedBySearch} from './lib/pr-discovery.js';
@@ -3998,7 +3998,7 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const defaultBranch=await branch;
   const view={...mergePR(latest,fresh),evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));
   const stacked=stackedParent(view).catch(()=>null);
-  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo)),suggest:suggestedFor});
+  const loadFacts=()=>readinessFacts(fresh,gh,{gateNames,defaultBranch,workflows:(g,repo,ref)=>workflowMemo(`${repo}:${ref}`,()=>readyWorkflows(g,repo,ref)),workflowCount:(g,repo,ref)=>workflowMemo(`files:${repo}:${ref}`,()=>workflowFiles(g,repo,ref)),reviewers:(g,repo)=>reviewerMemo(repo,()=>recentReviewers(g,repo)),suggest:suggestedFor});
   const facts=part?(part.moved||only.facts?await loadFacts():await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts)):cached?await factsMemo(`${pr.id}:${fresh.headRefOid}`,loadFacts):await loadFacts();
   const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(pr)});
   const key=agentStateKey(view);
@@ -4051,7 +4051,7 @@ async function peerReadiness(repo,number){
   if(tracked)return (await liveReadiness(tracked,true)).pr;
   return peerMemo(`${repo.toLowerCase()}#${number}`,async()=>{
     const fresh=await fetchPR({id:`peer-${repo}-${number}`,repo,number});
-    const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r)),suggest:suggestedFor})]);
+    const [evidence,facts]=await Promise.all([fetchEvidence(fresh,gh),readinessFacts(fresh,gh,{workflows:(g,r,ref)=>workflowMemo(`${r}:${ref}`,()=>readyWorkflows(g,r,ref)),workflowCount:(g,r,ref)=>workflowMemo(`files:${r}:${ref}`,()=>workflowFiles(g,r,ref)),reviewers:(g,r)=>reviewerMemo(r,()=>recentReviewers(g,r)),suggest:suggestedFor})]);
     const view={...fresh,evidence};view.statusCheckRollup=tagE2E(view.statusCheckRollup,prProject(view));const r=readiness(view,{...facts,dispatchElsewhere:dispatchElsewhere(view)});
     const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
     return {...view,readiness:{...r.summary,head:r.head,rows,hooks:facts.hooks??null,at:new Date().toISOString()}};

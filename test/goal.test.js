@@ -903,6 +903,23 @@ test('a PR no tests ran on is never ready for review', async ()=>{
   assert.match(untested({headRefOid:'5644412b',labels:[{name:'needs-ok-to-test'}],statusCheckRollup:[ok('EasyCLA')]}).reason,/No tests have run on 5644412: Prow runs them only after/);
   assert.match(untested({headRefOid:'5644412b',labels:[],statusCheckRollup:[ok('EasyCLA'),{__typename:'StatusContext',context:'tide',state:'PENDING'}]}).reason,/only EasyCLA, tide reported/);
   assert.equal(untested({headRefOid:'a87dcb40',labels:[{name:'ok-to-test'}],statusCheckRollup:[ok('EasyCLA'),ok('pull-kubernetes-unit')]}),null);
+  const head='d0e335b05b89bf87ab4a7db0ec4c8a3e98e9ad19',bare={headRefOid:head,labels:[],statusCheckRollup:[],readinessFacts:{workflowFiles:0,required:[]}};
+  assert.match(untested(bare).reason,/No tests have run on d0e335b: the repository has no CI, and no before and after test has been posted/);
+  assert.equal(untested({...bare,testingPosted:{head}}),null,'without CI, the before and after test posted on this head is the test run');
+  assert.ok(untested({...bare,testingPosted:{head:'a'.repeat(40)}}),'a test posted for an earlier head does not count');
+  assert.match(untested({...bare,testingPosted:{head},readinessFacts:{workflowFiles:2,required:[]}}).reason,/so it is not ready for review/,'a repository with workflows waits for them');
+  assert.ok(untested({...bare,testingPosted:{head},readinessFacts:{workflowFiles:0,required:['ci/jenkins']}}),'required external checks still have to run');
+  assert.ok(untested({...bare,testingPosted:{head},readinessFacts:{workflowFiles:null,required:[]}}),'an unknown workflow count proves nothing');
+});
+
+test('a Goal that stopped on an untested head is taken up again once tests run on it', async ()=>{
+  const {classify}=await import('../lib/monitor.js');
+  const head='d0e335b05b89bf87ab4a7db0ec4c8a3e98e9ad19',at='2026-12-02T19:27:33.237Z';
+  const last={id:'g',action:'goal',status:'completed',finishedAt:at,prIds:['p'],goal:{end:{kind:'blocked',owner:'maintainer',head,reason:'No tests have run on d0e335b, so it is not ready for review.'}}};
+  const pr={id:'p',state:'OPEN',number:38,headRefOid:head,baseRefName:'master',mergeable:'MERGEABLE',labels:[],statusCheckRollup:[],reviews:[],comments:[],readinessFacts:{workflowFiles:0,required:[]}};
+  assert.equal(classify({pr,runs:[last],now:Date.parse(at)+60000}).state,'waiting');
+  const tested=classify({pr:{...pr,testingPosted:{head}},runs:[last],now:Date.parse(at)+60000});
+  assert.equal(tested.state,'stalled');assert.match(tested.reason,/Tests have now run on d0e335b/);
 });
 
 test('a hand-back waiting for review does not wait on checks of a head that conflicts with its base', ()=>{

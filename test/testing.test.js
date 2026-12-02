@@ -11,7 +11,11 @@ test('failed testing setup is retried after cooldown without retrying completed,
  const pr={id:'pr',headRefOid:head,autoTest:{head,runId:'failed'}};
  const run={id:'failed',intent:'testing',prIds:['pr'],head,status:'failed',error:'ENOSPC creating testing-next',startedAt:new Date(now-3600000).toISOString(),finishedAt:new Date(now-3500000).toISOString()};
  assert.equal(retryAutoTest(pr,[run],now),true,'a test that never reached its agent is not completed evidence');
- for(const status of ['completed','running','queued','stopped','interrupted'])assert.equal(retryAutoTest(pr,[{...run,status}],now),false,status);
+ for(const status of ['completed','running','queued','stopped'])assert.equal(retryAutoTest(pr,[{...run,status}],now),false,status);
+ const cut={...run,status:'interrupted',error:'Warp Speed restarted. Start a new run to continue.',finishedAt:new Date(now-60000).toISOString()};
+ assert.equal(retryAutoTest(pr,[cut],now),true,'a test a restart cut short starts again at once');
+ assert.equal(retryAutoTest(pr,[{...cut,resumeTest:true}],now),false,'a test paused for quota resumes itself');
+ assert.equal(retryAutoTest(pr,[run,{...cut,id:'cut1'},{...cut,id:'cut2'}],now),true,'restarts do not spend failure attempts');
  assert.equal(retryAutoTest(pr,[{...run,finishedAt:new Date(now-60000).toISOString()}],now),false,'a crash must not create a tight retry loop');
  assert.equal(retryAutoTest(pr,[{...run,prIds:['another']}],now),false,'another PR cannot authorize a retry');
  assert.equal(retryAutoTest({...pr,headRefOid:'b'.repeat(40)},[run],now),false,'a new head has its own eligibility');
