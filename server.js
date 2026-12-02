@@ -1,6 +1,6 @@
 import {updateRepairCampaign} from './public/pr-status.js';
 import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
-import {orderProjects,projectPriority,externalStorageCandidates,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
+import {orderProjects,projectPriority,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
@@ -937,7 +937,7 @@ async function storageCheckpoint(move){
 async function moveStorage(project,location){
  assertRunStartAllowed();
  const repo=project.repo.toLowerCase(),home=worktreeHome(worktreeBase(),repo),checkout=store.state.settings.workspaces?.[repo];
- if(storageMoving>=STORAGE_MOVE_LIMIT||cleaningProjects.has(repo)||idleProjectBusy(repo,home))throw busyError('This project is in use or both storage slots are busy. Its storage moves automatically when a slot is free.');
+ if(storageMoving>=STORAGE_MOVE_LIMIT||cleaningProjects.has(repo)||idleProjectBusy(repo,home))throw busyError('This project is in use or both storage slots are busy. Try the move again when it is idle.');
  if(location==='external'&&store.state.projects.some(p=>p.repo.toLowerCase()===repo&&quotaPriority(p,store.state.settings)))throw Error('Core projects stay on the internal disk.');
  if(!checkout)throw Error('This project has no local checkout to move.');
  if(root===checkout||root.startsWith(home+'/'))throw Error('Warp Speed cannot move its running source.');
@@ -967,27 +967,10 @@ async function moveStorage(project,location){
   cleanupScan=null;void diskRefresh();event('storage',`${project.name} moved to ${location==='external'?'external':'internal'} storage. Git and saved paths verified.`);
   void diskAdmission.refresh().then(()=>monitorTick()).catch(()=>{});
  }catch(e){const moves=store.state.storageMoves||={},move=moves[repo]||={repo,home,location,phase:'cancelled',startedAt:new Date().toISOString()};move.error=e.message;move.failedAt=new Date().toISOString();store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}
- finally{storageMoving--;cleaningProjects.delete(repo);broadcast();setTimeout(()=>{void autoStorageTick();void resumeGoals();},1000).unref();}})();
+ finally{storageMoving--;cleaningProjects.delete(repo);broadcast();setTimeout(()=>{void resumeGoals();},1000).unref();}})();
  void work;return {moving:true};
 }
-let autoStorageBusy=false;
-async function autoStorageTick(){
- if(autoStorageBusy||storageMoving>=STORAGE_MOVE_LIMIT||shuttingDown||devReload.pending())return;
- autoStorageBusy=true;
- try{
-  const candidates=externalStorageCandidates(store.state);if(!candidates.length)return;
-  const external=await externalStatus(store.state.settings.externalStorage);if(!external.connected||shuttingDown||devReload.pending())return;
-  for(const project of candidates){
-   const home=worktreeHome(worktreeBase(),project.repo),checkout=store.state.settings.workspaces?.[project.repo.toLowerCase()];
-   if(root===checkout||root.startsWith(home+'/')||cleaningProjects.has(project.repo.toLowerCase())||idleProjectBusy(project.repo,home)||!await stat(checkout).then(s=>s.isDirectory(),()=>false))continue;
-   if(shuttingDown||devReload.pending()||storageMoving>=STORAGE_MOVE_LIMIT)return;
-   await moveStorage(project,'external');
-  }
- }catch(e){event('storage',`Automatic external storage waits: ${e.message}`);}
- finally{autoStorageBusy=false;}
-}
-setInterval(()=>void autoStorageTick(),60000).unref();
-setTimeout(()=>void autoStorageTick(),15000).unref();
+// Agents run from whichever disk holds a checkout, so Warp Speed never moves a project on its own; only a user-started move copies files.
 // A pending reload waits for storage to finish, so finishing a started move must not wait for the reload.
 function recoverStorageTick(){
  if(storageMoving>=STORAGE_MOVE_LIMIT||shuttingDown)return;
@@ -997,7 +980,7 @@ function recoverStorageTick(){
   storageMoving++;cleaningProjects.add(move.repo);
   void (async()=>{try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}
   catch(e){move.error=e.message;move.failedAt=new Date().toISOString();store.save();}
-  finally{storageMoving--;cleaningProjects.delete(move.repo);broadcast();setTimeout(()=>{void autoStorageTick();recoverStorageTick();void resumeGoals();},1000).unref();}})();
+  finally{storageMoving--;cleaningProjects.delete(move.repo);broadcast();setTimeout(()=>{recoverStorageTick();void resumeGoals();},1000).unref();}})();
  }
 }
 setInterval(recoverStorageTick,60000).unref();
@@ -1809,7 +1792,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(dataDir,tPr,store.state.projects)).catch(()=>false);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void autoStorageTick();void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(dataDir,tPr,store.state.projects)).catch(()=>false);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
@@ -3143,15 +3126,15 @@ server.on('request',async(req,res)=>{
        if(!await stat(dir).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${dir} does not exist. Create it first, or pick another.`);store.state.settings.worktreeRoot=dir;}
       if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
       if(data.cursorWriteBlocked===false){delete store.state.settings.cursorWriteBlocked;store.state.settings.cursorWriteCleared=new Date().toISOString();}
-      store.save();broadcast();if(data.projectActivityDays!==undefined||data.projectPriority!==undefined||data.quotaProtection!==undefined)void autoStorageTick();return json(res,200,store.state.settings);
+      store.save();broadcast();return json(res,200,store.state.settings);
     }
     if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},moves:store.state.storageMoves||{},moving:Boolean(storageMoving)});
     if(url.pathname==='/api/storage/external'&&req.method==='POST'){
       const data=await body(req);
-      if(data.autoCold!==undefined){if(typeof data.autoCold!=='boolean'||!store.state.settings.externalStorage)throw Error('Configure an external drive before choosing automatic storage.');store.state.settings.externalStorage.autoCold=data.autoCold;store.save();broadcast();if(data.autoCold)void autoStorageTick();return json(res,200,await externalStatus(store.state.settings.externalStorage));}
+      if(data.autoCold!==undefined){if(typeof data.autoCold!=='boolean'||!store.state.settings.externalStorage)throw Error('Configure an external drive before choosing automatic storage.');store.state.settings.externalStorage.autoCold=data.autoCold;store.save();broadcast();return json(res,200,await externalStatus(store.state.settings.externalStorage));}
       if(storageMoving)throw busyError('Wait for the storage move to finish.');
       if(Object.values(store.state.settings.projectStorage||{}).some(p=>p.location==='external'))throw Error('Move external projects back before changing their storage drive.');
-      store.state.settings.externalStorage={...await configureExternal(data.volume),autoCold:true};store.save();broadcast();void autoStorageTick();
+      store.state.settings.externalStorage={...await configureExternal(data.volume),autoCold:false};store.save();broadcast();
       return json(res,200,await externalStatus(store.state.settings.externalStorage));
     }
     if(url.pathname==='/api/storage/move'&&req.method==='POST'){
@@ -5234,7 +5217,7 @@ process.on('SIGTERM', shutdown);
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
 // Waiting Goals resume after a reload. Active turns must finish: interrupting a guarded push loses its write result.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !resumesAfterRestart(run, child); }).length; const storageBusy=Boolean(storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0); return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, reloading:devReload.pending(), batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !resumesAfterRestart(run, child); }).length; const storageBusy=Boolean(storageMoving); return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, reloading:devReload.pending(), batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

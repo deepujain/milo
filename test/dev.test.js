@@ -50,17 +50,18 @@ test('a reload waits only for runs a restart would lose, and lets resumable Goal
  assert.match(source,/const accepted=fromQueue\|\|Boolean\(batchId&&activeBatch\?\.id===batchId\)\|\|\(data\.command==='goal'\|\|data\.intent==='testing'&&!data\.brev&&!data\.gpu\)&&\(data\.prIds\|\|\[\]\)\.length===1;/);
 });
 
-test('a pending reload starts no new finished-PR cleanup, so the scan that counts as storage work cannot hold it forever',()=>{
+test('only a user-started file copy holds a reload; cleanup scans never do',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(/async function finishedCleanup\(\)\{[\s\S]*?\n if\([^\n]+/.exec(source)[0],/if\(shuttingDown\|\|finishedCleaning\|\|devReload\.pending\(\)\)return;/);
- assert.match(source,/const storageBusy=Boolean\(storageMoving\|\|autoStorageBusy\|\|finishedCleaning\|\|cleaningProjects\.size>0\)/);
+ assert.match(source,/const storageBusy=Boolean\(storageMoving\);/);
 });
 
-test('a pending reload blocks new storage moves but not finishing a started one',()=>{
+test('Warp Speed never moves a project on its own, and finishing a started move does not wait for the reload',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const recover=/function recoverStorageTick\(\)\{\n([^\n]+)/.exec(source)[1],start=/async function autoStorageTick\(\)\{\n([^\n]+)/.exec(source)[1];
+ assert.doesNotMatch(source,/autoStorageTick/,'agents run from whichever disk holds the checkout');
+ assert.match(source,/externalStorage=\{\.\.\.await configureExternal\(data\.volume\),autoCold:false\}/);
+ const recover=/function recoverStorageTick\(\)\{\n([^\n]+)/.exec(source)[1];
  assert.doesNotMatch(recover,/devReload\.pending\(\)/,'the reload waits for storage, so recovery waiting for the reload never finishes');
- assert.match(start,/devReload\.pending\(\)/);
 });
 
 test('an unsaved storage warning releases the agent drain while keeping reload pending',()=>{

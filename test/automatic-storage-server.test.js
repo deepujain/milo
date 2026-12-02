@@ -10,7 +10,7 @@ import net from 'node:net';
 import {moveProjectStorage} from '../lib/project-storage.js';
 const exec=promisify(execFile),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-test('configured storage moves Active and Quiet projects, defers new work until moved, and supports new worktrees and pushes externally',async()=>{
+test('a configured drive never moves projects on its own, while an interrupted started move still finishes and external worktrees push',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'ws-auto-storage-')),data=join(dir,'data'),base=join(dir,'internal'),external=join(dir,'external'),bin=join(dir,'bin');
  await Promise.all([data,external,bin].map(p=>mkdir(p,{recursive:true})));
  const projects=[{id:'missing',repo:'fixture/missing',name:'Missing',historyFull:true},{id:'slow',repo:'fixture/slow',name:'Slow',historyFull:true},{id:'cold',repo:'fixture/cold',name:'Cold',historyFull:true},{id:'active',repo:'fixture/active',name:'Active',historyFull:true},{id:'home',repo:'fixture/home',name:'Home',historyFull:true}];
@@ -57,35 +57,7 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
  try{
   for(let i=0;i<200&&!output.includes('Warp Speed is ready');i++)await sleep(50);
   assert.match(output,/Warp Speed is ready/);
-  const deferred=await fetch(`http://127.0.0.1:${port}/api/commands`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:'repair',target:'active'})});
-  assert.equal(deferred.status,409);
-  assert.match((await deferred.json()).error,/storage.*(?:queued|moving)/i,'new repair work waits for the external move instead of growing internal storage');
-  let state;
-  for(let i=0;i<400;i++){
-   state=await fetch(`http://127.0.0.1:${port}/api/state`).then(r=>r.json());
-   if(state.storageMoves?.['fixture/cold']?.phase==='completed'&&state.monitor?.lastTickAt)break;
-   await sleep(100);
-  }
-  assert.equal(state.storageMoves?.['fixture/cold']?.phase,'completed',JSON.stringify({output,events:state.events,moves:state.storageMoves}));
-  assert.equal((await lstat(join(base,'fixture/cold'))).isSymbolicLink(),true);
-  assert.equal(await readFile(join(workspaces['fixture/cold'],'saved'),'utf8'),'keep me');
-  await assert.rejects(lstat(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target')),{code:'ENOENT'},'Cold moves do not copy tagged disposable build output');
-  assert.equal(await readFile(join(workspaces['fixture/cold'],'.ws-tmp/saved.patch'),'utf8'),'saved work');
-  assert.equal((await lstat(join(base,'fixture/home'))).isSymbolicLink(),false);
-  assert.equal(state.settings.projectStorage['fixture/cold'].location,'external');
-  assert.equal(state.settings.projectStorage['fixture/active'].location,'external','Active projects also move automatically');
-  assert.equal(state.runs.length,0,'no agent starts during a storage transition');
-  const activeHome=join(base,'fixture/active'),issue=join(activeHome,'issue-694'),fork=join(dir,'fork.git');
-  assert.equal((await lstat(activeHome)).isSymbolicLink(),true);
-  await exec('git',['-C',workspaces['fixture/active'],'worktree','add','-b','fix/external-storage',issue]);
-  await writeFile(join(issue,'new-fix'),'built on the external drive');
-  await exec('git',['-C',issue,'add','new-fix']);
-  await exec('git',['-C',issue,'-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-qm','External worktree contribution']);
-  await exec('git',['init','--bare','-q',fork]);
-  await exec('git',['-C',issue,'push',fork,'HEAD:refs/heads/fix/external-storage']);
-  assert.equal(await readFile(join(external,'fixture/active/issue-694/new-fix'),'utf8'),'built on the external drive');
-  assert.match((await exec('git',['--git-dir',fork,'show','refs/heads/fix/external-storage:new-fix'])).stdout,/built on the external drive/,'the PR branch can be pushed from the external worktree');
-  assert.equal(state.storageMoves['fixture/slow'].phase,'verifying','a slow checksum cannot prevent an independent Cold project from freeing space');
+  let state=await fetch(`http://127.0.0.1:${port}/api/state`).then(r=>r.json());
   assert.equal((await lstat(join(base,'fixture/slow'))).isSymbolicLink(),false,'slow original stays until verified');
   for(let i=0;i<100&&!await lstat(started).then(()=>true,()=>false);i++)await sleep(50);
   await lstat(started);
@@ -101,8 +73,20 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
   }
   assert.equal(state.storageMoves['fixture/slow'].phase,'completed');
   assert.equal((await lstat(join(base,'fixture/slow'))).isSymbolicLink(),true);
-  assert.equal(state.storageMoves['fixture/missing'],undefined,'a deleted checkout cannot starve the remaining move queue');
-  assert.ok(state.monitor?.lastTickAt,'freeing space wakes Shepherd without waiting ten minutes');
+  for(const repo of ['fixture/cold','fixture/active','fixture/home']){
+   assert.equal(state.storageMoves[repo],undefined,`${repo} was not moved`);
+   assert.equal((await lstat(join(base,repo))).isSymbolicLink(),false);
+  }
+  assert.equal(await readFile(join(workspaces['fixture/cold'],'.ws-tmp/saved.patch'),'utf8'),'saved work');
+  const slowHome=join(base,'fixture/slow'),issue=join(slowHome,'issue-694'),fork=join(dir,'fork.git');
+  await exec('git',['-C',workspaces['fixture/slow'],'worktree','add','-b','fix/external-storage',issue]);
+  await writeFile(join(issue,'new-fix'),'built on the external drive');
+  await exec('git',['-C',issue,'add','new-fix']);
+  await exec('git',['-C',issue,'-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-qm','External worktree contribution']);
+  await exec('git',['init','--bare','-q',fork]);
+  await exec('git',['-C',issue,'push',fork,'HEAD:refs/heads/fix/external-storage']);
+  assert.equal(await readFile(join(external,'fixture/slow/issue-694/new-fix'),'utf8'),'built on the external drive');
+  assert.match((await exec('git',['--git-dir',fork,'show','refs/heads/fix/external-storage:new-fix'])).stdout,/built on the external drive/,'the PR branch can be pushed from the external worktree');
  }finally{
   await writeFile(release,'continue');
   if(child.exitCode===null&&child.signalCode===null){const ended=once(child,'close');child.kill('SIGTERM');await ended;}
