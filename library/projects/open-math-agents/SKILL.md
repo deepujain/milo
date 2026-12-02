@@ -56,5 +56,13 @@ reviews under the current project procedure, and the contributor cannot review
 their own proof. Never self-confirm a result, record an unverified novelty claim,
 or treat a vote or maintainer sign-off as agent-owned authority.
 
+## Readiness categories
+
+Report project checks in this order:
+
+1. **Proof acceptance**: the official `check-proof` result for the exact PR head.
+2. **Independent review**: faithfulness and novelty review results, including
+   unresolved or externally owned findings.
+
 Use the [shared contribution protocol](../../references/contribution-quality.md)
 and [readiness output contract](../../references/sweep-output-contract.md).
