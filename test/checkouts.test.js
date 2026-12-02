@@ -6,6 +6,21 @@ import {join} from 'node:path';
 import {resolveCheckout,prCheckouts} from '../lib/checkouts.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+test('runs that start together for one repository share a single clone',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-clone-'));
+ try{
+  let clones=0;const made=new Set();
+  const exec=async(cmd,args)=>{
+   if(cmd==='gh'){clones++;await new Promise(r=>setTimeout(r,30));if(made.has(args[3]))throw new Error(`fatal: destination path '${args[3]}' already exists`);await mkdir(args[3],{recursive:true});made.add(await realpath(args[3]));return {stdout:''};}
+   if(args[2]==='remote'&&args[3]==='get-url'){if(made.has(args[1])&&args[4]==='origin')return {stdout:'https://github.com/eBay/nvidiagpubeat.git\n'};throw new Error('no remote');}
+   return {stdout:''};
+  };
+  const opts={repo:'eBay/nvidiagpubeat',dataDir:join(dir,'data'),worktrees:join(dir,'worktrees'),exec,adapter:join(dir,'none.md'),searchRoots:[]};
+  const [a,b,c]=await Promise.all([resolveCheckout(opts),resolveCheckout(opts),resolveCheckout(opts)]);
+  assert.equal(clones,1);assert.equal(a.directory,b.directory);assert.equal(b.directory,c.directory);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
 test('discovers existing linked worktrees by upstream without cloning or changing files',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'warpspeed-checkout-'));
  try{
