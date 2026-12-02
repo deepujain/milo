@@ -90,6 +90,7 @@ import {issuePool,withBlank,withSkipped,blankText,screenReadRecovery,SCREEN_MAX,
 import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
+import {createGhPace,ghWrite} from './lib/gh-pace.js';
 import { e2eCovered, e2eScenarios, testingCovered, readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature, reviewGate, recommendReviewers } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
@@ -328,7 +329,8 @@ function batchHolding({projectId,repo}={}){
 }
 const batchHeldMessage=b=>`This project is part of the running ${b.command} across projects. Its actions unlock when its turn finishes; other projects can run now.`;
 let refreshing = false;
-const rawGh = args => exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
+const ghPace=createGhPace();
+const rawGh = args => ghPace.run(()=>exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout),{write:ghWrite(args)});
 let quotaProbe;
 let discovered=null,discovering=null;
 async function readRateLimit(){
@@ -4297,7 +4299,7 @@ function verifyGoalClosure(pr){
       delete current.closureError;
       for(const run of closingGoals().filter(r=>r.prIds[0]===pr.id))finishClosedGoal(run,current);
     }catch(error){
-      if(pr.state==='OPEN')pr.error=pr.closureError=`PR status is stale. GitHub closure could not be verified: ${cleanDiagnostic(error.message).split('\n')[0].slice(0,200)}`;
+      if(pr.state==='OPEN'&&!/rate limit/i.test(error.message))pr.error=pr.closureError=`PR status is stale. GitHub closure could not be verified: ${cleanDiagnostic(error.message).split('\n')[0].slice(0,200)}`;
     }finally{store.save();broadcast();}
     return false;
   })();
@@ -4751,7 +4753,11 @@ async function scheduleAutoTests() {
       const run = await startCommand({ command: 'repair', intent: 'testing', target: prProject(pr).id, prIds: [pr.id], prUrls: '', publish: false, fullAccess: true, workspace: '' },null,{testingFollowUp:saved?.followUp});
       pr.autoTest = {head,at,runId:run.id}; running++; store.save();
       event('testing', `Warp Speed started the before and after test of #${pr.number}: it has no code work left on ${head.slice(0, 7)}.`, pr.id);
-    } catch { return; }
+    } catch (error) {
+      // A full agent pool or a GitHub pause stops every start; anything else belongs to this PR alone.
+      if (processes.size >= maxAgents() || /rate limit/i.test(error.message)) return;
+      pr.testingStartError = { head, at, reason: cleanDiagnostic(error.message).split('\n')[0].slice(0, 200) }; store.save();
+    }
   }
 }
 setInterval(() => { void autoTest(); }, 5 * 60000).unref();
