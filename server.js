@@ -91,6 +91,7 @@ import { fetchEvidence, backfillGateJobs } from './lib/ci-evidence.js';
 import { readinessFacts, readyWorkflows, recentReviewers, reviewThreads, githubSuggested } from './lib/readiness-facts.js';
 import { parseRateLimit, pauseFor, restCall, readTtl, createRestLedger, graphqlCall, graphqlShape, backgroundReads } from './lib/rate-limit.js';
 import {createGhPace,ghWrite} from './lib/gh-pace.js';
+import {missedBySearch} from './lib/pr-discovery.js';
 import { e2eCovered, e2eScenarios, testingCovered, readiness, expectedGates, tagE2E, dispatchRow, dispatchMembers, headSignature, reviewGate, recommendReviewers } from './public/readiness.js';
 import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
@@ -655,6 +656,10 @@ function dropAdopted(repo,me){
   event('sync',`Stopped tracking ${theirs.map(p=>`#${p.number} by ${p.author.login}`).join(', ')} in ${repo}: another contributor's PR is never repaired as yours.`);
   store.save();return theirs.length;
 }
+async function searchMissed(repo,login,rows){
+  const listed=JSON.parse(await gh(['pr','list','-R',repo,'--state','open','--limit','1000','--json','number,author']).catch(()=>'[]'));
+  return missedBySearch(listed,rows,login);
+}
 async function syncProject(project) {
   if(project.branchOf){const main=store.state.projects.find(p=>p.id===project.branchOf);if(!main)return {...project,error:'Its repository project is not tracked.'};await syncProject(main);return project;}
   if(project.provider!=='github')throw new Error('This project uses GitLab. Its adapter is discovered, but live GitLab tracking is not connected.');
@@ -666,6 +671,8 @@ async function syncProject(project) {
     dropAdopted(project.repo,login);
     const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','open','--limit','1000','--json',fields.split(',').filter(f=>!['reviews','body'].includes(f)).join(',')]));
     if(!Array.isArray(rows))throw new Error('Invalid GitHub response.');
+    // --author goes through GitHub search, whose index can miss a new PR for hours; the plain list reads it directly.
+    for(const n of await searchMissed(project.repo,login,rows))rows.push(JSON.parse(await gh(['pr','view',String(n),'-R',project.repo,'--json',fields.split(',').filter(f=>!['reviews','body'].includes(f)).join(',')])));
     // gh pr list returns at most 100 check entries per PR, and re-runs count; gh pr view pages through all of them.
     await Promise.all(rows.filter(r=>(r.statusCheckRollup||[]).length>=100).map(async r=>{
       try{const full=JSON.parse(await gh(['pr','view',String(r.number),'-R',project.repo,'--json','statusCheckRollup']));if(Array.isArray(full.statusCheckRollup))r.statusCheckRollup=full.statusCheckRollup;}catch{}
