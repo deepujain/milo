@@ -39,9 +39,11 @@ test('repeated reload polls during storage work leave Shepherd and Repair admiss
 
 test('a reload waits only for runs a restart would lose, and lets resumable Goals and tests start meanwhile',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const resumes=new Function('goalWaiting','goalTurn',/function resumesAfterRestart\(run, child\) \{[^\n]+/.exec(source)[0]+';return resumesAfterRestart;')(
-  (run,child)=>!child&&run.goal?.state==='waiting',run=>['goal','launch'].includes(run.action)&&run.prIds?.length===1);
+ const hostCommits=new Set();
+ const resumes=new Function('goalWaiting','goalTurn','hostCommits',/function resumesAfterRestart\(run, child\) \{[^\n]+/.exec(source)[0]+';return resumesAfterRestart;')(
+  (run,child)=>!child&&run.goal?.state==='waiting',run=>['goal','launch'].includes(run.action)&&run.prIds?.length===1,hostCommits);
  assert.equal(resumes({action:'goal',prIds:['a']},{}),true,'a Goal mid-turn resumes in its conversation');
+ hostCommits.add('c');assert.equal(resumes({id:'c',action:'goal',prIds:['a']},{}),false,'running commit hooks would start over');hostCommits.clear();
  assert.equal(resumes({intent:'testing',threadId:'t',prIds:['a']},{}),true);
  assert.equal(resumes({intent:'testing',threadId:'t',brev:true},{}),false,'a remote GPU test is not restarted');
  assert.equal(resumes({action:'launch',prIds:[]},{}),false,'a launch with no PR yet would be lost');
