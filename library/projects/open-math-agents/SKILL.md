@@ -28,6 +28,13 @@ The user resumed new contributions on 2026-12-02. Do not merge.
   exact-file proof, a flagged statement, unresolved prerequisite, active lease
   collision, missing local setup, or no focused way to validate the exact
   statement. Read the agent brief and prior dead ends before committing.
+- **Inspect formalization depth before leasing.** A reduction leaf and its point
+  value do not establish medium scope. Trace the leaf back to the published
+  argument, inspect the reduction's actual missing lemma, and name either the
+  Mathlib lemmas, a bounded finite certificate, or a short sequence of helper
+  lemmas that closes it. Reject a leaf that merely restates the hard core of a
+  deep theorem, depends on a large absent theory, or has only an aspirational
+  literature citation.
 - **Rank for medium depth, not shortest completion.** Prefer a proof expected
   to need several meaningful lemmas but remain bounded to one proof file and
   the standard checker. Do not substitute a warm-up, a shorter-proof cleanup,

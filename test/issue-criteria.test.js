@@ -18,9 +18,12 @@ test('Open Math Agents triage selects medium proof-desk work beyond Erdős', () 
       'Target medium work',
       'Broaden the mathematics',
       'Require a credible RFR path',
+      'Inspect formalization depth before leasing',
       'Rank for medium depth, not shortest completion',
     ],
   });
   assert.match(text, /--kind known --level solid/);
   assert.match(text, /Exclude the `Erdős Problems` source/);
+  assert.match(text, /point\s+value do not establish medium scope/);
+  assert.match(text, /Mathlib lemmas, a bounded finite certificate/);
 });
