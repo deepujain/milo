@@ -1,7 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {isRepoRemote,pushTarget,fetchedPrompt,ownFork} from '../lib/push-target.js';
+import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote} from '../lib/push-target.js';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('the base remote skips the url-named entries a partial clone leaves after fetching by URL', async ()=>{
+  const dir=mkdtempSync(join(tmpdir(),'warpspeed-remote-'));
+  try{
+    const run=args=>execFileSync('git',['-C',dir,...args],{encoding:'utf8'}).trim();
+    run(['init','-q']);
+    run(['config','remote.git@github.com:openclaw/openclaw.git.promisor','true']);
+    run(['config','remote.https://github.com/openclaw/openclaw.git.promisor','true']);
+    run(['remote','add','origin','https://github.com/openclaw/openclaw.git']);
+    const git=async(cwd,args)=>run(args);
+    assert.equal(await baseRemote(git,dir,'openclaw/openclaw'),'origin');
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
 
 test('a fork PR is pushed to the fork in origin\'s URL form, a same-repository PR to origin', ()=>{
   assert.equal(pushTarget('git@github.com:kubernetes/kubernetes.git','kubernetes/kubernetes','deepujain/kubernetes'),'git@github.com:deepujain/kubernetes.git');
