@@ -136,6 +136,15 @@ explicit maintainer direction authorizes that dependency. The scope labels
 or explicit scope approval before work; maintainer design rejections remain
 binding.
 
+**Plan-fit gate.** NemoClaw closes a PR when its linked issue is closed as not
+planned, however good the code is. Select only an open issue that a current
+public signal keeps in plan: a milestone, an accepted Project status, a QA
+label, or maintainer direction on the issue itself. Skip an issue whose fix
+lives in a component or flow the project's announced architecture direction
+replaces, unless the issue says the fix is still needed there. Every PR closes
+exactly one such issue; work with no linked issue has no acceptance signal and
+is not started without explicit maintainer direction.
+
 ### 2.0 Recent merged contributor scan (before new work)
 
 Before choosing or implementing a new issue, inspect the latest ten merged PRs
@@ -472,6 +481,13 @@ does not prevent independent contributor work.
 
 ### 8.0 Repair rules
 
+- **Linked-issue fate first.** Before any other repair step, re-read every
+  issue the PR closes. When one is closed as not planned, or the PR closes no
+  issue and has no explicit maintainer direction, stop: no commits, reruns,
+  review requests or comments. Report the PR as `Issue not planned` (or
+  `No linked issue`) with the issue URL as its Next Action Item; the user
+  decides whether to close it or ask for the issue to be reopened. A reopened
+  issue or new maintainer direction resumes repair.
 - **Scope lock.** Freeze the accepted outcome and source in the first
   publication receipt. Use explicit maintainer direction, including dispositions on
   prior closed PRs for the same issue, then the issue's acceptance criteria,
