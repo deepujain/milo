@@ -278,3 +278,10 @@ test('dev mode exposes the busy endpoint and a boot id on the event stream',asyn
   s.child.kill('SIGUSR2');const code=await new Promise(r=>s.child.once('exit',r));assert.equal(code,0,'an idle dev server exits on a restart request');
  }finally{await s.stop().catch(()=>{});}
 });
+
+test('the server gets enough file threads that a slow external drive cannot stall every request',()=>{
+ const dev=readFileSync(new URL('../scripts/dev.js',import.meta.url),'utf8'),pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+ assert.match(dev,/export const SERVER_THREADPOOL='32';/);
+ assert.match(dev,/env:\{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,\.\.\.process\.env,WARPSPEED_DEV:'1'\}/);
+ assert.match(pkg.scripts.start,/^UV_THREADPOOL_SIZE=\$\{UV_THREADPOOL_SIZE:-32\} node server\.js$/);
+});

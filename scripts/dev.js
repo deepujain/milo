@@ -6,6 +6,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {ignoredPath,busyCount,PORT_IN_USE_EXIT} from '../lib/dev.js';
 
 const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+// Node's default four file threads stall every request while a slow external drive holds them.
+export const SERVER_THREADPOOL='32';
 
 // Server code that the running process has loaded: server.js, lib/**, and public modules server.js imports.
 export function serverFile(file,serverPublic=[]){
@@ -111,7 +113,7 @@ function main(){
   const serverImports=()=>{try{return [...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);}catch{return [];}};
   const serverPublic=serverImports();
   const supervisor=createSupervisor({
-    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
+    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
     checkBusy:()=>checkReloadBusy(port),
     onPortConflict:()=>{for(const w of watchers)w.close();},
   });
