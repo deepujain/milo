@@ -21,6 +21,11 @@ The user resumed new contributions on 2026-12-02. Do not merge.
   through 54, a mathematically known result that still needs a Lean proof. This
   is substantial proof engineering without presenting an unreviewed solution
   to an open problem as a routine contribution.
+- **Fall back to small work after medium exhaustion.** If a current, broad
+  screen finds no qualified medium candidate, use `--kind warmup --level
+  warmup` and prefer difficulty below 20. Keep the non-Erdos and credible-RFR
+  gates. Prefer a compact mathematical argument with reusable lemmas over a
+  statement translation, proof shortening, or one-line definitional proof.
 - **Broaden the mathematics.** Exclude the `Erdős Problems` source while the
   recent contribution set is Erdős-heavy. Prefer a different source and field,
   with a self-contained target and reusable Mathlib lemmas.

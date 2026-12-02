@@ -9,13 +9,14 @@ test('issue criteria come from the project skill selection section', () => {
   assert.equal(issueCriteria('# X\n\n## Validation\n\n- Run tests.\n'), null);
 });
 
-test('Open Math Agents triage selects medium proof-desk work beyond Erdős', () => {
+test('Open Math Agents triage prefers medium work with a small-work fallback', () => {
   const text = readFileSync(new URL('../library/projects/open-math-agents/SKILL.md', import.meta.url), 'utf8');
   assert.deepEqual(issueCriteria(text), {
     section: 'Issue selection',
     items: [
       'Use the proof desk, not GitHub issues',
       'Target medium work',
+      'Fall back to small work after medium exhaustion',
       'Broaden the mathematics',
       'Require a credible RFR path',
       'Inspect formalization depth before leasing',
@@ -23,6 +24,7 @@ test('Open Math Agents triage selects medium proof-desk work beyond Erdős', () 
     ],
   });
   assert.match(text, /--kind known --level solid/);
+  assert.match(text, /--kind warmup --level\s+warmup/);
   assert.match(text, /Exclude the `Erdős Problems` source/);
   assert.match(text, /point\s+value do not establish medium scope/);
   assert.match(text, /Mathlib lemmas, a bounded finite certificate/);
