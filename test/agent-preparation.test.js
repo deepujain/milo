@@ -5,8 +5,16 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs} from '../lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout} from '../lib/agent-preparation.js';
 const exec=promisify(execFile);
+
+test('a git command killed by its time limit says it timed out instead of a bare command failure',async()=>{
+ const killed=await exec(process.execPath,['-e','setTimeout(()=>{},5000)'],{timeout:50}).catch(e=>e);
+ const error=gitTimeout(killed,['fetch','--quiet','origin'],SLOW_GIT_MS);
+ assert.equal(error.code,'ETIMEDOUT');assert.match(error.message,/^git fetch timed out after 15 minutes\.$/);
+ const failed=Object.assign(Error('Command failed: git status'),{code:128});
+ assert.equal(gitTimeout(failed,['status'],1000),failed,'other failures keep their git error');
+});
 
 test('host preparation refreshes every distinct saved object store, again on later turns, without changing work',async()=>{
  const temp=await mkdtemp(join(tmpdir(),'ws-agent-bases-')),dir=await realpath(temp),source=join(dir,'source'),bare=join(dir,'upstream.git'),primary=join(dir,'primary'),saved=join(dir,'saved'),linked=join(dir,'linked'),alias=join(dir,'alias'),other=join(dir,'other');
@@ -19,13 +27,15 @@ test('host preparation refreshes every distinct saved object store, again on lat
   await git(primary,['worktree','add','-q','-b','linked',linked]);await symlink(primary,alias,'dir');
   await writeFile(join(primary,'saved.patch'),'keep this candidate');await writeFile(join(saved,'uncommitted'),'keep this work');
   const tip=await commit('two');await git(source,['push',bare,'main']);
-  const calls=[],hostExec=async(binary,args,options)=>{
-   if(args.includes('fetch')){calls.push([...args]);const copy=[...args];copy[copy.indexOf('origin')]=bare;return exec(binary,copy,options);}
+  const calls=[],timeouts=[],hostExec=async(binary,args,options)=>{
+   if(args.includes('fetch')){calls.push([...args]);timeouts.push(options.timeout);const copy=[...args];copy[copy.indexOf('origin')]=bare;return exec(binary,copy,options);}
    return exec(binary,args,options);
   };
   const input={directories:[primary,alias,linked,saved,other],prs:[{repo:'owner/project',number:7,baseRefName:'main',headRefOid:head}],exec:hostExec};
   const prepared=await prepareAgentBases(input);
   assert.equal(calls.length,2,'linked aliases share a store; a standalone saved clone requires its own fetch');
+  assert.ok(calls.every(c=>c.includes('--no-recurse-submodules')),'a base refresh never walks submodules');
+  assert.ok(timeouts.every(t=>t===SLOW_GIT_MS),'a large checkout on an external drive gets time to fetch');
   await assert.rejects(prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],publicationBase:head}]}),/branch moved/);
   assert.equal(prepared.bases.length,2);assert.ok(prepared.bases.every(b=>b.sha===tip));
   for(const path of [primary,saved,linked]){assert.equal(await git(path,['rev-parse','origin/main']),tip);assert.equal(await git(path,['rev-parse','HEAD']),head,'preparation does not rebase or reset the candidate');}

@@ -404,7 +404,7 @@ test('a wait Shepherd decides on says who holds it, so the page does not blame y
 test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox that may not add one',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const fn=server.slice(server.indexOf('async function preparePRTree'),server.indexOf('// A Cursor launch'));
- assert.match(fn,/'fetch','--quiet','origin',`pull\/\$\{pr\.number\}\/head`/);
+ assert.match(fn,/'fetch','--quiet','--no-recurse-submodules','origin',`pull\/\$\{pr\.number\}\/head`\],SLOW_GIT_MS/);
  assert.match(fn,/'worktree','add','--quiet',\.\.\.\(named\?\['-b',pr\.headRefName,path,pr\.headRefOid\]:\['--detach',path,pr\.headRefOid\]\)/);
  assert.match(fn,/existsSync\(path\)\)return/,'an existing worktree is left as it is');
  assert.match(server,/\['repair','goal'\]\.includes\(spec\.command\)&&!spec\.reviewTask\)for\(const \[i,p\] of spec\.scope\.entries\(\)\)if\(dirs\[i\]\)/);
