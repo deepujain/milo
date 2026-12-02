@@ -2219,8 +2219,9 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       const stagedDetached=detached.some(tree=>tree.path===d);
       if(stagedDetached&&(before!==pr.headRefOid||!await baseRemote(git,d,pr.repo).catch(()=>'')))continue;
       if(wrong.length)return {pushFailed:{commit:before,output:`The commit message in ${msgFile} cannot be published: ${wrong.join('; ')}.`}};
-      addProgress(run,'delivery',`Warp Speed is making the signed commit of the agent's staged repair with the repository's commit hooks, which the sandbox could not run.`);store.save();broadcast();
-      const output=await publishGit(d,['commit','-S','-F',msgFile],30*60000,[d,...dirs]);
+      addProgress(run,'delivery',`Warp Speed is making the signed commit of the agent's staged repair with the repository's commit hooks, which the sandbox could not run.`);
+      run.phase='Running the repository commit hooks';hostCommits.add(run.id);store.save();broadcast();
+      let output;try{output=await publishGit(d,['commit','-S','-F',msgFile],30*60000,[d,...dirs]);}finally{hostCommits.delete(run.id);}
       if(output){
         addProgress(run,'delivery',`The commit hooks rejected the agent's staged repair, so nothing was committed: ${(output.split('\n').find(l=>/Failed$|error|Error/.test(l))||output.split('\n').at(-1)||'').trim().slice(0,300)}`);store.save();broadcast();
         return {pushFailed:{commit:before,output}};
@@ -4165,7 +4166,9 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
 function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1); }
 // Runs that shutdown saves and startup carries on in the same conversation; a reload never needs to wait for them.
-function resumesAfterRestart(run, child) { return Boolean(run && (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu || goalWaiting(run, child) || goalTurn(run))); }
+// A host commit runs the repository's hooks for up to half an hour; a reload would restart them from the beginning.
+const hostCommits=new Set();
+function resumesAfterRestart(run, child) { return Boolean(run && !hostCommits.has(run.id) && (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu || goalWaiting(run, child) || goalTurn(run))); }
 /* A Goal a crash or kill cut off (a clean stop already set resumeGoal) carries on in the same run, like one a restart
    interrupted, and so does one that could not reach GitHub before its agent started, a few minutes later. Each run
    gets at most RESUME_MAX of each, so a run that crashes Warp Speed every time does not loop. */

@@ -77,8 +77,8 @@ test('a coverage-only local receipt returns to repair before the production push
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','hookToolEnv','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues','SLOW_GIT_MS','gitTimeout',src+'return publishSaved;')(
-  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,()=>({}),{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[],SLOW_GIT_MS,gitTimeout);
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','hookToolEnv','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues','SLOW_GIT_MS','gitTimeout','hostCommits',src+'return publishSaved;')(
+  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,()=>({}),{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[],SLOW_GIT_MS,gitTimeout,new Set());
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);
@@ -112,7 +112,7 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
   branchHead:async()=>currentHead,hookToolchainPins:async()=>[],
   gh:null,publicationBase:async snapshot=>{if(snapshot.headRefOid!==currentHead)throw Error('PR head changed');return currentBase;},
   prepareAgentBases:async({prs})=>({bases:[{sha:prs[0].publicationBase}]}),
-  verifyHookToolchain:async()=>({pins:[],versions:{}}),SLOW_GIT_MS,gitTimeout,cleanDiagnostic};
+  verifyHookToolchain:async()=>({pins:[],versions:{}}),SLOW_GIT_MS,gitTimeout,cleanDiagnostic,hostCommits:new Set()};
  vm.runInNewContext(server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'))+'\nglobalThis.publish=publishSaved;',context);
  const opts={rules:'read repository rules',worker:{}};
  const raced=await context.publish(run,pr,[path],opts);
