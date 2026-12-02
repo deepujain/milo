@@ -15,7 +15,7 @@ test('one triage runs per project; a branch line sharing the repository triages 
  assert.equal(liveTriage(runs,live,{command:'repair',scope:[classic]}),null,'only triage is held');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const twin=liveTriage\(store\.state\.runs,processes,spec\);if\(twin\)throw busyError/,'read-only starts check for a live triage');
- assert.match(server,/const t=liveTriage\(store\.state\.runs,processes,\{issueTask:'discover',scope:\[project\]\}\)\|\|await startCommand/,'the launch rule waits on the live triage instead of starting another');
+ assert.match(server,/const t=liveTriage\(store\.state\.runs,processes,\{issueTask:'discover',scope:\[first\]\}\)\|\|await startCommand/,'the launch rule waits on the live triage instead of starting another');
 });
 
 const local=(y,mo,d,h=0,mi=0)=>new Date(y,mo-1,d,h,mi).getTime();

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText} from '../lib/review-rule.js';
-import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS} from '../lib/schedules.js';
+import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText,launchTurns} from '../lib/review-rule.js';
+import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS,liveTriage} from '../lib/schedules.js';
 import {topUpSkip} from '../lib/top-up.js';
 import {commandSpec} from '../lib/commands.js';
 
@@ -66,8 +66,8 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const src=['reviewNote','reviewLaunch','reviewTick'].map(f=>new RegExp(`(?:async )?function ${f}\\([\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
  const make=state=>{const calls=[],started=[];
-  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewGate','recommendFor','markFired','scheduleData','inFlight','waitText','projectAutomationHeld',src+';return {reviewTick,reviewLaunch};')(
-   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,()=>'',async(pr,list)=>reviewersFor({reviewers:list},pr),markFired,scheduleData,inFlight,waitText,()=>false);
+  const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewGate','recommendFor','markFired','scheduleData','inFlight','waitText','projectAutomationHeld','liveTriage','processes','launchTurns',src+';return {reviewTick,reviewLaunch};')(
+   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d,projectIds:[d.target]};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,()=>'',async(pr,list)=>reviewersFor({reviewers:list},pr),markFired,scheduleData,inFlight,waitText,()=>false,liveTriage,new Set(),launchTurns);
   return {...fns,calls,started};};
  const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:5};
  const a=pr(1),state={projects:[p],prs:[a],runs:[rfr(a)]};
@@ -92,6 +92,14 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  const full={projects:[{...p,contributionLimit:1}],prs:[pr(2,{reviewRequests:[{login:'x'}]})],runs:[]},r2={...rule,history:[],fired:[],pending:null};
  const m2=make(full);await m2.reviewTick(r2);await m2.reviewTick(r2);
  assert.deepEqual(r2.fired,[],'no free PR slot: it tries again later');assert.equal(r2.history.length,1,'and says so once');assert.equal(r2.history[0].waiting,true);
+ // A branch line takes turns with its main line; a line with nothing ready yields its turn.
+ const v1={id:'NVIDIA--NemoClaw--v1',repo,branchOf:p.id,contributionLimit:5},u=n=>`https://github.com/NVIDIA/NemoClaw/issues/${n}`;
+ const shortlist=(id,nums)=>({id:`t-${id}`,status:'completed',issueTask:'discover',startedAt:new Date().toISOString(),finishedAt:new Date().toISOString(),projectIds:[id],issueShortlist:{issues:nums.map(n=>({url:u(n),status:'ready'}))}});
+ const lines={projects:[p,v1],prs:[],runs:[shortlist(p.id,[20,21]),shortlist(v1.id,[30])]},m3=make(lines),r3={id:'r3',history:[],fired:[],pending:null,publish:true,kind:'review',projectId:p.id};
+ for(let i=0;i<3;i++)await m3.reviewLaunch(r3,p);
+ assert.deepEqual(m3.started.map(s=>[s.target,s.issueUrls[0]]),[[p.id,u(20)],[v1.id,u(30)],[p.id,u(21)]],'classic, v1, then classic again once v1 has nothing ready');
+ assert.deepEqual(launchTurns({lastLine:p.id},[p,v1]).map(l=>l.id),[v1.id,p.id]);
+ assert.deepEqual(launchTurns({},[p,v1]).map(l=>l.id),[p.id,v1.id]);
 });
 
 test('the Schedules tab offers the rule with a reviewers field instead of a time',()=>{

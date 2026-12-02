@@ -64,7 +64,7 @@ import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nu
 import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
-import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers} from './lib/review-rule.js';
+import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -4413,22 +4413,29 @@ async function nextIssue(project){
   if(!await issueTaken(project.repo,i.number||Number(String(i.url).split('/').pop()),me).catch(()=>'unreadable'))return i.url;
  return '';
 }
+// A project's branch lines share its rule and take turns with it, starting after the line launched last.
 async function reviewLaunch(rule,project,pr=null){
- const skip=topUpSkip(project,store.state.prs);
- if(skip){reviewNote(rule,{pr:pr?.number,error:skip,waiting:skip==='No free slots'});return skip!=='No free slots';}
- const url=await nextIssue(project);
- if(url){const run=await startCommand({...scheduleData(rule),issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr:pr?.number,runId:run.id,issue:url});return true;}
- const t=liveTriage(store.state.runs,processes,{issueTask:'discover',scope:[project]})||await startCommand({command:'status',target:project.id,issueTask:'discover',issueUrls:[]});t.scheduleId||=rule.id;
- rule.pending={triageRunId:t.id,pr:pr?.number};reviewNote(rule,{pr:pr?.number,runId:t.id,triage:true});return true;
+ const lines=launchTurns(rule,[project,...store.state.projects.filter(p=>p.branchOf===project.id)]);
+ let skip='',first=null;
+ for(const line of lines){
+  const why=topUpSkip(line,store.state.prs);if(why){skip||=why;continue;}
+  first||=line;
+  const url=await nextIssue(line);
+  if(url){rule.lastLine=line.id;const run=await startCommand({...scheduleData(rule),target:line.id,issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr:pr?.number,runId:run.id,issue:url});return true;}
+ }
+ if(!first){reviewNote(rule,{pr:pr?.number,error:skip,waiting:skip==='No free slots'});return skip!=='No free slots';}
+ const t=liveTriage(store.state.runs,processes,{issueTask:'discover',scope:[first]})||await startCommand({command:'status',target:first.id,issueTask:'discover',issueUrls:[]});t.scheduleId||=rule.id;
+ rule.lastLine=first.id;rule.pending={triageRunId:t.id,pr:pr?.number,line:first.id};reviewNote(rule,{pr:pr?.number,runId:t.id,triage:true});return true;
 }
 async function reviewTick(rule){
  const project=store.state.projects.find(p=>p.id===rule.projectId);if(!project||projectAutomationHeld(project))return;
  if(rule.pending){
   const t=store.state.runs.find(r=>r.id===rule.pending.triageRunId);
   if(t&&!t.finishedAt)return;
-  const pr=rule.pending.pr,url=t?.status==='completed'?await nextIssue(project):'';rule.pending=null;
+  const line=store.state.projects.find(p=>p.id===rule.pending.line)||project;
+  const pr=rule.pending.pr,url=t?.status==='completed'?await nextIssue(line):'';rule.pending=null;
   if(!url){reviewNote(rule,{pr,error:t?.status==='completed'?'Triage found no ready issue.':`Triage ${t?.status||'is gone'}.`});return;}
-  const run=await startCommand({...scheduleData(rule),issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr,runId:run.id,issue:url});return;
+  const run=await startCommand({...scheduleData(rule),target:line.id,issueUrls:[url]});run.scheduleId=rule.id;reviewNote(rule,{pr,runId:run.id,issue:url});return;
  }
  const {ask,launch}=reviewSteps(rule,{prs:store.state.prs,runs:store.state.runs,repo:project.repo});
  for(const pr of ask){
