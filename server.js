@@ -1364,7 +1364,8 @@ async function closedProject(repo){
 }
 const startCommand=createContinuationStarts(startCommandRun);
 async function startCommandRun(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
- const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId);
+ // A one-PR Goal or a local test carries on after a reload, so a pending reload does not hold it back.
+ const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
@@ -4179,6 +4180,8 @@ setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
 function goalWaiting(run, child) { return Boolean(run && !child && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1 && run.goal?.state === 'waiting'); }
 function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.action) && run.prIds?.length === 1); }
+// Runs that shutdown saves and startup carries on in the same conversation; a reload never needs to wait for them.
+function resumesAfterRestart(run, child) { return Boolean(run && (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu || goalWaiting(run, child) || goalTurn(run))); }
 /* A Goal a crash or kill cut off (a clean stop already set resumeGoal) carries on in the same run, like one a restart
    interrupted, and so does one that could not reach GitHub before its agent started, a few minutes later. Each run
    gets at most RESUME_MAX of each, so a run that crashes Warp Speed every time does not loop. */
@@ -5230,7 +5233,7 @@ process.on('SIGTERM', shutdown);
 const dev = process.env.WARPSPEED_DEV === '1';
 const devBoot = crypto.randomUUID();
 // Waiting Goals resume after a reload. Active turns must finish: interrupting a guarded push loses its write result.
-function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !goalWaiting(run, child); }).length; const storageBusy=Boolean(storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0); return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, reloading:devReload.pending(), batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
+function devBusy() { const runs = [...processes].filter(([id, child]) => { const run = store.state.runs.find(r => r.id === id); return !resumesAfterRestart(run, child); }).length; const storageBusy=Boolean(storageMoving||autoStorageBusy||finishedCleaning||cleaningProjects.size>0); return { busy: runs > 0 || storageBusy || Boolean(activeBatch) || Boolean(prQueueDrain) || Boolean(store.storageWarning), runs, reloading:devReload.pending(), batch: activeBatch?.id || null, ...(storageBusy&&{storageBusy:true}), ...(store.storageWarning&&{storageWarning:store.storageWarning}) }; }
 if (dev) {
   const publicWatch = watchPublic({ dir: join(root, 'public'), onChange: files => { const payload = reloadEvent(files); for (const res of clients) res.write(payload); } });
   process.on('SIGUSR2', () => {

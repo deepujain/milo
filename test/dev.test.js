@@ -37,6 +37,19 @@ test('repeated reload polls during storage work leave Shepherd and Repair admiss
  now+=30001;assert.equal(hold.pending(),false);assert.equal(hold.draining(),false,'an abandoned supervisor cannot leave scheduling paused');
 });
 
+test('a reload waits only for runs a restart would lose, and lets resumable Goals and tests start meanwhile',()=>{
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const resumes=new Function('goalWaiting','goalTurn',/function resumesAfterRestart\(run, child\) \{[^\n]+/.exec(source)[0]+';return resumesAfterRestart;')(
+  (run,child)=>!child&&run.goal?.state==='waiting',run=>['goal','launch'].includes(run.action)&&run.prIds?.length===1);
+ assert.equal(resumes({action:'goal',prIds:['a']},{}),true,'a Goal mid-turn resumes in its conversation');
+ assert.equal(resumes({intent:'testing',threadId:'t',prIds:['a']},{}),true);
+ assert.equal(resumes({intent:'testing',threadId:'t',brev:true},{}),false,'a remote GPU test is not restarted');
+ assert.equal(resumes({action:'launch',prIds:[]},{}),false,'a launch with no PR yet would be lost');
+ assert.equal(resumes({action:'triage'},{}),false);
+ assert.match(source,/function devBusy\(\) \{ const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => \{ const run = store\.state\.runs\.find\(r => r\.id === id\); return !resumesAfterRestart\(run, child\); \}\)/);
+ assert.match(source,/const accepted=fromQueue\|\|Boolean\(batchId&&activeBatch\?\.id===batchId\)\|\|\(data\.command==='goal'\|\|data\.intent==='testing'&&!data\.brev&&!data\.gpu\)&&\(data\.prIds\|\|\[\]\)\.length===1;/);
+});
+
 test('a pending reload blocks new storage moves but not finishing a started one',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const recover=/function recoverStorageTick\(\)\{\n([^\n]+)/.exec(source)[1],start=/async function autoStorageTick\(\)\{\n([^\n]+)/.exec(source)[1];
