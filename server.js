@@ -75,7 +75,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
+import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -3387,6 +3387,12 @@ server.on('request',async(req,res)=>{
       if(!TESTING_IMAGE.test(name))return json(res,404,{error:'Not a testing image.'});
       let data,type=testingType(name);
       const head=url.searchParams.get('head');
+      if(!head&&name===combinedName(pr.number)){
+        data=await combinedTesting(dir).catch(()=>null);
+        if(!data)return json(res,404,{error:'No before and after pair to join.'});
+        res.writeHead(200,{'content-type':'image/png','cache-control':'no-store',...(url.searchParams.has('download')&&{'content-disposition':`attachment; filename="${name}"`})});
+        return res.end(data);
+      }
       if(head){
         const comparison=head===pr.headRefOid&&await savedTestingComparison(dataDir,pr,store.state.runs);
         const image=comparison?.images?.find(f=>f.name===name);

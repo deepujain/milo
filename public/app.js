@@ -5490,6 +5490,7 @@ function testingDialog(pr){
  for(const f of t.images){const id=t.comparisonHead?'comparison':key(f);let r=rows.find(r=>r.key===id&&f.side&&!r[f.side]);if(!r||!f.side){r={key:f.side?id:f.name};rows.push(r);}r[f.side||'before']=f;}
  rows.sort((x,y)=>x.key.replace(/\.\w+$/,'').localeCompare(y.key.replace(/\.\w+$/,''),undefined,{numeric:true}));
  const k=rows.reduce((n,r)=>n+Math.max(ratio(r.before),ratio(r.after)),0).toFixed(4);
+ const joined=!t.comparisonHead&&rows.some(r=>/\.png$/i.test(r.before?.name||'')&&/\.png$/i.test(r.after?.name||''))?`${pr.number}-before-after.png`:'';
  const head=`<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>`;
  if(!t.images.length){
   // No pictures: what was tested goes on the PR as a comment, and why there are no pictures has its own tab.
@@ -5514,11 +5515,11 @@ function testingDialog(pr){
    ${t.comparisonHead?`<section class="testing-problem"><h3>Saved comparison</h3><p>Before and after evidence from earlier work on <code>${esc(t.comparisonHead.slice(0,7))}</code>. The captions describe how each image was produced.</p></section>`:`
    ${t.problem?`<section class="testing-problem"><h3>The problem</h3><p>${esc(t.problem)}</p></section>`:''}
    ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}<span>Copy</span></button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
-   <p class="hint">Warp Speed posts nothing. Attach the pictures and paste the comment on GitHub yourself.</p>`}
+   <p class="hint">${t.quiet?'This project takes no AI-written comments. Attach the picture and paste the comment on GitHub yourself.':pr.testingPosted?.head===pr.headRefOid&&pr.testingPosted.url?`Posted on the PR. <a href="${esc(pr.testingPosted.url)}" target="_blank" rel="noreferrer">Edit that comment</a> and drop in the one picture at the end.`:'Warp Speed posts this comment on the PR. Then edit it on GitHub and drop in the one picture at the end.'}</p>`}
   </div>
   <div class="testing-shots" style="--rows:${rows.length};--k:${k}"><b class="testing-side">Before <small>merge base</small></b><b class="testing-side">After <small>this PR</small></b>${rows.map(r=>fig(r.before)+fig(r.after)).join('')}</div>
  </div>
- <footer class="dialog-actions">${t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
+ <footer class="dialog-actions">${t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}${joined?`<a class="button primary" href="${esc(testingSrc(pr,{name:joined},true))}" download="${esc(joined)}" title="Before and after side by side in one picture, to drop into the PR comment">${icon('download')}Download one picture</a>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
 }
 function relatedLane(pr){
  const me=String(pr.author?.login||'').toLowerCase(),own=new Set([pr.number,pr.epic?.number,...linkedIssues(pr).map(i=>i.number)].filter(Boolean)),seen=new Map();
