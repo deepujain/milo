@@ -4,6 +4,11 @@ import {readFileSync} from 'node:fs';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
+test('reaching ready for review starts the before and after test without waiting for the five-minute pass',()=>{
+ assert.match(server,/const wasReady=latest\.readiness\?\.state==='handoff'&&latest\.readiness\?\.head===r\.head;/);
+ assert.match(server,/if\(r\.summary\.state==='handoff'&&!wasReady\)setTimeout\(\(\)=>\{void autoTest\(\);\},2000\)\.unref\(\);/);
+});
+
 test('a red signatures row is read again after five minutes, even while a run carries the PR',()=>{
  assert.match(server,/const unsignedStale=pr=>pr\.readiness\?\.head===pr\.headRefOid&&pr\.readiness\.rows\?\.some\(x=>x\.id==='signatures'&&x\.state==='failed'\)&&Date\.now\(\)-Date\.parse\(pr\.readiness\.at\|\|0\)>5\*60000;/);
  assert.match(server,/uncounted\(pr\)\|\|unsignedStale\(pr\)\)return true;/);

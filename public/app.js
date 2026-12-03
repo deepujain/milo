@@ -1655,7 +1655,15 @@ function prWorkspace(p){
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=ui.prFilter!=='closed'&&rows.length>0;
  const items=rows.map((pr,i)=>{const at=place.get(pr.id)||{gid:'',order:1e9+i};return {pr,order:at.order,c:table&&pr.state==='OPEN'?prColumns(pr,at.gid,at.order):null};});
  const sort=ui.prSort||{},cmp=(a,b)=>typeof a==='string'?a.localeCompare(b):a-b;
- if(table&&sort.key)items.sort((a,b)=>(cmp(a.c?.keys[sort.key]??-1,b.c?.keys[sort.key]??-1)*sort.dir)||a.order-b.order);else items.sort((a,b)=>a.order-b.order);
+ if(table&&sort.key)items.sort((a,b)=>(cmp(a.c?.keys[sort.key]??-1,b.c?.keys[sort.key]??-1)*sort.dir)||a.order-b.order);
+ else{
+  // Rows hold their place while the page is open: starting a run moves a PR to another group, not up the list.
+  const view=`${p?.id||''}|${ui.prFilter}`;if(ui.prOrderView!==view){ui.prOrderView=view;ui.prOrder=new Map();}
+  items.sort((a,b)=>a.order-b.order);
+  const seen=ui.prOrder,fresh=items.filter(x=>!seen.has(x.pr.id));
+  items.sort((a,b)=>(seen.has(a.pr.id)?seen.get(a.pr.id):fresh.indexOf(a)-fresh.length)-(seen.has(b.pr.id)?seen.get(b.pr.id):fresh.indexOf(b)-fresh.length));
+  items.forEach((x,i)=>seen.set(x.pr.id,i));
+ }
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const allChosen=rows.length&&rows.every(pr=>ui.selectedPRs.includes(pr.id)),someChosen=rows.some(pr=>ui.selectedPRs.includes(pr.id));
  return `<section class="panel pr-panel">
@@ -5459,7 +5467,11 @@ const noVisibleChange=(pr,t)=>Boolean(t?.problem&&!t.images?.length&&!t.comment&
 const testingSettled=pr=>(t=>Boolean(t?.images?.length||t?.comment||noVisibleChange(pr,t)||testingCovered(pr)))(testingFor(pr));
 const gpuText=g=>`one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${g.price.toFixed(2)}/hr`;
 async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun(pr))return;
- try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu}),...(state.settings?.cursorWriteBlocked&&{agent:'codex'})});state.runs=[run,...state.runs];testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}. Nothing is posted.`);render();}catch(e){toast(e.message,'error');}}
+ // The server takes a few seconds to start a run; the click shows as Testing at once and the real run replaces it.
+ const pending={id:`starting-${pr.id}`,kind:'command',action:'repair',intent:'testing',status:'queued',prIds:[pr.id],projectIds:[p.id],startedAt:new Date().toISOString(),phase:'Starting the before and after test',progress:[]};
+ state.runs=[pending,...state.runs];render();
+ const drop=()=>{state.runs=state.runs.filter(r=>r!==pending);};
+ try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu}),...(state.settings?.cursorWriteBlocked&&{agent:'codex'})});drop();state.runs=[run,...state.runs.filter(r=>r.id!==run.id)];testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}.`);render();}catch(e){drop();render();toast(e.message,'error');}}
 async function testSelected(){const p=project();if(!p)return;const all=projectPRs(p);
  for(const pr of ui.selectedPRs.map(id=>all.find(x=>x.id===id)).filter(pr=>pr?.state==='OPEN'&&!evidenceRun(pr)))await startTesting(pr);}
 function testingLane(pr){

@@ -4016,8 +4016,11 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const parent=await stacked;
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
+  const wasReady=latest.readiness?.state==='handoff'&&latest.readiness?.head===r.head;
   updatePR(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
+  // Reaching ready for review starts its before and after test now, not at the next five-minute pass.
+  if(r.summary.state==='handoff'&&!wasReady)setTimeout(()=>{void autoTest();},2000).unref();
   const current=store.state.prs.find(p=>p.id===pr.id)||latest;
   return {pr:{...current},readiness:current.state!==view.state||current.headRefOid!==view.headRefOid?readiness(current,current.readinessFacts||{}):r};
 }
