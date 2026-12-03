@@ -1722,9 +1722,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
    const freshLaunch=()=>command(`${prompt}\n\n${resumeLaunchPrompt(previous,run.issueUrls)}${run.userCommitMessage?commitMessageBrief(run,spec.publish):''}`);
    const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous?freshLaunch():cmd;
+   const lostThread=resumed?.threadId||(data.continueTest&&continued?run.threadId:'');
    let code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
-   if(code!==0&&resumed&&run.status!=='stopped'&&!shuttingDown&&missingAgentSession(`${run.error||''}\n${run.diagnostics||''}`)){
-    run.sessionRecovery={threadId:resumed.threadId,at:new Date().toISOString()};
+   if(code!==0&&lostThread&&run.status!=='stopped'&&!shuttingDown&&missingAgentSession(`${run.error||''}\n${run.diagnostics||''}`)){
+    run.sessionRecovery={threadId:lostThread,at:new Date().toISOString()};
     delete run.threadId;delete run.stageManifest;delete run.report;run.guidanceStage='review';run.error=undefined;run.diagnostics='';
     code=await once(freshLaunch(),'The previous session is unavailable. Continuing the saved work with a fresh agent.');
    }
