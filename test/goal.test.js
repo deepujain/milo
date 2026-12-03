@@ -46,6 +46,8 @@ test('a just-pushed head with no checks yet waits for CI to start, later it does
  assert.equal(goalDecision({entry:ready,pr:pr(),round:1,settling:true}).wait,true);
  const later=goalDecision({entry:ready,pr:pr(),round:1,settling:false});
  assert.equal(later.stop,'blocked');assert.match(later.reason,/No tests have run on abc1234/);
+ const bare=goalDecision({entry:ready,pr:pr([],{readinessFacts:{workflowFiles:0,required:[]}}),round:1,settling:true});
+ assert.notEqual(bare.wait,true,'a repository with no CI has nothing to wait for');assert.match(bare.reason,/the repository has no CI/);
 });
 
 test('all green with no new review activity stops at ready for review',()=>{
