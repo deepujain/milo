@@ -5490,7 +5490,7 @@ function testingDialog(pr){
  for(const f of t.images){const id=t.comparisonHead?'comparison':key(f);let r=rows.find(r=>r.key===id&&f.side&&!r[f.side]);if(!r||!f.side){r={key:f.side?id:f.name};rows.push(r);}r[f.side||'before']=f;}
  rows.sort((x,y)=>x.key.replace(/\.\w+$/,'').localeCompare(y.key.replace(/\.\w+$/,''),undefined,{numeric:true}));
  const k=rows.reduce((n,r)=>n+Math.max(ratio(r.before),ratio(r.after)),0).toFixed(4);
- const joined=!t.comparisonHead&&rows.some(r=>/\.png$/i.test(r.before?.name||'')&&/\.png$/i.test(r.after?.name||''))?`${pr.number}-before-after.png`:'';
+ const joined=!t.comparisonHead&&t.joined||'';
  const head=`<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>`;
  if(!t.images.length){
   // No pictures: what was tested goes on the PR as a comment, and why there are no pictures has its own tab.

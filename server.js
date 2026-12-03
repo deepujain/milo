@@ -75,7 +75,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
+import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -3382,7 +3382,8 @@ server.on('request',async(req,res)=>{
         const explaining=!t.images.length&&!quiet&&!t.comment&&explainTesting(pr,t.problem);
         const draft=!t.images.length&&!quiet?(t.comment?{head:pr.headRefOid,body:t.comment}:testingDraft({pr,runs:store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id)),explain:pr.testingWhy})):null;
         const key=draft&&`testing:${String(draft.head).slice(0,12)}`;
-        return json(res,200,{...t,quiet,draft:draft&&{...draft,key,posted:pr.asks?.[key]||null,explaining:Boolean(explaining)}});
+        const joined=testingPairs(t.images.map(f=>f.name)).length?combinedName(pr.number):'';
+        return json(res,200,{...t,joined,quiet,draft:draft&&{...draft,key,posted:pr.asks?.[key]||null,explaining:Boolean(explaining)}});
       }
       if(!TESTING_IMAGE.test(name))return json(res,404,{error:'Not a testing image.'});
       let data,type=testingType(name);
