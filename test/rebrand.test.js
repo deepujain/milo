@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {e2eChecks,imageBuilds,issueLabel} from '../lib/projects.js';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -58,4 +59,13 @@ test('settings and environment saved under an earlier name carry over', ()=>{
   Object.defineProperty(localStorage,'keys',{value:()=>[...store.keys()]});
   const window={};new Function('window','localStorage','Object',brandScript(brand).replace(/BRAND\./g,'window.BRAND.'))(window,localStorage,{keys:o=>o.keys()});
   assert.equal(store.get('starfighter-theme'),'dark');assert.equal(store.get('starfighter-sound'),'off');
+});
+
+test('adapter lines parse under the current name and every former one',()=>{
+ for(const name of ['Starfighter','Warp Speed','WarpSpeed','Kokoro']){
+  assert.deepEqual(e2eChecks(`${name} E2E checks: a, b\n${name} E2E selection: pick`),{suites:['a','b'],select:['pick']},name);
+  assert.equal(imageBuilds(`${name} image builds: none`),false,name);
+  assert.equal(issueLabel(`${name} issue label: \`v1\``),'v1',name);
+ }
+ assert.equal(issueLabel('Other issue label: v1'),undefined);
 });

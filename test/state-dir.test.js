@@ -56,6 +56,10 @@ test('an interrupted move resumes as the move of the folder it started from',()=
  assert.deepEqual(JSON.parse(readFileSync(join(now,'state.json'),'utf8')),{settings:{workspaces:{a:join(now,'checkouts','a')}}});
 });
 
+test('a path to a folder outside the data folder keeps its old name',()=>{
+ assert.equal(currentText(`${'Kokoro'} kept /Volumes/Drive/${'Kokoro'}/pytorch and /repo/.${'kokoro'}/x`),`Starfighter kept /Volumes/Drive/${'Kokoro'}/pytorch and /repo/.${'kokoro'}/x`);
+});
+
 test('the text-to-speech model keeps its own name',()=>{
  assert.equal(currentText('the Kokoro TTS model in kokoro-v1.0.onnx via kokoro_onnx'),'the Kokoro TTS model in kokoro-v1.0.onnx via kokoro_onnx');
 });

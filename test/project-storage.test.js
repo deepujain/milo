@@ -178,6 +178,14 @@ test('drive identity distinguishes a disconnected or replaced volume and keeps b
  }finally{await rm(volume,{recursive:true,force:true});}
 });
 
+test('a drive set up under an earlier name is still recognized after a rename',async()=>{
+ const volume=await mkdtemp(join(tmpdir(),'ws-drive-')),volumes=[{path:volume}],root=join(volume,'Old');try{
+  await mkdir(root);await writeFile(join(root,`.${'warp'+'speed'}-volume.json`),JSON.stringify({id:'drive-1'}));
+  assert.equal((await externalStatus({volume,root,id:'drive-1'},{volumes})).connected,true);
+  assert.equal((await externalStatus({volume,root,id:'drive-2'},{volumes})).connected,false);
+ }finally{await rm(volume,{recursive:true,force:true});}
+});
+
 test('unreadable test fixtures move with their bytes and original permissions intact',async()=>{
  const f=await fixture(),locked=join(f.tree,'cache','locked.md'),outside=join(f.dir,'outside');
  try{
