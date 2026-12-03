@@ -1,0 +1,8 @@
+{
+  "name": "Warp Speed",
+  "slug": "warpspeed",
+  "tagline": "Software Factory",
+  "applied": {"name": "Warp Speed", "slug": "warpspeed"},
+  "former": [{"name": "Kokoro", "slug": "kokoro"}],
+  "keep": ["deepujain/warpspeed", "com.deepujain.warpspeed.mac"]
+}
