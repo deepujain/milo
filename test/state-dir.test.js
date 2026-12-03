@@ -35,6 +35,17 @@ test('an install from before the rename moves to .starfighter and every git link
  assert.equal(migrateOldInstall(root),false,'it runs once');
 });
 
+test('a clone that borrows objects from a checkout in the moved folder still reads them',()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-old-'))),root=join(base,'app'),old=join(root,OLD);
+ repo(join(old,'checkouts','inside'));
+ execFileSync('git',['clone','-q','--shared',join(old,'checkouts','inside'),join(old,'worktrees','pr-2')]);
+ writeFileSync(join(old,'state.json'),'{}');
+ assert.equal(migrateOldInstall(root),true);
+ const now=join(root,'.starfighter');
+ assert.equal(readFileSync(join(now,'worktrees','pr-2','.git','objects','info','alternates'),'utf8').trim(),join(now,'checkouts','inside','.git','objects'));
+ assert.match(git(join(now,'worktrees','pr-2'),'log','--oneline'),/ a$/m);
+});
+
 test('a finished move does not rerun because an agent wrote the old name into a later run',()=>{
  const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-done-'))),now=join(root,'.starfighter');
  mkdirSync(now,{recursive:true});
