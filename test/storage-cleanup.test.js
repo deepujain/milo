@@ -42,8 +42,8 @@ test('verified no-PR worktrees can go while branch and detached commits remain r
  assert.deepEqual(result.failed,[]);assert.equal(result.removed.length,2);
  assert.equal(existsSync(branched)||existsSync(detached),false);assert.equal(existsSync(f.checkout),true);
  assert.equal(git(f.checkout,'show','issue-7:local'),'saved');
- assert.equal(git(f.checkout,'rev-parse',`refs/warpspeed/recovery/${head}`),head);
- assert.equal(git(f.checkout,'show',`refs/warpspeed/recovery/${head}:local`),'saved');
+ assert.equal(git(f.checkout,'rev-parse',`refs/recovery/${head}`),head);
+ assert.equal(git(f.checkout,'show',`refs/recovery/${head}:local`),'saved');
 });
 
 test('deletion rechecks GitHub and refuses a new open PR, changed head, new local changes and active work',async t=>{

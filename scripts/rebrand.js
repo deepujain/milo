@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /* Renames the product everywhere from one edit. Change "name" and "slug" in brand.json, then run npm run rebrand.
    Every tracked file has each spelling of the name it last applied ("applied") replaced in one pass, so a new name
-   that contains the old one is not replaced twice; strings under "keep" (the repository on GitHub, the macOS bundle
-   id) stay. Paths are renamed with git mv. The old name joins "former", which the data folder, environment variables
+   that contains the old one is not replaced twice; strings listed under "keep" stay. The GitHub repository is renamed
+   separately (gh repo rename), and the macOS bundle id follows the name, so macOS asks for the app's permissions
+   again after a rename. Paths are renamed with git mv. The old name joins "former", which the data folder, environment variables
    and browser settings are carried over from. npm run rebrand -- --check only reports what it would change. */
 import {readFileSync,writeFileSync,mkdirSync,readdirSync,rmdirSync,statSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
