@@ -3,18 +3,18 @@ import SwiftUI
 import WebKit
 
 @main
-struct WarpSpeedApp: App {
+struct StarfighterApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
     @StateObject private var browser: WorkspaceBrowser
 
     init() {
-        let value = ProcessInfo.processInfo.environment["WARPSPEED_MAC_PORT"].flatMap(Int.init)
+        let value = ProcessInfo.processInfo.environment["STARFIGHTER_MAC_PORT"].flatMap(Int.init)
         let port = value.flatMap { (1...65535).contains($0) ? $0 : nil } ?? WorkspaceBrowser.defaultPort
         _browser = StateObject(wrappedValue: WorkspaceBrowser(port: port))
     }
 
     var body: some Scene {
-        Window("Warp Speed", id: "workspace") {
+        Window("Starfighter", id: "workspace") {
             ZStack {
                 WebWorkspace(view: browser.view)
                     .opacity(browser.connection == .ready ? 1 : 0)
@@ -79,12 +79,12 @@ struct WarpSpeedApp: App {
                     .disabled(browser.connection != .ready)
             }
             CommandGroup(after: .appSettings) {
-                Button("Warp Speed Settings…") { browser.navigate("settings") }
+                Button("Starfighter Settings…") { browser.navigate("settings") }
                     .keyboardShortcut(",", modifiers: .command)
                     .disabled(browser.connection != .ready)
             }
             CommandGroup(replacing: .help) {
-                Button("Warp Speed Guide") { browser.navigate("guide") }
+                Button("Starfighter Guide") { browser.navigate("guide") }
                     .disabled(browser.connection != .ready)
             }
         }
@@ -98,10 +98,10 @@ struct WarpSpeedApp: App {
             switch browser.connection {
             case .ready: EmptyView()
             case .connecting:
-                ProgressView("Connecting to Warp Speed…").controlSize(.small)
+                ProgressView("Connecting to Starfighter…").controlSize(.small)
             case .failed(let reason):
-                Text("Warp Speed can’t connect").font(.title2.bold())
-                Text("Start the Warp Speed server, then reconnect.")
+                Text("Starfighter can’t connect").font(.title2.bold())
+                Text("Start the Starfighter server, then reconnect.")
                     .foregroundStyle(.secondary)
                 Text(reason).font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

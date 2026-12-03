@@ -395,7 +395,7 @@ Dated sweep-state records moved from `library/projects/apache/airflow/references
   the rebased head — the documented triggerer mock-monotonic watchdog
   flake), #72658 `5fc4379d`, #72652 `f81b91cf`, #72402 `401176b8`
   (integration preserving the remote CI-retry commit), #71430 `8f1d8e1b`.
-  No warpspeed-executed repairs needed (author performed all maintenance).
+  No starfighter-executed repairs needed (author performed all maintenance).
 - **Maintain:** 0 failed/cancelled/timed_out conclusions anywhere. Four PRs
   fully green on fresh heads (#72658: 68 SUCCESS / 38 SKIPPED / 1 NEUTRAL;
   #72652: 43 / 34 / 1; #72402: 43 / 34 / 1; #71430: 69 / 37 / 1). #73396:
@@ -563,10 +563,10 @@ Dated sweep-state records moved from `library/projects/apache/airflow/references
 - **Departed:** none. Authored open set unchanged: #73396, #72658,
   #72652, #72402, #71430. Queue at strict target 5/5; 5/5 healthy.
   **Change run vs 10:53:** check transition on #72402, pending-to-pass
-  (its rerun CI on retrigger head `1017f91b`, launched by Warp Speed's 10:53
+  (its rerun CI on retrigger head `1017f91b`, launched by Starfighter's 10:53
   empty retrigger commit, completed fully green: 43 passed / 34 skipped /
   1 neutral, 0 failures). The transient static-checks network flake is
-  resolved. No warpspeed-executed repairs needed this run.
+  resolved. No starfighter-executed repairs needed this run.
 - **Maintain:** no contributor-owned repairs. All five PR heads unchanged
   (`2cf8596c` / `ddc6b2b5` / `c333de5c` / `1017f91b` / `88c7f31c`). Rollup
   `SUCCESS` on all five (0 failures anywhere); all five `MERGEABLE`,
@@ -586,7 +586,7 @@ Dated sweep-state records moved from `library/projects/apache/airflow/references
 - **Departed:** none. Authored open set unchanged: #73396, #72658,
   #72652, #72402, #71430. Queue at strict target 5/5; 5/5 healthy.
   **Change run vs 08:53** (repair activity by the author, check transitions,
-  new comments). No warpspeed-executed repairs needed.
+  new comments). No starfighter-executed repairs needed.
 - **Maintain:** Deepak performed all contributor-owned maintenance himself at
   2026-09-22T16:13:59-16:20:37Z: rebased/updated all five branches onto current
   main and pushed new heads (`2cf8596c` / `ddc6b2b5` / `c333de5c` / `f1175816` /

@@ -38,7 +38,7 @@ test('a Goal a crash cut off carries on in the same run, at most three times, un
 });
 
 test('a Goal that could not reach GitHub is retried a few minutes later, up to three times in six hours',()=>{
- const err='GitHub connection failed after 3 tries (network). Warp Speed retries the run on its own.';
+ const err='GitHub connection failed after 3 tries (network). Starfighter retries the run on its own.';
  const run={id:'a',action:'goal',prIds:['p'],permissions:{publish:true},startedAt:ago(6e5),finishedAt:ago(6e5),status:'failed',error:err};
  const old={...run,id:'b',prIds:['q'],startedAt:ago(7*36e5),finishedAt:ago(7*36e5)};
  const signedOut={...run,id:'c',prIds:['r'],error:'GitHub connection failed: gh is not signed in. Sign in to GitHub in Settings, then retry.'};
@@ -52,8 +52,8 @@ test('a Goal that could not reach GitHub is retried a few minutes later, up to t
 });
 
 test('the resume note replaces the restart line once, and a crashed launch carries on like a stopped one',()=>{
- assert.match(server,/waited\?waited\.resumeNote\|\|'Warp Speed restarted\. Repair carries on where it was waiting\.'/);
+ assert.match(server,/waited\?waited\.resumeNote\|\|'Starfighter restarted\. Repair carries on where it was waiting\.'/);
  assert.match(server,/if\(waited\)delete run\.resumeNote;/);
- assert.match(server,/Local service stopped\|Warp Speed restarted\\\. Start a new run/);
+ assert.match(server,/Local service stopped\|Starfighter restarted\\\. Start a new run/);
  assert.match(server,/setInterval\(retryGitHub,3\*60000\)/);
 });

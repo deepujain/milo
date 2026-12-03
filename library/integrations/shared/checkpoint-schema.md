@@ -3,7 +3,7 @@
 Every runtime adapter writes one JSON checkpoint per project at:
 
 ```text
-.warpspeed/runs/<run-id>/<project>/checkpoint.json
+.starfighter/runs/<run-id>/<project>/checkpoint.json
 ```
 
 Required fields:

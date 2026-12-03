@@ -31,15 +31,15 @@ if(name==='gh'){
  else if(a.includes('rev-parse'))console.log('${head}');
  else if(a.includes('worktree')&&a.includes('--detach'))fs.mkdirSync(a[a.indexOf('--detach')+1],{recursive:true});
 }else if(a.includes('--version'))console.log('fixture codex');
-else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\`\`\`warpspeed-monitor\\n'+JSON.stringify({action:'goal',direction:'Inspect the current draft pull request and repository readiness gates, verify its focused regression and existing local work, then continue using guarded publication and current repository permissions until the PR is ready for review.'})+'\\n\`\`\`'}})),600));}
+else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\`\`\`starfighter-monitor\\n'+JSON.stringify({action:'goal',direction:'Inspect the current draft pull request and repository readiness gates, verify its focused regression and existing local work, then continue using guarded publication and current repository permissions until the PR is ready for review.'})+'\\n\`\`\`'}})),600));}
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
  const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,FIXTURE_GIT_META:join(dir,'gitmeta'),PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),STARFIGHTER_DATA_DIR:data,STARFIGHTER_SETUP:'off',STARFIGHTER_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,FIXTURE_GIT_META:join(dir,'gitmeta'),PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json(),headers:r.headers};};
  try{
-  for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep(30);assert.match(log,/Warp Speed is ready/);await sleep(1100);
+  for(let i=0;i<200&&!log.includes('Starfighter is ready');i++)await sleep(30);assert.match(log,/Starfighter is ready/);await sleep(1100);
   let state=(await request('/api/state')).data;assert.equal(state.prs[0].execution.state,'paused');
   assert.equal((await fetch(`http://127.0.0.1:${port}/pr-execution.js`)).status,200);
   await Promise.all([request('/api/execution/reconcile',{}),request('/api/execution/reconcile',{})]);

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { issueSkillText, projectSkillPath, WARPSPEED_ISSUE_SKILL } from '../lib/issue-skills.js';
+import { issueSkillText, projectSkillPath, STARFIGHTER_ISSUE_SKILL } from '../lib/issue-skills.js';
 
-test('every issue stage has a Warp Speed skill in the library', () => {
-  for (const name of Object.values(WARPSPEED_ISSUE_SKILL)) assert.ok(existsSync(`library/skills/${name}/SKILL.md`), name);
+test('every issue stage has a Starfighter skill in the library', () => {
+  for (const name of Object.values(STARFIGHTER_ISSUE_SKILL)) assert.ok(existsSync(`library/skills/${name}/SKILL.md`), name);
 });
 
 test('issue prompts name the stage skill and the project skills that fit it', () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the mandatory user-facing Warp Speed sweep report structure."""
+"""Validate the mandatory user-facing Starfighter sweep report structure."""
 
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def main() -> int:
         for error in errors:
             print(f"sweep output contract: {error}", file=sys.stderr)
         return 1
-    print("Warp Speed sweep output verified.")
+    print("Starfighter sweep output verified.")
     return 0
 
 

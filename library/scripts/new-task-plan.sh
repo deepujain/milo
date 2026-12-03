@@ -14,7 +14,7 @@ playbook="${3:-feature delivery}"
   exit 2
 }
 
-target=".warpspeed/tasks/${slug}.md"
+target=".starfighter/tasks/${slug}.md"
 [[ ! -e "$target" ]] || {
   echo "refusing to overwrite $target" >&2
   exit 1
@@ -38,7 +38,7 @@ ${playbook}
 
 ## Task list
 
-- [ ] Read the relevant Warp Speed principles and project skill.
+- [ ] Read the relevant Starfighter principles and project skill.
 - [ ] Copy the matched playbook steps here and retain skipped steps with reasons.
 - [ ] Gather evidence before changing the owning boundary.
 - [ ] Implement and validate the real changed boundary.

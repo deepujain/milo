@@ -26,16 +26,16 @@ if(name==='gh'){
 }else if(name==='git'){
  if(a.includes('rev-parse'))console.log(a.includes('--git-common-dir')||a.includes('--absolute-git-dir')?process.env.FIXTURE_GIT_META:'${'a'.repeat(40)}');
 }else if(a.includes('--version'))console.log('codex fixture');
-else{process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`warpspeed-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
+else{process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`starfighter-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),script,{mode:0o755});
  const probe=net.createServer();await new Promise(ok=>probe.listen(0,'127.0.0.1',ok));const port=probe.address().port;await new Promise(ok=>probe.close(ok));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_FACTORY_DIR:factory,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),FIXTURE_GIT_META:meta,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),STARFIGHTER_DATA_DIR:data,STARFIGHTER_FACTORY_DIR:factory,STARFIGHTER_SETUP:'off',STARFIGHTER_CODEX_BIN:join(bin,'codex'),FIXTURE_GIT_META:meta,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const sleep=()=>new Promise(ok=>setTimeout(ok,50));
  try{
-  for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep();
-  assert.match(log,/Warp Speed is ready/);
+  for(let i=0;i<200&&!log.includes('Starfighter is ready');i++)await sleep();
+  assert.match(log,/Starfighter is ready/);
   const get=async path=>{const r=await fetch(`http://127.0.0.1:${port}${path}`);assert.equal(r.status,200);return r.json();};
   const all=await get('/api/factory/improve');assert.equal(all.findings.length,8);assert.equal(all.automaticTop,3);
   const one=await get('/api/factory/improve?project=a--one');assert.equal(one.findings.length,4,'a project view shows all fix types for that project');

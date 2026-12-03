@@ -12,7 +12,7 @@ const runs=[
  {id:'d',prIds:['p1'],startedAt:at(40),status:'failed'}
 ];
 
-test('agent rounds leave out the reruns and dispatches Warp Speed does itself',()=>{
+test('agent rounds leave out the reruns and dispatches Starfighter does itself',()=>{
  assert.equal(agentRound({signature:'rerun failed jobs on x'}),false);
  assert.equal(agentRound({signature:'dispatch E2E on x'}),false);
  assert.equal(agentRound({signature:'local review of x'}),true);
@@ -23,7 +23,7 @@ test('a PR is measured from its first agent run to the run that reached ready fo
  assert.equal(m.hoursToRfr,20);
  assert.equal(m.roundsToRfr,2);
  assert.equal(m.agentRounds,3);
- assert.equal(m.warpspeedSteps,2);
+ assert.equal(m.starfighterSteps,2);
  assert.equal(m.touches,3,'a run whose agent never started is not a touch');
  assert.deepEqual(m.ends,{stuck:1,rfr:1,merged:1});
  assert.equal(prMetrics({...pr,id:'none'},runs),null);

@@ -57,7 +57,7 @@ test('missing session detection distinguishes a fresh-session recovery from quot
  assert.match(server,/code=await once\(freshLaunch\(\),'The previous session is unavailable/);
 });
 
-test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Warp Speed',async()=>{
+test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Starfighter',async()=>{
  const {launchOwnsPR,launchPRNumbers}=await import('../public/run-progress.js');
  const src=/function launchedFrom\(pr\)\{[\s\S]*?\n\}/.exec(app)[0];
  const issue='https://github.com/o/r/issues/9',linkedIssues=()=>[{number:9,url:issue}];

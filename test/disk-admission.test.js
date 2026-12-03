@@ -29,7 +29,7 @@ test('an existing PR reserves additional growth without inheriting another PR bu
 });
 
 test('local improvement keeps the system reserve without charging for downstream builds',async()=>{
- const maintenance={command:'learn',selfApply:true,scope:[{repo:'warpspeed/engine'}]};
+ const maintenance={command:'learn',selfApply:true,scope:[{repo:'starfighter/engine'}]};
  assert.equal(diskWorkBytes(maintenance),2*GiB);
  let free=24*GiB;const guard=createDiskAdmission({probe:async()=>free});
  await guard.reserve('maintenance',maintenance);guard.release('maintenance');
@@ -53,8 +53,8 @@ test('disk holds belong to Warp, preserve failing CI, and clear on recovery or h
  const pr={state:'OPEN',headRefOid:'head',statusCheckRollup:[{name:'test',status:'COMPLETED',conclusion:'FAILURE'}]};
  const entry={state:'waiting',owner:'upstream'};
  setDiskHold(pr,entry,new Error('Need disk space'));
- assert.equal(entry.owner,'warpspeed');assert.equal(entry.state,'held');
- assert.equal(nextAction(pr).owner,'Warp Speed');assert.equal(prSignals(pr).ci.failed,1);
+ assert.equal(entry.owner,'starfighter');assert.equal(entry.state,'held');
+ assert.equal(nextAction(pr).owner,'Starfighter');assert.equal(prSignals(pr).ci.failed,1);
  assert.equal(nextAction({...pr,headRefOid:'new'}).label,'Investigate CI failures');
  setDiskHold(pr,entry);assert.equal(pr.executionHold,undefined);assert.equal(entry.diskHold,undefined);
  assert.equal(nextAction(pr).label,'Investigate CI failures');

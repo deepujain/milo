@@ -15,6 +15,7 @@ test('every spelling of the name changes in one pass, and kept strings stay', ()
   assert.equal(r('Moon Shot runs MOONSHOT_DATA_DIR in ~/.moonshot for MoonShotApp; MOON SHOT GOAL; moon-shot moon_shot Moonshot'),
     'Star Fighter runs STARFIGHTER_DATA_DIR in ~/.starfighter for StarFighterApp; STAR FIGHTER GOAL; star-fighter star_fighter Starfighter');
   assert.equal(r('see github.com/acme/moonshot and ~/.moonshot'),'see github.com/acme/moonshot and ~/.starfighter');
+  assert.equal(r('handlers.moonShot; Moon shot ready'),'handlers.starFighter; Star fighter ready','camelCase and sentence case too');
   const grow=renamer(forms('Shot','shot'),forms('Shot Two','shottwo'));
   assert.equal(grow('Shot'),'Shot Two','a new name containing the old one is replaced once');
 });

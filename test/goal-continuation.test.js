@@ -93,7 +93,7 @@ test('Shepherd carries a blocked signed repair and an incomplete Advisor once, w
  hook.savedRepairRecovery=calls[2].opts.savedPublication.key;
  await context.invoke();assert.equal(calls.length,3,'the same validator setup problem is not retried again');
  hook.prNext[7].reason='Signed repair awaits publication.';
- hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Warp Speed could not find the reported commit in a worktree for this PR.';
+ hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Starfighter could not find the reported commit in a worktree for this PR.';
  hook.savedRepairRecovery=`verify-remote:${head}:${commit}`;
  await context.invoke();assert.equal(calls.length,4);
  assert.equal(calls[3].opts.savedPublication.key,`restore-object:${head}:${commit}`);

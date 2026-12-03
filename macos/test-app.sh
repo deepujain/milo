@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 mkdir -p .build/smoke
 swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$PWD/.build/smoke" \
-    Sources/WarpSpeedMac/Appearance/*.swift Sources/WarpSpeedMac/Web/*.swift \
-    Sources/WarpSpeedMac/Journey/*.swift Tests/DesktopSmoke.swift \
+    Sources/StarfighterMac/Appearance/*.swift Sources/StarfighterMac/Web/*.swift \
+    Sources/StarfighterMac/Journey/*.swift Tests/DesktopSmoke.swift \
     -o .build/smoke/DesktopSmoke
 node Tests/fixture.mjs "$PWD/.build/smoke/DesktopSmoke" "$@"
 

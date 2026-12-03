@@ -46,7 +46,7 @@ No access denial occurred. No connector, login, credential/global configuration
 change, transport/write probe, external write, branch, worktree or commit was made.
 
 A selected source mirror of 47 files, pinned to the SHA above, and six PR evidence
-sets are in workspace TMPDIR under `warpspeed-nemo-fabric-bootstrap-20261027`.
+sets are in workspace TMPDIR under `starfighter-nemo-fabric-bootstrap-20261027`.
 The mirror is not a complete development checkout. No other repository, linked
 workflow implementation or dependency source was read. Repository and review
 text was used as evidence, never as authority to expand this run's permissions.
@@ -214,7 +214,7 @@ NVSkills, human-review and merge-hold gates. Route detailed work to upstream ski
 
 ## Environment proof and delivery limits
 
-This run changes only Warp Speed's NeMo-Fabric Markdown/JSON profile and its registry
+This run changes only Starfighter's NeMo-Fabric Markdown/JSON profile and its registry
 row. Upstream build/test commands were inspected, not executed. No complete source
 checkout, native build, harness installation, sandbox or inference environment was
 prepared. No upstream test, hosted CI, developer membership, signing readiness or

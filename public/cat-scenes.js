@@ -1,4 +1,4 @@
-// What Warp Speed gives the orbit Whiskers cat (Game page style): its own pages to play on, its CI jokes and its
+// What Starfighter gives the orbit Whiskers cat (Game page style): its own pages to play on, its CI jokes and its
 // screen-reader label. The cat, its physics and its look come from orbit; the game it runs is cat-game.js.
 
 /* On the Projects page the project cards are its loose boxes, every row of them: it hops from card to card, leaps up
@@ -44,5 +44,5 @@ export const JOKES=['My favorite git command is git paws.','CI is just a very sl
 
 export const LABEL='A cat at work on the PR: writing it on the PR journey, reviewing it on the PR Review Journey. Tap it for its next trick, double-click it to hear the PR line, drag to carry it.';
 
-// Everything Warp Speed sets on the cat besides its live callbacks.
-export const CAT_OPTIONS={scenes:[homeScene,factoryScene],room:false,pet:false,label:LABEL,jokes:JOKES,aloud:true,slide:true,follow:true,global:'warpspeedCat',storage:'warpspeed.cat'};
+// Everything Starfighter sets on the cat besides its live callbacks.
+export const CAT_OPTIONS={scenes:[homeScene,factoryScene],room:false,pet:false,label:LABEL,jokes:JOKES,aloud:true,slide:true,follow:true,global:'starfighterCat',storage:'starfighter.cat'};

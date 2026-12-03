@@ -1,9 +1,9 @@
 // Live reload for `npm run dev`. The server only emits dev-hello and dev-reload events in dev mode,
 // so outside dev mode these listeners never fire.
-const KEY='warpspeed-dev-scroll';
+const KEY='starfighter-dev-scroll';
 
-const RESUMES_KEY='warpspeed-pending-resumes';
-const reloadHold=error=>error?.data?.reloading===true||/^Warp Speed is waiting for active runs to finish before reloading\./.test(error?.message||'');
+const RESUMES_KEY='starfighter-pending-resumes';
+const reloadHold=error=>error?.data?.reloading===true||/^Starfighter is waiting for active runs to finish before reloading\./.test(error?.message||'');
 
 // Only an explicit Resume goes here. Keep its identity across a page/server reload,
 // including a lost response after the server has already accepted the request.

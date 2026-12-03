@@ -23,7 +23,7 @@ import {previousReviews,previousReviewText} from '../lib/re-review.js';
 
 const HEAD='15d8bc09'+'a'.repeat(32),BASE='b'.repeat(40);
 const CORE_AREAS=['intent','design','correctness','tests','compatibility','operations','security','performance','docs'].map(area=>({area,verdict:'pass',detail:'ok'}));
-const parse=(r,repo='NVIDIA/NemoClaw')=>parseReviews('```warpspeed-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,verdict:'ready-not-posted',recommendation:'approve',summary:'',comment:'The fix looks right.',areas:CORE_AREAS,...r}]})+'\n```',repo).reviews[0];
+const parse=(r,repo='NVIDIA/NemoClaw')=>parseReviews('```starfighter-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,verdict:'ready-not-posted',recommendation:'approve',summary:'',comment:'The fix looks right.',areas:CORE_AREAS,...r}]})+'\n```',repo).reviews[0];
 
 // The shape of #12562 round 10: one of five acceptance checks failed and a regression test reproduced a defect.
 const round10={
@@ -254,18 +254,18 @@ test('posting a comment that leaves out unverified items needs an acknowledgemen
  assert.equal(ok.r.posted.acknowledged,undefined,'the composed comment covers everything');
 });
 
-// #12562 under NemoClaw's own approval rule: every hard gate passes; Warp Speed's extra evidence is missing.
+// #12562 under NemoClaw's own approval rule: every hard gate passes; Starfighter's extra evidence is missing.
 const ruled={...round11,recommendation:'approve',comment:'The change looks right. Native provider routing keeps identity across rotation.',
  policy:{source:'nemoclaw-maintainer-day MERGE-GATE.md',gates:[{name:'Product scope',state:'passed'},{name:'Contributor compliance',state:'passed'},{name:'Required CI',state:'passed',detail:'required checks pass; OpenClaw startup fails on base too'},{name:'No unresolved correctness or security finding',state:'passed'}]},
  areas:[...CORE_AREAS.filter(a=>a.area!=='docs'),{area:'docs',verdict:'fail',detail:'view-active-inference-route.mdx:14 misdescribes recorded output.'}],
  findings:[{id:'docs-recorded-route',title:'Explain recorded native routes',severity:'major',state:'found',where:'docs/inference/view-active-inference-route.mdx:14'}],
  proof:{kind:'feature',state:'exercised',detail:'',steps:[{step:'exercised',state:'passed',detail:'ran'},{step:'acceptance',state:'passed',detail:'unit'},{step:'acceptance',state:'failed',detail:'live run failed'}]}};
 
-test("under the project's approval rule, only that rule decides; Warp Speed's extra evidence is advice",()=>{
+test("under the project's approval rule, only that rule decides; Starfighter's extra evidence is advice",()=>{
  const r=parse(ruled);
  assert.equal(r.recommendation,'approve','a failed docs area, a major finding, mixed proof and missing E2E evidence do not hold it');
  assert.equal(r.held,undefined);
- assert.equal(r.notVerifiedAdded,undefined,'Warp Speed adds nothing the rule does not need to the comment');
+ assert.equal(r.notVerifiedAdded,undefined,'Starfighter adds nothing the rule does not need to the comment');
  assert.deepEqual(rjCoverage(r).filter(c=>c.actionable!==false).map(c=>c.name),[],'nothing advisory is demanded in the comment');
  assert.deepEqual(contradictions(r,{event:'APPROVE'}).filter(c=>c.blocks.includes('APPROVE')),[]);
 });
@@ -346,7 +346,7 @@ test('the approval rule counts one problem once: no circular review gate, no CI 
 
 test('readiness answers the Advisor and recommended E2E question for the reviewed head only',()=>{
   const head='a'.repeat(40),old='b'.repeat(40);
-  const block=readiness=>'```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/5',head,verdict:'ready-not-posted',recommendation:'comment',summary:'s',comment:'c',readiness}]})+'\n```';
+  const block=readiness=>'```starfighter-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/5',head,verdict:'ready-not-posted',recommendation:'comment',summary:'s',comment:'c',readiness}]})+'\n```';
   const r=parseReviews(block({advisor:{state:'addressed',head,items:[{title:'Validate the port',severity:'blocker',state:'addressed',evidence:'abc1234 src/a.ts:10'},{title:'Log the failure',severity:'warning',state:'open'}]},e2e:{state:'passed',items:[{name:'e2e / cloud-onboard',recommendedBy:'advisor',state:'passed',head,evidence:'https://github.com/o/r/actions/runs/1'},{name:'e2e / gpu',recommendedBy:'skill',state:'passed',head:old}]}}),'o/r').reviews[0].readiness;
   assert.equal(r.advisor.state,'open','an open item overrides a claimed addressed');
   assert.equal(r.advisor.items.length,2);

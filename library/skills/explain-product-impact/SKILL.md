@@ -1,6 +1,6 @@
 ---
 name: explain-product-impact
-description: Write or revise PR and patch descriptions that explain the user problem, before-and-after behavior, and product value in natural, evidence-backed language. Use whenever Warp Speed creates or materially rewrites a contribution description.
+description: Write or revise PR and patch descriptions that explain the user problem, before-and-after behavior, and product value in natural, evidence-backed language. Use whenever Starfighter creates or materially rewrites a contribution description.
 ---
 
 # Explain product impact

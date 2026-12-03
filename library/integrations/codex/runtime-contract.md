@@ -26,5 +26,5 @@ project writes isolated.
 
 Codex host permissions determine which external writes can execute
 non-interactively. Configure those permissions in the Codex environment rather
-than adding Codex-specific exceptions to shared Warp Speed playbooks or project
+than adding Codex-specific exceptions to shared Starfighter playbooks or project
 skills.

@@ -250,7 +250,7 @@ test('each round header reads Repair Round, what the repair fixed, and its statu
   assert.match(app,/const change=f=>\{const was=f\.n-f\.d;return !f\.d\?'':was\?`\$\{f\.d>0\?'▲':'▼'\}\$\{Math\.round\(Math\.abs\(f\.d\)\/was\*100\)\}%`:'new';\};/,'the change is a percentage of the round before');
   assert.match(app,/const n=k==='rabbit'\?\(l\?\.stations\?\.rabbit==='partial'\?0:l\?\.findings\):k==='e2e'\?l\?\.e2e\?\.failed:k==='advisor'\?failed:l\?\.fails\?\.\[k\];/);
   assert.match(app,/!\/\^\\s\*\(\?:#\|\\\|\|\[-\*\] \|```\|Queue:\|Observed:\)\//);
-  assert.match(app,/own=ps\.filter\(p=>!\/\^\(\?:Waiting for\|Warp Speed \|Checkout ready\)\//);
+  assert.match(app,/own=ps\.filter\(p=>!\/\^\(\?:Waiting for\|Starfighter \|Checkout ready\)\//);
 });
 
 test('the PR author\'s own replies are not review comments a round is fixing',async()=>{

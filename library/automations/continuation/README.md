@@ -1,6 +1,6 @@
 # Optional Continuation Pack
 
-Portable prompts for explicitly scheduled Warp Speed Train runs. Each tick is **one full e2e pass**
+Portable prompts for explicitly scheduled Starfighter Train runs. Each tick is **one full e2e pass**
 in order: **PR Repair → Learn → Replenish** — not a status snapshot and
 not a separate bash rebase step.
 
@@ -10,7 +10,7 @@ not a separate bash rebase step.
 | **Learn** | Comments, CI failures, bot reviews (CodeRabbit, etc.); merged/closed PRs; update skill if needed |
 | **Replenish** | Publish independently validated missing slots up to the live contributor maximum; record source-backed blockers for unavailable slots |
 
-For a manual `Warp Speed train all`, launch one local subagent per project in
+For a manual `Starfighter train all`, launch one local subagent per project in
 parallel. Each project agent owns all three steps for its repository using the
 project skill and isolated worktrees. The main agent reviews every project
 receipt, recovers stopped agents, and writes only the combined summary. It does
@@ -26,7 +26,7 @@ portable PR Train prompt and project lifecycle.
 ## Watch output
 
 ```bash
-tail -f library/.warpspeed/sweep-output.log
+tail -f library/.starfighter/sweep-output.log
 ```
 
 Agent-completed sweeps append `SWEEP (...)` lines and a **summary table** via
@@ -36,7 +36,7 @@ and replenishment work. Self Learning states the lesson and exact skill/log
 update instead of pointing to another log entry.
 
 Scheduler ticks:
-`tail -f .warpspeed/sweep-scheduler.log`
+`tail -f .starfighter/sweep-scheduler.log`
 
 ## Permissions
 

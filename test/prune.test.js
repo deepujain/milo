@@ -46,16 +46,16 @@ test('the pruning pass runs weekly per project, through Self-apply, removing gui
  assert.deepEqual(checkFactory({version:1,improve:{prune:'yes'}}),['improve.prune: true or false']);
 });
 
-test('exemplars are the PRs Warp Speed landed in the fewest rounds, on the same line of the repository',()=>{
+test('exemplars are the PRs Starfighter landed in the fewest rounds, on the same line of the repository',()=>{
  const prs=[{id:'a',number:1,repo:'o/r',state:'MERGED',mergedAt:'2026-11-01',baseRefName:'main',title:'fix: a',url:'u1',additions:10,deletions:2,changedFiles:2},
   {id:'b',number:2,repo:'o/r',state:'MERGED',mergedAt:'2026-11-02',baseRefName:'main',title:'fix: b',url:'u2'},
   {id:'c',number:3,repo:'o/r',state:'MERGED',mergedAt:'2026-11-03',baseRefName:'main',title:'fix: c',url:'u3'},
   {id:'d',number:4,repo:'o/r',state:'OPEN',baseRefName:'main'},{id:'e',number:5,repo:'o/r',state:'MERGED',baseRefName:'v1',url:'u5'},
   {id:'f',number:6,repo:'o/r',state:'MERGED',baseRefName:'main',url:'u6'}];
- const runs=[{prIds:['a'],agentStartedAt:'x',goal:{rounds:[{},{local:true},{by:'warpspeed'}]}},
+ const runs=[{prIds:['a'],agentStartedAt:'x',goal:{rounds:[{},{local:true},{by:'starfighter'}]}},
   {prIds:['b'],agentStartedAt:'x',goal:{rounds:[{},{}]}},{prIds:['c'],agentStartedAt:'x',goal:{rounds:[{},{},{}]}},
   {prIds:['e'],agentStartedAt:'x'},{prIds:['a'],agentStartedAt:'x',intent:'self-improve'}];
- assert.equal(prRounds(prs[0],runs),1,'local, Warp Speed and Self-improve rounds are not agent rounds');
+ assert.equal(prRounds(prs[0],runs),1,'local, Starfighter and Self-improve rounds are not agent rounds');
  assert.deepEqual(exemplars(prs,runs,'o/r',{others:['v1']}).map(x=>x.number),[1,2],'three rounds is not an exemplar; unworked and v1 PRs are out');
  assert.deepEqual(exemplars(prs,runs,'o/r',{branch:'v1'}).map(x=>x.number),[5]);
  const p=exemplarPrompt(exemplars(prs,runs,'o/r',{others:['v1']}),'o/r');

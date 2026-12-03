@@ -1,4 +1,4 @@
-// Run against a local Warp Speed server. API writes are intercepted, so real worktrees stay untouched.
+// Run against a local Starfighter server. API writes are intercepted, so real worktrees stay untouched.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 (async()=>{

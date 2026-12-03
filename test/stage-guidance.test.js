@@ -113,7 +113,7 @@ test('queue settings are refreshed even when paused bootstrap policy files are u
  const p={repo:'owner/demo',adapter:'library/projects/demo/SKILL.md',contributionPaused:false,repairOnly:false,contributionLimit:5};
  const first=await stageGuidance({...options,scope:[p]});
  assert.match(first.prompt,/Bootstrap: contributions paused/);assert.match(first.prompt,/"mode":"Contribute","openPRTarget":5/);
- assert.ok(first.prompt.indexOf('CURRENT WARP SPEED QUEUE SETTINGS')>first.prompt.indexOf('Bootstrap: contributions paused'));
+ assert.ok(first.prompt.indexOf('CURRENT STARFIGHTER QUEUE SETTINGS')>first.prompt.indexOf('Bootstrap: contributions paused'));
  const resumed=await stageGuidance({...options,scope:[{...p,contributionPaused:true}],previous:first.manifest});
  assert.match(resumed.prompt,/No policy changed/);assert.match(resumed.prompt,/"mode":"Paused"/);assert.doesNotMatch(resumed.prompt,/"mode":"Contribute"/);
 });

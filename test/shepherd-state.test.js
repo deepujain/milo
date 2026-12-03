@@ -5,7 +5,7 @@ import {projectAutomationHold} from '../public/quota-policy.js';
 import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from '../public/shepherd-state.js';
 
 test('a zero-worker summary explains a current disconnected-drive hold without blaming unrelated work',()=>{
- const project={id:'external',repo:'owner/project'},pr={id:'p',repo:project.repo,state:'OPEN',headRefOid:'head',executionHold:{kind:'storage',head:'head',reason:'External project storage is unavailable. Reconnect its drive; Warp Speed keeps the project paused and does not clone it internally.'}};
+ const project={id:'external',repo:'owner/project'},pr={id:'p',repo:project.repo,state:'OPEN',headRefOid:'head',executionHold:{kind:'storage',head:'head',reason:'External project storage is unavailable. Reconnect its drive; Starfighter keeps the project paused and does not clone it internally.'}};
  const state={projects:[project],prs:[pr],settings:{externalStorage:{volume:'/Volumes/TimeMachine'},priorityRepairOnly:true,priorityRepairScope:'hot',projectPriorities:{external:'hot'}},monitor:{pausedProjects:[]}};
  assert.equal(repairStorageMessage(state),'External projects paused. Reconnect TimeMachine.');
  assert.equal(repairStorageMessage(state,[]),'','a project outside this summary does not describe it');
@@ -69,7 +69,7 @@ test('current pauses and Home focus replace stale failures and disk holds withou
  assert.equal(projectAutomationHold(state,paused).kind,'paused');
  for(const project of [other,paused]){
   const view=shepherdEntry(state,pr,{project});
-  assert.equal(view.state,'held');assert.equal(view.owner,'warpspeed');
+  assert.equal(view.state,'held');assert.equal(view.owner,'starfighter');
   assert.equal(view.reason,projectAutomationHold(state,project).message);
   for(const key of ['diskHold','hold','retryAt','error'])assert.equal(view[key],undefined);
   assert.equal(view.diagnosing,false);assert.equal(view.nudges,entry.nudges);

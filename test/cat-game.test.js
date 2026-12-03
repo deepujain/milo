@@ -122,12 +122,12 @@ test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and 
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/\$\{pageStyle\(\)==='game'\?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="\$\{gameOn\(\)\}"/,'the Game button only shows in the Game style');assert.match(app,/fit=\(tlByRound\|\|gameOn\(\)\)&&!pr\.issue&&!play/);
   assert.match(app,/const gameOn=\(\)=>tlGame&&pageStyle\(\)==='game';/);assert.match(app,/show:\(\)=>pageStyle\(\)==='game',/,'the cat is out in the Game style whatever the PR is doing');
-  assert.match(app,/localStorage\.setItem\('warpspeed\.cat\.game'/);assert.match(app,/\$\{fit&&gameOn\(\)\?' data-game="1"':''\}/);
+  assert.match(app,/localStorage\.setItem\('starfighter\.cat\.game'/);assert.match(app,/\$\{fit&&gameOn\(\)\?' data-game="1"':''\}/);
   assert.match(server,/'\/cat-game\.js':'cat-game\.js'/);
   assert.match(cat,/fellOut:outOfCourse/,'the cat\'s own fall-out does not shadow the game\'s');
   assert.match(app,/aria-label="\$\{gameOn\(\)\?'Stop game':'Play game'\}"[^>]*>\$\{icon\('gamepad'\)\}<\/button>/,'a gamepad, lit while playing, and a label that says what it will do');
-  assert.match(app,/data-do="catNap" aria-pressed="\$\{Boolean\(window\.warpspeedCat\?\.napping\?\.\(\)\)\}"/,'nap is its own button beside the game');
-  assert.match(app,/tlGame:\(\)=>\{if\(!gameOn\(\)&&!window\.warpspeedCat\?\.playable\)\{toast\(/,'a server without the game says so instead of doing nothing');
+  assert.match(app,/data-do="catNap" aria-pressed="\$\{Boolean\(window\.starfighterCat\?\.napping\?\.\(\)\)\}"/,'nap is its own button beside the game');
+  assert.match(app,/tlGame:\(\)=>\{if\(!gameOn\(\)&&!window\.starfighterCat\?\.playable\)\{toast\(/,'a server without the game says so instead of doing nothing');
   assert.match(cat,/win\[global\]=\{reset,playable:Boolean\(GAME\),/,'the game is playable once the host gives it one');
   assert.match(cat,/function newGame\(tl\)\{g=\{lives:LIVES,score:0,coins:0,power:'small'\};doc\.activeElement\?\.blur\?\.\(\);if\(tl&&startStage\(tl\)\)stageCard\(\);\}/,'the game starts on the PR in view, behind a ready card');
   assert.match(cat,/function stageCard\(\)\{showCard\('ready'/);

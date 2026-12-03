@@ -22,7 +22,7 @@ receipts are excluded to avoid a circular identity.
 9. Persisted narrow source-linked lessons, without assuming maintainer intent.
 10. Ran scaffold with workspace policy installation disabled, replaced all provisional
     defaults, and added one canonical adapter/registry row. No target issue selected.
-11. Verified the actual Warp Speed boundary, structural checks, links and full local profile.
+11. Verified the actual Starfighter boundary, structural checks, links and full local profile.
 
 ## Verified checks
 
@@ -59,5 +59,5 @@ was attempted; no other checkout changed.
 
 Live evidence and source archive were obtained with gh and retained in a unique
 TMPDIR directory. The local plan, baseline, discovery proof, review and graph state
-are under `.warpspeed/`. The graph records when evidence was registered, not the
+are under `.starfighter/`. The graph records when evidence was registered, not the
 original source-read timestamps.

@@ -28,9 +28,9 @@ the sweep or direct ordinary next steps.
 | **Learn** | Bounded scan: review threads, CI failure shapes, CodeRabbit/Greptile/pre-commit-ci and other bot feedback; departed and peer PRs (merged and closed-without-merge). Adopt durable lessons → project learning log and/or project skill when evidence-backed |
 | **Replenish** | Advance every missing slot through the full issue screen and contribution recipe, publishing qualified work up to the live project maximum or recording a source-backed blocker. |
 
-For `Warp Speed repair`, complete the PR Repair row and report Replenish as `Not
+For `Starfighter repair`, complete the PR Repair row and report Replenish as `Not
 requested`; when the queue is below target, the matrix's next action is
-`Warp Speed launch <project>`. For `Warp Speed train`, continue through all three rows without
+`Starfighter launch <project>`. For `Starfighter train`, continue through all three rows without
 waiting for another user prompt.
 
 Then read the project queue policy, current contributor limit, project skill, and
@@ -51,7 +51,7 @@ agent must launch one independent local subagent per project in a single
 parallel delegation step. Each project subagent owns its complete ordered
 lifecycle, executing only phases authorized by the selected command:
 
-1. Load the Warp Speed skill, relevant engineering principles and decision rules,
+1. Load the Starfighter skill, relevant engineering principles and decision rules,
    this playbook, PR maintenance and continuous-learning guidance, the project
    adapter, queue policy, learning log, and current repository instructions.
 2. Create or refresh a project-scoped task artifact with an observable
@@ -97,7 +97,7 @@ Before delegation, create one run ID and prepare every project runtime with
 `scripts/sweep-runtime.sh prepare <run-id> <project>`. Include the run ID in
 every brief. Project owners
 must write phase checkpoints and use their emitted `TMPDIR` and isolated
-`WARPSPEED_SWEEP_OUTPUT`; helpers must not write the global summary log.
+`STARFIGHTER_SWEEP_OUTPUT`; helpers must not write the global summary log.
 
 The coordinator must distinguish queued from running work. No startup
 checkpoint within three minutes means the owner never started and is replaced
@@ -106,7 +106,7 @@ hard handoff, one retry per no-progress operation, and at most five minutes of
 waiting for external CI or review. On expiry, integrate its partial receipt or
 resume token rather than waiting indefinitely.
 
-Run `scripts/sweep-watchdog.py <run-id> --root .warpspeed/runs` after the startup
+Run `scripts/sweep-watchdog.py <run-id> --root .starfighter/runs` after the startup
 window and again before integration. `REPLACE` means the project owner never
 started; `HANDOFF` means the active budget expired. Neither state is a reason
 for the coordinator to wait.
@@ -158,7 +158,7 @@ that PR until you resolve it:
    the remote head and re-read applicable CI and review state.
 
 Do **not** treat `MAINTAIN #NNNN FAILED` or `gh rebase failed: conflicts` as
-"nothing to do on our side." Those mean the bash pre-step stopped; **Warp Speed
+"nothing to do on our side." Those mean the bash pre-step stopped; **Starfighter
 must finish the permitted integration** before reporting repair complete.
 Stop only at the project's actual policy/access boundary or a conflict whose
 resolution requires a maintainer design decision; report its next owner.
@@ -177,7 +177,7 @@ actual base and mergeability; zero behind is required only by applicable policy.
 not a sweep stop signal.** Finish the fix, verify on GitHub, then continue the
 same tick (other PRs, Learn, Replenish).
 
-| Log signal | Meaning | Warp Speed must |
+| Log signal | Meaning | Starfighter must |
 | --- | --- | --- |
 | `REBASE CONFLICT` / `CONFLICT` | Hunks need integration | Worktree → policy-permitted integration → resolve → validate → guarded publication → confirm mergeability |
 | `PUSH FAILED` / `stale info` | Publication failed or remote changed | Inspect remote changes; preserve them; apply the project's retry/stop contract and verify the remote head |
@@ -185,7 +185,7 @@ same tick (other PRs, Learn, Replenish).
 | `push stale — trying gh pr update-branch` | Legacy script is recovering | Verify the method is policy-permitted; inspect outcome and remote history before any retry |
 | `gh rebase failed: conflicts` | GitHub agrees there are conflicts | Same as REBASE CONFLICT — manual resolution required |
 | `FAILED` (generic) | Pre-step exited non-zero | Read the lines **above** it in `sweep-output.log` for the real cause; fix; re-run maintain for that PR if needed |
-| `SKIP` / `clone lock busy` | Parallel maintain on same clone | Serialize: clear stale lock under `.warpspeed/maintain-locks/` if pid dead, retry |
+| `SKIP` / `clone lock busy` | Parallel maintain on same clone | Serialize: clear stale lock under `.starfighter/maintain-locks/` if pid dead, retry |
 | `merge=UNKNOWN` in status | GitHub merge state inconclusive | Use `mergeable` + `behind_by` + CI — do not treat as unhealthy by itself |
 
 **Continue rule:** One PR's maintain failure must not end the project sweep.

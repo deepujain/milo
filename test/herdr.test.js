@@ -8,14 +8,14 @@ import {herdrEnabled,herdrTitle,herdrName,herdrSpace,followArgv,doneMarker,herdr
 
 test('Herdr stays off under the test runner and when turned off, and on otherwise', async ()=>{
   assert.equal(herdrEnabled({}),true);
-  assert.equal(herdrEnabled({WARPSPEED_HERDR:'off'}),false);
+  assert.equal(herdrEnabled({STARFIGHTER_HERDR:'off'}),false);
   assert.equal(herdrEnabled({NODE_TEST_CONTEXT:'child-v8'}),false);
   assert.equal(await herdrOpen({run:{id:'x'},pr:null,dataDir:tmpdir(),folder:tmpdir()}),null,'no tab opens from a test');
 });
 
 test('each project gets its own space and each run a tab named by what it works on', ()=>{
-  const run={id:'68c85967-a418-4ffc',command:'Warp Speed launch NemoClaw#14074'};
-  assert.equal(herdrSpace('NVIDIA/NemoClaw'),'NemoClaw');assert.equal(herdrSpace(''),'Warp Speed');
+  const run={id:'68c85967-a418-4ffc',command:'Starfighter launch NemoClaw#14074'};
+  assert.equal(herdrSpace('NVIDIA/NemoClaw'),'NemoClaw');assert.equal(herdrSpace(''),'Starfighter');
   assert.equal(herdrTitle(run,{pr:{number:14253},command:'repair'}),'#14253 · repair');
   assert.equal(herdrTitle(run,{pr:{number:944},command:'goal'}),'#944 · repair','the Repair button starts a goal run');
   assert.equal(herdrTitle(run,{issue:'14074',command:'launch'}),'issue #14074 · launch');
@@ -34,14 +34,14 @@ test('the tab follows the run log and ends at a shell once the run is done', asy
   const [node,script,log,done]=followArgv(dir,run);assert.equal(done,doneMarker(dir,run.id));
   writeFileSync(log,'[2026-11-06T21:00:00.000Z] prompt\nhello\n\n');
   const child=spawn(node,[script,log,done]);let out='';child.stdout.on('data',d=>out+=d);
-  await new Promise(r=>setTimeout(r,700));writeFileSync(log,readFileSync(log,'utf8')+'[2026-11-06T21:00:01.000Z] message\nworld\n```warpspeed-prs\n[{"number":1}]\n```\n\n');writeFileSync(done,'completed\n');
+  await new Promise(r=>setTimeout(r,700));writeFileSync(log,readFileSync(log,'utf8')+'[2026-11-06T21:00:01.000Z] message\nworld\n```starfighter-prs\n[{"number":1}]\n```\n\n');writeFileSync(done,'completed\n');
   const code=await new Promise(r=>child.on('exit',r));
   assert.equal(code,0);
   const text=out.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-9;]*m/g,'');
   assert.match(text,/prompt, 1 line: hello[\s\S]*● world\n\[prs result recorded\][\s\S]*■ Run completed\. This tab is now a shell\./);
   assert.doesNotMatch(text,/"number":1/,'machine-readable result blocks stay out of the tab');
-  assert.match(out,/\x1b\]7501;state=working:app=warpspeed:title=[^:]+:msg=d29ybGQ=\x1b\\/,'the latest agent message is its Herdr status');
-  assert.match(out,/\x1b\]7501;state=done:app=warpspeed:/,'a finished run is left as done in the Agents list');
+  assert.match(out,/\x1b\]7501;state=working:app=starfighter:title=[^:]+:msg=d29ybGQ=\x1b\\/,'the latest agent message is its Herdr status');
+  assert.match(out,/\x1b\]7501;state=done:app=starfighter:/,'a finished run is left as done in the Agents list');
 });
 
 test('Settings shows Herdr under AI agents with its state, an on/off switch and an Open button', ()=>{

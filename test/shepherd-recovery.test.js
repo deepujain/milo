@@ -72,7 +72,7 @@ test('a typed saved-object failure reaches diagnosis without bypassing commit ve
 
 test('a generic legacy verification receipt receives one guarded verification turn, then diagnosis',async()=>{
  const last=structuredClone(completed);
- last.goal.end={kind:'blocked',head,publication:commit,reason:'Saved repair bbbbbbbbbbbb. Warp Speed could not verify the saved commit, its signature, or the expected remote branch state for publication.'};
+ last.goal.end={kind:'blocked',head,publication:commit,reason:'Saved repair bbbbbbbbbbbb. Starfighter could not verify the saved commit, its signature, or the expected remote branch state for publication.'};
  last.prNext={7:{outcome:'local',next:'wait-review',localCommit:commit,reason:'The signed candidate awaits publication.'}};
  const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]});await c.invoke();
  assert.equal(c.calls.length,1);assert.match(c.calls[0].opts.savedPublication.key,/^verify-remote:/);
@@ -110,7 +110,7 @@ test('a full-length grounded direction reaches Repair without a prefix exceeding
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const invoke=new AsyncFunction('startCommand','target','pr','last','d','advisorNudge',statement+'return run;');
  const direction='Read the current review and preserve the signed candidate. '+ 'x'.repeat(3920)+' Publish only after guarded validation.';
- const d=monitor.parseMonitor('```warpspeed-monitor\n'+JSON.stringify({action:'goal',direction})+'\n```');
+ const d=monitor.parseMonitor('```starfighter-monitor\n'+JSON.stringify({action:'goal',direction})+'\n```');
  assert.equal(d.direction.length,4000);
  await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,null);
 });

@@ -2,7 +2,7 @@
 
 Target healthy open contributions: 5
 Repository or contributor maximum: unknown; refresh from live policy
-Configured by: Warp Speed default at bootstrap 2026-09-02
+Configured by: Starfighter default at bootstrap 2026-09-02
 Refresh trigger: before every replenishment run and whenever repository policy changes
 
 Read the shared `references/contribution-queues.md` policy before treating this

@@ -1,4 +1,4 @@
-// What is wrong with a commit message the user wrote for a project that forbids AI-written ones. Warp Speed reports each
+// What is wrong with a commit message the user wrote for a project that forbids AI-written ones. Starfighter reports each
 // problem for the user to fix and never edits the text itself.
 export function commitMessageProblems(text){
  const message=String(text||'').replace(/\r\n/g,'\n').replace(/\s+$/,''),lines=message.split('\n'),subject=lines[0]||'';

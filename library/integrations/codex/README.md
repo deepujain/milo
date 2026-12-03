@@ -1,6 +1,6 @@
 # Codex integration
 
-This integration maps Warp Speed sweeps onto a Codex shell and agent runtime while
+This integration maps Starfighter sweeps onto a Codex shell and agent runtime while
 preserving the shared lifecycle and checkpoint contract.
 
 Use [`scripts/sweep-runtime.sh`](scripts/sweep-runtime.sh) as the platform

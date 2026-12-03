@@ -55,7 +55,7 @@ test('no candidates says what to do next, and a running triage shows where it is
  const live=triageFrames({status:'running',progress:[{kind:'message',text:'Checking #12'}]});
  assert.equal(live.at(-1)[1],'Screening…');assert.equal(live.at(-1)[2],'Checking #12');
  const line=JSON.stringify({url:'https://github.com/o/r/issues/7',title:'Seven',status:'blocked',reason:'x'});
- const counted=triageFrames({status:'running',scope:['o/r'],output:`[WARPSPEED_ISSUE] ${line}\n`,progress:[{kind:'message',text:`[WARPSPEED_ISSUE] ${line}`}]});
+ const counted=triageFrames({status:'running',scope:['o/r'],output:`[STARFIGHTER_ISSUE] ${line}\n`,progress:[{kind:'message',text:`[STARFIGHTER_ISSUE] ${line}`}]});
  assert.equal(counted.at(-1)[2],'1 screened so far. Latest: #7 Seven','raw issue lines never show as the caption');
 });
 
@@ -99,7 +99,7 @@ test('the triage table groups issues the way the journey counts them, and says w
 
 test('triage reports every gate per issue, and a failed gate rules the issue out',()=>{
  const all=v=>({ownership:v,competing:v,accepted:v,design:v,fixed:v,test:v,fits:v,upstream:v});
- const out=(issues)=>'```warpspeed-issues\n'+JSON.stringify({error:null,summary:'s',issues})+'\n```';
+ const out=(issues)=>'```starfighter-issues\n'+JSON.stringify({error:null,summary:'s',issues})+'\n```';
  const I=(n,status,gates)=>({url:`https://github.com/o/r/issues/${n}`,title:'t',status,reason:'r',gates});
  const r=parseShortlist(out([I(1,'needs-assessment',{...all('pass'),design:'fail'}),I(2,'ready',{...all('pass'),fixed:'unsure'}),I(3,'ready',all('pass')),I(4,'ready',{ownership:'pass'}),I(5,'blocked',undefined),I(6,'ready',{...all('pass'),fits:'maybe'})]),'o/r');
  assert.deepEqual(r.issues.map(i=>i.status),['blocked','needs-assessment','ready','needs-assessment','blocked','needs-assessment']);
@@ -123,17 +123,17 @@ test('the triage table shows each issue\'s gate checks in the fourth column',asy
 
 test('while triage runs, each issue appears as the agent reports it, with its gates',async()=>{
  const g={ownership:'pass',competing:'pass',accepted:'fail',design:'pass',fixed:'pass',fits:'pass',test:'pass'};
- const out=['[WARPSPEED_STAGE:review] Screening.',
-  '[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/O/R/issues/7',title:'Seven',status:'ready',reason:'r',gates:g}),
-  'noise [WARPSPEED_ISSUE] {bad json',
-  '[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/x/y/issues/8',title:'Other repo',status:'ready'}),
-  '[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/9',title:'Nine',status:'needs-assessment',reason:'first'}),
-  '[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/9',title:'Nine',status:'blocked',reason:'second'})].join('\n');
+ const out=['[STARFIGHTER_STAGE:review] Screening.',
+  '[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/O/R/issues/7',title:'Seven',status:'ready',reason:'r',gates:g}),
+  'noise [STARFIGHTER_ISSUE] {bad json',
+  '[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/x/y/issues/8',title:'Other repo',status:'ready'}),
+  '[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/9',title:'Nine',status:'needs-assessment',reason:'first'}),
+  '[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/9',title:'Nine',status:'blocked',reason:'second'})].join('\n');
  const live=liveIssues(out,'o/r');
  assert.deepEqual(live.map(i=>[i.number,i.status,i.reason]),[[7,'blocked','r'],[9,'blocked','second']]);
  assert.equal(live[0].gates.accepted,'fail');
  const {commandPrompt}=await import('../lib/commands.js');
- assert.match(commandPrompt({issueTask:'discover',scope:[{repo:'o/r'}],issueUrls:[],prs:[],excluded:[]},'/root'),/\[WARPSPEED_ISSUE\] followed by that issue's entry as single-line JSON/);
+ assert.match(commandPrompt({issueTask:'discover',scope:[{repo:'o/r'}],issueUrls:[],prs:[],excluded:[]},'/root'),/\[STARFIGHTER_ISSUE\] followed by that issue's entry as single-line JSON/);
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/run\.issueShortlist\?\.issues\|\|\(live\?\[\.\.\.liveIssues\(out,p\.repo\),\.\.\.skippedEntries\(run\.issuePool\?\.skipped,p\.repo\)\]:\[\]\)/);
  assert.match(app,/\$\{results\}\$\{report\}\$\{log\}/,'results first; report and log fold below, and the harness lives in its column');

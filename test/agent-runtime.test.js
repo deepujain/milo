@@ -27,10 +27,10 @@ test('new and resumed workers retain the user restriction against Slack messages
 test('local pre-push reviewers keep connector tools and network out of the local review boundary',()=>{
  const local=agentCommand({readOnly:true,localOnly:true,cwd:'/w',prompt:'Review the local candidate.'});
  assert.ok(local.args.includes('apps._default.enabled=false'));
- assert.equal(local.args.filter(a=>a.startsWith('permissions.warpspeed-read.network.enabled=')).at(-1),'permissions.warpspeed-read.network.enabled=false');
+ assert.equal(local.args.filter(a=>a.startsWith('permissions.starfighter-read.network.enabled=')).at(-1),'permissions.starfighter-read.network.enabled=false');
  const online=agentCommand({readOnly:true,cwd:'/w',prompt:'Read GitHub with gh.'});
  assert.ok(!online.args.includes('apps._default.enabled=false'));
- assert.ok(online.args.includes('permissions.warpspeed-read.network.enabled=true'));
+ assert.ok(online.args.includes('permissions.starfighter-read.network.enabled=true'));
 });
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
@@ -59,7 +59,7 @@ test('with Run Everything off, Cursor write runs drop --force and stay in its sa
 });
 import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
-test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'warpspeed-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',WARPSPEED_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
+test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'starfighter-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',STARFIGHTER_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
 test('diagnostics strip terminal colors and credentials',()=>{assert.equal(cleanDiagnostic('\x1b[31merror sk-secret Bearer token'),'error [redacted] Bearer [redacted]');});
 test('a long command output keeps the command line',()=>{
  const out=cleanDiagnostic(`/bin/zsh -lc 'cat evidence/12764.diff'\n${'+ line\n'.repeat(4000)}Exit: 0`);
@@ -83,7 +83,7 @@ test('connection distinguishes missing executable from signed out',async()=>{
 test('forwards verified GitHub login in environment without token in arguments',async()=>{
  const {githubAgentRuntime,githubAgentArgs}=await import('../lib/agent-runtime.js');let calls=0;
  const runtime=await githubAgentRuntime({binary:'codex',env:{PATH:'/bin'}},async(bin,args,opts)=>{calls++;assert.equal(bin,'gh');if(args[0]==='auth')return {stdout:'gho_testsecret\n'};assert.equal(opts.env.GH_TOKEN,'gho_testsecret');return {stdout:'user'};});
- assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.warpspeed-read.filesystem={"/"="read"}'));
+ assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.starfighter-read.filesystem={"/"="read"}'));
  assert.equal(cleanDiagnostic('gho_testsecret github_pat_testsecret'),'[redacted] [redacted]');
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');},{sleep:async()=>{}}),e=>/^GitHub connection failed after 3 tries \(unknown\)/.test(e.message)&&!e.message.includes('secret'));
 });
@@ -116,7 +116,7 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(/,'local PR runs recheck after the GitHub fetch');
- assert.match(server,/Parallel agents: other Warp Speed agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
+ assert.match(server,/Parallel agents: other Starfighter agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
 });
 test('full access drops the sandbox only for write runs the user opted into',async()=>{
@@ -158,7 +158,7 @@ test('Cursor connection reports missing, signed out, and signed in with CLI mode
  const fallback=await cursorConnection(async(bin,args)=>{if(args[0]==='status')return {stdout:'Logged in as a@b.co'};throw Error('unsupported');},async()=>({binary:'/c',env:{}}));assert.equal(fallback.modelSource,'fallback');assert.ok(fallback.models.length>1);
 });
 test('Cursor executable is found by name, preferring cursor-agent over agent',async()=>{
- const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'warpspeed-cursor-'));
+ const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'starfighter-cursor-'));
  try{for(const n of ['agent','cursor-agent']){await writeFile(join(dir,n),'#!/bin/sh\n');await chmod(join(dir,n),0o755);}assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'cursor-agent'));
   await rm(join(dir,'cursor-agent'));assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'agent'));}
  finally{await rm(dir,{recursive:true,force:true});}
@@ -241,17 +241,17 @@ test('inference keys come from the Keychain only for a testing run and never lea
  const {testSecrets,TEST_SECRETS,githubAgentArgs,cleanDiagnostic}=await import('../lib/agent-runtime.js');
  const seen=[];const got=await testSecrets(async(bin,args)=>{seen.push([bin,...args].join(' '));if(args.includes('NVIDIA_API_KEY'))throw Error('not found');return {stdout:'nvapi-abc123\n'};});
  assert.deepEqual(got,{NVIDIA_INFERENCE_API_KEY:'nvapi-abc123'});
- assert.ok(seen.every(c=>c.startsWith('security find-generic-password -s warpspeed -a ')&&c.endsWith(' -w')));
+ assert.ok(seen.every(c=>c.startsWith('security find-generic-password -s starfighter -a ')&&c.endsWith(' -w')));
  const args=githubAgentArgs(false).join(' ');for(const k of TEST_SECRETS)assert.ok(args.includes(`"${k}"`),k);
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const keys=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\}/);
  assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const runtime=await agentRuntime\(worker\.agent,exec,secrets\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
- assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
+ assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Starfighter has one');
 });
 
-test('where there is no Keychain, or Settings says so, testing keys come from the environment Warp Speed started with',async()=>{
+test('where there is no Keychain, or Settings says so, testing keys come from the environment Starfighter started with',async()=>{
  const {testSecrets,testKeySource}=await import('../lib/agent-runtime.js');
  assert.equal(testKeySource({},'darwin'),'keychain');assert.equal(testKeySource({},'linux'),'environment');
  assert.equal(testKeySource({testKeys:'environment'},'darwin'),'environment');assert.equal(testKeySource({testKeys:'bogus'},'linux'),'environment');
@@ -291,7 +291,7 @@ test('the GitHub check retries a dropped connection with backoff and gives up at
  const r=await githubAgentRuntime({env:{}},flaky,{sleep:async ms=>{waits.push(ms);}});
  assert.equal(r.env.GH_TOKEN,'tok');assert.deepEqual(waits,[3000]);
  waits.length=0;calls=0;
- await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;throw Object.assign(Error('x'),{stderr:'connect ETIMEDOUT'});},{sleep:async ms=>{waits.push(ms);}}),/after 3 tries \(timed out\)\. Warp Speed retries the run on its own\./);
+ await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;throw Object.assign(Error('x'),{stderr:'connect ETIMEDOUT'});},{sleep:async ms=>{waits.push(ms);}}),/after 3 tries \(timed out\)\. Starfighter retries the run on its own\./);
  assert.deepEqual(waits,[3000,10000]);assert.equal(calls,3);
  calls=0;
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;return {stdout:''};},{sleep:async()=>{throw Error('no wait when signed out');}}),/gh is not signed in/);

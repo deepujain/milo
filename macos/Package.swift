@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "WarpSpeedMac",
+    name: "StarfighterMac",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "WarpSpeedMac", targets: ["WarpSpeedMac"])],
+    products: [.executable(name: "StarfighterMac", targets: ["StarfighterMac"])],
     targets: [
-        .executableTarget(name: "WarpSpeedMac")
+        .executableTarget(name: "StarfighterMac")
     ]
 )

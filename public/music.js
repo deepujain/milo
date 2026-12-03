@@ -4,7 +4,7 @@
 // the first user gesture because browsers block autoplay. The engine lives outside the render tree: app.js makes it
 // once with pageMusic() and the top bar only repaints its button.
 
-export const MUSIC_KEY='warpspeed-music';
+export const MUSIC_KEY='starfighter-music';
 const LOOKAHEAD=0.25,TICK_MS=70,FADE=1.2;
 
 const bars=(pattern,n)=>pattern.repeat(n);
@@ -309,8 +309,8 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
 
 // The page's one music engine. Later calls, from a re-render or a second import, get the same engine back.
 export function pageMusic(host,options){
-  if(!host.warpspeedMusicEngine)host.warpspeedMusicEngine=createMusic(options);
-  return host.warpspeedMusicEngine;
+  if(!host.starfighterMusicEngine)host.starfighterMusicEngine=createMusic(options);
+  return host.starfighterMusicEngine;
 }
 
 // The top bar's music toggle: a note, slashed when off; equalizer bars bounce while music plays.

@@ -23,8 +23,8 @@ test('a case is the last agent round on a head whose push led the Goal to ready 
 });
 
 test('the round\'s request is read from its run log',()=>{
- const log=`[2026-11-03T10:00:00.000Z] prompt\nfirst turn\n\n[2026-11-03T10:01:00.000Z] message\nWARP SPEED GOAL, round 2 of 12. not a prompt\n\n[2026-11-03T10:02:00.000Z] prompt\nWARP SPEED GOAL, round 2 of 12. Same PR.\nFix cli-tests.\n\n[2026-11-03T10:03:00.000Z] message\ndone\n`;
- assert.equal(roundPrompt(log,2),'WARP SPEED GOAL, round 2 of 12. Same PR.\nFix cli-tests.');
+ const log=`[2026-11-03T10:00:00.000Z] prompt\nfirst turn\n\n[2026-11-03T10:01:00.000Z] message\nSTARFIGHTER GOAL, round 2 of 12. not a prompt\n\n[2026-11-03T10:02:00.000Z] prompt\nSTARFIGHTER GOAL, round 2 of 12. Same PR.\nFix cli-tests.\n\n[2026-11-03T10:03:00.000Z] message\ndone\n`;
+ assert.equal(roundPrompt(log,2),'STARFIGHTER GOAL, round 2 of 12. Same PR.\nFix cli-tests.');
  assert.equal(roundPrompt(log,3),null);
  const p=replayPrompt({url:'https://github.com/o/r/pull/7',head:'abcdef123'},'Fix it.');
  assert.match(p,/scratch checkout of https:\/\/github\.com\/o\/r\/pull\/7 at commit abcdef1/);assert.match(p,/Do not commit, push, comment/);assert.match(p,/<<<\nFix it\.\n>>>/);

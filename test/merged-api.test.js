@@ -8,7 +8,7 @@ import net from 'node:net';
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
 test('merged receipts API: scoped search, validation, shared cache and receipt assets',async()=>{
- const temp=await mkdtemp(join(tmpdir(),'warpspeed-merged-'));
+ const temp=await mkdtemp(join(tmpdir(),'starfighter-merged-'));
  const bin=join(temp,'bin');await mkdir(bin);
  const tool=`#!/usr/bin/env node
 import {appendFileSync} from 'node:fs';
@@ -26,12 +26,12 @@ console.log('[]');
  await writeFile(join(bin,'gh'),tool,{mode:0o755});
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');await writeFile(log,'');
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),STARFIGHTER_SETUP:'off',STARFIGHTER_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
  const get=async path=>{const r=await fetch(base+path);const type=r.headers.get('content-type');return {status:r.status,type,data:type?.includes('json')?await r.json():await r.text()};};
  try{
-  for(let i=0;i<100&&!output.includes('Warp Speed is ready');i++)await sleep(20);
+  for(let i=0;i<100&&!output.includes('Starfighter is ready');i++)await sleep(20);
   await fetch(base+'/api/projects/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   const state=(await get('/api/state')).data;
   const tracked=state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false&&!p.branchOf);
@@ -57,6 +57,6 @@ console.log('[]');
   const stage=await get('/receipt-video.js');assert.equal(stage.status,200);assert.match(stage.data,/export function createVideoStage/);
   const machine=await get('/receipt-ui.js');assert.equal(machine.status,200);assert.match(machine.type,/javascript/);assert.match(machine.data,/export function createReceiptUI/);
   const css=await get('/receipt.css');assert.equal(css.status,200);assert.match(css.type,/text\/css/);assert.match(css.data,/\.rm-machine\{/);
-  for(const asset of [script,machine])assert.doesNotMatch(asset.data,/warpspeed/i,'the receipt never names the app');
+  for(const asset of [script,machine])assert.doesNotMatch(asset.data,/starfighter/i,'the receipt never names the app');
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
 });

@@ -61,7 +61,7 @@
 
 [data-style="crayon"] .nav-live{background:var(--ruby)}
 [data-style="crayon"] .avatar{background:linear-gradient(135deg,#e63946,#f08c00 50%,#2f6fdb);font-family:var(--hand)}
-[data-style="crayon"] .brand-mark{--warpspeed-beam:#ffd60a;--warpspeed-spark:#fff7c2;--warpspeed-deep:#e63946;--warpspeed-glow:#fff3b0;--warpspeed-void:#1d3557;filter:drop-shadow(1px 2px 0 var(--smudge))}
+[data-style="crayon"] .brand-mark{--starfighter-beam:#ffd60a;--starfighter-spark:#fff7c2;--starfighter-deep:#e63946;--starfighter-glow:#fff3b0;--starfighter-void:#1d3557;filter:drop-shadow(1px 2px 0 var(--smudge))}
 
 [data-style="crayon"] .brand-word{font-size:21px}
 

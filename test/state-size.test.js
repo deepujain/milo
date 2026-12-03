@@ -33,7 +33,7 @@ test('slimmed commands still give the review the same checks and files',()=>{
 });
 
 test('saves coalesce, reopening flushes them, and finished runs keep full progress beside the state',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
  try{
   const long=cmd(`/bin/zsh -lc 'cat big.log'\n${out(500)}\nExit: 0`);
   writeFileSync(join(dir,'state.json'),JSON.stringify({runs:[{id:'old',status:'completed',progress:[long]}]}));
@@ -58,7 +58,7 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
 });
 
 test('a full disk leaves the last checkpoint intact while coalescing and retrying the latest state',t=>{
- const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
  const file=join(dir,'state.json'),warnings=[];
  const store=createStore(dir,{onStorageChange:warning=>warnings.push(warning)});
  const write=fs.writeFileSync;
@@ -107,7 +107,7 @@ test('a full disk leaves the last checkpoint intact while coalescing and retryin
 });
 
 test('a progress sidecar quota failure leaves the full output inline and allows a later retry',t=>{
- const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
  const store=createStore(dir),long=cmd(`cat big.log\n${out(500)}\nExit: 0`);
  const run={id:'run',progress:[long]};
  store.state.runs.push(run);store.save();
@@ -136,7 +136,7 @@ test('a progress sidecar quota failure leaves the full output inline and allows 
 });
 
 test('a reader holding a revision gets only the runs, PRs and keys that changed, and merges to the full state',()=>{
- const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
  try{
   const store=createStore(dir);
   store.state.prs.push({id:'a',n:1},{id:'b',n:2});store.state.runs.push({id:'r1',status:'running',progress:[]},{id:'r2',status:'completed'});store.save();

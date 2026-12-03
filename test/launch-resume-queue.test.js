@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createResumeQueue} from '../public/dev-reload.js';
 import {createResumeRequests} from '../lib/resume-request.js';
 
-const KEY='warpspeed-pending-resumes',requestId='be4e1935-5507-42a3-a6a3-111111111111';
+const KEY='starfighter-pending-resumes',requestId='be4e1935-5507-42a3-a6a3-111111111111';
 const resume={target:'project',resumeRunId:'saved'};
 const request={command:'launch',...resume,resumeConversation:true,resumeRequestId:requestId};
 const reloadError=()=>Object.assign(new Error('Updating'),{status:503,data:{reloading:true}});
@@ -36,7 +36,7 @@ test('Resume survives a page reload, waits for first state and server drain, the
 });
 
 test('legacy reload replies queue Resume, while quota, disk and project errors remain actionable',async()=>{
- for(const error of [reloadError(),new Error('Warp Speed is waiting for active runs to finish before reloading. Try again after it reloads.')]){
+ for(const error of [reloadError(),new Error('Starfighter is waiting for active runs to finish before reloading. Try again after it reloads.')]){
   const f=fixture(),failures=[];
   const q=createResumeQueue({...f,send:async()=>{throw error;},checkReload:async()=>true,onError:e=>failures.push(e)});
   await q.enqueue(resume);assert.equal(q.has('saved'),true);assert.deepEqual(failures,[]);

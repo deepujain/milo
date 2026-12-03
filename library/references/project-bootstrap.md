@@ -102,7 +102,7 @@ Canonical repository: <URL>
   report and the project skill when they affect where or how a contributor edits.
 - Treat a directory tree as an index, not an architecture explanation. Explain
   runtime ownership and dependency direction with source-linked evidence.
-- Keep cross-project practices in shared Warp Speed references.
+- Keep cross-project practices in shared Starfighter references.
 - Mark generated recommendations as provisional until the first real PR checks
   their validation and review assumptions.
 - Refresh a project profile when the default branch, contributor guide, CI,

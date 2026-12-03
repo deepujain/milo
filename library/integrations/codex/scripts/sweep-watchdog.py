@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex adapter for the shared Warp Speed sweep watchdog."""
+"""Codex adapter for the shared Starfighter sweep watchdog."""
 from __future__ import annotations
 
 import os

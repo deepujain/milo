@@ -1,6 +1,6 @@
 /* The Cursor model picker, laid out like Cursor's own: Auto, then one row per current model at the effort it runs
    with, and every other model and effort the Cursor CLI lists when you search. Only models the CLI lists are shown,
-   because Warp Speed runs Cursor through the CLI. */
+   because Starfighter runs Cursor through the CLI. */
 export const FEATURED=[
  ['claude-opus-5-5','medium'],
  ['claude-sonnet-5-5','high'],

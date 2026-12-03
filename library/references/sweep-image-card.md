@@ -12,10 +12,10 @@ Do not re-interpret or improve their claims while making the image.
 Render every card with:
 
 ```bash
-python3 <warpspeed-root>/scripts/render_sweep_card.py <data.json> <card.svg>
+python3 <starfighter-root>/scripts/render_sweep_card.py <data.json> <card.svg>
 ```
 
-`<warpspeed-root>` is the parent directory of the loaded `warpspeed/SKILL.md`. Resolve
+`<starfighter-root>` is the parent directory of the loaded `starfighter/SKILL.md`. Resolve
 it from the skill location even when the shell is inside Airflow, Leaflet, or
 another target checkout.
 

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # DEPRECATED Cursor adapter: headless agent blocked by NVIDIA policy.
 # Use sweep-continuation-loop.sh + IDE agent on AGENT_LOOP_TICK instead.
-# Each tick is one full e2e Warp Speed pass via scripts/sweep-tick-prompt.sh.
+# Each tick is one full e2e Starfighter pass via scripts/sweep-tick-prompt.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.starfighter"
 WORKSPACE="$(cd "$ROOT/.." && pwd)"
-PROJECT="${1:?usage: sweep-run-warpspeed.sh <project> [reason] [pushed_count]}"
+PROJECT="${1:?usage: sweep-run-starfighter.sh <project> [reason] [pushed_count]}"
 REASON="${2:-scheduled}"
 PUSHED="${3:-0}"
 PUSHED="${PUSHED//[^0-9]/}"
 PUSHED="${PUSHED:-0}"
 
 LOG="$ROOT/scripts/sweep-log.sh"
-CURSOR="${WARPSPEED_CURSOR_BIN:-/Applications/Cursor.app/Contents/Resources/app/bin/cursor}"
+CURSOR="${STARFIGHTER_CURSOR_BIN:-/Applications/Cursor.app/Contents/Resources/app/bin/cursor}"
 LOCK="$STATE/sweep-agent-${PROJECT}.lock"
 AGENT_LOG="$STATE/sweep-agent-${PROJECT}.log"
 CONT="$ROOT/automations/continuation/${PROJECT}-sweep-and-replenish.md"
@@ -45,11 +45,11 @@ mkdir -p "$(dirname "$LOCK")" "$(dirname "$AGENT_LOG")"
 
 build_prompt() {
   cat <<EOF
-Warp Speed mode — COMPLETE sweep and replenish for project "${PROJECT}".
+Starfighter mode — COMPLETE sweep and replenish for project "${PROJECT}".
 This is NOT a status-only pass. Follow every instruction below.
 
 ## Read and apply (in order)
-1. ${ROOT}/warpspeed/SKILL.md — router, non-negotiable loop, completion gate
+1. ${ROOT}/starfighter/SKILL.md — router, non-negotiable loop, completion gate
 2. ${ROOT}/references/engineering-principles.md
 3. ${ROOT}/playbooks/contribution-queue.md — all steps including maintain + fix CI/reviews
 4. ${ROOT}/references/contribution-quality.md
@@ -95,8 +95,8 @@ run_agent() {
   fi
 }
 
-if [[ "${WARPSPEED_SWEEP_AGENT:-1}" == "0" ]]; then
-  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) WARPSPEED_SWEEP_AGENT=0 — run Warp Speed manually"
+if [[ "${STARFIGHTER_SWEEP_AGENT:-1}" == "0" ]]; then
+  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) STARFIGHTER_SWEEP_AGENT=0 — run Starfighter manually"
   exit 0
 fi
 

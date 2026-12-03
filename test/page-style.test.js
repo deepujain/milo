@@ -30,22 +30,22 @@ function boot(stored={},{dark=false}={}){
   const context={localStorage,matchMedia:()=>({matches:dark}),document:{documentElement:root,querySelector:()=>meta}};
   context.window=context;
   vm.runInNewContext(THEME_JS,context);
-  return {root,meta,store,writes,context,api:context.warpspeedStyle,stored:()=>Object.fromEntries(store)};
+  return {root,meta,store,writes,context,api:context.starfighterStyle,stored:()=>Object.fromEntries(store)};
 }
 
 test('retired style values migrate to Normal under the same key',()=>{
-  const off=boot({'warpspeed-style':'classic'});
+  const off=boot({'starfighter-style':'classic'});
   assert.equal(off.root.dataset.style,undefined,'classic paints as Normal');
-  assert.equal(off.store.get('warpspeed-style'),'normal','and is saved again as normal');
+  assert.equal(off.store.get('starfighter-style'),'normal','and is saved again as normal');
 
-  const on=boot({'warpspeed-style':'crayon'});
+  const on=boot({'starfighter-style':'crayon'});
   assert.equal(on.root.dataset.style,'crayon');
   assert.deepEqual(on.writes,[],'a current value is not rewritten');
 
   for(const [value,style] of [['halloween','normal'],['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
-    const b=boot({'warpspeed-style':value});
+    const b=boot({'starfighter-style':value});
     assert.equal(b.api.get(),style,`${value} reads as ${style}`);
-    assert.equal(b.store.get('warpspeed-style'),style);
+    assert.equal(b.store.get('starfighter-style'),style);
   }
 });
 
@@ -55,12 +55,12 @@ test('Normal stays the default and nothing is written until a style is chosen',(
   assert.equal(b.root.dataset.style,undefined);
   assert.deepEqual(b.writes,[]);
   assert.equal(b.root.dataset.themeMode,'auto','with nothing saved the theme follows the time of day');
-  assert.equal(b.root.dataset.theme,b.context.warpspeedTheme.byClock());
+  assert.equal(b.root.dataset.theme,b.context.starfighterTheme.byClock());
   assert.equal(b.meta.content,b.root.dataset.theme==='dark'?'#0b0d14':'#f6f5fb');
 });
 
 test('a chosen style persists and is applied before first paint on the next load, in light and dark',()=>{
-  const first=boot({'warpspeed-theme':'dark'});
+  const first=boot({'starfighter-theme':'dark'});
   assert.equal(first.api.set('crayon'),'crayon');
   assert.equal(first.root.dataset.style,'crayon');
   assert.equal(first.meta.content,'#1c3a2f');
@@ -68,7 +68,7 @@ test('a chosen style persists and is applied before first paint on the next load
   assert.equal(next.root.dataset.style,'crayon');
   assert.equal(next.root.dataset.theme,'dark','appearance is kept separately');
   assert.equal(next.meta.content,'#1c3a2f');
-  assert.equal(boot({...first.stored(),'warpspeed-theme':'light'}).meta.content,'#fbf6ea');
+  assert.equal(boot({...first.stored(),'starfighter-theme':'light'}).meta.content,'#fbf6ea');
 
   assert.equal(next.api.set('normal'),'normal');
   assert.equal(next.root.dataset.style,undefined);
@@ -78,21 +78,21 @@ test('a chosen style persists and is applied before first paint on the next load
 });
 
 test('Crayon is paper in light and a chalkboard in dark, and persists like the others',()=>{
-  const b=boot({'warpspeed-theme':'light'});
+  const b=boot({'starfighter-theme':'light'});
   assert.equal(b.api.set('crayon'),'crayon');
   assert.equal(b.root.dataset.style,'crayon');
   assert.equal(b.meta.content,'#fbf6ea');
-  const next=boot({...b.stored(),'warpspeed-theme':'dark'});
+  const next=boot({...b.stored(),'starfighter-theme':'dark'});
   assert.equal(next.api.get(),'crayon');
   assert.equal(next.meta.content,'#1c3a2f');
   assert.deepEqual(next.writes,[]);
 });
 
 test('Record is a button, not a style: a saved Record style reads, and is saved again, as Normal',()=>{
-  const b=boot({'warpspeed-style':'record','warpspeed-theme':'dark'});
+  const b=boot({'starfighter-style':'record','starfighter-theme':'dark'});
   assert.equal(b.api.get(),'normal');
   assert.equal(b.root.dataset.style,undefined);
-  assert.equal(b.store.get('warpspeed-style'),'normal');
+  assert.equal(b.store.get('starfighter-style'),'normal');
   assert.equal(b.api.set('record'),'normal','it cannot be chosen as a style');
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.doesNotMatch(css,/data-style="record"/,'no rule changes the look');
@@ -154,15 +154,15 @@ test('the paper plane leaves the brand hidden, loops once upside down and glides
 
 test('the brand mark keeps the class its beams and rings spin around',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/<svg class="brand-mark warpspeed /);
-  assert.match(css,/\.warpspeed \*\{transform-box:view-box;transform-origin:16px 16px\}/);
+  assert.match(app,/<svg class="brand-mark starfighter /);
+  assert.match(css,/\.starfighter \*\{transform-box:view-box;transform-origin:16px 16px\}/);
 });
 
-test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws the rest',()=>{
+test('Crayon comes from orbit: Starfighter marks its header parts and orbit draws the rest',()=>{
   const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
   const html=read('public/index.html'),app=read('public/app.js'),css=read('public/crayon.css');
   assert.equal(JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports['orbit/crayon'],'/orbit/src/crayon.js');
-  assert.ok(html.indexOf('/orbit/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'orbit draws first, so the pages Warp Speed styles itself win');
+  assert.ok(html.indexOf('/orbit/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'orbit draws first, so the pages Starfighter styles itself win');
   assert.match(app,/^import \{startCrayon,PLANE_SVG,LADYBUG_SVG\} from 'orbit\/crayon';$/m);
   assert.doesNotMatch(app,/from '\.\/crayon\.js'|CRAYON_TOGGLE|CRAYON_SKY/,'no Crayon parts of its own in the header');
   assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from 'orbit\/crayon';$/m);
@@ -171,20 +171,20 @@ test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws
   assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
   assert.match(read('public/theme.js'),/if \(style === 'crayon' \|\| style === 'aura'\) root\.dataset\.orbit = style;\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
   for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is orbit's`);
-  assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Warp Speed accent');
+  assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Starfighter accent');
 });
 
 test('Aura is orbit\'s glass skin, loaded from the package and set before first paint', ()=>{
   const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/aura\.css">/);
   assert.equal(STYLE_NAMES.aura,'Aura');assert.match(menuMarkup('normal'),/sm-icon is-aura/);
-  assert.match(css,/\[data-orbit="aura"\] :is\(\.panel,\.project-card,\.timeline-item/,'its glass reaches Warp Speed\'s own cards');
+  assert.match(css,/\[data-orbit="aura"\] :is\(\.panel,\.project-card,\.timeline-item/,'its glass reaches Starfighter\'s own cards');
 });
 
 test('a saved Sketchbook selection migrates to Normal',()=>{
-  const {root,store}=boot({'warpspeed-style':'sketchbook'});
+  const {root,store}=boot({'starfighter-style':'sketchbook'});
   assert.equal(root.dataset.style,undefined);
   assert.equal(root.dataset.orbit,undefined);
-  assert.equal(store.get('warpspeed-style'),'normal');
+  assert.equal(store.get('starfighter-style'),'normal');
   assert.doesNotMatch(menuMarkup('normal'),/Sketchbook/);
 });

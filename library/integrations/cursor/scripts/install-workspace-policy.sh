@@ -19,8 +19,8 @@ permissions_target="$cursor_dir/permissions.json"
 
 mkdir -p "$rules_dir"
 cp \
-  "$integration_root/rules/warpspeed-sweep-noninteractive.mdc" \
-  "$rules_dir/warpspeed-sweep-noninteractive.mdc"
+  "$integration_root/rules/starfighter-sweep-noninteractive.mdc" \
+  "$rules_dir/starfighter-sweep-noninteractive.mdc"
 
 python3 - \
   "$integration_root/permissions.example.json" \
@@ -69,4 +69,4 @@ finally:
         os.unlink(temporary_path)
 PY
 
-echo "installed Cursor Warp Speed policy in $cursor_dir"
+echo "installed Cursor Starfighter policy in $cursor_dir"

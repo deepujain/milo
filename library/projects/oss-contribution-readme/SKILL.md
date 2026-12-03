@@ -43,7 +43,7 @@ personal portfolio.
 | Type | Content |
 | --- | --- |
 | Inputs | Contributor name, GitHub username, target README path, project list, optional tracker URLs, preferred intro wording, optional featured projects |
-| Outputs | `README.md` contribution sections (Warp Speed repo) or standalone `README.md` (profile/showcase repos) with intro, contribution matrix, linked logos, verified counts, totals, and optional featured contribution table |
+| Outputs | `README.md` contribution sections (Starfighter repo) or standalone `README.md` (profile/showcase repos) with intro, contribution matrix, linked logos, verified counts, totals, and optional featured contribution table |
 | Evidence | Count commands or source URLs, earliest contribution date for tenure claims, logo source links, `git diff --check` result |
 
 Preconditions: `gh` is authenticated when GitHub counts need live verification;
@@ -149,12 +149,12 @@ contributor PR lists or tracker queries; logos render on a white background;
 logo/name pairs do not wrap awkwardly; featured cells are split into columns;
 public text contains no private tool attribution or generated-by language.
 
-If working in the Warp Speed repo and the user wants the update published, commit only
+If working in the Starfighter repo and the user wants the update published, commit only
 the `README.md` contribution table sections and directly related skill/template
 files. For other target repos, commit only `README.md` and directly related
 files. Leave unrelated dirty files untouched.
 
 Publishing rule: requests such as "update contributions", "update the
 contribution matrix", and "refresh contribution counters" mean update the
-`## warpspeed-Assisted Contributions` and `## Non-warpspeed Contributions` sections
+`## starfighter-Assisted Contributions` and `## Non-starfighter Contributions` sections
 in `README.md` after validation.

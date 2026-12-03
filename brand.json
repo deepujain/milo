@@ -1,8 +1,24 @@
 {
-  "name": "Warp Speed",
-  "slug": "warpspeed",
+  "name": "Starfighter",
+  "slug": "starfighter",
   "tagline": "Software Factory",
-  "applied": {"name": "Warp Speed", "slug": "warpspeed"},
-  "former": [{"name": "Kokoro", "slug": "kokoro"}],
-  "keep": ["deepujain/warpspeed", "com.deepujain.warpspeed.mac"]
+  "applied": {
+    "name": "Starfighter",
+    "slug": "starfighter"
+  },
+  "former": [
+    {
+      "name": "Kokoro",
+      "slug": "kokoro"
+    },
+    {
+      "name": "Warp Speed",
+      "slug": "warpspeed"
+    }
+  ],
+  "keep": [
+    "deepujain/warpspeed",
+    "com.deepujain.warpspeed.mac",
+    "refs/warpspeed/recovery/"
+  ]
 }

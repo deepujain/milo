@@ -1,4 +1,4 @@
-# Warp Speed commands
+# Starfighter commands
 
 These are chat instructions for the coding agent, not shell executables. This
 reference owns public command meanings; project adapters add policy and checks,
@@ -6,51 +6,51 @@ not different meanings for the same command.
 
 | Command | Scope and completion |
 | --- | --- |
-| `Warp Speed autopilot <project or PR URL>` | Own the review → repair → re-review cycle in the current task, validate the latest head, push authorized repairs and follow checks. Land only with explicit merge authority and satisfied repository gates; otherwise report the exact external blocker. No implicit Launch. |
-| `Warp Speed goal <project or PR URL>` | Own a persistent RFR objective for the selected PR(s), not a continuously running process: on each active turn, iterate review → repair → validate → authorized guarded publish → exact-head recheck through every applicable readiness-matrix station, including post-promotion checks, until verified human-review readiness or a concrete blocker with evidence and owner. Resume the next action when execution continues; claim background activity only with a live process handle. Do not auto-merge. |
-| `Warp Speed chain <ordered PR URLs or declared chain>` | Resolve and verify parent dependencies, then apply the review/repair loop to each PR in dependency order. Revalidate descendants after parent changes or merges. No unrelated contribution filling. |
-| `Warp Speed bootstrap <project> <repository URL>` / `Warp Speed setup <project> <repository URL>` | Configure or refresh the project adapter from repository policy, architecture, toolchain and PR history. Does not start contributions. A URL alone may supply the project name. |
-| `Warp Speed repair <project>` | Make one bounded repair pass over every authored open PR: inspect current gates/findings, attempt actionable contributor-owned fixes, validate and publish when authorized, then report refreshed exact-head state and remaining actions. No new PRs and no promise to continue iterating to RFR. |
-| `Warp Speed repair all` | Enumerate all eligible configured projects, repair their authored open PRs, validate, push and verify. Include repair-only projects; exclude paused/untracked projects. No new PRs. |
-| `Warp Speed launch <project> next` | Repair existing PRs first, select the next eligible unclaimed issue, implement and validate it, then publish one contribution within authorization and the live cap. Stop after one new PR or a concrete blocker. |
-| `Warp Speed launch [project]` | Repair existing PRs first, then publish qualified independent contributions until the live target/cap is reached or concrete blockers exhaust eligible slots. Capture lessons encountered in the work. |
-| `Warp Speed learn [project]` | Run a bounded own/peer PR outcome scan and improve the narrowest guidance supported by evidence. Does not repair PRs or publish new contributions. |
-| `Warp Speed status [project]` | Read live queue, CI, review, branch and blocker state and report next actions. Read-only for repositories and external services: no repairs, pushes, comments, reruns, skill edits or new PRs. Local report artifacts are allowed. |
-| `Warp Speed train [project]` | Run one complete PR Train cycle: Repair → Learn → Launch. Includes the bounded learning scan before filling eligible slots. Stops at the cap or evidence-backed blockers. Does not merge PRs or create a schedule. |
+| `Starfighter autopilot <project or PR URL>` | Own the review → repair → re-review cycle in the current task, validate the latest head, push authorized repairs and follow checks. Land only with explicit merge authority and satisfied repository gates; otherwise report the exact external blocker. No implicit Launch. |
+| `Starfighter goal <project or PR URL>` | Own a persistent RFR objective for the selected PR(s), not a continuously running process: on each active turn, iterate review → repair → validate → authorized guarded publish → exact-head recheck through every applicable readiness-matrix station, including post-promotion checks, until verified human-review readiness or a concrete blocker with evidence and owner. Resume the next action when execution continues; claim background activity only with a live process handle. Do not auto-merge. |
+| `Starfighter chain <ordered PR URLs or declared chain>` | Resolve and verify parent dependencies, then apply the review/repair loop to each PR in dependency order. Revalidate descendants after parent changes or merges. No unrelated contribution filling. |
+| `Starfighter bootstrap <project> <repository URL>` / `Starfighter setup <project> <repository URL>` | Configure or refresh the project adapter from repository policy, architecture, toolchain and PR history. Does not start contributions. A URL alone may supply the project name. |
+| `Starfighter repair <project>` | Make one bounded repair pass over every authored open PR: inspect current gates/findings, attempt actionable contributor-owned fixes, validate and publish when authorized, then report refreshed exact-head state and remaining actions. No new PRs and no promise to continue iterating to RFR. |
+| `Starfighter repair all` | Enumerate all eligible configured projects, repair their authored open PRs, validate, push and verify. Include repair-only projects; exclude paused/untracked projects. No new PRs. |
+| `Starfighter launch <project> next` | Repair existing PRs first, select the next eligible unclaimed issue, implement and validate it, then publish one contribution within authorization and the live cap. Stop after one new PR or a concrete blocker. |
+| `Starfighter launch [project]` | Repair existing PRs first, then publish qualified independent contributions until the live target/cap is reached or concrete blockers exhaust eligible slots. Capture lessons encountered in the work. |
+| `Starfighter learn [project]` | Run a bounded own/peer PR outcome scan and improve the narrowest guidance supported by evidence. Does not repair PRs or publish new contributions. |
+| `Starfighter status [project]` | Read live queue, CI, review, branch and blocker state and report next actions. Read-only for repositories and external services: no repairs, pushes, comments, reruns, skill edits or new PRs. Local report artifacts are allowed. |
+| `Starfighter train [project]` | Run one complete PR Train cycle: Repair → Learn → Launch. Includes the bounded learning scan before filling eligible slots. Stops at the cap or evidence-backed blockers. Does not merge PRs or create a schedule. |
 
 Use a project name for one repository, or `all` / `all oss projects` for all
 configured OSS queue projects. Enumerate that scope before execution. An omitted
-project uses explicit active task context; never substitute the Warp Speed checkout
+project uses explicit active task context; never substitute the Starfighter checkout
 for the user's target. If context does not resolve the scope, ask for the target.
 Existing user pauses and repository publication rules apply to every command.
 A command does not grant merge authority or bypass exact-content approval gates.
 
 ## Bootstrap, Repair and Launch execution
 
-- `Warp Speed bootstrap <project> <repository URL>` reuses or creates one canonical
+- `Starfighter bootstrap <project> <repository URL>` reuses or creates one canonical
   adapter and registry entry from live upstream guidance. Refresh discovery and
   verify project skills are visible. Do not duplicate an existing adapter or
   start a contribution during bootstrap. `bootstrap <repository URL>` may infer
   the project name; `setup` remains equivalent.
-- `Warp Speed repair <project>` handles every authored open PR in that project.
-  `Warp Speed repair for <project>` and `Warp Speed repair for all` mean the same scopes
+- `Starfighter repair <project>` handles every authored open PR in that project.
+  `Starfighter repair for <project>` and `Starfighter repair for all` mean the same scopes
   as `repair <project>` and `repair all`. Read live reviews, latest CI attempts,
   conflicts and publication rules; review → repair → validate → re-review, push
   authorized fixes and verify the remote head. Record external blockers per PR
   and continue other eligible PRs. Never turn Repair into issue discovery/Launch.
-- `Warp Speed launch <project>` actively picks the next qualified issue after Repair,
+- `Starfighter launch <project>` actively picks the next qualified issue after Repair,
   rather than asking the user to supply one. Screen ownership, linked PRs,
   duplicate work, maintainer discussion, reproducibility, scope and validation.
   Implement, review, test, publish within authorization, and verify the result.
   Recount authored open PRs before each publication. Continue to the configured
   cap unless the user requested only the next issue or another explicit count.
-  `Warp Speed launch <project> next` or “launch <project>, pick the next issue” limits
+  `Starfighter launch <project> next` or “launch <project>, pick the next issue” limits
   the run to one new contribution; it still requires a free eligible slot.
   If every candidate is blocked, give evidence rather than inventing work.
 - A request only to suggest/select an issue is read-only discovery, not authority
   to publish. A request to update these command definitions does not execute them.
 
-Accept the obvious `pusalr` typo as `warpspeed` when followed by a supported command.
+Accept the obvious `pusalr` typo as `starfighter` when followed by a supported command.
 Use canonical spelling in output. Existing Autopilot, Goal and Chain meanings
 remain unchanged; do not confuse a contribution queue with dependent PRs.
 
@@ -97,19 +97,19 @@ without instruction. This restriction does not include ClawHub.
 
 ## Removed commands
 
-`Warp Speed fill`, `Warp Speed replenish`, and `Warp Speed replinish` are not supported.
+`Starfighter fill`, `Starfighter replenish`, and `Starfighter replinish` are not supported.
 Do not route them to Launch or execute work. State that the command was removed
-and show `Warp Speed launch <project>` (or `next` for one contribution) instead.
+and show `Starfighter launch <project>` (or `next` for one contribution) instead.
 There is no backward-compatible Fill alias. Internal graph identifiers and
 historical receipt field names are not accepted as chat commands.
 
 ## Command aliases
 
-Natural-language `Warp Speed <outcome>`, `Warp Speed mode <outcome>`, `run this with
-Warp Speed`, and `continue Warp Speed` invoke the same router. Recognize the following
+Natural-language `Starfighter <outcome>`, `Starfighter mode <outcome>`, `run this with
+Starfighter`, and `continue Starfighter` invoke the same router. Recognize the following
 aliases before routing and preserve their scope:
 
-| Alias phrase, with `warpspeed` or no prefix | Canonical command |
+| Alias phrase, with `starfighter` or no prefix | Canonical command |
 | --- | --- |
 | `bootstrap` | `setup` |
 | `sweep` | `repair` |
@@ -161,8 +161,8 @@ The completion gate always applies to the requested command, not unrequested
 phases. Existing scripts such as `bootstrap-project.sh`, `sweep-tick-prompt.sh`
 and `verify_sweep_output.py` retain their paths.
 
-The canonical skill is `warpspeed/SKILL.md`. The canonical repository and clone URL
+The canonical skill is `starfighter/SKILL.md`. The canonical repository and clone URL
 are `https://github.com/deepujain/warpspeed` and
-`https://github.com/deepujain/warpspeed.git`. Runtime state lives under `.warpspeed/`,
-environment settings use the `WARPSPEED_*` prefix, and graph control uses
-`warpspeed-graph.py` with `warpspeed-delivery.json`.
+`https://github.com/deepujain/warpspeed.git`. Runtime state lives under `.starfighter/`,
+environment settings use the `STARFIGHTER_*` prefix, and graph control uses
+`starfighter-graph.py` with `starfighter-delivery.json`.

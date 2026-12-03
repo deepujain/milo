@@ -63,5 +63,5 @@ Source: https://github.com/NVIDIA/NemoClaw/pull/14045 (caller regressions in `b5
 Sources: https://github.com/NVIDIA/NemoClaw/pull/13444 and https://github.com/NVIDIA/NemoClaw/pull/13582. Classification: recurring pattern.
 
 - Observation: existing-PR repair repeatedly loaded duplicated checkout setup and new-issue recipes; both outcome scans identified the same context cost.
-- Merged into adapter routing: load the upstream stage owner only when setup, selection or new implementation is needed. Preserve Warp Speed's priority lanes, queue and collision gates, authority boundaries and worktree isolation.
+- Merged into adapter routing: load the upstream stage owner only when setup, selection or new implementation is needed. Preserve Starfighter's priority lanes, queue and collision gates, authority boundaries and worktree isolation.
 - Pruned: replaced copied remote, signing, stash, sync and selection procedures, including the unconditional new-branch sequence. Next action: selected PR repair enters §8 directly and loads setup only for an actual readiness problem.

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.starfighter"
 ALL_LOOP="$ROOT/scripts/sweep-continuation-loop-all.sh"
 INTERVAL="${1:-1800}"
 

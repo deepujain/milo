@@ -18,10 +18,10 @@ test('Shepherd receives current physical storage and cannot turn an old placemen
  assert.match(prompt,/You do not edit files, push, comment or merge/);
 });
 
-test('Shepherd is told an unverified commit is Warp Speed\'s to re-sign, not the reviewers\'',()=>{
+test('Shepherd is told an unverified commit is Starfighter\'s to re-sign, not the reviewers\'',()=>{
  const base=pr(),red={...base,readiness:{head:base.headRefOid,rows:[{id:'signatures',state:'failed',reason:'1 of 2 commits are not verified.'}]}};
- assert.match(monitorPrompt({pr:red,cls:{state:'stalled',reason:'Commit signatures failed'}}),/Re-signing is Warp Speed's work, not the author's or the reviewers'/);
- assert.doesNotMatch(monitorPrompt({pr:base,cls:{state:'stalled',reason:'x'}}),/Re-signing is Warp Speed's work/);
+ assert.match(monitorPrompt({pr:red,cls:{state:'stalled',reason:'Commit signatures failed'}}),/Re-signing is Starfighter's work, not the author's or the reviewers'/);
+ assert.doesNotMatch(monitorPrompt({pr:base,cls:{state:'stalled',reason:'x'}}),/Re-signing is Starfighter's work/);
 });
 
 test('a recorded dependency waits deterministically without hiding new failures or review work',()=>{
@@ -125,13 +125,13 @@ test('Shepherd nudges a stalled PR, spaces nudges out, caps them per day, and tr
 });
 
 test('the diagnosis is a fenced decision; anything else falls back to what Shepherd saw', ()=>{
-  assert.deepEqual(parseMonitor('x\n```warpspeed-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
+  assert.deepEqual(parseMonitor('x\n```starfighter-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
   assert.equal(parseMonitor('```json\n{"action":"wait","why":"reviewers"}\n```').action,'wait');
-  assert.equal(parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":""}\n```'),null);
+  assert.equal(parseMonitor('```starfighter-monitor\n{"action":"goal","direction":""}\n```'),null);
   assert.equal(parseMonitor('no block'),null);
   assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Shepherd found this PR stalled: Its last Goal kept hitting/);
   const prompt=monitorPrompt({pr:pr({statusCheckRollup:[bad('cli-tests')]}),cls:{state:'stalled',reason:'stuck'},report:'agent said x'});
-  assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```warpspeed-monitor/);
+  assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```starfighter-monitor/);
 });
 
 test('the server runs Shepherd on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
@@ -380,7 +380,7 @@ test('Shepherd audits a PR its Goal called ready: a red review gate or any open 
 });
 
 test('Shepherd keeps the comment it writes, so a review decision is not rejected for having none', ()=>{
-  const d=parseMonitor('```warpspeed-monitor\n{"action":"review","why":"ci waits","comment":"Could a maintainer approve the workflow runs for this first-time contribution so CI can run on the current head?","reviewers":["a"]}\n```');
+  const d=parseMonitor('```starfighter-monitor\n{"action":"review","why":"ci waits","comment":"Could a maintainer approve the workflow runs for this first-time contribution so CI can run on the current head?","reviewers":["a"]}\n```');
   assert.match(d.comment,/approve the workflow runs/);
   assert.deepEqual(d.reviewers,['a']);
   assert.equal(weakDirection(d,{pr:{isDraft:false}}),'');
@@ -403,7 +403,7 @@ test('a mergeable state GitHub is still computing does not undo a wait, and Shep
 });
 
 test('a wait Shepherd decides on says who holds it, so the page does not blame you for a reviewer or maintainer step',()=>{
- const block=o=>'```warpspeed-monitor\n'+JSON.stringify(o)+'\n```';
+ const block=o=>'```starfighter-monitor\n'+JSON.stringify(o)+'\n```';
  assert.equal(parseMonitor(block({action:'wait',why:'codeowners must approve',owner:'reviewers'})).owner,'reviewers');
  assert.equal(parseMonitor(block({action:'wait',why:'x',owner:'someone'})).owner,undefined);
  assert.equal(parseMonitor(block({action:'goal',direction:'fix it',why:'x',owner:'you'})).owner,undefined);
@@ -411,7 +411,7 @@ test('a wait Shepherd decides on says who holds it, so the page does not blame y
  assert.match(server,/e\.owner=d\.owner\|\|''/);assert.match(server,/e\.owner=e\.diagnosis\?\.owner\|\|''/);
 });
 
-test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox that may not add one',()=>{
+test('a PR repair gets its worktree from Starfighter, outside an agent sandbox that may not add one',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const fn=server.slice(server.indexOf('async function preparePRTree'),server.indexOf('// A Cursor launch'));
  assert.match(fn,/'fetch','--quiet','--no-recurse-submodules','origin',`pull\/\$\{pr\.number\}\/head`\],SLOW_GIT_MS/);

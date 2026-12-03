@@ -70,7 +70,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         }
         const n=busyCount(status);
         if(status.storageWarning){
-          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Warp Speed to save its state');
+          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Starfighter to save its state');
           lastWaiting='storage';return schedule(pollMs);
         }
         if(status.storageBusy){
@@ -113,7 +113,7 @@ function main(){
   const serverImports=()=>{try{return [...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);}catch{return [];}};
   const serverPublic=serverImports();
   const supervisor=createSupervisor({
-    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
+    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,STARFIGHTER_DEV:'1'},stdio:'inherit'}),
     checkBusy:()=>checkReloadBusy(port),
     onPortConflict:()=>{for(const w of watchers)w.close();},
   });

@@ -1,8 +1,8 @@
 # Repair evidence and next action
 
-GitHub review status and the owner of the next action are separate. Warp Speed never dismisses a review or resolves a thread to change the display.
+GitHub review status and the owner of the next action are separate. Starfighter never dismisses a review or resolves a thread to change the display.
 
-A trusted local repair assessment may be saved in `.warpspeed/repair-receipts/<owner>_<repo>-<number>.json` (lowercase, non-alphanumeric characters other than hyphens replaced with underscores). With `WARPSPEED_DATA_DIR`, use that directory's `repair-receipts` subdirectory. Receipts are local run state, not remotely supplied PR content.
+A trusted local repair assessment may be saved in `.starfighter/repair-receipts/<owner>_<repo>-<number>.json` (lowercase, non-alphanumeric characters other than hyphens replaced with underscores). With `STARFIGHTER_DATA_DIR`, use that directory's `repair-receipts` subdirectory. Receipts are local run state, not remotely supplied PR content.
 
 Receipt fields:
 - `repo`, `number`, `head`: exact published PR head.

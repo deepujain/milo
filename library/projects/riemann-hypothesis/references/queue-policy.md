@@ -1,12 +1,12 @@
 # Riemann Hypothesis verification repository contribution queue policy
 
-Target healthy open contributions: 0 (none authorized). Warp Speed default
+Target healthy open contributions: 0 (none authorized). Starfighter default
 would be 5 (references/contribution-queues.md), but the bootstrap request did
 not authorize contributions, so the project is paused.
 Repository or contributor maximum: unknown. No `CONTRIBUTING.md`, per-author
 limit file or template exists (community profile health 25%, checked
 2026-11-21). The repository was created 2026-11-20.
-Configured by: bootstrap request plus Warp Speed default. Registry row is
+Configured by: bootstrap request plus Starfighter default. Registry row is
 `untracked` with "Dashboard visible", so the project shows with contributions
 paused.
 Refresh trigger: before every Launch/Train run and immediately before

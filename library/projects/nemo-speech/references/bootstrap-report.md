@@ -9,7 +9,7 @@ repository; `gh api repos/NVIDIA/NeMo` returns `full_name: NVIDIA-NeMo/Speech`).
 Read through authenticated `gh` (the contributor account, token auth, HTTPS). A
 shallow clone was attempted and declined by the host, so no clone exists and no
 upstream command was executed. Files were read from `main` through the contents
-API into `.ws-tmp/nemo/` in the Warp Speed checkout. Nothing was written to any
+API into `.ws-tmp/nemo/` in the Starfighter checkout. Nothing was written to any
 other checkout or to GitHub.
 
 ## Observed contribution contract

@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
   const page=await browser.newPage({viewport:{width:1440,height:1100},reducedMotion:'no-preference'}),errors=[],writes=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-   localStorage.setItem('warpspeed-hidden-projects',JSON.stringify(['active','quiet','idle']));
+   localStorage.setItem('starfighter-hidden-projects',JSON.stringify(['active','quiet','idle']));
    window.EventSource=class extends EventTarget{static OPEN=1;readyState=1;constructor(){super();setTimeout(()=>this.dispatchEvent(new Event('open')),0);}close(){}};
   });
   const projects=[{id:'quiet',name:'Quiet project with a deliberately long name',repo:'example/quiet'},{id:'active',name:'Active project',repo:'example/active'},{id:'core',name:'Core project',repo:'example/core'}];

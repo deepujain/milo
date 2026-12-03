@@ -109,7 +109,7 @@ test('an old draft-exit refusal never opens later PRs as ready to bypass promoti
   assert.match(server,/prepared,policy,draft:true/);
 });
 
-test('every run records whether you or Warp Speed started it', ()=>{
+test('every run records whether you or Starfighter started it', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/run\.origin=data\.origin==='page'\?'page':'auto';/);
   assert.match(server,/resumeCommand\(\{\.\.\.await body\(req\),origin:fromPage\(req\)\?'page':'auto'\}\)/,'only the browser is you; deduplicated Resume preserves the API origin');
@@ -140,7 +140,7 @@ test('a Goal waiting on a failure outside the PR reads as waiting on what the Go
 test('the Overnight section picks its range: overnight by default, 1 week or 1 month, remembered', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const OVERNIGHT_RANGES=\[\['night','Overnight'\],\['week','1 week'\],\['month','1 month'\]\];/);
-  assert.match(app,/localStorage\.getItem\('warpspeed-overnight-range'\)\|\|'night'/);
+  assert.match(app,/localStorage\.getItem\('starfighter-overnight-range'\)\|\|'night'/);
   assert.match(app,/const from=range==='week'\?Date\.now\(\)-7\*864e5:range==='month'\?Date\.now\(\)-30\*864e5:d\.getTime\(\);/);
   assert.match(app,/themedPick\(\{id:'overnight-range',change:'overnightRange',/);
 });

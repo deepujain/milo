@@ -44,19 +44,19 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
         baseURL = URL(string: "http://127.0.0.1:\(port)")!
         let config = WKWebViewConfiguration()
         config.websiteDataStore = persistent ? .default() : .nonPersistent()
-        config.applicationNameForUserAgent = "WarpSpeedMac/0.1"
+        config.applicationNameForUserAgent = "StarfighterMac/0.1"
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
 
         let bridge = MessageBridge(owner: self)
-        config.userContentController.add(bridge, name: "warpSpeed")
-        config.userContentController.add(bridge, name: "warpSpeedTestingDownloads")
-        config.userContentController.add(bridge, name: "warpSpeedJourney")
-        config.userContentController.add(bridge, name: "warpSpeedAppearance")
+        config.userContentController.add(bridge, name: "starfighter")
+        config.userContentController.add(bridge, name: "starfighterTestingDownloads")
+        config.userContentController.add(bridge, name: "starfighterJourney")
+        config.userContentController.add(bridge, name: "starfighterAppearance")
         config.userContentController.addUserScript(WKUserScript(
             source: Self.appearanceScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true
         ))
-        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "warpSpeedClipboard")
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "starfighterClipboard")
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -100,7 +100,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
             // The route remains usable with server versions predating the desktop bridge.
             do {
                 let usedBridge = try await javascript(
-                    "if (!window.warpSpeedDesktop) return false; window.warpSpeedDesktop.navigate(page); return true;",
+                    "if (!window.starfighterDesktop) return false; window.starfighterDesktop.navigate(page); return true;",
                     ["page": page]
                 ) as? Bool
                 if usedBridge == true { return }
@@ -112,11 +112,11 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
     }
 
     func setTheme(_ mode: String) {
-        Task { _ = try? await javascript("window.warpSpeedDesktop?.setTheme(mode);", ["mode": mode]) }
+        Task { _ = try? await javascript("window.starfighterDesktop?.setTheme(mode);", ["mode": mode]) }
     }
 
     func setStyle(_ style: String) {
-        Task { _ = try? await javascript("window.warpSpeedDesktop?.setStyle(style);", ["style": style]) }
+        Task { _ = try? await javascript("window.starfighterDesktop?.setStyle(style);", ["style": style]) }
     }
 
     private static let appearanceScript = """
@@ -145,7 +145,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
                     delete root.dataset.macArtwork;
                     root.style.removeProperty('--mac-artwork');
                 }
-                window.webkit.messageHandlers.warpSpeedAppearance.postMessage({theme, style});
+                window.webkit.messageHandlers.starfighterAppearance.postMessage({theme, style});
             };
             new MutationObserver(publish).observe(root, {attributeFilter: ['data-theme', 'data-style']});
             publish();
@@ -194,7 +194,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
     func journey(project: String?, selection: String?) async throws -> JourneySnapshot? {
         guard connection == .ready else { return nil }
         let payload = try await javascript(
-            "return window.warpSpeedDesktop ? JSON.stringify(window.warpSpeedDesktop.journey(project, selection)) : null;",
+            "return window.starfighterDesktop ? JSON.stringify(window.starfighterDesktop.journey(project, selection)) : null;",
             ["project": project as Any? ?? NSNull(), "selection": selection as Any? ?? NSNull()]
         )
         guard let json = payload as? String else { return nil }
@@ -205,7 +205,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
 
     func openJourney(project: String, id: String, station: Int? = nil) async throws {
         _ = try await javascript(
-            "window.warpSpeedDesktop.openJourney(project, id, station);",
+            "window.starfighterDesktop.openJourney(project, id, station);",
             ["project": project, "id": id, "station": station as Any? ?? NSNull()]
         )
     }
@@ -225,7 +225,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
         case "https", "http", "mailto":
             _ = openExternal(url)
         case "cursor":
-            // Warp Speed links only to local folders. Reject any other Cursor command.
+            // Starfighter links only to local folders. Reject any other Cursor command.
             let path = url.path(percentEncoded: false)
             guard url.host == "file", url.port == nil, url.user == nil, url.password == nil,
                   url.query == nil, url.fragment == nil, path.hasPrefix("/"), path.count > 1,
@@ -304,15 +304,15 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
 
     fileprivate func received(_ message: WKScriptMessage) {
         guard let data = localMessage(message) else { return }
-        if message.name == "warpSpeedAppearance" {
+        if message.name == "starfighterAppearance" {
             receiveAppearance(data)
             return
         }
-        if message.name == "warpSpeedJourney" {
+        if message.name == "starfighterJourney" {
             if connection == .ready && data["action"] == "open" { showingNativeJourney = true }
             return
         }
-        if message.name == "warpSpeedTestingDownloads" {
+        if message.name == "starfighterTestingDownloads" {
             guard let urls = data["urls"], urls.utf8.count < 16 * 1024,
                   let paths = try? JSONDecoder().decode([String].self, from: Data(urls.utf8)) else { return }
             downloadTesting(paths)
@@ -343,11 +343,11 @@ private enum BrowserError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noConnection: "Warp Speed is connecting to its local engine."
+        case .noConnection: "Starfighter is connecting to its local engine."
         case .bridgeVersion: "This version of the Mac app needs a matching Journey interface from the local engine."
         case .cursorUnavailable: "Cursor could not open this worktree. Check that Cursor is installed."
-        case .downloadFailed(let code): "The export failed. The Warp Speed engine returned HTTP \(code)."
-        case .evidenceUnavailable: "Warp Speed could not open the testing image."
+        case .downloadFailed(let code): "The export failed. The Starfighter engine returned HTTP \(code)."
+        case .evidenceUnavailable: "Starfighter could not open the testing image."
         }
     }
 }
@@ -472,7 +472,7 @@ extension WorkspaceBrowser: WKDownloadDelegate {
         let file = folder.appendingPathComponent("Download")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            downloads[download] = Download(folder: folder, file: file, name: name.isEmpty ? "Warp Speed export" : name)
+            downloads[download] = Download(folder: folder, file: file, name: name.isEmpty ? "Starfighter export" : name)
             return file
         } catch {
             NSApp.presentError(error)

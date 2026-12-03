@@ -135,6 +135,6 @@ local proof, and no outstanding contributor-owned repair; report external gates.
 RFM also requires current required CI, labels, code-owner approval (not CodeRabbit
 success), and no unresolved blocking findings.
 
-Trigger phrases: `Warp Speed setup nat`, `Warp Speed repair nat`,
-`Warp Speed launch nat`, `Warp Speed learn nat`, `Warp Speed status nat`, `Warp Speed train nat`,
+Trigger phrases: `Starfighter setup nat`, `Starfighter repair nat`,
+`Starfighter launch nat`, `Starfighter learn nat`, `Starfighter status nat`, `Starfighter train nat`,
 and NeMo Agent Toolkit equivalents.

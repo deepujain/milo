@@ -94,7 +94,7 @@ Dated sweep-state records moved from `library/projects/nemoclaw/references/queue
   harness state, bounded recovery, canonical ownership, and repository-approved
   durable evidence surfaces. No new reusable rule was missing, so no NemoClaw
   skill change was needed.
-- **Delivery refresh:** after signed Warp Speed receipt `0e3957e` was pushed, live
+- **Delivery refresh:** after signed Starfighter receipt `0e3957e` was pushed, live
   `main` remained `b0d4650c6` and the authored queue remained exactly five.
   Every recorded head matched GitHub, was mergeable and zero commits behind,
   had a valid verified signature, and had no nonterminal or failing check run.
@@ -135,7 +135,7 @@ Dated sweep-state records moved from `library/projects/nemoclaw/references/queue
   overlaps an active MCP-docs PR; #10893 and #10890 have unmet retirement
   criteria; runtime-only candidates lacked their acceptance environment; and
   #9731 was already solved by merged #9785.
-- **Delivery refresh:** after Warp Speed receipt `aa1bf35` was pushed, the live
+- **Delivery refresh:** after Starfighter receipt `aa1bf35` was pushed, the live
   author query still returned exactly #11095, #10818, #10705, #10311, and
   #11218. Upstream remained `d10ba0e23`; every PR's recorded head and base
   matched, every PR was mergeable, and every head was GitHub Verified. Checks
@@ -179,7 +179,7 @@ Dated sweep-state records moved from `library/projects/nemoclaw/references/queue
   disclosure. No skill update was warranted.
 - **Replenish:** no slot is eligible because the authored-open count, target,
   and live maximum are all exactly 5.
-- **Delivery refresh (6:21 PM PT):** after Warp Speed receipt commit `f376055` was
+- **Delivery refresh (6:21 PM PT):** after Starfighter receipt commit `f376055` was
   pushed, the author-scoped query returned the same five PRs. Fresh remote refs
   kept `main` at `133a1886c3`, every exact head at the recorded SHA and zero
   commits behind, and all five PRs mergeable. All five CodeRabbit and Advisor
@@ -223,7 +223,7 @@ Dated sweep-state records moved from `library/projects/nemoclaw/references/queue
   skill update was warranted.
 - **Replenish:** no slot is eligible because the authored-open count, target,
   and live maximum are all exactly 5.
-- **Delivery refresh (11:10 AM PT):** after Warp Speed receipt commit `ab2bfc9`
+- **Delivery refresh (11:10 AM PT):** after Starfighter receipt commit `ab2bfc9`
   was pushed, the author-scoped query returned the same five PRs. Fresh remote
   refs kept `main` at `ef80bcb9ac`, every exact head at the recorded SHA and
   zero commits behind, and all five PRs mergeable. CodeRabbit is successful on
@@ -413,7 +413,7 @@ Dated sweep-state records moved from `library/projects/nemoclaw/references/queue
 
 - **Runtime:** `sweep-20260904-0856` started with the isolated runtime helper and
   confirmed `startup/active`. Sweep state uses only
-  `.warpspeed/runs/sweep-20260904-0856/nemoclaw/`.
+  `.starfighter/runs/sweep-20260904-0856/nemoclaw/`.
 - **Open (5/5):** [#10818](https://github.com/NVIDIA/NemoClaw/pull/10818),
   [#10705](https://github.com/NVIDIA/NemoClaw/pull/10705),
   [#10704](https://github.com/NVIDIA/NemoClaw/pull/10704),

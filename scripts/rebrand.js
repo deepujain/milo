@@ -10,7 +10,7 @@ import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {forms,readBrand,brandScript} from '../lib/brand.js';
 
-const SPELLINGS=['upper','name','lower','pascal','env','title','kebab','snake','slug'];
+const SPELLINGS=['upper','name','sentence','lower','pascal','camel','env','title','kebab','snake','slug'];
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const MAX=5*1024*1024;
 
@@ -38,7 +38,7 @@ export function rebrand(root,{check=false,log=()=>{}}={}){
  const same=from.name===to.name&&from.slug===to.slug,rename=renamer(from,to,brand.keep);
  const out={files:[],paths:[],script:false,from:from.name,to:to.name};
  if(!same)for(const rel of tracked(root)){
-  if(rel==='brand.json')continue;
+  if(rel==='brand.json'||rel==='public/brand.js')continue;
   const p=join(root,rel),s=textFile(p);
   if(s!=null){const t=rename(s);if(t!==s){out.files.push(rel);if(!check)writeFileSync(p,t);}}
   const next=rename(rel);

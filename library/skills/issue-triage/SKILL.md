@@ -11,7 +11,7 @@ comments, even when a project's maintainer triage skill would.
 
 ## Pool
 
-Start from the live open-issue list Warp Speed supplies. Issues assigned to other
+Start from the live open-issue list Starfighter supplies. Issues assigned to other
 contributors or closed by another contributor's open PR are skipped without
 screening, and issues checked in earlier rounds stay out. Screen in the order
 supplied. First come the issues a maintainer opened to contributors, by a label
@@ -28,7 +28,7 @@ the same order.
 An issue with no description and no comment saying what is wrong, how to
 reproduce it or what done looks like is blocked, never needs-assessment: begin
 the reason with "No details:". Research cannot recover what the reporter never
-wrote. Warp Speed rules out blank issues before screening; apply the same rule to any
+wrote. Starfighter rules out blank issues before screening; apply the same rule to any
 that reach you.
 
 An issue is ready only when every gate passes:

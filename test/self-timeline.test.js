@@ -23,7 +23,7 @@ test('repeated hand-backs on one head with no push between are a stalemate, and 
  assert.deepEqual(f.stalemates.map(s=>[s.head,s.runs]),[['aaaaaaa',['d/goal-1','d/goal-2','d/goal-3']]],'goal-4 pushed bbbbbbb, so it starts no stalemate with the runs before');
  assert.deepEqual(f.gaps.map(g=>[g.cause,g.mins]),[['hand-back',110],['hand-back',57],['hand-back',58],['hand-back',20]]);
  assert.equal(f.ledger.idleAfterHandbackMins,245);assert.equal(f.ledger.agentMins,85);assert.equal(f.ledger.handbacks,4);assert.equal(f.ledger.stalemateRuns,3);
- assert.equal(f.ledger.warpspeedClearAt,'2026-10-19T15:30:00Z');assert.equal(f.ledger.humanWaitMins,120,'the reviewer wait starts when Warp Speed was clear');
+ assert.equal(f.ledger.starfighterClearAt,'2026-10-19T15:30:00Z');assert.equal(f.ledger.humanWaitMins,120,'the reviewer wait starts when Starfighter was clear');
  assert.equal(f.ledger.totalMins,520);
 });
 
@@ -41,7 +41,7 @@ test('each push says which failures it fixed, carried and introduced, and whethe
 });
 
 test('the timeline is built from the archive alone when GitHub cannot be read, and skips Self-improve runs',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'warpspeed-tl-'));
+ const dir=await mkdtemp(join(tmpdir(),'starfighter-tl-'));
  for(const [slot,r] of [['2026-10-19/goal-1',run('','2026-10-19T10:00:00Z','2026-10-19T10:10:00Z',B('x'))],['2026-10-19/self-improve-1',{intent:'self-improve',startedAt:'2026-10-19T11:00:00Z'}]]){await mkdir(join(dir,slot),{recursive:true});await writeFile(join(dir,slot,'run.json'),JSON.stringify(r));}
  assert.deepEqual((await archivedRuns(dir)).map(r=>r.folder),['2026-10-19/goal-1']);
  const t=await writeTimeline(dir,{repo:'o/r',number:1,url:'https://github.com/o/r/pull/1'},async()=>{throw new Error('offline');});
@@ -62,8 +62,8 @@ test('each pushed head records per-station queue, run time and failures, and the
 
 test('each run carries what filled its context, and the PR totals guidance read again across runs',async()=>{
   const {contextFacts,lifeFacts}=await import('../lib/self-timeline.js');
-  const c=contextFacts({window:400000,peak:200000,compactions:1,requests:50,totals:{prompt:10000,warpspeed:30000,adapter:20000,project:40000,github:5000,checks:3000,code:15000,agent:9000},cuts:[{cmd:'cat a',original:9000,kept:4000}],repeats:[{cmd:'gh pr view',count:3,tokens:1200}]});
+  const c=contextFacts({window:400000,peak:200000,compactions:1,requests:50,totals:{prompt:10000,starfighter:30000,adapter:20000,project:40000,github:5000,checks:3000,code:15000,agent:9000},cuts:[{cmd:'cat a',original:9000,kept:4000}],repeats:[{cmd:'gh pr view',count:3,tokens:1200}]});
   assert.deepEqual([c.peakPct,c.guidance,c.evidence,c.code,c.cuts,c.cutTokens,c.compactions],[50,100000,8000,15000,1,5000,1]);
-  const f=lifeFacts({runs:[{folder:'d/goal-1',startedAt:'2026-10-21T10:00:00Z',finishedAt:'2026-10-21T11:00:00Z',context:{window:400000,peak:200000,totals:{warpspeed:30000}}},{folder:'d/goal-2',startedAt:'2026-10-21T12:00:00Z',finishedAt:'2026-10-21T13:00:00Z',context:{window:400000,peak:300000,totals:{warpspeed:30000}}}]});
+  const f=lifeFacts({runs:[{folder:'d/goal-1',startedAt:'2026-10-21T10:00:00Z',finishedAt:'2026-10-21T11:00:00Z',context:{window:400000,peak:200000,totals:{starfighter:30000}}},{folder:'d/goal-2',startedAt:'2026-10-21T12:00:00Z',finishedAt:'2026-10-21T13:00:00Z',context:{window:400000,peak:300000,totals:{starfighter:30000}}}]});
   assert.deepEqual(f.context,{runs:2,guidanceTokens:60000,maxPeakPct:75,compactions:0,cutTokens:0});
 });

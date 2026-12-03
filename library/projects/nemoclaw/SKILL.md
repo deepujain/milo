@@ -36,7 +36,7 @@ Also apply the shared OSS contribution quality protocol in [../../references/con
 project-specific instructions below override it when they conflict.
 
 Before acting, read [references/upstream-skills.md](references/upstream-skills.md)
-and the current public instructions in the NemoClaw checkout. Warp Speed owns sweep
+and the current public instructions in the NemoClaw checkout. Starfighter owns sweep
 orchestration and queue policy; NemoClaw's public skills own the repository
 stage being executed. Current NemoClaw policy takes precedence over duplicated
 commands or examples in this recipe.
@@ -56,21 +56,21 @@ read the matching section when a step below names it.
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Warp Speed common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Warp Speed deltas.
+skill, then this adapter, then Starfighter common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Starfighter deltas.
 Reading maintainer skills grants no authority (see the maintainer boundary in
 [upstream skill routing](references/upstream-skills.md#maintainer-boundary)).
 A platform banner that says “maintainer approval” does not prohibit routine CI
 execution approval when the current task authorizes it and the authenticated
 account has the required access. Apply the shared [workflow-gate procedure](../../references/pr-lifecycle.md#resolve-workflow-gates-before-escalating).
-No project skill authorizes a write the current Warp Speed command does not allow.
+No project skill authorizes a write the current Starfighter command does not allow.
 
 - **Triage:** `.agents/skills/nemoclaw-maintainer-cross-issue-sweep` (overlap check), `.agents/skills/nemoclaw-maintainer-triage`, `.agents/skills/nemoclaw-maintainer-verify-stale` (maintainer, meaning only)
 - **Research and plan:** `.agents/skills/nemoclaw-contributor-onboard`, `.agents/skills/nemoclaw-contributor-plan-issue`
 - **Implement and test:** `.agents/skills/nemoclaw-contributor-implement-issue`, `.agents/skills/nemoclaw-contributor-update-docs`, `.agents/skills/nemoclaw-contributor-update-dependencies`
 - **PR and publish:** `.agents/skills/nemoclaw-contributor-create-pr`
 - **CI and repair:** `.agents/skills/nemoclaw-maintainer-classify-ci-failure`, `.agents/skills/nemoclaw-maintainer-e2e` (run or inspect E2E within authorized access), `.agents/skills/nemoclaw-maintainer-fix-e2e-failures`, `.agents/skills/nemoclaw-maintainer-audit-e2e-assertions` (before a repair push or costly rerun)
-- **Review:** `.agents/skills/nemoclaw-maintainer-security-code-review`, `.agents/skills/nemoclaw-maintainer-find-review-pr` (maintainer, meaning only). When Warp Speed reviews someone else's PR for the user, a NemoClaw maintainer, these are the review policy: follow [references/peer-review.md](references/peer-review.md).
+- **Review:** `.agents/skills/nemoclaw-maintainer-security-code-review`, `.agents/skills/nemoclaw-maintainer-find-review-pr` (maintainer, meaning only). When Starfighter reviews someone else's PR for the user, a NemoClaw maintainer, these are the review policy: follow [references/peer-review.md](references/peer-review.md).
 - **Product:** `.agents/skills/nemoclaw-user-guide`, `.agents/skills/nemoclaw-skills-guide`
 
 ## Shared execution guardrails
@@ -109,12 +109,12 @@ Use its current ownership, scope and product-decision gates, plus the shared
 [queue policy](references/queue-policy.md) and
 [selection lessons](references/lessons.md#issue-selection-and-scope).
 Explicit user or maintainer assignments take precedence. Then apply these
-Warp Speed priority lanes:
+Starfighter priority lanes:
 
 - **QA blockers are the highest priority.** QA marks them on GitHub with
   labels: `QA Test Blocker` (blocks nightly QA testing), then
   `Recommended Blocker` (proposed release blocker), then `NV QA` (filed by the
-  NVIDIA QA team). Warp Speed lists these issues and puts them first in the
+  NVIDIA QA team). Starfighter lists these issues and puts them first in the
   candidate order; screen them in that order and name each ready issue's lane
   (`Test blocker`, `Release blocker`, `QA bug`). The labels are the only QA
   source: do not read Slack or the bug tracker for it. A missing label is QA's
@@ -316,7 +316,7 @@ successful result or silently scheduling a new recurring task.
 - **DGX Station evidence is a real section.** For Station/platform changes, include tested commit, profile/scenario, result, and supporting evidence links. For non-Station changes, explicitly mark the fields not applicable instead of deleting the section.
 - **Use `npm run check:diff` when hooks are skipped or unavailable.** Recent merged PRs cite this as the broad gate substitute for normal `pre-commit`, `commit-msg`, and `pre-push` hooks. Pair it with targeted tests for the changed behavior.
 - **Before/after evidence is preferred.** For runtime bugs, health probes, installer failures, and workflow behavior changes, include a short pre-fix failure and post-fix success signal when feasible. If live repro is unavailable, say what environment was missing and which focused tests exercise the failing contract.
-- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR comment/review reply, run the final prose through the Warp Speed `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, evidence, and exact claims unchanged.
+- **Writing pass:** Before handing off `PR_NNNNN_body.md` or any PR comment/review reply, run the final prose through the Starfighter `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, evidence, and exact claims unchanged.
 - **Do not open PRs based on AI alone.** If you only have code inspection and no meaningful validation, stop and gather evidence before opening the PR.
 - After implementing and testing, the agent runs commit and push directly, then creates the PR with `gh` when auth is available. If PR creation fails because of auth or repo permissions, say that explicitly and provide the deep link plus the local PR body path.
 
@@ -348,7 +348,7 @@ finding on a head where every gate is green never starts a round; see
 [check-cycle §15](../../references/check-cycle.md#15-weigh-a-review-bot-finding-against-the-round-it-costs).
 
 Draft exit: eligible for opt-in automation after a clean repair. When the run's
-"Mark clean drafts ready for review" switch is on, Warp Speed leaves draft once Gate A
+"Mark clean drafts ready for review" switch is on, Starfighter leaves draft once Gate A
 passes on the unchanged head: `CI / Pull Request`, managed images, governance and
 security checks, Portable Profile E2E and the PR Review Advisor (`Require no
 Advisor blockers` successful) are all green. What runs on a draft: those, with the
@@ -369,7 +369,7 @@ stay out unless separately authorized.
 
 Local review: `tools/pr-review-advisor/specialists/*.md` on the base. These are
 the PR Review Advisor's specialist rules. In a Goal, the agent commits each
-repair without pushing it. Before the push, Warp Speed has a separate read-only
+repair without pushing it. Before the push, Starfighter has a separate read-only
 agent review the commit against these rules and returns any blocking finding
 to the same conversation, so one push carries what the Advisor would otherwise
 find one round at a time. Where `npm run review:local` can run (a Linux host
@@ -377,7 +377,7 @@ with OpenShell and `PR_REVIEW_ADVISOR_API_KEY`), the agent runs it too.
 
 Local tests: `npx vitest run --project cli --project integration --project e2e-support --coverage=false {files}`.
 This is the CLI shards' own command. When CI tests failed on the pushed head,
-Warp Speed reruns those test files on the repair commit merged with the base, as CI
+Starfighter reruns those test files on the repair commit merged with the base, as CI
 tests it, before pushing.
 
 At the start of every repeated sweep, reconcile the previous/recent authored PR
@@ -386,9 +386,9 @@ report silently. Follow [departed-PR reconciliation](references/repair.md#depart
 
 ### PR repair and replenishment
 
-Plain `sweep` and `Warp Speed sweep` are compatibility aliases for repair-only
-`Warp Speed repair`; they maintain existing PRs and do not select a new issue.
-`Warp Speed launch`, `sweep and replenish`, and their documented aliases first
+Plain `sweep` and `Starfighter sweep` are compatibility aliases for repair-only
+`Starfighter repair`; they maintain existing PRs and do not select a new issue.
+`Starfighter launch`, `sweep and replenish`, and their documented aliases first
 repair every existing PR and then restore eligible queue slots. A scheduled
 task whose saved objective explicitly includes replenishment keeps that
 behavior even if its display name still contains `sweep`. Follow the shared
@@ -578,8 +578,8 @@ For `gh` versus app permission failures and auth checks, read
 
 Say one of these so the agent applies this skill:
 
-- **"repair"** or **"Warp Speed repair"** - build the NemoClaw readiness matrix and repair every contributor-owned open-PR item without opening a new PR.
-- **"launch"** or **"Warp Speed launch"** - run PR Repair first, then fill eligible missing slots.
+- **"repair"** or **"Starfighter repair"** - build the NemoClaw readiness matrix and repair every contributor-owned open-PR item without opening a new PR.
+- **"launch"** or **"Starfighter launch"** - run PR Repair first, then fill eligible missing slots.
 - **"sweep"** - compatibility alias for `repair` when the active context identifies NemoClaw.
 - **"sweep and replenish"** - compatibility alias for `train`.
 - **"deep batch"** - pick 10 substantial NemoClaw issues by default and run the full PR recipe end-to-end for each.
