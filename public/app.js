@@ -1033,8 +1033,8 @@ function workflowOf(pr){
 function shepherdTiles(p){
  const mine=state.prs.filter(pr=>!pr.watch&&projectOf(pr)&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
  const open=mine.filter(pr=>pr.state==='OPEN'),groups=openPRStates(open);
- const icons={queued:'clock',building:'wrench',repairing:'wrench',checks:'github',approval:'clock',ready:'check',paused:'pause'};
- const tones={queued:'sapphire',building:'amethyst',repairing:'amethyst',checks:'sapphire',approval:'topaz',ready:'emerald',paused:'muted'};
+ const icons={queued:'clock',building:'wrench',repairing:'wrench',testing:'camera',checks:'github',approval:'clock',ready:'check',paused:'pause'};
+ const tones={queued:'sapphire',building:'amethyst',repairing:'amethyst',testing:'amethyst',checks:'sapphire',approval:'topaz',ready:'emerald',paused:'muted'};
  const tiles=PR_WORKFLOW.filter(([k])=>!['merged','closed'].includes(k)).map(([k,label])=>[k,tones[k],icons[k],label,open.filter(pr=>groups.get(pr.id)===k),'',pr=>workflowOf(pr).detail]);
  tiles.push(['merged','emerald','merge','Merged',mine.filter(landed),'',null]);
  return `<div class="pr-flow shepherd-flow">${flowRow(tiles.filter(t=>t[4].length))}</div>`;
@@ -1055,7 +1055,7 @@ function prFlow(){
  const since=range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
- const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing'].includes(now.get(p.id))).map(p=>p.id));
+ const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing','testing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
  const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||p.acceptance));
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));

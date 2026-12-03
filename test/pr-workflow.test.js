@@ -11,7 +11,7 @@ const held=()=>({...base(),evidence:{head,workflows:[{name:'CI',status:'complete
 const green=()=>{const p=base();p.readiness={head,key:agentStateKey(p),state:'handoff',detail:'All applicable gates passed.'};return p;};
 
 test('the agreed workflow is finite; an error is a reason, never another state',()=>{
- assert.deepEqual(PR_WORKFLOW.map(x=>x[1]),['Queued','Building','Repairing','Checks running','Maintainer Approval Required','Ready for review','Merged','Paused','Closed']);
+ assert.deepEqual(PR_WORKFLOW.map(x=>x[1]),['Queued','Building','Repairing','Testing','Checks running','Maintainer Approval Required','Ready for review','Merged','Paused','Closed']);
  const p={...base(),error:'Both GitHub reads failed to connect.'};
  assert.equal(prWorkflowStatus(p).label,'Queued');assert.match(prWorkflowStatus(p).detail,/failed to connect/);
  assert.equal(prWorkflowStatus({...base(),state:'MERGED'}).key,'merged');
@@ -41,6 +41,7 @@ test('current-head CI approval and draft-promotion denials are stable approval s
  assert.equal(prWorkflowStatus(p).key,'approval','approval-gated jobs that GitHub never created are not code failures');
  assert.equal(prWorkflowStatus(p,{run:{status:'running',agentExecuting:false,goal:{state:'waiting'}}}).key,'approval','a model-free approval wait is not running checks');
  assert.equal(prWorkflowStatus(p,{run:{status:'running',agentExecuting:true,action:'goal'}}).key,'repairing','an executing worker remains visible');
+ assert.equal(prWorkflowStatus(p,{run:{status:'running',agentExecuting:true,action:'repair',intent:'testing'}}).label,'Testing','a before and after test is not a repair');
  const vetting='No CI has started on this head. NVIDIA\'s runners run it only after a vetter comments /ok to test with this commit.';
  const vetted={...base(),readiness:{head,rows:[{id:'ok-to-test',kind:'authorization',state:'blocked',reason:vetting},{id:'checks:ci',kind:'checks',state:'skipped'},{id:'human',state:'pending'}]}};
  assert.deepEqual([prWorkflowStatus(vetted).key,prWorkflowStatus(vetted).detail],['approval',vetting],'a vetted-runner /ok to test wait is a maintainer approval stop');

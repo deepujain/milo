@@ -392,7 +392,7 @@ export function journeyTrouble(pr){
  return pr.isDraft?'push':'change';
 }
 export const PR_WORKFLOW=[
- ['queued','Queued','muted'],['building','Building','purple'],['repairing','Repairing','purple'],
+ ['queued','Queued','muted'],['building','Building','purple'],['repairing','Repairing','purple'],['testing','Testing','purple'],
  ['checks','Checks running','purple'],['approval','Maintainer Approval Required','amber'],
  ['ready','Ready for review','green'],['merged','Merged','green'],['paused','Paused','muted'],['closed','Closed','muted'],
 ];
@@ -432,6 +432,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
   if(run.agentExecuting===false&&(!run.agentStartedAt||/Starting|Preparing|Checkout/i.test(run.phase||'')))return make('queued',run.phase||'Preparing the worker.');
   const first=run.issueTask==='implement'&&Date.parse(pr.createdAt)>=Date.parse(run.startedAt)&&
    !run.issueShortlist?.issues?.some(i=>i.pr?.number===pr.number&&i.pr.action==='continued');
+  if(run.intent==='testing')return make('testing',run.phase||'Running the before and after test.');
   return make(first?'building':'repairing',run.phase||'Working on this PR.');
  }
  if(execution?.state==='running'&&!live)return make(/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
