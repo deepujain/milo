@@ -286,6 +286,10 @@ test('after two quiet days ready for review, Shepherd asks reviewers politely, t
   assert.equal(reviewPing({pr:ready,entry:{...entry,pings:[{at:new Date(now-9*day+day*7).toISOString()},{at:new Date(now-day).toISOString()}]},cls,now:now+6*day}),null,'two asks at most');
   const reviewed={...ready,reviews:[{state:'APPROVED',author:{login:'rev1'},submittedAt:new Date(now-day).toISOString()}]};
   assert.equal(reviewPing({pr:reviewed,entry,cls,now}),null,'a human already reviewed');
+  const pushed={rfrSince:new Date(now-3*day).toISOString(),pings:[{at:new Date(now-12*day).toISOString(),head:'old1'},{at:new Date(now-4*day).toISOString(),head:'old2'}]};
+  assert.equal(reviewPing({pr:ready,entry:pushed,cls,now}),null,'a new push does not restart the asking: five days since the last ask');
+  assert.equal(reviewPing({pr:ready,entry:pushed,cls,now:now+day}),null,'and two asks in two weeks at most');
+  assert.ok(reviewPing({pr:ready,entry:pushed,cls,now:now+3*day}),'the oldest ask has aged out of the two weeks');
   const c=reviewPingComment({pr:ready,reviewers:['rev1']});
   assert.match(c,/^Hi @rev1, this PR is ready for review/);assert.match(c,/Thank you!$/);assert.doesNotMatch(c,/\u2014|maintainer/i);
   assert.equal(humanReviewsAfter({...ready,reviews:[{state:'COMMENTED',author:{login:'coderabbitai'},submittedAt:new Date(now).toISOString()}]},0).length,0,'bots are not reviewers');
