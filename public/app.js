@@ -1712,7 +1712,7 @@ function workspaceRow(pr,{cols=null,bulk=false}={}){
   <label class="row-check"${bulk&&!step?` title="${esc(`Nothing to start here: ${next.label}`)}"`:''}><input type="checkbox" data-change="${bulk?'bulkPR':'selectPR'}" value="${esc(pr.id)}" ${chosen?'checked':''} ${bulk&&!step?'disabled':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state!=='OPEN'?'':cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state!=='OPEN'?'':cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}</div>
    ${pr.state==='OPEN'?prPulse(pr):''}
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
@@ -3470,6 +3470,8 @@ function batchReport(q){
 }
 function prQueueStrip(){
  const q=state.prQueue,items=q?.items||[],waiting=items.filter(i=>i.status==='queued');
+ const stale=q?.report?.done&&Date.now()-(Date.parse(q.report.endedAt||0)||0)>6*3600000;
+ if(stale)return '';
  if(q?.report?.done&&ui.queueSeen!==q.id&&items.some(i=>i.runId))return batchReport(q);
  const started=items.filter(i=>i.status==='started'&&state.runs.find(r=>r.id===i.runId)?.status==='running');
  const missed=items.filter(i=>['failed','skipped'].includes(i.status)),posted=items.filter(i=>i.status==='done'&&!i.runId);
@@ -3534,7 +3536,7 @@ function prDetail(id){
   <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Warp Speed suggest and run work on this PR again':'Another agent owns this PR: Warp Speed shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>  ${live?runInstruments(live):''}
 
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
-  ${pr.error?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
+  ${pr.error&&!/rate limit|secondary limit|abuse detection/i.test(pr.error)?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
   ${pr.state==='OPEN'&&!pr.watch?decisionPanel(pr,p):''}
   ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
   ${prHarness(pr)}
@@ -3553,7 +3555,8 @@ function prDetail(id){
 function loadReadiness(id){
  readinessCache.delete(id);refreshModal();
  return api(`/api/prs/${id}/readiness`).then(({pr:fresh,readiness})=>{const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();refreshModal();})
-  .catch(e=>{readinessCache.set(id,{failed:e.message});render();refreshModal();});
+  .catch(e=>{const limited=/rate limit|secondary limit|abuse detection/i.test(e.message||'');readinessCache.set(id,limited?{limited:true}:{failed:e.message});render();refreshModal();
+   if(limited)setTimeout(()=>{if(readinessCache.get(id)?.limited)loadReadiness(id);},60000);});
 }
 const READY_STATE={passed:['Passed','green'],failed:['Failed','red'],running:['Running','purple'],pending:['Pending','muted'],skipped:['Skipped','muted'],stale:['Stale','amber'],missing:['Missing','red'],blocked:['Blocked','red'],'needs-assessment':['Needs assessment','amber'],'n/a':['Not applicable','muted'],'not-run':['Not run','muted'],'no-evidence':['No Warp Speed evidence','muted'],attention:['Needs a look','amber']};
 /* Rows only the journey had: local checks and hooks from Warp Speed's own runs, and reviewer follow-up. They are advisory,
@@ -3604,6 +3607,7 @@ const prRunning=pr=>runsForPR(pr).find(r=>['running','queued'].includes(r.status
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
  if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
+ if(x.limited)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('clock')}GitHub is busy, so Warp Speed reads this again in a minute.</p></section>`;
  if(x.failed)return `<section class="drawer-section readiness">${head}<p class="error-text">${esc(x.failed)}</p><button class="button ghost small" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Retry</button></section>`;
  const s=x.summary,gates=x.rows.filter(r=>r.applicability!=='n/a'),na=x.rows.filter(r=>r.applicability==='n/a'),all=[...gates,...journeyRows(pr)];
  const working=repairInProgress(pr);
