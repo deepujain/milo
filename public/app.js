@@ -1704,15 +1704,15 @@ const epicTag=e=>e?`<a class="epic-tag" href="${esc(e.url)}" target="_blank" rel
 function nextActs(pr,next){
  return next.action==='repair'&&next.fromRun&&!next.running?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="retryRepair" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''}>${icon('wrench')}Repair</button></span>`:next.action==='request-review'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="openRequestReview" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="${pr.maintainer?'Pick reviewers and post a handoff comment':'Post a handoff comment asking for a review'}">${icon('eye')}${pr.maintainer?'Request review':'Ask for review'}</button></span>`:next.action==='rerun-gate'?`<span class="pr-next-acts"><button type="button" class="button small primary" data-do="rerunGate" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Rerun the gate's failed jobs on GitHub">${icon('refresh')}Rerun</button></span>`:'';
 }
-function workspaceRow(pr,{cols=null}={}){
- const st=workflowOf(pr),next=prNext(pr),chosen=ui.selectedPRs.includes(pr.id);
+function workspaceRow(pr,{cols=null,bulk=false}={}){
+ const st=workflowOf(pr),next=prNext(pr),step=bulk&&bulkStep(pr,next),chosen=bulk?Boolean(step&&ui.bulkPRs.includes(pr.id)):ui.selectedPRs.includes(pr.id),home=bulk&&projectOf(pr);
  const issues=linkedIssues(pr).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||(i.fromBody?'Named in the PR description':'Linked issue'))}">${i.kind==='closes'?'fixes':'advances'} #${esc(i.number)}</a>${qaTag(pr.repo,i.number)}`).join(' ');
  const mine=next.owner==='You',round=cols?.html||'';
  return `<div class="pr-row ${cols?'motion-row':''} ${chosen?'selected':''}" role="listitem">
-  <label class="row-check"><input type="checkbox" data-change="selectPR" value="${esc(pr.id)}" ${chosen?'checked':''} aria-label="Select PR #${pr.number}"></label>
+  <label class="row-check"${bulk&&!step?` title="${esc(`Nothing to start here: ${next.label}`)}"`:''}><input type="checkbox" data-change="${bulk?'bulkPR':'selectPR'}" value="${esc(pr.id)}" ${chosen?'checked':''} ${bulk&&!step?'disabled':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta"><span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state!=='OPEN'?'':cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
+   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>${pr.state!=='OPEN'?'':cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}${pr.error?`<span class="error-text">${esc(pr.error)}</span>`:''}</div>
    ${pr.state==='OPEN'?prPulse(pr):''}
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
@@ -3369,6 +3369,11 @@ function prsPage(){
  const q=ui.prQuery.toLowerCase();
  if(q)rows=rows.filter(pr=>`${pr.title} ${pr.number} ${pr.repo} ${projectNameByRepo(pr.repo)}`.toLowerCase().includes(q));
  rows=[...rows].sort(quietView?(a,b)=>String(a.createdAt||a.updatedAt||'').localeCompare(String(b.createdAt||b.updatedAt||'')):ui.prState==='open'?(a,b)=>Number(needsYou(b))-Number(needsYou(a))||byUpdated(a,b):(a,b)=>String(b.mergedAt||b.updatedAt||'').localeCompare(String(a.mergedAt||a.updatedAt||'')));
+ // Open PRs across projects are one sortable table, furthest along first: ready for review, then maintainer approval, and on down.
+ const table=ui.prState==='open'&&!quietView&&rows.length>0;
+ const cells=table?new Map(rows.map((pr,i)=>[pr.id,prColumns(pr,'',i)])):null;
+ if(table){const s=ui.allPrSort||{},key=s.key||'status',dir=s.key?s.dir:-1,cmp=(a,b)=>typeof a==='string'?a.localeCompare(b):a-b,at=new Map(rows.map((pr,i)=>[pr.id,i]));
+  rows.sort((a,b)=>cmp(cells.get(a.id).keys[key]??-1,cells.get(b.id).keys[key]??-1)*dir||at.get(a.id)-at.get(b.id));}
  const shown=rows.slice(0,ui.prLimit);
  return `${pageHeader('Pull requests',p?`Your PRs in <strong>${esc(p.name)}</strong>.`:'Every PR you’ve authored across your projects.',`<button class="button ghost" data-do="trackPR">${icon('plus')}Track a PR</button>`)}
  <div class="toolbar">
@@ -3382,7 +3387,7 @@ function prsPage(){
  ${ui.historyError?`<p class="error-text pad" role="alert">${esc(ui.historyError)}</p>`:''}
  ${p?.historyIncomplete&&ui.prState!=='open'?'<p class="hint pad">Showing the most recent 1,000 closed PRs.</p>':''}
  ${ui.prState==='open'?prQueueStrip():''}
- <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}<div class="pr-table" role="list">${shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(quietView?`Every open PR had activity in the last ${STALE_DAYS} days`:ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
+ <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}${table?`${prHead(ui.allPrSort||{key:'status',dir:-1},'allPrSort')}<div class="pr-list" role="list">${shown.map(pr=>workspaceRow(pr,{cols:cells.get(pr.id),bulk:true})).join('')}</div>`:''}<div class="pr-table" role="list">${table?'':shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(quietView?`Every open PR had activity in the last ${STALE_DAYS} days`:ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
  ${rows.length>ui.prLimit?`<button class="load-more" data-do="morePRs">Show more · ${ui.prLimit} of ${rows.length}</button>`:''}</section>
  <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review.</p>`;
 }
@@ -6766,15 +6771,17 @@ function roundChip(pr){
 const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').map(k=>`${HEAD_NAMES[k]} failed`),...hs.blockers.map(b=>b.text)].join('. ')||hs.verdict.text;
 // Who acts next, one value per group the PRs fall into.
 const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:'Others'};
+// Status sorts by how far the PR has come, so descending puts ready for review first, then maintainer approval.
+const STATUS_RANK={closed:-1,paused:0,queued:1,building:2,repairing:3,testing:4,checks:5,approval:6,ready:7,merged:8};
 const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['status','Status'],['time','Duration'],['test','Testing'],['next','Next']];
 /* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
-// The author's latest PR comment carrying pictures uploaded to GitHub: two or more is the before and after, one is half of it.
+// The author's latest PR comment carrying pictures uploaded to GitHub: one joined picture or a pair is the before and after.
 const PICTURE=/<img\b[^>]*\bsrc="https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\/|!\[[^\]]*\]\(https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\//gi;
 const testPosted=pr=>{const who=String(pr.author?.login||'').toLowerCase();
  const c=who?(pr.comments||[]).map(c=>({...c,pictures:(String(c.body||'').match(PICTURE)||[]).length})).filter(c=>c.pictures&&String(c.author?.login||'').toLowerCase()===who).at(-1):null;
  const t=pr.testingPosted;
  return c||(t?.url?{url:t.url,createdAt:t.at,pictures:0}:null);};
-const postedMark=c=>{if(!c)return '';const half=c.pictures<2,say=!c.pictures?`Test comment posted on the PR ${relative(c.createdAt)}: add the before and after pictures to it`:half?`Only one picture posted on the PR ${relative(c.createdAt)}: add the other`:`Before and after posted on the PR ${relative(c.createdAt)}`;
+const postedMark=c=>{if(!c)return '';const half=!c.pictures,say=half?`Test comment posted on the PR ${relative(c.createdAt)}: add the before and after picture to it`:`Before and after posted on the PR ${relative(c.createdAt)}`;
  return `<a class="mc-posted${half?' half':''}" href="${esc(c.url||'')}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
 function testCell(pr){
  if(pr.issue||pr.state!=='OPEN'||pr.watch||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
@@ -6820,7 +6827,7 @@ function prColumns(pr,gid,order){
  const end2=box&&!live?Date.parse(run.finishedAt||run.updatedAt):Date.now(),took=box?end2-Date.parse(last.a):-1;
  const none='<span class="mc-none">–</span>',tc=testCell(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
- return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:status||'',time:took,test:tc.rank,next:order},html:`<div class="motion-cells">
+ return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:STATUS_RANK[workflow.key]??-1,time:took,test:tc.rank,next:order},html:`<div class="motion-cells">
   <div class="mc mc-no" data-k="Round">${no}</div>
   <div class="mc mc-station" data-k="Station">${at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none}</div>
   <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),workflow.tone):none}${next?`<span class="round-dep" title="${esc(working?activeDetail:wait?.reason||why||'')}">${next}</span>`:''}</div>
@@ -6829,9 +6836,8 @@ function prColumns(pr,gid,order){
   <div class="mc mc-next" data-k="Next"><span title="${esc(!working&&(saved||gate)?why:nx.detail||'')}">${esc(nextOwner)}</span>${nextActs(pr,nx)}</div>
  </div>`};
 }
-function prHead(){
- const s=ui.prSort||{};
- return `<div class="motion-head" role="row"><span></span>${PR_SORTS.map(([k,l])=>`<button type="button" class="mh-sort ${s.key===k?'on':''}" data-do="prSort" data-k="${k}" aria-sort="${s.key===k?(s.dir>0?'ascending':'descending'):'none'}">${esc(l)}${s.key===k?icon(s.dir>0?'up':'down'):''}</button>`).join('')}<span></span></div>`;
+function prHead(s=ui.prSort||{},act='prSort'){
+ return `<div class="motion-head" role="row"><span></span>${PR_SORTS.map(([k,l])=>`<button type="button" class="mh-sort ${s.key===k?'on':''}" data-do="${act}" data-k="${k}" aria-sort="${s.key===k?(s.dir>0?'ascending':'descending'):'none'}">${esc(l)}${s.key===k?icon(s.dir>0?'up':'down'):''}</button>`).join('')}<span></span></div>`;
 }
 /* Looping: the same failure came back round after round across the PR's Goals, so its rounds work and push without
    getting closer to ready for review. Dispatches, reruns, merges and the Advisor's re-review after each push are a
@@ -7811,6 +7817,7 @@ const actions={
  prFilter:t=>{ui.prFilter=t.dataset.value;writeRoute();render();if(ui.prFilter==='closed')loadClosedWeeks();},
  // A third click on the same column goes back to the default order: who acts next.
  prSort:t=>{const k=t.dataset.k,s=ui.prSort||{};ui.prSort=s.key!==k?{key:k,dir:1}:s.dir>0?{key:k,dir:-1}:{key:'',dir:1};render();},
+ allPrSort:t=>{const k=t.dataset.k,s=ui.allPrSort||{key:'status',dir:-1};ui.allPrSort=s.key!==k?{key:k,dir:k==='status'?-1:1}:{key:k,dir:-s.dir};render();},
  assignedFilter:t=>{ui.assignedFilter=t.dataset.value;render();},
  assignedRefresh:()=>loadAssigned(receiptScope(),true),
  olderClosed:()=>{ui.closedWeeks++;render();loadClosedWeeks();},

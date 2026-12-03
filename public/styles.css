@@ -2895,6 +2895,8 @@ dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px s
 .testing-shots{--col:min(calc((100vw - clamp(340px,26vw,500px) - 160px) / 2),640px,calc((100vh - 250px - var(--rows,1) * 34px - 30px) / var(--k,.6)));flex:none;display:grid;grid-template-columns:repeat(2,var(--col));gap:8px 14px;align-content:start}
 .testing-shots.testing-joined{grid-template-columns:min(calc(100vw - clamp(340px,26vw,500px) - 146px),1294px)}
 .testing-side{font-size:13px}
+.pr-meta .pr-home{display:inline-flex;align-items:center;gap:5px}
+.pr-meta .pr-home .logo{width:16px;height:16px}
 .testing-side small{margin-left:6px;font-weight:400;color:var(--muted)}
 .testing-shot{margin:0;display:flex;flex-direction:column;gap:4px;min-width:0}
 .testing-shot figcaption{display:flex;align-items:center;gap:8px;height:26px;min-width:0}
