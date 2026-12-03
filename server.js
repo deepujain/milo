@@ -4071,7 +4071,9 @@ async function sweepReadiness(){
     /* A settled PR is read again only once something happened on it: GitHub moved its updatedAt (a comment, review,
        label or push), which the GraphQL sync reads for every PR at once. A day with nothing new costs nothing; a safety
        read every two hours catches what updatedAt misses. */
-    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr))return true;
+    // GitHub can report a just-pushed signed commit as unverified for a while, and a Goal re-signs on that row.
+    const unsignedStale=pr=>pr.readiness?.head===pr.headRefOid&&pr.readiness.rows?.some(x=>x.id==='signatures'&&x.state==='failed')&&Date.now()-Date.parse(pr.readiness.at||0)>5*60000;
+    const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr)||unsignedStale(pr))return true;
       const age=Date.now()-Date.parse(r.at);
       if(['draft-running','review-running'].includes(r.state))return age>4*60000;
       return Date.parse(pr.updatedAt||0)>Date.parse(r.at)&&age>5*60000||age>2*36e5;};
@@ -4081,7 +4083,7 @@ async function sweepReadiness(){
     const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:['draft-running','review-running'].includes(pr.readiness.state)?2:3;
     const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
     for(const pr of queue.slice(0,backgroundReads(store.state.rateLimit))){
-      if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
+      if(!unsignedStale(pr)&&store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
       try{await liveReadiness(pr,false);}catch{}
     }
   }finally{readinessSweeping=false;}
