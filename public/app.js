@@ -561,7 +561,7 @@ function errorKeys(next){
  const keys=[];
  for(const b of next.batches||[])for(const item of b.projects||[])if(item.status==='failed'&&item.reason)keys.push([`b:${b.id}:${item.projectId}:${item.reason}`,`${item.name}: ${item.reason}`]);
  for(const r of next.runs||[])if(r.error&&!r.abandonedAt)keys.push([`r:${r.id}:${r.error}`,r.error]);
- for(const p of next.projects||[])if(p.error)keys.push([`p:${p.id}:${p.error}`,p.error,p.id]);
+ for(const p of next.projects||[])if(p.error&&!/rate limit|secondary limit|abuse detection/i.test(p.error))keys.push([`p:${p.id}:${p.error}`,p.error,p.id]);
  return keys;
 }
 function notifyErrors(next){
@@ -942,7 +942,6 @@ function projectsPage(){
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
  </div>
- ${state.syncStatus?.kind==='rate-limit'?`<div class="callout topaz" role="status">${icon('clock')}<div><strong>GitHub sync paused</strong><p>${esc(state.syncStatus.message||'GitHub’s rate limit was reached. Saved counts are shown.')} Sync resumes after ${esc(exactTime(state.syncStatus.retryAt))}.</p></div></div>`:''}
  ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
  ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
