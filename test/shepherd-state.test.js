@@ -81,6 +81,13 @@ test('current pauses and Home focus replace stale failures and disk holds withou
  assert.equal(projectAutomationHold(state,paused).kind,'paused','ending Home focus never resumes an explicit pause');
 });
 
+test('a paused project holds Shepherd too, so its PRs are neither read for repair nor restarted',()=>{
+ const state=fixture(),project={...home,contributionPaused:true};
+ assert.deepEqual(projectAutomationHold(state,project),{kind:'paused',message:'This project is paused.'});
+ assert.equal(projectAutomationHold(state,{...home,repairOnly:true}),null,'repair-only projects keep their repairs');
+ assert.equal(shepherdEntry(state,pr,{project}).reason,'This project is paused.');
+});
+
 test('only live workers imply working, including workers finishing after a project pause',()=>{
  const state=fixture();state.monitor.prs.p.state='working';
  assert.equal(shepherdEntry(state,pr,{project:home}).state,'waiting');
