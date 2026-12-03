@@ -3310,7 +3310,7 @@ function allProjectsWorkspace(){
  const batch=(state.batches||[]).find(b=>actions.includes(b.command)&&(b.status==='running'||Date.parse(b.finishedAt||b.startedAt)>=since)),running=batch?.status==='running';
  const chosen=eligible.filter(p=>d.ids.has(p.id)),all=eligible.length&&chosen.length===eligible.length;
  const body=`<section class="panel"><header class="panel-head"><h3>${batch?`${ACTIONS[batch.command]?.label} · ${esc(exactTime(batch.startedAt))}`:'Projects'}</h3>${batch?badge(runStatus(batch.status)[0],runStatus(batch.status)[1]):''}<span class="toolbar-spacer"></span>${running?`<button type="button" class="button ghost small" data-do="stopBatch" data-id="${esc(batch.id)}">${icon('stop')}Stop all</button>`:batch?'<button class="link-button" data-do="nav" data-page="activity">All runs in Activity '+icon('arrow')+'</button>':''}${!chosen.length&&eligible.length?`<span class="hint select-hint">${icon('check')}Tick projects to ${ui.tab==='prs'?'repair, reload or learn from':'launch or train'} them</span>`:''}</header>
- <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><input type="checkbox" id="select-all-projects" data-change="batchAll" aria-label="Select all projects" ${all?'checked':''} ${eligible.length?'':'disabled'} data-partial="${Boolean(chosen.length&&!all)}"></th><th>Project</th><th>Open / limit</th><th>Status</th><th>Result</th></tr></thead><tbody>${eligible.map(p=>batchRow(p,batch,{...d,command:actions[ui.tab==='prs'?1:0]})).join('')}</tbody></table></div></section>
+ <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><input type="checkbox" id="select-all-projects" data-change="batchAll" aria-label="Select all projects" ${all?'checked':''} ${eligible.length?'':'disabled'} data-partial="${Boolean(chosen.length&&!all)}"></th><th>Project</th><th>Open / limit</th>${PROJECT_COUNTS.map(([,label,,title])=>`<th class="col-count" title="${esc(title)}">${esc(label)}</th>`).join('')}</tr></thead><tbody>${eligible.map(p=>batchRow(p,batch,{...d,command:actions[ui.tab==='prs'?1:0]})).join('')}</tbody></table></div></section>
  `;
  return {header,tabs,body,dock:batchDock(chosen,actions)};
 }
@@ -3341,17 +3341,35 @@ function batchDialog(action){
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
  </form>`,{kind:'wide',label:'dialog-title'});
 }
+/* Each project's PRs counted by the same workflow states the PR table's Status column shows, plus the open PRs with a
+   failing check on their head, which can be in any of those states. */
+const PROJECT_COUNTS=[
+ ['queued','Queued','sapphire','Open PRs waiting for an agent'],
+ ['repairing','Repairing','amethyst','Open PRs an agent is building, repairing or testing'],
+ ['checks','Checks','sapphire','Open PRs waiting on CI and reviews'],
+ ['failing','Failing','ruby','Open PRs with a failing check on their head'],
+ ['approval','Approval','topaz','Open PRs a maintainer must approve'],
+ ['ready','Ready','emerald','Open PRs ready for review'],
+ ['paused','Paused','muted','Open PRs paused'],
+ ['merged','Merged','emerald','PRs merged'],
+];
+const COUNT_GROUP={building:'repairing',testing:'repairing'};
+function projectCounts(p){
+ const mine=state.prs.filter(r=>!r.watch&&inProject(r,p)),open=mine.filter(r=>r.state==='OPEN'),n={merged:mine.filter(landed).length,failing:open.filter(r=>failingChecks(r).length).length};
+ for(const r of open){const k=COUNT_GROUP[workflowOf(r).key]||workflowOf(r).key;n[k]=(n[k]||0)+1;}
+ return n;
+}
 function batchRow(p,batch,d){
  const item=batch?.projects.find(x=>x.projectId===p.id),run=item?.runId&&state.runs.find(r=>r.id===item.runId),key=(batch?.id||'')+p.id,expanded=expandedBatchRows.has(key);
  const skip=batchSkip(p,d.command),included=d.ids.has(p.id);
- const open=state.prs.filter(r=>inProject(r,p)&&r.state==='OPEN');
+ const open=state.prs.filter(r=>inProject(r,p)&&r.state==='OPEN'),counts=projectCounts(p);
  const [label,tone]=item?runStatus(item.status):['',''];
+ const action=item?`<span class="batch-status" title="${esc(item.reason||(item.status==='running'?run?.phase||'Preparing…':item.status==='queued'?'Waiting to start':''))}">${badge(`${ACTIONS[batch.command]?.label||''} ${label}`.trim(),tone)}${['running','queued'].includes(item.status)?`<button class="button amber compact" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}${item.runId||item.reason?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'Details'}</button>`:''}</span>`:'';
  return `<tr class="${included?'selected':''}"><td class="col-check"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${included?'checked':''} aria-label="Include ${esc(p.name)}"></td>
-  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}</td>
+  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}${action}</td>
   <td>${p.observedAt?open.length:'-'}${p.contributionLimit?` / ${p.contributionLimit}`:''}${p.contributionLimit&&slotsUsed(p)>=p.contributionLimit?' <span class="tag tone-topaz">Full</span>':''}</td>
-  <td>${item?`<span class="batch-status">${badge(label,tone)}${['running','queued'].includes(item.status)?`<button class="button amber compact" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}</span>`:'<span class="muted">-</span>'}</td>
-  <td class="result-cell">${item?`<span>${esc(item.reason||(item.status==='completed'?'Finished · see report':item.status==='running'?run?.phase||'Preparing…':item.status==='queued'?'Waiting to start':'-'))}</span>${item.runId||item.reason?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'Details'}</button>`:''}`:'<span class="muted">-</span>'}</td></tr>
-  ${expanded?`<tr class="expanded-row"><td colspan="5">${run?runBody(run):`<p class="hint">${esc(item?.reason||'No project activity recorded yet.')}</p>`}</td></tr>`:''}`;
+  ${PROJECT_COUNTS.map(([k,label,tone])=>`<td class="col-count">${counts[k]?`<span class="count-pill tone-${tone}" title="${esc(`${plural(counts[k],'PR')} · ${label}`)}">${counts[k]}</span>`:'<span class="muted">0</span>'}</td>`).join('')}</tr>
+  ${expanded?`<tr class="expanded-row"><td colspan="${3+PROJECT_COUNTS.length}">${run?runBody(run):`<p class="hint">${esc(item?.reason||'No project activity recorded yet.')}</p>`}</td></tr>`:''}`;
 }
 
 /* ───────────────────────── Pull requests ───────────────────────── */
