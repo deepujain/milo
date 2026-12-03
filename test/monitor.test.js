@@ -18,6 +18,12 @@ test('Shepherd receives current physical storage and cannot turn an old placemen
  assert.match(prompt,/You do not edit files, push, comment or merge/);
 });
 
+test('Shepherd is told an unverified commit is Warp Speed\'s to re-sign, not the reviewers\'',()=>{
+ const base=pr(),red={...base,readiness:{head:base.headRefOid,rows:[{id:'signatures',state:'failed',reason:'1 of 2 commits are not verified.'}]}};
+ assert.match(monitorPrompt({pr:red,cls:{state:'stalled',reason:'Commit signatures failed'}}),/Re-signing is Warp Speed's work, not the author's or the reviewers'/);
+ assert.doesNotMatch(monitorPrompt({pr:base,cls:{state:'stalled',reason:'x'}}),/Re-signing is Warp Speed's work/);
+});
+
 test('a recorded dependency waits deterministically without hiding new failures or review work',()=>{
  const head='a'.repeat(40),run=goal({kind:'blocked',owner:'upstream'});
  const target=pr({statusCheckRollup:[bad('images')],dependsOn:{head,numbers:[8],jobs:['images'],at:run.finishedAt}});
