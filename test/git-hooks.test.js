@@ -23,6 +23,18 @@ test('a saved publication receipt is consumed only for the same commit, base and
  assert.equal(savedPublicationDecision(run,pr,{...candidate,toolchain:{versions:{node:'24.19.0'}}},opts).resume,true);
 });
 
+test('a base that keeps moving never withholds the push of a validated candidate',()=>{
+ const pr={repo:'o/r',number:7,headRefOid:'old',baseRefOid:'base',url:'https://github.com/o/r/pull/7'};
+ const opts={canResume:true,cap:4};
+ for(const candidate of [{commit:'a'.repeat(40),path:'/work'},{commit:'a'.repeat(40),path:'/work',rebase:{headRepo:'me/r',branch:'fix',base:'base2',needsRefresh:true}}]){
+  const {message}=savedPublicationDecision({goal:{round:1,rounds:[]}},pr,candidate,opts);
+  assert.doesNotMatch(message,/verify the base has not moved|Verify the live base SHA/);
+  assert.match(message,/validated on base base2?\b/);
+  assert.match(message,/none touches a file this candidate changes and the candidate still merges cleanly, publish without another rebase/);
+  assert.match(message,/A moved base alone is never a reason to withhold the push\./);
+ }
+});
+
 test('explicit GitHub write denial parks the exact conflict candidate without another diagnosis',()=>{
  assert.equal(publicationAuthorityDenied('remote: Permission to o/r.git denied to someone.'),true);
  assert.equal(publicationAuthorityDenied('remote: Write access to repository not granted.'),true);
