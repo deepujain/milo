@@ -17,7 +17,6 @@
     }
   ],
   "keep": [
-    "deepujain/warpspeed",
     "com.deepujain.warpspeed.mac",
     "refs/warpspeed/recovery/"
   ]

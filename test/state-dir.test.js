@@ -44,6 +44,18 @@ test('a finished move does not rerun because an agent wrote the old name into a 
  assert.equal(migrateOldInstall(root),true,'a saved path into the old folder still resumes the move');
 });
 
+test('an interrupted move resumes as the move of the folder it started from',()=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-half-'))),now=join(root,'.starfighter'),lines=[];
+ mkdirSync(now,{recursive:true});
+ writeFileSync(join(now,'state.json'),JSON.stringify({settings:{workspaces:{a:join(root,'.'+'warpspeed','checkouts','a')}}}));
+ writeFileSync(join(now,'.renaming'),'warpspeed');
+ assert.equal(migrateOldInstall(root,{log:l=>lines.push(l)}),true);
+ assert.equal(lines.length,2);
+ assert.match(lines[0],/\.warpspeed to /);
+ assert.equal(existsSync(join(now,'.renaming')),false);
+ assert.deepEqual(JSON.parse(readFileSync(join(now,'state.json'),'utf8')),{settings:{workspaces:{a:join(now,'checkouts','a')}}});
+});
+
 test('the text-to-speech model keeps its own name',()=>{
  assert.equal(currentText('the Kokoro TTS model in kokoro-v1.0.onnx via kokoro_onnx'),'the Kokoro TTS model in kokoro-v1.0.onnx via kokoro_onnx');
 });

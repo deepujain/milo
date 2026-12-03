@@ -485,12 +485,12 @@ the smallest durable verification capability when the project needs one.
 ## Install
 
 ```bash
-git clone https://github.com/deepujain/warpspeed.git
+git clone https://github.com/deepujain/starfighter.git
 cd Starfighter
 ./scripts/verify-skill-layout.sh
 ```
 
-The canonical repository is [deepujain/warpspeed](https://github.com/deepujain/warpspeed).
+The canonical repository is [deepujain/starfighter](https://github.com/deepujain/starfighter).
 The public skill is `starfighter/SKILL.md`, and local runtime state lives under
 `.starfighter/`.
 

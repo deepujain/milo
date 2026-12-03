@@ -162,7 +162,7 @@ phases. Existing scripts such as `bootstrap-project.sh`, `sweep-tick-prompt.sh`
 and `verify_sweep_output.py` retain their paths.
 
 The canonical skill is `starfighter/SKILL.md`. The canonical repository and clone URL
-are `https://github.com/deepujain/warpspeed` and
-`https://github.com/deepujain/warpspeed.git`. Runtime state lives under `.starfighter/`,
+are `https://github.com/deepujain/starfighter` and
+`https://github.com/deepujain/starfighter.git`. Runtime state lives under `.starfighter/`,
 environment settings use the `STARFIGHTER_*` prefix, and graph control uses
 `starfighter-graph.py` with `starfighter-delivery.json`.

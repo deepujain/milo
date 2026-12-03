@@ -201,7 +201,7 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 (default) or Cursor (`cursor-agent`). Sign in to `gh` and your agent first.
 
 ```sh
-git clone https://github.com/deepujain/warpspeed.git
+git clone https://github.com/deepujain/starfighter.git
 cd starfighter
 npm install
 npm start

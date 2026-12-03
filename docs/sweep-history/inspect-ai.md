@@ -22,7 +22,7 @@ Dated sweep-state records moved from `library/projects/inspect-ai/references/que
   remotes deepujain/inspect_ai + upstream UKGovernmentBEIS/inspect_ai,
   upstream HEAD `ec4dfc695378`, gh authenticated as deepujain, uv 0.12.17
   standalone). Fixed the adapter's stale macOS checkout path in two places,
-  committed `21d5326`, pushed to deepujain/warpspeed. bootstrap-report.md
+  committed `21d5326`, pushed to deepujain/starfighter. bootstrap-report.md
   refreshed for this VM. No new reusable PR-outcome process rule.
 - **Replenish:** screened all 29 live open `accepted` issues plus the 100
   open PRs and issue claims. **4 slots evaluated, all blocked with evidence:**
