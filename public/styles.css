@@ -1433,6 +1433,7 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-controls.live{justify-content:flex-start}
 .jl-controls.live .jl-count{margin-left:auto}
 .jl-picker{display:flex;gap:6px;flex-wrap:wrap}
+.jl-picker .jl-more{align-self:center;padding:6px 10px;font-size:13px}
 .jl-pick{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);font-size:12.5px;transition:border-color .2s,background .2s}
 .jl-pick b{font-family:var(--mono);font-weight:650}
 .jl-pick span{color:var(--muted);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

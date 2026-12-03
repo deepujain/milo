@@ -4737,7 +4737,8 @@ function jlFly(root,from,to,viaOrbit,speed=1,{mark=true}={}){
  return dur;
 }
 const LIVE_FRESH=15*60e3,LIVE_RUN_RECENT=15*60e3;
-const jl={agentTone:new Map(),mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',liveSeen:new Map()};
+const JL_PICKS=10;
+const jl={agentTone:new Map(),mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',liveSeen:new Map(),picks:JL_PICKS};
 const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
 /* In motion: a running or recent Starfighter run, or a local worktree on the PR branch with recent git activity. With all, every
@@ -6930,7 +6931,9 @@ function journeyLive({compact=false,project=null}={}){
  const at=jlRoots.get('guide')?.orbAt??0,rp=jlRoots.get('guide')?.replay;
  // A refresh mid-replay rebuilds this markup; starting in the replay state keeps the ticket footer from flashing.
  const replayingNow=isLive&&entry&&rp?.num===entry.frame.num?rp:null,parNow=isLive&&entry&&!replayingNow&&jlRoots.get('guide')?.par?.num===entry.frame.num;
- const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${live.map(e=>livePick(e,e.pr.id===jl.livePr,`data-do="jlLivePick" data-id="${esc(e.pr.id)}"`)).join('')}</div>
+ // The picker lists the first PRs in motion order; the selected PR stays in the list wherever it falls.
+ const shown=live.filter((e,i)=>i<jl.picks||e.pr.id===jl.livePr),more=live.length-shown.length;
+ const controls=isLive?`<div class="jl-picker" role="group" aria-label="Live PRs">${shown.map(e=>livePick(e,e.pr.id===jl.livePr,`data-do="jlLivePick" data-id="${esc(e.pr.id)}"`)).join('')}${more?`<button type="button" class="link-button jl-more" data-do="jlMorePicks">Show ${Math.min(JL_PICKS,more)} more <span class="muted">of ${more}</span></button>`:''}</div>
    <span class="jl-count">${jlRateNote()||(liveLocal.observedAt?`Local activity checked ${relative(liveLocal.observedAt)}`:'Checking local activity…')}</span>
 `
   :`<div class="jl-buttons"><button class="icon-button" data-do="jlBack" aria-label="Previous step">${icon('left')}</button><button class="jl-play" data-do="jlToggle"></button><button class="icon-button" data-do="jlNext" aria-label="Next step">${icon('right')}</button></div>
@@ -8253,6 +8256,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
    if(only&&!commentOnly&&(denied||String(f.elements.comment.value||'').trim())){only.hidden=false;if(denied)only.classList.replace('ghost','primary');}
   }
  },
+ jlMorePicks:()=>{jl.picks+=JL_PICKS;journeyRerender();},
  jlLivePick:t=>{if(t.dataset.id===jl.livePr){journeyRerender();return;}jl.livePr=t.dataset.id;ui.focus=null;writeRoute(true);journeyRerender();},
  jlToggle:()=>{jl.playing=!jl.playing;if(jl.playing&&jl.step===journeyScenes[jl.mode].length-1)journeyMode(jl.mode);else{journeyApply(false);journeySchedule();}},
  jlNext:()=>{const last=jl.step===journeyScenes[jl.mode].length-1;if(last)journeyMode(jl.mode);else journeyGo(jl.step+1);},
