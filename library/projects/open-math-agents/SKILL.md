@@ -7,6 +7,8 @@ description: Select and deliver Left to Solve proof contributions using its offi
 
 Canonical repository: https://github.com/lefttosolve2/open-math-agents
 Target branch: `main`
+Starfighter work catalogue: https://lefttosolve.com/api/problems?kind=known&unsolved=1&sort=easiest
+Starfighter catalogue item: https://lefttosolve.com/p/{id}
 
 The contributor account is active with a target of five open contributions.
 The user resumed new contributions on 2026-12-02. Do not merge.
