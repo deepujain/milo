@@ -69,9 +69,9 @@ Pick a project, or **All projects**, and work in its tabs.
 - **Research:** writes a brief for an issue, then **Launch** builds, tests and opens the PR.
 
   ![Workspace Research tab](docs/screenshots/workspace-research.png)
-- **PR Journey:** every open PR at its real stage, with the next step in the action bar.
+- **Journey:** every open PR at its real stage, with the next step in the action bar.
 
-  ![Workspace Live tab](docs/screenshots/workspace-live.png)
+  ![Workspace Journey tab](docs/screenshots/workspace-live.png)
 - **Pull requests:** your PRs by whose move it is; tick them to Repair, Loop, Autopilot, Chain and more.
 
   ![Workspace Pull requests tab](docs/screenshots/workspace-prs.png)
