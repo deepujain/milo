@@ -6773,7 +6773,7 @@ const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').
 const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:'Others'};
 // Status sorts by how far the PR has come, so descending puts ready for review first, then maintainer approval.
 const STATUS_RANK={closed:-1,paused:0,queued:1,building:2,repairing:3,testing:4,checks:5,approval:6,ready:7,merged:8};
-const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['status','Status'],['time','Duration'],['test','Testing'],['next','Next']];
+const PR_SORTS=[['pr','Pull request'],['round','Round'],['station','Station'],['status','Status'],['time','Duration'],['test','Testing']];
 /* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
 // The author's latest PR comment carrying pictures uploaded to GitHub: one joined picture or a pair is the before and after.
 const PICTURE=/<img\b[^>]*\bsrc="https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\/|!\[[^\]]*\]\(https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\//gi;
@@ -6832,9 +6832,7 @@ function prColumns(pr,gid,order){
   <div class="mc mc-station" data-k="Station">${at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none}</div>
   <div class="mc mc-status" data-k="Status">${status?badge(status[0].toUpperCase()+status.slice(1),workflow.tone):none}${next?`<span class="round-dep" title="${esc(working?activeDetail:wait?.reason||why||'')}">${next}</span>`:''}</div>
   <div class="mc mc-time ${live?'running':''}" data-k="Duration">${box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none}</div>
-  <div class="mc mc-test-col" data-k="Testing">${tc.html}</div>
-  <div class="mc mc-next" data-k="Next"><span title="${esc(!working&&(saved||gate)?why:nx.detail||'')}">${esc(nextOwner)}</span>${nextActs(pr,nx)}</div>
- </div>`};
+  <div class="mc mc-test-col" data-k="Testing">${tc.html}</div> </div>`};
 }
 function prHead(s=ui.prSort||{},act='prSort'){
  return `<div class="motion-head" role="row"><span></span>${PR_SORTS.map(([k,l])=>`<button type="button" class="mh-sort ${s.key===k?'on':''}" data-do="${act}" data-k="${k}" aria-sort="${s.key===k?(s.dir>0?'ascending':'descending'):'none'}">${esc(l)}${s.key===k?icon(s.dir>0?'up':'down'):''}</button>`).join('')}<span></span></div>`;
