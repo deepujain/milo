@@ -3436,6 +3436,37 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 [data-orbit="aura"] .bottom-nav{background-color:color-mix(in srgb,var(--surface) 70%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
 .sm-icon.is-aura{background:radial-gradient(circle at 30% 30%,#b6efd0,transparent 60%),radial-gradient(circle at 75% 35%,#ffd0b5,transparent 60%),radial-gradient(circle at 50% 80%,#d4c6ff,transparent 65%),#fff;border:1px solid #e4e4ea}
 
+/* ── Nebula (orbit's ice-blue and deep-space skin) ──────
+   orbit/themes/nebula.css paints the page glows, the top bar, fields, menus and the title wash; these lines carry its
+   raised glass, corner glows, indigo rail and thin blue numbers onto Starfighter's own tokens and parts. */
+[data-orbit="nebula"]{--bg:var(--nebula-page);--surface:var(--nebula-panel);--surface-2:var(--nebula-raised);--surface-3:var(--nebula-sunk);--line:hsl(226 70% 84%);--line-strong:hsl(226 60% 76%);--ink:hsl(234 45% 17%);--muted:hsl(232 28% 42%);--accent:var(--nebula-blue);--radius:16px;--radius-lg:20px;--shadow:var(--nebula-shadow)}
+[data-orbit="nebula"][data-theme="dark"]{--line:hsl(232 45% 27%);--line-strong:hsl(232 42% 34%);--ink:hsl(226 100% 94%);--muted:hsl(229 60% 76%)}
+[data-orbit="nebula"] :is(.panel,.project-card,.timeline-item,.hero,.ws-header,.activity-spaces,.hero-gem){--nebula-tint:var(--nebula-glow-1);border:1px solid var(--nebula-edge);border-radius:20px;background-color:color-mix(in srgb,var(--nebula-panel) 86%,transparent);background-image:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--nebula-tint) 70%,transparent),transparent 55%);box-shadow:var(--nebula-shadow);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3)}
+[data-orbit="nebula"] :is(.hero,.ws-header){padding:24px 28px}
+[data-orbit="nebula"] .page-header{padding:0 4px}
+[data-orbit="nebula"] :is(.panel,.project-card,.timeline-item,.hero-gem):nth-of-type(3n+2){--nebula-tint:var(--nebula-glow-2)}
+[data-orbit="nebula"] :is(.panel,.project-card,.timeline-item,.hero-gem):nth-of-type(3n){--nebula-tint:var(--nebula-glow-3)}
+[data-orbit="nebula"] :is(.panel,.project-card,.timeline-item) :is(.panel,.project-card,.timeline-item){background-color:var(--nebula-raised);background-image:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+[data-orbit="nebula"] .hero-gem strong{font-weight:300;letter-spacing:-.035em;color:var(--nebula-blue)}
+[data-orbit="nebula"] .button{border-radius:12px;font-weight:550;transition:background-color .15s ease,box-shadow .15s ease,transform .12s ease}
+[data-orbit="nebula"] .button.primary{background-color:var(--nebula-blue);color:#fff;box-shadow:0 1px 2px rgb(0 0 0 / .14),0 8px 18px -8px color-mix(in srgb,var(--nebula-blue) 65%,transparent)}
+[data-orbit="nebula"] .button.primary:hover:not(:disabled){background-image:linear-gradient(100deg,var(--nebula-blue),var(--nebula-violet));transform:translateY(-1px)}
+[data-orbit="nebula"] .button.ghost:hover:not(:disabled){background-color:color-mix(in srgb,var(--nebula-blue) 14%,var(--surface));border-color:color-mix(in srgb,var(--nebula-blue) 45%,transparent);color:var(--nebula-blue)}
+[data-orbit="nebula"] .button:active:not(:disabled){transform:scale(.98)}
+[data-orbit="nebula"] :is(input,textarea,select):not([type="checkbox"]):not([type="radio"]){background-color:var(--nebula-sunk);border-color:transparent;box-shadow:var(--nebula-inset)}
+/* The top bar's icon buttons ride an indigo capsule rail, each icon glowing its own colour, the open page lifted. */
+[data-orbit="nebula"] .top-actions{padding:5px;gap:4px;border-radius:18px;background-color:var(--nebula-rail);background-image:linear-gradient(180deg,color-mix(in srgb,var(--nebula-violet) 22%,transparent),transparent 70%);box-shadow:0 0 0 3px color-mix(in srgb,var(--nebula-panel) 70%,transparent),0 14px 30px -14px color-mix(in srgb,var(--nebula-blue) 55%,transparent)}
+[data-orbit="nebula"] .top-actions .icon-button{--nebula-icon:var(--nebula-sky);border-color:transparent;background:transparent;color:var(--nebula-icon);border-radius:12px}
+[data-orbit="nebula"] .top-actions .icon-button:nth-child(4n+2){--nebula-icon:#a78bfa}
+[data-orbit="nebula"] .top-actions .icon-button:nth-child(4n+3){--nebula-icon:#f9a8d4}
+[data-orbit="nebula"] .top-actions .icon-button:nth-child(4n){--nebula-icon:#5eead4}
+[data-orbit="nebula"] .top-actions .icon-button svg{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--nebula-icon) 60%,transparent))}
+[data-orbit="nebula"] .top-actions .icon-button:hover{background-color:color-mix(in srgb,var(--nebula-rail-on) 60%,transparent)}
+[data-orbit="nebula"] .top-actions .icon-button.active{background-color:var(--nebula-rail-on);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--nebula-icon) 40%,transparent)}
+[data-orbit="nebula"] .tabs button[aria-selected="true"],[data-orbit="nebula"] .tabs button.active{color:var(--nebula-blue)}
+[data-orbit="nebula"] .bottom-nav{background-color:var(--nebula-rail);color:var(--nebula-rail-ink);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
+.sm-icon.is-nebula{background:radial-gradient(circle at 30% 30%,#a78bfa,transparent 60%),radial-gradient(circle at 75% 40%,#38bdf8,transparent 60%),radial-gradient(circle at 45% 80%,#f472b6,transparent 65%),#1e1b5e;border:1px solid #3730a3}
+
 .nudge-score{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .nb-board{display:grid;gap:12px;margin:0 16px 16px}
 .nb-top{display:flex;align-items:center;gap:12px}

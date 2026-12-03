@@ -98,8 +98,8 @@ test('Record is a button, not a style: a saved Record style reads, and is saved 
   assert.doesNotMatch(css,/data-style="record"/,'no rule changes the look');
 });
 
-test('the menu offers Normal, Aura, Crayon and Game as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','aura','crayon','game'],'Halloween is out of season, and Record is a button');
+test('the menu offers Normal, Aura, Nebula, Crayon and Game as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','aura','nebula','crayon','game'],'Halloween is out of season, and Record is a button');
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
@@ -125,8 +125,9 @@ test('arrow keys, Home and End move focus through the menu and wrap; opening foc
   assert.equal(nextFocus('End',0,4),3);
   assert.equal(nextFocus('Enter',1,4),null,'Enter activates the item as a click');
   assert.equal(openFocus('aura'),1);
-  assert.equal(openFocus('crayon'),2);
-  assert.equal(openFocus('game'),3);
+  assert.equal(openFocus('nebula'),2);
+  assert.equal(openFocus('crayon'),3);
+  assert.equal(openFocus('game'),4);
   assert.equal(openFocus('halloween'),0,'out of season it opens on Normal');
   assert.equal(openFocus('varsity'),0,'a retired style opens on Normal');
   assert.equal(openFocus('nonsense'),0);
@@ -169,7 +170,7 @@ test('Crayon comes from orbit: Starfighter marks its header parts and orbit draw
   for(const mark of ['<header class="topbar" data-topbar>','<a class="brand" data-brand ','<span class="brand-word" data-wordmark>','<nav class="bottom-nav" data-nav ','theme-toggle" data-theme-toggle '])assert.ok(app.includes(mark),mark);
   assert.match(app,/if\(on&&!crayon\)crayon=startCrayon\(/);
   assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
-  assert.match(read('public/theme.js'),/if \(style === 'crayon' \|\| style === 'aura'\) root\.dataset\.orbit = style;\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
+  assert.match(read('public/theme.js'),/ORBIT = \['aura', 'nebula', 'crayon'\][\s\S]*if \(ORBIT\.includes\(style\)\) root\.dataset\.orbit = style;\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
   for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is orbit's`);
   assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Starfighter accent');
 });
@@ -179,6 +180,16 @@ test('Aura is orbit\'s glass skin, loaded from the package and set before first 
   assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/aura\.css">/);
   assert.equal(STYLE_NAMES.aura,'Aura');assert.match(menuMarkup('normal'),/sm-icon is-aura/);
   assert.match(css,/\[data-orbit="aura"\] :is\(\.panel,\.project-card,\.timeline-item/,'its glass reaches Starfighter\'s own cards');
+});
+
+test('Nebula is orbit\'s ice-blue and deep-space skin, with its rail on the top bar icons', ()=>{
+  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/nebula\.css">/);
+  assert.equal(STYLE_NAMES.nebula,'Nebula');assert.match(menuMarkup('nebula'),/aria-checked="true" data-choice="nebula"/);
+  assert.match(css,/\[data-orbit="nebula"\] :is\(\.panel,\.project-card,\.timeline-item/);
+  assert.match(css,/\[data-orbit="nebula"\] \.top-actions\{/);
+  const {root}=boot({'starfighter-style':'nebula'});
+  assert.equal(root.dataset.orbit,'nebula');
 });
 
 test('a saved Sketchbook selection migrates to Normal',()=>{
