@@ -2893,7 +2893,8 @@ dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px s
 /* Before and after sit side by side, one row per scenario; the column is the widest that fits the rows in the screen's
    height (--k is the sum of each row's tallest height-to-width ratio). */
 .testing-shots{--col:min(calc((100vw - clamp(340px,26vw,500px) - 160px) / 2),640px,calc((100vh - 250px - var(--rows,1) * 34px - 30px) / var(--k,.6)));flex:none;display:grid;grid-template-columns:repeat(2,var(--col));gap:8px 14px;align-content:start}
-.testing-shots.testing-joined{grid-template-columns:min(calc(100vw - clamp(340px,26vw,500px) - 146px),1294px)}
+/* The joined picture is one tall image, so it scrolls inside the window instead of growing past it. */
+.testing-shots.testing-joined{flex:0 1 auto;min-width:0;max-width:min(calc(100vw - clamp(340px,26vw,500px) - 146px),1294px);grid-template-columns:minmax(0,1fr);align-self:stretch;min-height:0;max-height:calc(100vh - 200px);overflow:auto;overscroll-behavior:contain}
 .testing-side{font-size:13px}
 .pr-meta .pr-home{display:inline-flex;align-items:center;gap:5px}
 .pr-meta .pr-home .logo{width:16px;height:16px}
