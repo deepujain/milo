@@ -5,8 +5,23 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout} from '../lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,clearStaleLocks,STALE_LOCK_MS} from '../lib/agent-preparation.js';
+import {existsSync,utimesSync} from 'node:fs';
 const exec=promisify(execFile);
+
+test('an index lock a dead git left hours ago is removed; a recent one stays',async()=>{
+ const common=await mkdtemp(join(tmpdir(),'warpspeed-locks-'));
+ try{
+  await mkdir(join(common,'worktrees','old'),{recursive:true});await mkdir(join(common,'worktrees','busy'),{recursive:true});
+  const old=join(common,'worktrees','old','index.lock'),busy=join(common,'worktrees','busy','index.lock'),root=join(common,'index.lock');
+  for(const f of [old,busy,root])await writeFile(f,'');
+  const now=Date.now(),then=(now-STALE_LOCK_MS-60000)/1000;
+  utimesSync(old,then,then);utimesSync(root,then,then);
+  assert.deepEqual((await clearStaleLocks(common,now)).sort(),[root,old].sort());
+  assert.equal(existsSync(old),false);assert.equal(existsSync(root),false);
+  assert.equal(existsSync(busy),true,'a lock a running git may hold is left alone');
+ }finally{await rm(common,{recursive:true,force:true});}
+});
 
 test('a git command killed by its time limit says it timed out instead of a bare command failure',async()=>{
  const killed=await exec(process.execPath,['-e','setTimeout(()=>{},5000)'],{timeout:50}).catch(e=>e);
