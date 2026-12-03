@@ -918,7 +918,9 @@ test('an unverified commit keeps a PR from being handed over as ready, even wher
   const {unsignedHead}=await import('../lib/goal.js');
   const head='c5d6d97b83aea3ea685714c4338b282cfdb6dd45',row=state=>({head,rows:[{id:'signatures',state,reason:'1 of 1 commits are not verified.'}]});
   const d=unsignedHead({headRefOid:head,readiness:row('failed')});
-  assert.equal(d.stop,'blocked');assert.equal(d.owner,'you');assert.match(d.reason,/1 of 1 commits are not verified\. Signing them rewrites the published branch on c5d6d97/);
+  assert.equal(d.resume,true,'the Goal repairs the signatures itself');assert.equal(d.stop,undefined);
+  assert.match(d.message,/1 of 1 commits are not verified\. Replace the unverified commits on c5d6d97b83aea3ea685714c4338b282cfdb6dd45 with git commit -S commits/);
+  assert.match(d.message,/--force-with-lease=<branch>:c5d6d97b83aea3ea685714c4338b282cfdb6dd45[\s\S]*never to the upstream repository/);
   assert.equal(unsignedHead({headRefOid:head,readiness:row('passed')}),null);
   assert.equal(unsignedHead({headRefOid:'b'.repeat(40),readiness:row('failed')}),null,'readiness for another head says nothing');
 });
