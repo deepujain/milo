@@ -23,22 +23,24 @@ test('the PR row names its current dependency and keeps independent new failures
   livePRFrame:()=>frame,roundBox:()=>box,prStarts:()=>[{run,a:'2026-11-27T09:00:00Z'}],headNow:()=>({verdict:{kind:'fail'},blockers:[]}),
   runsForPR:()=>[...active,run],sideRun:()=>false,prNext:()=>({}),failedStations:()=>[0],stationStatus:()=> 'Images failed',nextAction:()=>({label:''}),
   headWhy:()=> 'Images failed',testCell:()=>({rank:-1,html:''}),workflowOf:p=>prWorkflowStatus(p,{run:active[0]}),
-  badge:text=>`<b>${text}</b>`,esc:s=>String(s),clipText:s=>String(s||''),icon:()=>'',plural:(n,s)=>`${n} ${s}`,duration:()=>'',nextActs:()=>''};
+  badge:text=>`<b>${text}</b>`,esc:s=>String(s),clipText:s=>String(s||''),icon:()=>'',plural:(n,s)=>`${n} ${s}`,duration:()=>'',nextActs:()=>'',
+  // The sort key is the workflow state's rank; naming the state keeps the assertions readable.
+  STATUS_RANK:new Proxy({},{get:(_,k)=>k})};
  vm.runInNewContext(/function prColumns[\s\S]*?\n}\n/.exec(app)[0]+'\nglobalThis.render=prColumns;',context);
  const row=context.render(target,'idle',0);
- assert.equal(row.keys.status,'Queued');assert.match(row.html,/https:\/\/github.com\/o\/r\/pull\/42/);
- assert.match(row.html,/Waiting for .*#42.* to land/);assert.match(row.html,/>Upstream</);
+ assert.equal(row.keys.status,'queued');assert.match(row.html,/https:\/\/github.com\/o\/r\/pull\/42/);
+ assert.match(row.html,/Waiting for .*#42.* to land/);
  assert.equal(target.statusCheckRollup[0].conclusion,'FAILURE','the GitHub check remains failed');
  const independent={...target,statusCheckRollup:[...target.statusCheckRollup,check('unit','FAILURE')]};
- assert.equal(context.render(independent,'idle',0).keys.status,'Queued','a new failure remains queued for repair');
+ assert.equal(context.render(independent,'idle',0).keys.status,'queued','a new failure remains queued for repair');
  assert.doesNotMatch(context.render(independent,'idle',0).html,/Waiting for .*#42.* to land/,'a new failure cannot hide behind the dependency');
  const older={...target,headRefOid:'new'};
- assert.equal(context.render(older,'idle',0).keys.status,'Queued','a dependency receipt cannot outlive its head');
+ assert.equal(context.render(older,'idle',0).keys.status,'queued','a dependency receipt cannot outlive its head');
  assert.doesNotMatch(context.render(older,'idle',0).html,/Waiting for .*#42.* to land/);
- active=[{status:'running',action:'goal'}];assert.equal(context.render(target,'idle',0).keys.status,'Repairing');
+ active=[{status:'running',action:'goal'}];assert.equal(context.render(target,'idle',0).keys.status,'repairing');
  active=[];run.permissions={publish:true};run.goal.end={kind:'blocked',head:'h',publication:'b'.repeat(40)};
  run.prNext={7:{outcome:'local',next:'wait-maintainer',owner:'maintainer',reason:'The push failed before the hook: zsh expanded :r in the source refspec.'}};
- assert.equal(context.render(target,'idle',0).keys.status,'Queued');
+ assert.equal(context.render(target,'idle',0).keys.status,'queued');
  assert.match(context.render(target,'idle',0).html,/corrected publication command/);
  context.workflowOf=()=>({key:'ready',label:'Ready for review',tone:'green',owner:'Reviewer / maintainer',detail:'All current technical gates passed.'});
  run.goal.end={kind:'blocked',head:'h',reason:'An old run was waiting for approval.'};

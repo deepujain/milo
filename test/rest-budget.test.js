@@ -42,7 +42,7 @@ test('a PR with no code work left gets its before and after test once per head, 
 test('the Testing column marks a PR whose before and after pictures are posted on it', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const testPosted=pr=>/);
-  assert.match(app,/const half=c\.pictures<2/,'one picture is marked as half posted');
+  assert.match(app,/const half=!c\.pictures/,'a test comment without a picture is marked as half posted; one joined picture is the before and after');
   assert.match(app,/class="mc-posted\$\{half\?' half':''\}"/);
 });
 

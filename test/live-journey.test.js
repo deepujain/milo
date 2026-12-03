@@ -619,13 +619,14 @@ test('the agent can name an E2E lane that fails outside the PR, only with the Gi
   assert.deepEqual(parsePrNext(out,[7])[7].exceptions,[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/42/job/1',reason:'same failure on main'}]);
 });
 
-test('open PRs are one sortable table: one status per PR, and who acts next is a column, not a section', async ()=>{
+test('open PRs are one sortable table with one status per PR, not sections', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const cols=/function prColumns[\s\S]*?\n}\n/.exec(app)[0];
   assert.match(cols,/^function prColumns\(pr,gid,order\)\{\n const f=livePRFrame\(pr\)/,'the station and its status come from the PR journey frame');
   assert.match(app,/return target&&liveEntry\(target\)\.frame;/,'the table uses the same frame builder as Journey');
   assert.equal((cols.match(/data-k="Status"/g)||[]).length,1,'one status column');
-  for(const k of ['Round','Station','Duration','Next'])assert.match(cols,new RegExp(`data-k="${k}"`));
+  for(const k of ['Round','Station','Duration','Testing'])assert.match(cols,new RegExp(`data-k="${k}"`));
+  assert.doesNotMatch(cols,/data-k="Next"/,'the status line already says who acts next');
   assert.match(cols,/keys:\{pr:pr\.number,round:[^}]*next:order\}/,'every column can sort');
   assert.doesNotMatch(app,/class="pr-group/,'no group sections');
   assert.match(app,/prSort:t=>\{[^\n]*\{key:'',dir:1\}/,'a third click goes back to the default order');
@@ -666,7 +667,7 @@ test('a resumed round that has not edited yet is reading the failure, not testin
 test('the station column names the station the status is about: the first that failed', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const st=f\?failedStations\(f\)\[0\]\?\?\(f\.unused\?\.includes\(f\.station\)\?JS\.ci:f\.station\):-1,at=f&&JOURNEY_STATIONS\[st\]/);
-  assert.match(app,/station:st,status:status/);
+  assert.match(app,/station:st,status:STATUS_RANK\[workflow\.key\]\?\?-1/,'status sorts by how far the PR has come');
 });
 
 test('historical spending limits and failures remain detail while current PRs use shared workflow tones', async ()=>{
