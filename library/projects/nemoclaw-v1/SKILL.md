@@ -151,6 +151,127 @@ are Rust under current AGENTS.md; follow existing image workload and CI-helper
 owners rather than applying an invented repository-wide language migration.
 Use pinned toolchain/lockfile inputs and matched bundle/schema/provider/images.
 
+## Write Rust a reviewer approves on first read
+
+Every v1 build, repair and feature round is Rust. Write the code a careful v1
+reviewer would have written: correct at every boundary, minimal, idiomatic,
+and obviously so. Read the surrounding module and its tests first and match
+their idioms, naming, error style and comment density; consistency with the
+crate beats a personal preference. The Rust systems design skill above holds
+the deeper rationale. These rules are the v1 floor, and each comes from a
+finding v1 review has already raised.
+
+**Toolchain and lints are the floor.** Edition 2024, `rust-version` and
+Cargo.lock are pinned; use only APIs that exist at the locked versions,
+including the vendored crates under `crates/vendor`. `unsafe_code` is
+forbidden. Clippy `all` is on: treat every warning as a failure. Do not add
+`#[allow]`; when a lint is wrong for one item, put
+`#[expect(lint, reason = "...")]` on the narrowest item, so the reason is
+recorded and the suppression is flagged once it stops applying. Leave no
+`dbg!`, `todo!`, `unimplemented!`, print debugging, commented-out code or
+placeholder names. Add no dependency when the workspace already has one that
+does the job; a needed one goes in `[workspace.dependencies]` with the
+smallest feature set and its reason in the PR description.
+
+**Model the domain in types.**
+
+- Use newtypes for identities that must not mix: sandbox name, address, UID,
+  digest. Use an enum for mutually exclusive states instead of booleans or
+  optional fields that can contradict each other, and match it exhaustively,
+  with no `_` arm on enums the workspace owns, so a new variant is a compile
+  error at every decision.
+- Parse at the boundary once: turn wire input into a validated type, make
+  deserialization go through the same constructor (`#[serde(try_from = ...)]`),
+  and keep the generated schema accepting exactly what the parser accepts.
+- Keep fields private when direct mutation would bypass an invariant. Mark
+  results that must be used with `#[must_use]`.
+- Borrow what a function only reads (`&str`, `&[T]`, `&Path`); take ownership
+  only of what it keeps. Do not add `clone()` to quiet the borrow checker
+  before asking whether a borrow, a move or a restructure says it better. Use
+  `Arc<Mutex<_>>` only for state that is truly shared and mutated concurrently.
+
+**Errors carry the truth.**
+
+- Library crates return `thiserror` enums whose variants are the outcomes a
+  caller handles differently. Keep the cause with `#[source]` or `#[from]`, and
+  add the operation and identity as context. Never flatten an error to a
+  string partway up (`map_err(|e| e.to_string())`) and lose its chain.
+- No `unwrap` or `expect` on anything that depends on input, the network, the
+  filesystem or another process. `expect` is for invariants the code itself
+  established, with a message that states the invariant. Tests may unwrap.
+- A failed observation is not an observation of absence. Never turn an `Err`
+  into `None`, an empty collection, `false` or a completed result. A read-back
+  that hits an infrastructure error returns that error, not the last partial
+  observation.
+- After a remote mutation, failure can coexist with success: return the
+  created identity and recovery evidence with the error. Keep retryable reads,
+  rejected mutations and mutations with an unknown outcome distinct.
+- User-facing text follows WRITING.md and claims only what was observed: "the
+  rejected sandbox requests created nothing", not "no sandbox was created".
+  Never render a secret through `Debug`, `Display`, an error chain, a
+  subprocess argument or a log; give types that hold secrets a redacting
+  `Debug`.
+
+**Identity and state.**
+
+- Match resources by their full identity (repository ID and branch, address
+  and name, UID), never by one part of it. Cleanup, deduplication and "already
+  exists" checks are where a partial key removes someone else's record.
+- Key derived state to the inputs it came from. When an earlier answer such as
+  the engine, runtime, harness or route changes, drop or recompute everything
+  derived from it; an automatically accepted answer must not survive the user
+  going back.
+- History-shaped APIs (commit statuses, events, watch streams) return every
+  record. Reduce to the latest per key before deciding anything.
+- A retry of the same operation converges on the same result. Write files to a
+  temporary file in the same directory with final permissions, then rename it
+  into place, so no reader sees a half-written file.
+
+**Async, processes and terminal input.**
+
+- Give every await on a remote or child process a deadline, and know what has
+  already happened if the future is dropped at that point. Never block a Tokio
+  worker: use the async API or `spawn_blocking`. Hold no `std` mutex across an
+  await.
+- Own every spawned task and child process (`JoinSet`, `process-wrap` process
+  groups) and define its shutdown. Use bounded channels with defined behavior
+  when full or closed.
+- In the TUI, input typed for one question is never applied to the next:
+  drain or filter pending key events when the question changes, and keep
+  resize events.
+- Stream large bodies and archives with size limits instead of reading them
+  whole.
+
+**Shape.**
+
+- Make the smallest change in the owning crate. Add no trait without a second
+  implementation or a test seam that needs it, no generic for one concrete
+  type, and no module for one function. Use an iterator chain or a loop,
+  whichever reads more plainly.
+- Each function does one thing at one level of abstraction; extract a helper
+  when it names a concept, not to shorten lines. Comments state a constraint
+  the code cannot show, never what the next line does.
+- Do not refactor neighboring code in the same PR; report it instead.
+- Back a performance claim with a measurement. CI wall-clock time is the cost
+  v1 tracks, so a new serialized live test needs before-and-after lane timing.
+
+**Tests prove behavior.**
+
+- Write the failing behavioral test first, through the public operation (CLI,
+  SDK call, provider RPC or `tofu test` scenario), and watch it fail for the
+  right reason before fixing. Name tests for the behavior, for example
+  `rejected_create_keeps_earlier_sandbox_record`.
+- Cover the edge the defect lives on: partial failure, retry, going back,
+  concurrent first use, cancellation, unknown values. Use deterministic fakes
+  for transport, never sleeps for synchronization, and never a change-detector
+  test that asserts on source text, workflow YAML or documentation wording.
+
+**Self-review before committing.** Read the whole diff as the reviewer will.
+For each changed function, answer what happens on every `Err`, on retry, on
+cancellation, and after the user goes back, and check that each error message
+claims only what was observed. Then run the validation below. Nothing new may
+be suppressed to get a clean lint.
+
 ## Validate and follow delivery
 
 Run focused behavioral checks; for operator guides, verify lifecycle and input
