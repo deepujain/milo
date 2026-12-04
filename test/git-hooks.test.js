@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
-import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked, publicationAuthorityDenied,verifyHookToolchain } from '../lib/git-hooks.js';
+import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked, publicationAuthorityDenied,restoreHookTools,verifyHookToolchain } from '../lib/git-hooks.js';
 import {classify,nudgePlan} from '../lib/monitor.js';
 import {savedPublicationDecision} from '../lib/goal.js';
 import {readinessStation} from '../public/pr-status.js';
@@ -393,4 +393,24 @@ test('a launch that kept no PR ids still owns the PRs it opened, in every projec
   assert.ok(runCoversPR(run, pr(943)) && runCoversPR(run, pr(944)));
   assert.ok(!runCoversPR(run, pr(915)), 'not a PR it did not open');
   assert.ok(!runCoversPR(run, {...pr(943), repo:'NVIDIA/NemoClaw'}), 'not the same number in another project');
+});
+
+test('a checkout whose prek binary was cleaned up gets its locked dependencies back before hooks run', async t => {
+ const dir = await mkdtemp(join(tmpdir(), 'ws-hook-tools-'));
+ t.after(() => rm(dir, { recursive: true, force: true }));
+ const checkout = join(dir, 'checkout'), hooks = join(checkout, '.git', 'hooks');
+ await mkdir(hooks, { recursive: true });
+ await writeFile(join(checkout, 'package-lock.json'), '{}');
+ await writeFile(join(hooks, 'pre-push'), `#!/bin/sh\nPREK="${join(checkout, 'node_modules', '@j178', 'prek', 'prek')}"\n`);
+ await writeFile(join(hooks, 'pre-push.sample'), 'PREK="/missing/elsewhere"\n');
+ const calls = [];
+ const exec = async (command, args, options) => {
+  calls.push([command, args[0] === '-C' ? 'rev-parse' : args[0], options.cwd]);
+  return { stdout: command === 'git' ? `${join(checkout, '.git')}\n` : '' };
+ };
+ assert.deepEqual(await restoreHookTools([join(dir, 'issue-7'), checkout], { exec }), [checkout]);
+ assert.deepEqual(calls.filter(c => c[0] === 'npm'), [['npm', 'ci', checkout]]);
+ await mkdir(join(checkout, 'node_modules', '@j178', 'prek'), { recursive: true });
+ await writeFile(join(checkout, 'node_modules', '@j178', 'prek', 'prek'), '');
+ assert.deepEqual(await restoreHookTools([checkout], { exec }), [], 'an installed binary is left alone');
 });

@@ -46,7 +46,7 @@ import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {parkStatuses,unsignedCla,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from './lib/goal.js';
 import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untestedStop} from './lib/goal.js';
-import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,publicationAuthorityDenied,savedAuthorityHold,verifyHookToolchain} from './lib/git-hooks.js';
+import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
@@ -2050,8 +2050,11 @@ function openingReportPrompt(scope){
    open for the branch is updated, not duplicated. The issue then names the PR, so the launch carries it on as a Goal. */
 async function publishHandoff(run,spec){
  quotaAssertRun(run);
-  const repo=spec.scope[0].repo,git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:32*1024*1024}).then(r=>r.stdout.trim(),error=>{throw gitTimeout(error,args,timeout);});
+  const checkouts=[...new Set((run.handoff||[]).map(h=>h.checkout))];
+  const repo=spec.scope[0].repo,git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:32*1024*1024,env:hookToolEnv([d,...checkouts])}).then(r=>r.stdout.trim(),error=>{throw gitTimeout(error,args,timeout);});
  let published=0;run.handoffFailure='';
+ try{await restoreHookTools(checkouts,{exec,say:t=>{addProgress(run,'delivery',t);store.save();broadcast();}});}
+ catch(e){addProgress(run,'delivery',`Starfighter could not reinstall the Node dependencies the Git hooks need: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
  for(const h of run.handoff||[]){
   const say=t=>{addProgress(run,'delivery',t);store.save();broadcast();},fail=(t,detail='')=>{say(t);run.handoffFailure+=`${t}${detail?`\n${detail}`:''}\n`;};
   const checks=spec.scope[0].checks,policy=checks?.openingReport;
@@ -2292,6 +2295,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     const work=dirty?await cleanCheckout(d,head).catch(()=>null):d;if(!work){reject('clean-checkout','Git could not prepare a clean checkout of the saved candidate for validation.');continue;}
     if(dirty){addProgress(run,'delivery',`The agent's worktree has uncommitted changes outside its commit, so Starfighter checks and pushes ${head.slice(0,7)} from a clean checkout of it.`);store.save();broadcast();}
     try{
+    await restoreHookTools(dirs,{exec,say:t=>{addProgress(run,'delivery',t);store.save();broadcast();}}).catch(e=>addProgress(run,'delivery',`Starfighter could not reinstall the Node dependencies the Git hooks need: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`));
     const toolDirs=[work,d,...dirs],env=hookToolEnv(toolDirs),pack=evidenceFor(run,head);
     const files=pr.goalFailures?.head===pr.headRefOid?[...new Set((pr.goalFailures.items||[]).flatMap(f=>f.tests||[]))]:[];
     const toolchain=saved?await verifyHookToolchain({git,exec,dir:work,commit:head,env}).catch(error=>({error:error.message})):null;
