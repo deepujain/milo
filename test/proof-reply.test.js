@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseProofReply,proofNeedsAttempt} from '../lib/testing.js';
+import {parseProofReply,proofNeedsAttempt,proofPublishable} from '../lib/testing.js';
+
+test('a project that validates its own PR descriptions takes no automatic evidence edit',()=>{
+ assert.equal(proofPublishable(undefined),true);
+ assert.equal(proofPublishable({body:{}}),true);
+ assert.equal(proofPublishable({body:{run:'scripts/check-pr-body'}}),false);
+ assert.equal(proofPublishable({openingReport:true}),false);
+});
 
 test('saved testing evidence gets one more publication attempt after a failure, and none after two',()=>{
  assert.equal(proofNeedsAttempt([]),true);
