@@ -1057,7 +1057,7 @@ function prFlow(){
  const range=OVERNIGHT_RANGES.some(([v])=>v===ui.overnightRange)?ui.overnightRange:'night';
  const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
  const from=range==='now'?new Date().setHours(0,0,0,0):range==='week'?Date.now()-7*864e5:range==='month'?Date.now()-30*864e5:d.getTime();
- const since=range==='now'?'every open PR as it stands, merged and spent today':range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
+ const since=range==='now'?'':range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
  const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing','testing'].includes(now.get(p.id))).map(p=>p.id));
@@ -1078,7 +1078,7 @@ function prFlow(){
   ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',landed,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
-  <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
+  <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</header>
   ${flowRow(tiles,6)}
  </section>`;
 }
