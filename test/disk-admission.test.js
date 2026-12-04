@@ -15,7 +15,9 @@ test('admission estimates include measured build footprints and all selected wor
  const measured={projects:[{repo:'O/R',checkout:GiB,trees:[{bytes:40*GiB},{bytes:2*GiB}]}]};
  assert.equal(diskWorkBytes(write,measured),50*GiB);
  assert.equal(diskWorkBytes({...write,prs:[{repo:'o/r'},{repo:'o/r'}]},measured),100*GiB);
- assert.ok(diskWorkBytes({...write,readOnly:true,issueTask:'discover'},measured)>=50*GiB,'do not pick new work that cannot fit later');
+ assert.equal(diskWorkBytes({...write,command:'status',readOnly:true,issueTask:'discover'},measured),GiB/4,'triage only reads, so a full drive never blocks it');
+ assert.equal(diskWorkBytes({...write,command:'status',readOnly:true,issueTask:'assess'},measured),GiB/4,'research only reads too');
+ assert.ok(diskWorkBytes({command:'launch',scope,issueTask:'implement',issueUrls:['u']},measured)>=50*GiB,'the launch that follows still needs room for its build');
 });
 
 test('an existing PR reserves additional growth without inheriting another PR build',()=>{
