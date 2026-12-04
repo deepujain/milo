@@ -588,7 +588,16 @@ test('Starfighter creates the Brev box, waits until its shell is ready, and dele
   const src=['brevUp','brevDelete','brevDown'].map(f=>new RegExp(`async function ${f}[\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
   const calls=[];let polls=0;
   const exec=async(c,a)=>{calls.push(a.join(' '));if(a[0]==='ls'){polls++;return {stdout:polls>1?ls('ws-14358-test-x').replace('NOT READY','READY'):ls('ws-14358-test-x')};}return {stdout:''};};
-  const [up,down]=new Function('exec','brevSearch','brevName','brevReady','brevFallbacks','cleanDiagnostic','addProgress','store','broadcast','shuttingDown','setTimeout','BREV_WAIT_MS','BREV_AUTO_MAX',src+';return [brevUp,brevDown];')(exec,async()=>({json:'',seen:[]}),n=>`ws-${n}-test-x`,brevReady,brevFallbacks,String,()=>{},{save(){}},()=>{},false,f=>f(),60000,10);
+  const {brevCreateReason}=await import('../lib/testing.js');
+  const refusal="Trying g2-standard-4:nvidia-l4:1 for 1 instance(s)...\n[Worker 1] g2-standard-4:nvidia-l4:1 Failed: [error] \ngithub.com/brevdev/brev-cli/pkg/cmd/gpucreate.(*createContext).createWorkspace\n/go/src/gpucreate.go:1252\n: Credits are exhausted.\n\n\nType g2-standard-4:nvidia-l4:1 had failures, trying next type...\n[Worker 1] a6000 Failed: [error] \nx.go:1\n: Credits are exhausted.\n\nWarning: Only created 0/1 instances\ncould only create 0/1 instances\n";
+  assert.equal(brevCreateReason(refusal),'Credits are exhausted.','the reason each type failed, not the closing count');
+  assert.equal(brevCreateReason('Warning: Only created 0/1 instances'),'');
+  const mk=exec=>new Function('exec','brevSearch','brevName','brevReady','brevFallbacks','brevCreateReason','cleanDiagnostic','addProgress','store','broadcast','shuttingDown','setTimeout','BREV_WAIT_MS','BREV_AUTO_MAX',src+';return [brevUp,brevDown];')(exec,async()=>({json:'',seen:[]}),n=>`ws-${n}-test-x`,brevReady,brevFallbacks,brevCreateReason,String,(r,k,t)=>(r.notes||=[]).push(t),{save(){}},()=>{},false,f=>f(),60000,10);
+  const [refusedUp,goneDown]=mk(async(c,a)=>{if(a[0]==='create')throw Object.assign(new Error('exit 1'),{stdout:refusal});if(a[0]==='delete')throw Object.assign(new Error('exit 1'),{stdout:'instance with id/name ws-1-test-x not found'});return {stdout:''};});
+  const refusedRun={status:'running'};
+  await assert.rejects(refusedUp(refusedRun,{gpu:'g2-standard-4:nvidia-l4:1',prs:[{number:1}]}),/could not create a g2-standard-4:nvidia-l4:1: Credits are exhausted\.$/);
+  await goneDown(refusedRun);assert.ok(refusedRun.brev.deletedAt,'a box Brev never created counts as deleted, so nothing retries it every 10 minutes');
+  const [up,down]=mk(exec);
   const run={status:'running'};
   assert.equal(await up(run,{gpu:'n2d-standard-8',prs:[{number:14358}]}),'ws-14358-test-x');
   assert.deepEqual(calls,['create ws-14358-test-x --type n2d-standard-8','ls','ls','refresh']);

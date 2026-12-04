@@ -77,7 +77,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks} from './lib/testing.js';
+import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -1227,7 +1227,7 @@ async function brevUp(run,spec){
  await creating.catch(e=>{
   const out=cleanDiagnostic(`${e.stderr||''}\n${e.stdout||''}`).trim();
   if(/Starting Login|Press enter to continue|brev login/i.test(out))throw new Error('Brev needs a fresh sign-in. Run brev login in a terminal, then start the test again.');
-  throw new Error(`Brev could not create a ${types.join(' or ')}: ${out.split('\n').slice(-3).join(' ')||(e.killed?`no instance after ${BREV_WAIT_MS/60000} minutes, so none of those types had capacity`:e.message)}`);}); for(const end=Date.now()+BREV_WAIT_MS;;){
+  throw new Error(`Brev could not create a ${types.join(' or ')}: ${brevCreateReason(out)||out.split('\n').slice(-3).join(' ')||(e.killed?`no instance after ${BREV_WAIT_MS/60000} minutes, so none of those types had capacity`:e.message)}`);}); for(const end=Date.now()+BREV_WAIT_MS;;){
   if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
   const s=brevReady((await exec('brev',['ls'],{timeout:60000}).catch(()=>({stdout:''}))).stdout,name);
   if(s?.ready)break;
@@ -1239,7 +1239,9 @@ async function brevUp(run,spec){
  return name;
 }
 async function brevDelete(name){
- const deleting=exec('brev',['delete',name],{timeout:180000});deleting.child?.stdin?.end();await deleting;
+ const deleting=exec('brev',['delete',name],{timeout:180000});deleting.child?.stdin?.end();
+ // A box that was never created, or is already gone, has nothing left to bill.
+ await deleting.catch(e=>{if(!/\bnot found\b/i.test(`${e.stdout||''}\n${e.stderr||''}`))throw e;});
 }
 // An agent whose own approval refused ssh to a ready box is refused the same way next time; no box is started for it again.
 // An agent's approval review judges each command, so one refused ssh holds Brev back for a few days, not for good.
