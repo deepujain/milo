@@ -1340,7 +1340,7 @@ async function diskRefresh(){
   await writeFile(diskFile(),JSON.stringify({at:new Date().toISOString(),projects}));}
  catch{}finally{diskBusy=false;broadcast();}
 }
-const diskAdmission=createDiskAdmission({paths:()=>[dataDir,worktreeBase(),tmpdir()],measurements:diskRead,onChange:()=>queueMicrotask(broadcast)});
+const diskAdmission=createDiskAdmission({paths:()=>[dataDir,worktreeBase(),tmpdir()],onChange:()=>queueMicrotask(broadcast)});
 const diskSpec=(spec,data={})=>diskRequest(store.state,spec,data,root);
 setInterval(()=>{void diskAdmission.refresh();},60000).unref();
 setTimeout(()=>{void diskAdmission.refresh();},1000).unref();

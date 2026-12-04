@@ -11,7 +11,7 @@ test('API defers low-space jobs before cloning or spawning and accepts the same 
  const dir=await mkdtemp(join(tmpdir(),'ws-disk-api-')),bin=join(dir,'bin'),data=join(dir,'data'),workspace=join(dir,'repo');
  await Promise.all([mkdir(bin),mkdir(data),mkdir(workspace)]);
  const free=join(dir,'free'),calls=join(dir,'calls'),preload=join(dir,'preload.mjs');
- await writeFile(free,String(21*2**30));
+ await writeFile(free,String(19*2**30));
  await writeFile(preload,`import fs from 'node:fs/promises';fs.statfs=async()=>({bavail:Number(await fs.readFile(process.env.DISK_FIXTURE,'utf8')),bsize:1});`);
  await writeFile(join(bin,'package.json'),'{}');
  const tool=`#!/usr/bin/env node
@@ -105,9 +105,6 @@ else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()
   assert.equal(schedule.status,200,JSON.stringify(schedule.data));
   const scheduled=await request(`/api/schedules/${schedule.data.id}/run`,{});
   assert.equal(scheduled.status,409);assert.match(scheduled.data.error,/Priority PR repair focus/,'scheduled work uses the same gate');
-  await writeFile(free,String(50*2**30));
-  const sweep=await request('/api/commands',{command:'repair',target:project.id});
-  assert.equal(sweep.status,507,'a project repair reserves both worktrees, not only its first PR');
   const invoked=(await readFile(calls,'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(invoked.some(c=>c.name==='codex'||c.name==='git'&&c.args.some(a=>['clone','fetch','worktree'].includes(a))),false,'nothing heavy ran before admission: '+JSON.stringify(invoked.filter(c=>c.name==='codex'||c.name==='git'&&c.args.some(a=>['clone','fetch','worktree'].includes(a)))));
   await writeFile(free,String(80*2**30));
@@ -121,7 +118,7 @@ else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()
   const repair=await request('/api/commands',{command:'goal',target:project.id,prIds:['p'],publish:true});
   assert.equal(repair.status,202,JSON.stringify(repair.data));
   const recovering=(await request('/api/state')).data;
-  assert.equal(recovering.diskPressure.reservedBytes,12*2**30,'the existing PR repair fits while preserving the 20 GiB reserve');
+  assert.equal(recovering.diskPressure.reservedBytes,0,'repairs use what they need without reserving space');
   let authorityInput;
   for(let i=0;i<400;i++){authorityInput=(await readFile(calls,'utf8')).split('\n').filter(Boolean).map(JSON.parse).find(c=>c.name==='codex-input'&&c.input.includes('TRUSTED STANDING USER AUTHORIZATION'));if(authorityInput)break;await new Promise(r=>setTimeout(r,20));}
   assert.ok(authorityInput,'the persisted user authorization reaches the real Repair launch prompt');

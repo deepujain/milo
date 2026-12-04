@@ -23,8 +23,8 @@ test('overlapping recovery cannot erase the live owner disk reservation',async()
   assert.equal(calls,1);
   assert.equal(outcomes.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(outcomes.find(r=>r.status==='rejected').reason.busy,true);
-  assert.equal(disk.status.reservedBytes,24*GiB,'the running owner keeps its full reservation');
-  disk.release('saved');assert.equal(disk.status.reservedBytes,0);
+  assert.equal(disk.status.reservations.length,1,'the running owner keeps its claim');
+  disk.release('saved');assert.equal(disk.status.reservations.length,0);
  }
 });
 
