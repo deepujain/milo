@@ -67,7 +67,7 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(states,/workflowOf\(p\)\.key/,'the canonical workflow partitions every open PR');
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
- assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',landed,'',null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
  assert.match(f,/\$\{flowRow\(tiles,6\)\}/);
  const pins=Function('projectOf',`${/const FLOW_PINS=\d+;\nfunction flowPins[\s\S]*?\n\}/.exec(app)[0]};return flowPins;`)(p=>({id:p.repo}));
  const prs=[...Array.from({length:12},(_,i)=>({repo:'a',number:i})),{repo:'b',number:100},{repo:'c',number:200}];

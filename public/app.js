@@ -1067,16 +1067,15 @@ function prFlow(){
  const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
  const waiting=open.filter(p=>now.get(p.id)==='approval');
  const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=touched.filter(p=>waiting.includes(p));
- const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
  const costModels=(spent?.models||[]).filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,4),costTop=costModels[0]?.usd||1;
  // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
  const shown=ui.showCost,hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
- const tiles=[range==='now'?['open','sapphire','pr','Open',open,`${opened.length} opened today`,null]:['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
-  ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],
-  ['approval','topaz','clock','Maintainer approval',approval,`${waiting.length} waiting overall`,pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',landed,`${allLanded} all time`,null],
+ const tiles=[range==='now'?['open','sapphire','pr','Open',open,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
+  ['ready','violet','check','Ready for review',repaired,'',null],
+  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',landed,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
