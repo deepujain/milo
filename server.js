@@ -77,7 +77,7 @@ import {createLiveStatus,memo} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
-import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,parseProofReply,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
+import {retryAutoTest,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,parseProofReply,proofNeedsAttempt,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
@@ -4837,7 +4837,7 @@ async function continueTestingProof(only=null){
          !['blocked','draft','rfr'].includes(parent.goal.end.kind)||!saved&&Date.parse(tested.startedAt)<Date.parse(parent.finishedAt))continue;
       if(!latest?.permissions?.publish||latest.status==='stopped')continue;
       const children=runs.filter(r=>r.intent==='testing-proof'&&r.proofContinuation?.key===key),child=children[0];
-      if(child&&child.status!=='interrupted'){
+      if(!proofNeedsAttempt(children)){
         if(queued?.key===key&&queued.childRunId!==child.id){queued.childRunId=child.id;store.save();broadcast();}
         continue;
       }

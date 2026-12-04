@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseProofReply} from '../lib/testing.js';
+import {parseProofReply,proofNeedsAttempt} from '../lib/testing.js';
+
+test('saved testing evidence gets one more publication attempt after a failure, and none after two',()=>{
+ assert.equal(proofNeedsAttempt([]),true);
+ assert.equal(proofNeedsAttempt([{status:'interrupted'}]),true);
+ assert.equal(proofNeedsAttempt([{status:'completed'}]),false);
+ assert.equal(proofNeedsAttempt([{status:'running'}]),false);
+ assert.equal(proofNeedsAttempt([{status:'failed'}]),true);
+ assert.equal(proofNeedsAttempt([{status:'failed'},{status:'interrupted'}]),true);
+ assert.equal(proofNeedsAttempt([{status:'failed'},{status:'failed'}]),false);
+});
 
 test('a proof reply that repeats its object or adds notes still yields the evidence paragraph',()=>{
  const object='{\n "evidence": "Before: the second apply left no backup. After: the backup matches the earlier record {as saved}."\n}';
