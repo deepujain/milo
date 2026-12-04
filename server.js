@@ -45,7 +45,7 @@ import {parseReviews,recheckHeld} from './lib/review-results.js';
 import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {parkStatuses,unsignedCla,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from './lib/goal.js';
-import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged} from './lib/goal.js';
+import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untestedStop} from './lib/goal.js';
 import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,publicationAuthorityDenied,savedAuthorityHold,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
@@ -4667,7 +4667,7 @@ async function carryOnGoals({only=null}={}) {
     const dep = publicationHold?waitedOn(last,pr,publicationHold):candidate||publicationEnd?null:pr.dependsOn?.head === pr.headRefOid && !pr.dependsOn.carried ? pr.dependsOn : last?.dependencyContinuation?.head===pr.headRefOid?{...last.dependencyContinuation,jobs:last.goal?.end?.jobs||[]}:waitedOn(last,pr)||monitored;
     /* A Goal that ended on a hand-back only waiting for review had stations left; the next one takes them. One that
        waits on a fix elsewhere is carried on only when that fix closes. */
-    const atReview = !candidate&&!publicationEnd&&last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish &&
+    const atReview = !candidate&&!publicationEnd&&last?.goal?.end?.kind === 'blocked' && handed?.next === 'wait-review' && !['tooling', 'upstream'].includes(handed.outcome) && !dep && !last.goal.end.dependsOn?.length && last.permissions?.publish && !untestedStop(last.goal.end) &&
       (!pr.evidence?.linked?.length||!advisorStrategyPlan({pr,runs:mine,entry:shepherdEntry}));
     const gate=last?.status==='completed'&&last.permissions?.publish&&end?.head===pr.headRefOid&&
       ['blocked','stuck'].includes(end.kind)&&pr.evidence?.head===pr.headRefOid&&!candidate&&!publicationEnd&&!dep&&incompleteAdvisor(pr);

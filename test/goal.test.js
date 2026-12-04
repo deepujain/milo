@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,exhaustedRetry,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST} from '../lib/goal.js';
+import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,exhaustedRetry,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST,untested,untestedStop} from '../lib/goal.js';
 import {agentResumeCommand,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {dispatchRow} from '../public/readiness.js';
 
@@ -351,6 +351,18 @@ test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal with
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const waitingOn=publication\?null:await openDependency\(pr\);\n[\s\S]*?\n  let d=publication\?savedPublicationDecision[^\n]+:metadata\|\|goalDecision\(\{[^\n]*rabbitChallenge:Boolean\(prProject\(pr\)\?\.rabbitChallenge\),waitingOn,shared,/);
  assert.match(server,/atReview = [^\n]*!\['tooling', 'upstream'\]\.includes\(handed\.outcome\) && !dep && !last\.goal\.end\.dependsOn\?\.length/,'a Goal waiting on a fix elsewhere is not carried on before it closes');
+});
+
+test('a Goal stopped only because nothing tested its head is not carried on into another repair Goal',()=>{
+ const bare={headRefOid:'e27fd6a1aa15',statusCheckRollup:[],labels:[]};
+ const stop=untested(bare);
+ assert.ok(stop,'a head with no CI and no posted test is not ready');
+ assert.equal(untestedStop({kind:stop.stop,reason:stop.reason}),true);
+ assert.equal(untestedStop({kind:'blocked',reason:untested({...bare,labels:[{name:'needs-ok-to-test'}]}).reason}),true,'waiting for /ok-to-test is the same stop');
+ assert.equal(untestedStop({kind:'blocked',reason:'Review findings remain on e27fd6a.'}),false);
+ assert.equal(untestedStop({kind:'rfr',reason:'No tests have run on e27fd6a.'}),false);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/atReview = [^\n]*last\.permissions\?\.publish && !untestedStop\(last\.goal\.end\) &&/,'the review carry-on skips a stop only a test run can clear');
 });
 
 test('Codex resumes the same session with the sandbox as config, not -s, -C or --add-dir',()=>{
