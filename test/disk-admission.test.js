@@ -162,6 +162,7 @@ test('simultaneous starts cannot reserve the same free space; release and a late
  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
  const error=results.find(x=>x.status==='rejected').reason;
  assert.equal(error.busy,true);assert.equal(error.diskHold,true);assert.equal(error.status,507);
+ assert.doesNotMatch(error.message,/retries automatically/,'direct commands are refused, not queued');
  assert.equal(guard.status.reservedBytes,24*GiB);
  const winner=results[0].status==='fulfilled'?'one':'two';guard.release(winner);
  await guard.reserve('after-release',write);guard.release('after-release');
