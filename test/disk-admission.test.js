@@ -18,6 +18,8 @@ test('admission estimates include measured build footprints and all selected wor
  assert.equal(diskWorkBytes({...write,command:'status',readOnly:true,issueTask:'discover'},measured),GiB/4,'triage only reads, so a full drive never blocks it');
  assert.equal(diskWorkBytes({...write,command:'status',readOnly:true,issueTask:'assess'},measured),GiB/4,'research only reads too');
  assert.ok(diskWorkBytes({command:'launch',scope,issueTask:'implement',issueUrls:['u']},measured)>=50*GiB,'the launch that follows still needs room for its build');
+ const leftovers={projects:[{repo:'o/r',checkout:GiB,trees:[{kind:'done',bytes:24*GiB},{kind:'open',bytes:4*GiB},{kind:'loose',bytes:20*GiB}]}]};
+ assert.equal(diskWorkBytes({command:'launch',scope,issueTask:'implement',issueUrls:['u']},leftovers),12*GiB,'finished PRs\' leftover builds do not inflate a launch');
 });
 
 test('an existing PR reserves additional growth without inheriting another PR build',()=>{
