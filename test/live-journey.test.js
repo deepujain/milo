@@ -226,7 +226,7 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   assert.match(app,/const busy=cats\.every\(c=>String\(c\.id\)\.startsWith\('dispatch-'\)\)\?'running':'checking';/,'dispatched E2E read as running, not checking');
   assert.match(app,/replace\(\/\\b\\d\+ failed\\b\/,m=>`<em class="jl-failn">\$\{m\}<\/em>`\)/,'a lane\'s failed count is red');
   assert.match(app,/if\(c\.state==="run"\)return `\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.failed\?`\$\{c\.failed\} failed`/,'a running lane keeps its failures once the animation settles');
-  assert.match(app,/const failed=c\.failed\|\|\(c\.state==="fail"\?Math\.max\(1,c\.ran-c\.passed\):0\);\n return !failed\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} passed`:c\.passed\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{failed\} failed`:`\$\{failed\}\$\{u\} failed`;/,'a finished lane that failed says how many failed, never "0\/1 passed"');
+  assert.match(app,/const failed=c\.failed\|\|\(c\.state==="fail"\?Math\.max\(1,c\.ran-c\.passed\):0\);\n if\(!failed&&c\.timedOut\)return `\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{c\.timedOut\} timed out`;\n return !failed\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} passed`:c\.passed\?`\$\{c\.passed\}\/\$\{c\.ran\}\$\{u\} · \$\{failed\} failed`:`\$\{failed\}\$\{u\} failed`;/,'a finished lane that failed says how many failed, never "0\/1 passed"');
   assert.match(app,/const replay=isLive&&from!=null&&!reducedMotion\(\),clicked=from!=null;/);
   assert.match(app,/const visit=\(r,i,o=\{\}\)=>clicked&&/,'a station\'s lanes open only when it is clicked, never on load');
   assert.match(app,/jlShow\(root,f,\{[^}]*replay,clicked\}\)/,'the click reaches jlShow, where the lanes open');
@@ -355,6 +355,12 @@ test('a head pushed outside Starfighter is drawn from its own checks on the stat
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const named=\(onHead\(last\)&&last\?\.prTrouble\?\.\[pr\.id\]\)\|\|journeyTrouble\(pr\)/,'an old run\'s trouble does not place the orb on a head it never saw');
   assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)/,'Repair, Commit and Push leave out local checks from a run on another head');
+  assert.match(app,/const TIMED_OUT_EXIT='124'/);
+  assert.match(app,/bad=mine\.filter\(\(\[,e\]\)=>e!=null&&e!=='0'&&e!==TIMED_OUT_EXIT\)/,'a command its time limit stopped is not a failed check');
+  assert.match(app,/state=bad\.length\?'fail':busy\.length\?'run':timed\.length\|\|bypassed\?'warn':'pass'/,'it leaves the lane amber, not red');
+  const islandText=Function(`return ${/const islandText=(c=>\{[\s\S]*?\n return !failed[^\n]*\};)/.exec(app)[1].slice(0,-1)}`)();
+  assert.equal(islandText({state:'warn',passed:0,ran:1,failed:0,timedOut:1}),'0/1 · 1 timed out');
+  assert.equal(islandText({state:'fail',passed:1,ran:2,failed:1,timedOut:0}),'1/2 · 1 failed');
   assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Starfighter row');
   assert.match(app,/s\.open&&l\.oid===pr\.headRefOid&&failing\.has\(k\)\?\{\.\.\.s,tone:'fail'\}/,'a running timeline bar turns red once a check in it failed, as its station does');
   assert.match(app,/if\(!run&&r\.outside\)\{const p=r\.pushes\.filter\(p=>p\.l\.oid\)\.at\(-1\),t=p\?ciTone\(p\.l\)/,'an Outside Starfighter row takes its status from its push\'s checks');

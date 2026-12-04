@@ -4419,7 +4419,8 @@ const laneTally=cats=>({passed:cats.reduce((t,c)=>t+lanePassed(c),0),total:cats.
 // so neither is counted as "not run". A lane waiting for something to start is named, not counted as checking.
 const laneAside=cats=>{const idle=cats.filter(c=>c.gate&&c.state==='skip'&&!['no record','skipped'].includes(c.word)).length,wait=cats.filter(c=>c.state==='run'&&c.waiting).length;
  // Station captions fit one line; skipped counts are in the hover and the lanes.
- return [idle&&`${idle} not run`,wait&&!cats.some(c=>c.state==='run'&&!c.waiting)&&`${wait} waiting`].filter(Boolean).join(', ');};
+ const timed=cats.reduce((t,c)=>t+(c.timedOut||0),0);
+ return [timed&&`${timed} timed out`,idle&&`${idle} not run`,wait&&!cats.some(c=>c.state==='run'&&!c.waiting)&&`${wait} waiting`].filter(Boolean).join(', ');};
 const laneSummary=cats=>{const {passed,total}=laneTally(cats);return `${passed}/${total} passed`;};
 // Counts the way laneSize does: a gate or a run counted in jobs is one, a check category is its checks.
 const laneCount=(cats,state,key)=>cats.reduce((t,c)=>t+(c.state==='skip'||state==='run'&&c.waiting?0:c.gate||c.unit?(c.state===state?1:0):(c[key]||0)),0);
@@ -4466,6 +4467,7 @@ const parLine=(cats,draftRabbit)=>{if(!cats?.length)return [draftRabbit?'waits f
  return [parts.map(p=>p[0]).join(' · '),tone,parts];};
 const islandText=c=>{if(c.gate)return c.word;if(c.state==="skip")return "skipped";const u=c.unit?` ${c.unit}`:'';if(c.state==="run")return `${c.passed}/${c.ran}${u} · ${c.failed?`${c.failed} failed`:`${c.running} running`}`;
  const failed=c.failed||(c.state==="fail"?Math.max(1,c.ran-c.passed):0);
+ if(!failed&&c.timedOut)return `${c.passed}/${c.ran}${u} · ${c.timedOut} timed out`;
  return !failed?`${c.passed}/${c.ran}${u} passed`:c.passed?`${c.passed}/${c.ran}${u} · ${failed} failed`:`${failed}${u} failed`;};
 const islandTitle=c=>c.finding?c.reason:c.whereNote||"";
 const laneTitle=c=>c.gate?`${c.name}: ${c.word}. ${c.reason||""}`.trim():`${c.name}: ${c.passed} passed${c.failed?`, ${c.failed} failed`:""}${c.running?`, ${c.running} running`:""}${c.skipped?`, ${c.skipped} skipped`:""}${c.mins?`. ${c.state==="run"?"Running for":"Took"} ${c.mins}.`:""}${c.reason?` ${c.reason}`:""}`;
@@ -5011,7 +5013,7 @@ const LOCAL_CHECKS=[
  ['l-commit','Commit hooks','shield',/^git\b(?:\s+-[cC]\s+\S+)*\s+commit\b/],
  ['l-push','Pre-push hooks','shield',/^git\b(?:\s+-[cC]\s+\S+)*\s+push\b/],
 ];
-const HOOK_LANES=new Set(['l-commit','l-push']),NO_VERIFY=/\s(?:--no-verify|-n)(?:\s|$)/;
+const TIMED_OUT_EXIT='124',HOOK_LANES=new Set(['l-commit','l-push']),NO_VERIFY=/\s(?:--no-verify|-n)(?:\s|$)/;
 // Segments that only read files or talk to git or GitHub, so a file name such as .pre-commit-config.yaml is not a run.
 const READ_ONLY=/^(?:cat|rg|grep|sed|awk|git|gh|ls|head|tail|nl|find|wc|jq|echo|printf|cd|test|diff|ps|command|which|ln|mkdir|mv|cp|rm|sleep|\[)\b/;
 // What runs before the command itself: variable assignments such as TMPDIR=… and wrappers such as env, so
@@ -5405,11 +5407,12 @@ function localLanes(run,pr){
   // A git commit or push run again replaces the attempt before it, whatever its message file or flags: its hooks ran last.
   const all=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id)),mine=hook?all.slice(-1):all;
   if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Starfighter run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Starfighter run on this PR ran a local check command. Checks run outside Starfighter, by another agent or in a terminal, are not visible here.':'No Starfighter run has worked on this PR, so there is no local record. Checks run outside Starfighter, by another agent or in a terminal, are not visible here.');
-  const bad=mine.filter(([,e])=>e!=null&&e!=='0'),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length;
+  // Exit 124 is the agent's own time limit stopping the command: it never reported a result, so it is not a failure.
+  const timed=mine.filter(([,e])=>e===TIMED_OUT_EXIT),bad=mine.filter(([,e])=>e!=null&&e!=='0'&&e!==TIMED_OUT_EXIT),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length-timed.length;
   const bypassed=hook&&!bad.length&&!busy.length&&mine.every(([cmd])=>skippedHooks(cmd));
-  const state=bad.length?'fail':busy.length?'run':bypassed?'warn':'pass',word=bad.length?`${bad.length} failed`:busy.length?'running':bypassed?'hooks skipped':`${ok}/${mine.length} passed`;
+  const state=bad.length?'fail':busy.length?'run':timed.length||bypassed?'warn':'pass',word=bad.length?`${bad.length} failed`:busy.length?'running':timed.length?`${timed.length} timed out`:bypassed?'hooks skipped':`${ok}/${mine.length} passed`;
   const spread=n=>Array.from({length:n},(_,k)=>(k+1)/mine.length);
-  return {...plainLane(id,name,ic,state,word,''),passed:ok,failed:bad.length,running:busy.length,ran:mine.length,ticks:spread(ok),fticks:spread(bad.length).map(t=>Math.min(1,t+ok/mine.length)),end:1,reason:`Ran locally${when}.\n${mine.map(([cmd,e])=>`${cmd.replace(/^\/bin\/\w+ -lc /,'').slice(0,140)}: ${e==null?'running':e==='0'?'passed':`exit ${e}`}`).join('\n')}`};
+  return {...plainLane(id,name,ic,state,word,''),passed:ok,failed:bad.length,timedOut:timed.length,running:busy.length,ran:mine.length,ticks:spread(ok),fticks:spread(bad.length).map(t=>Math.min(1,t+ok/mine.length)),end:1,reason:`Ran locally${when}.\n${mine.map(([cmd,e])=>`${cmd.replace(/^\/bin\/\w+ -lc /,'').slice(0,140)}: ${e==null?'running':e==='0'?'passed':e===TIMED_OUT_EXIT?'timed out, no result':`exit ${e}`}`).join('\n')}`};
  });
 }
 const BOT=l=>/\[bot\]$|^(coderabbitai|copilot|github-actions|dependabot)/i.test(l||'');
