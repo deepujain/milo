@@ -31,6 +31,21 @@ test('cleanup offers worktrees of merged and closed PRs, and never the checkout,
  assert.match(git(checkout,'branch','--list','fix-1'),/fix-1/,'the branch stays');
 });
 
+test('the scan only calls a folder ready when a safe removal would delete it',async()=>{
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-clean-'))),checkout=repo(join(base,'checkout')),home=join(base,'o','r');
+ writeFileSync(join(checkout,'.gitignore'),'node_modules/\nnotes/\n');git(checkout,'add','.gitignore');git(checkout,'commit','-q','-m','ignore');
+ const add=(name,branch)=>{git(checkout,'worktree','add','-q','-b',branch,join(home,name));return join(home,name);};
+ const cache=add('pr-1','fix-1');mkdirSync(join(cache,'node_modules'));writeFileSync(join(cache,'node_modules','x'),'x');
+ const notes=add('pr-2','fix-2');mkdirSync(join(notes,'notes'));writeFileSync(join(notes,'notes','n'),'n');
+ const prs=[1,2].map(n=>({repo:'o/r',number:n,state:'MERGED',headRefName:`fix-${n}`,headRefOid:git(checkout,'rev-parse','HEAD')}));
+ const scan=await findCleanup({checkouts:[checkout],folders:[base],prs,exec});
+ assert.deepEqual(scan.offers.map(o=>[o.number,o.keep,o.wait]).sort(),[[1,null,undefined],[2,'Has local files outside rebuildable caches',undefined]]);
+ const safe=await removeWorktrees({remove:scan.offers.filter(o=>!o.keep).map(o=>o.path),offers:scan.offers,exec,preserveIgnored:true});
+ assert.deepEqual(safe,{removed:[{path:cache,bytes:scan.offers.find(o=>o.number===1).bytes}],failed:[],freed:scan.offers.find(o=>o.number===1).bytes});
+ const held=await findCleanup({checkouts:[checkout],folders:[base],prs,exec,waiting:r=>r==='o/r'});
+ assert.deepEqual(held.offers.map(o=>o.wait),['Waits for running work in this project']);
+});
+
 test('a worktree made for no PR is offered once its commit is on the default branch, or unticked once it sat idle',async()=>{
  const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-loose-'))),checkout=repo(join(base,'checkout')),home=join(base,'o','r');
  git(checkout,'update-ref','refs/remotes/origin/main','HEAD');

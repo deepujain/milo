@@ -63,7 +63,7 @@ import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
 import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
-import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
+import {launchBranch,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
@@ -1006,7 +1006,7 @@ async function scanCleanup(){
  cleanupScanning=(async()=>{
   const measured=((await diskRead())?.projects)||[],sizes=new Map(measured.flatMap(p=>(p.trees||[]).map(t=>[t.path,t.bytes]))),workspaces=store.state.settings.workspaces||{};
   const [trees,idle,caches]=await Promise.all([
-   findCleanup({checkouts:Object.values(workspaces),folders:[worktreeBase(),dataDir],prs:store.state.prs,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),sizes,exec:tidyExec}),
+   findCleanup({checkouts:Object.values(workspaces),folders:[worktreeBase(),dataDir],prs:store.state.prs,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),waiting:repo=>writeBusy(repo),sizes,exec:tidyExec}),
    findIdleProjects({workspaces,projects:store.state.projects,worktrees:worktreeBase(),gh,exec:tidyExec,busy:idleProjectBusy,sizes:new Map(measured.map(p=>[workspaces[p.repo.toLowerCase()],p.checkout]))}),
    findBuildCaches({workspaces,worktrees:worktreeBase(),exec:tidyExec,busy:idleProjectBusy})
   ]);
@@ -3182,7 +3182,7 @@ server.on('request',async(req,res)=>{
       const data=await body(req);
       if(data.safe===true)await scanCleanup();
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
-      const paths=data.safe===true?cleanupScan.offers.filter(o=>!o.keep).map(o=>o.path):(data.paths||[]).map(String),offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),idle=offers.filter(o=>['checkout','cache'].includes(o.kind)&&paths.includes(o.path));
+      const paths=data.safe===true?cleanupScan.offers.filter(o=>!o.keep&&!o.wait).map(o=>o.path):(data.paths||[]).map(String),offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),idle=offers.filter(o=>['checkout','cache'].includes(o.kind)&&paths.includes(o.path));
       const repos=new Set(offers.filter(o=>paths.includes(o.path)).map(o=>o.repo.toLowerCase()));
       if([...repos].some(r=>cleaningProjects.has(r)))throw new Error('This project is already being cleaned.');
       for(const repo of repos)cleaningProjects.add(repo);
@@ -4573,13 +4573,13 @@ const LAUNCH_RESUMES = 2;
 async function carryOnLaunches() {
   if (shuttingDown) return;
   const now = Date.now(), cut = r => r.timedOut || /Run timed out after|was silent for|Local service stopped|Starfighter restarted\. Start a new run/.test(String(r.error || '')) || transientAgentError(String(r.error || ''));
-  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && ['failed', 'interrupted'].includes(r.status) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.threadId && r.agent && r.permissions?.publish && r.issueUrls?.length && cut(r) && (r.autoResumes || 0) < LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < CARRY_DAY)) {
+  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && ['failed', 'interrupted'].includes(r.status) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.threadId && r.agent && r.permissions?.publish && r.issueUrls?.length && cut(r) && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < CARRY_DAY)) {
     // A later launch of the same issues, running or done, has taken them over.
     if (store.state.runs.some(x => x !== r && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)))) continue;
     const target = r.projectIds?.[0] || store.state.projects.find(p => p.repo === r.scope?.[0] && !p.branchOf)?.id;
     try {
       const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: true });
-      run.autoResumes = (r.autoResumes || 0) + 1; r.carriedOn = true; store.save(); broadcast();
+      run.autoResumes = launchResumes(r); r.carriedOn = true; store.save(); broadcast();
       event('launch', `Resumed the launch for ${r.issueUrls.map(u => `#${u.split('/').pop()}`).join(', ')} where it stopped: ${String(r.error || '').split('.')[0]}.`);
     } catch (e) { if (e.busy) continue; r.carryError = e.message; store.save(); }
   }

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {launchBranch,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,prNumberFromUrl} from '../lib/launch-handoff.js';
+import {launchBranch,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,prNumberFromUrl} from '../lib/launch-handoff.js';
 
 test('a Cursor launch branch follows the fix/<issue>-<slug> names earlier launches used',()=>{
  assert.equal(launchBranch(14067,'[Ubuntu 24.04][Onboard] Hermes onboarding passes with a 32K-context model, then Hermes cannot start'),'fix/14067-hermes-onboarding-passes-with-a');
@@ -143,4 +143,10 @@ test('a launch that cannot attach its PR records why and is reconciled at startu
   assert.match(tick,/if\(changed\)\{store\.save\(\);broadcast\(\);\}/);
   assert.match(s,/\$\{last\.prIds\.length>1\?`that opened \$\{last\.prIds\.length\} PRs at once`:'that never handed it to a Goal'\}/,'a single PR is not described as one of many');
   assert.match(s,/setTimeout\(\(\) => \{ void launchHandoffTick\(\)[\s\S]*?\}, 12000\)\.unref\(\);\nsetInterval\(\(\) => \{ void launchHandoffTick\(\)[\s\S]*?\}, 120000\)\.unref\(\);/,'after a restart and every two minutes');
+});
+
+test('a Starfighter restart does not use up a launch\'s automatic resumes',()=>{
+ assert.equal(launchResumes({autoResumes:2,error:'Local service stopped.'}),2);
+ assert.equal(launchResumes({autoResumes:1,error:'Run timed out after 4h.'}),2);
+ assert.equal(launchResumes({}),1);
 });
