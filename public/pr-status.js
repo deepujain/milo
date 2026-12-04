@@ -75,6 +75,9 @@ export function unansweredPeople(pr){
 }
 // Bots that fail until the owning teams approve report the review, not the code; the review row reads that.
 export const APPROVAL_BOT=/^(?:codeowners?[-_ ]approvals?|multi[-_ ]approval[-_ ]bot(?:[-_ ]summary)?|check[-_ ]approvals?|approval[-_ ]check)$/i;
+export const awaitsApproval=(pr,c)=>pr?.reviewDecision!=='APPROVED'&&APPROVAL_BOT.test(c.name||c.context||'');
+// A job held by a protected environment reports WAITING until a project member approves the deployment.
+export const deploymentWaits=pr=>latestChecks(pr?.statusCheckRollup||[]).filter(c=>c.name&&String(c.status||'').toUpperCase()==='WAITING').map(c=>c.name);
 /* While this head's workflows wait for a maintainer to approve them, a commit status that sums them up ("CI must complete
    successfully") fails only because they have not run: it waits with them. */
 export const approvalHeld=pr=>Boolean(pr?.headRefOid&&(pr.evidence?.head===pr.headRefOid&&(pr.evidence.workflows||[]).some(w=>w.conclusion==='action_required')||pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length));
@@ -96,8 +99,10 @@ export function rememberJobs(pr){
    nothing to repair before the E2E runs. */
 export const recommendsOnly=w=>String(w?.conclusion||'').toLowerCase()==='failure'&&!w.incomplete&&!w.blockers?.count&&w.blockers?.e2e?.count>0;
 export function prSignals(pr){
- const checks=heldGates(pr,latestChecks(pr.statusCheckRollup)),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),reviewChecks=pr.reviewDecision==='REVIEW_REQUIRED'?own.filter(c=>APPROVAL_BOT.test(c.name||c.context||'')):[],ci=checkSummary(own.filter(c=>!reviewChecks.includes(c)));
+ const checks=heldGates(pr,latestChecks(pr.statusCheckRollup)),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),reviewChecks=['REVIEW_REQUIRED','CHANGES_REQUESTED'].includes(pr.reviewDecision)?own.filter(c=>awaitsApproval(pr,c)):[],
+  deploy=own.filter(c=>c.name&&String(c.status||'').toUpperCase()==='WAITING'),ci=checkSummary(own.filter(c=>!reviewChecks.includes(c)&&!deploy.includes(c)));
  ci.reviewApprovalRequired=checkSummary(reviewChecks).failed>0;
+ if(deploy.length){ci.approvalRequired=true;ci.deploymentApproval=deploy.map(c=>c.name);if(!ci.failed){ci.label='Approval required';ci.tone='amber';}}
  ci.gates={passed:0,failed:0,pending:0,skipped:0,other:0,total:0};
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  /* Counts come from GitHub's check list, which Live polling keeps current. Run evidence is a snapshot from the last
@@ -409,7 +414,7 @@ export function maintainerApprovalRequired(pr){
  if(pr.isDraft&&denial?.head===pr.headRefOid&&denial.permissionDenied)
   return {owner:'Maintainer',detail:denial.reason||denial.detail,evidence:pr.url,kind:'draft-promotion'};
  if(ci.approvalRequired||ci.awaitingOkToTest||approvalHeld(pr))
-  return {owner:'Maintainer',detail:ci.awaitingOkToTest?'A project member must approve CI with /ok-to-test.':'A maintainer must approve the CI workflows before they can run.',evidence:pr.url,kind:'ci-approval'};
+  return {owner:'Maintainer',detail:ci.awaitingOkToTest?'A project member must approve CI with /ok-to-test.':ci.deploymentApproval?.length&&!approvalHeld(pr)?`A project member must approve the protected deployment for ${ci.deploymentApproval.join(', ')} before CI can run.`:'A maintainer must approve the CI workflows before they can run.',evidence:pr.url,kind:'ci-approval'};
  // Vetted runners (NVIDIA's /ok to test <sha>) report the same boundary as a readiness row.
  const vetting=rows.find(r=>r.id==='ok-to-test'&&r.state==='blocked');
  if(vetting)return {owner:'Maintainer',detail:vetting.reason||'A project member must approve CI for this commit.',evidence:pr.url,kind:'ci-approval'};

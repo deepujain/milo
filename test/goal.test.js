@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {goalDecision,sameProblem,promoteNow,dependencies,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,rerunTargets,exhaustedRetry,proven,gateState,pendingChecks,failedChecks,resumePrompt,e2eSplit,e2eBrief,GOAL_MAX_ROUNDS,GOAL_FIRST,untested,untestedStop} from '../lib/goal.js';
 import {agentResumeCommand,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {dispatchRow} from '../public/readiness.js';
+import {prSignals,maintainerApprovalRequired} from '../public/pr-status.js';
 
 const pr=(checks=[],extra={})=>({state:'OPEN',headRefOid:'abc1234def',isDraft:false,statusCheckRollup:checks,...extra});
 const run=(name,conclusion,status='COMPLETED')=>({__typename:'CheckRun',name,status,conclusion,detailsUrl:`https://ci/${name}`});
@@ -176,6 +177,22 @@ test('E2E failing outside the PR waits for the base to pass again, reruns, and l
  const again=goalDecision({entry:{...handed,next:'wait-review'},pr:green,round:4,rounds:reran,now,e2e:failed,baseE2E:{state:'passed',at:'2026-10-19T20:40:00Z'}});
  assert.equal(again.resume,true);assert.match(again.message,/passes on main/);
  assert.equal(goalDecision({entry:handed,pr:green,round:3,rounds,now,e2e:failed}).stop,'blocked','without a base run to watch, the handoff stands');
+});
+
+test('a protected deployment awaiting approval stops the Goal at a project member, not a wait or a repair',()=>{
+ const checks=[{__typename:'CheckRun',name:'cicd-wait-in-queue',status:'WAITING',conclusion:null},
+  {__typename:'CheckRun',name:'codeowners-approval',status:'COMPLETED',conclusion:'FAILURE'},
+  {__typename:'CheckRun',name:'multi-approval-bot-summary',status:'COMPLETED',conclusion:'FAILURE'},
+  {__typename:'CheckRun',name:'lint',status:'COMPLETED',conclusion:'SUCCESS'}];
+ const held=pr(checks,{reviewDecision:'REVIEW_REQUIRED',mergeable:'MERGEABLE'});
+ assert.deepEqual(pendingChecks(held),[],'a deployment held for approval is not running');
+ assert.deepEqual(failedChecks(held),[],'approval bots report the missing review, not a code failure');
+ const d=goalDecision({entry:{outcome:'nothing-to-fix',next:'wait-review'},pr:held,round:1});
+ assert.equal(d.stop,'blocked');assert.equal(d.owner,'maintainer');assert.match(d.reason,/cicd-wait-in-queue on abc1234 waits for a project member to approve the protected deployment/);
+ assert.deepEqual(failedChecks({...held,reviewDecision:'APPROVED'}).map(c=>c.name),['codeowners-approval','multi-approval-bot-summary'],'after approval a failing approval bot is a real failure');
+ const ci=prSignals(held).ci;
+ assert.equal(ci.approvalRequired,true);assert.equal(ci.failed,0);assert.equal(ci.pending,0);assert.deepEqual(ci.deploymentApproval,['cicd-wait-in-queue']);
+ assert.match(maintainerApprovalRequired(held).detail,/approve the protected deployment for cicd-wait-in-queue/);
 });
 
 test('work someone else owns ends the Goal as blocked with the owner',()=>{
