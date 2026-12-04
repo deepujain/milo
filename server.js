@@ -10,7 +10,7 @@ import {createContinuationStarts,createResumeRequests} from './lib/resume-reques
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
 import {draftExitFailure} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause} from './lib/repair-authority.js';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner} from './lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,currentName} from './lib/state-dir.js';
@@ -2158,7 +2158,9 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   dirs=[...new Set([...(dirs||[]),...await prCheckouts({home:worktreeHome(worktreeBase(),pr.repo),repo:pr.repo,number:pr.number,exec})])];
   // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
   // Resolve the base and head repositories independently; contributor checkouts can have their fork as origin.
-  let headRepo='',own=false;try{headRepo=await headRepoOf(pr,run.goal);own=ownFork(pr.repo,headRepo,await githubIdentity());}catch{}
+  // One GitHub hiccup must not strand a signed repair, so the lookup gets three tries and keeps the last cause.
+  const {value:headRepo='',error:headRepoError}=await retryLookup(()=>headRepoOf(pr,run.goal||{}));let own=false;
+  if(headRepo)try{own=ownFork(pr.repo,headRepo,await githubIdentity());}catch{}
   const trees=new Map();
   for(const d of dirs||[])try{
     for(const tree of parseWorktrees(await git(d,['worktree','list','--porcelain']),{includeDetached:true}))trees.set(tree.path,tree);
@@ -2259,7 +2261,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       if(stagedDetached)return verify(d,saved);
     }
     try{
-      if(!headRepo){reject('head-repo','GitHub did not identify the PR head repository.');continue;}
+      if(!headRepo){reject('head-repo',`GitHub did not identify the PR head repository${headRepoError?`: ${headRepoError}`:'.'}`);continue;}
       baseRemoteName=await baseRemote(git,d,pr.repo);if(!baseRemoteName){reject('base-remote','The saved checkout has no verified remote for the PR base repository.');continue;}
       const baseUrl=await git(d,['remote','get-url',baseRemoteName]);
       remote=pushTarget(baseUrl,pr.repo,headRepo,baseRemoteName);if(!remote){reject('push-target','Git could not resolve a verified push target for the PR head repository.');continue;}

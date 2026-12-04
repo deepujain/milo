@@ -5,7 +5,17 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,clearStaleLocks,STALE_LOCK_MS} from '../lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,clearStaleLocks,STALE_LOCK_MS} from '../lib/agent-preparation.js';
+
+test('a lookup that fails once is tried again, and one that keeps failing reports its last cause',async()=>{
+ const waits=[],wait=async ms=>{waits.push(ms);};
+ let n=0;
+ assert.deepEqual(await retryLookup(async()=>{if(++n<2)throw Object.assign(Error('Command failed: gh pr view'),{stderr:'HTTP 502: Bad Gateway\nmore'});return 'deepujain/rea';},{wait}),{value:'deepujain/rea',error:''});
+ assert.deepEqual(waits,[5000]);
+ const down=await retryLookup(async()=>{throw Object.assign(Error('x'),{stderr:'error connecting to api.github.com'});},{wait});
+ assert.deepEqual(down,{value:undefined,error:'error connecting to api.github.com'});
+ assert.deepEqual(waits,[5000,5000,10000]);
+});
 
 test('a slow git step gets the time limit its caller asks for, and a kill reads as a timeout',async()=>{
  const limits=[];
