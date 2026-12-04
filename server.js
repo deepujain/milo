@@ -2079,7 +2079,7 @@ async function publishHandoff(run,spec){
    if(commits.some(s=>s!=='G')){fail(`A commit on ${h.branch} is not signed with a valid signature, so Starfighter did not push it.`);continue;}
    const {title,body}=parsePRText(await readFile(h.prFile,'utf8'));if(!title){fail(`The PR text for #${h.number} has no title, so nothing was pushed.`);continue;}
    const wrong=prTextProblems(`${title}\n${body}`,{login:you.github,name:you.name,home:homedir()});if(wrong.length){fail(`The PR text for #${h.number} cannot be published: ${wrong.join('; ')}.`);continue;}
-   if(policy)prepared=await prepareOpeningReport({gh,exec,repo,base:h.base,policy,body,reportFile:openingReportFileFor(h.path)});
+   if(policy)prepared=await prepareOpeningReport({gh,exec,repo,base:h.base,policy,body,reportFile:openingReportFileFor(h.path),cwd:h.path});
    if(checks){
     const badText=titleProblem(checks,title)||bodyProblem(checks,body);if(badText){fail(`The PR text for #${h.number} cannot be published: ${badText}.`);continue;}
     const plan=[...titlePlan(checks),...preflightPlan(checks,(await git(h.path,['diff','--name-only','--diff-filter=d',`origin/${h.base}...HEAD`]).catch(()=>'')).split('\n').filter(Boolean),{base:h.base})];

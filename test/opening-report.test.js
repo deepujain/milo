@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadChecks} from '../lib/preflight.js';
-import {openWithReport,prepareOpeningReport,retryOpeningReport} from '../lib/opening-report.js';
+import {openWithReport,prepareOpeningReport,retryOpeningReport,rustcCommands} from '../lib/opening-report.js';
 import {rerunTargets} from '../lib/goal.js';
 
 const repo='owner/project',head='a'.repeat(40),body='Fixes #8';
@@ -38,6 +38,26 @@ test('opening requires separate author input and validates it with the trusted b
  t.after(prepared.close);
  assert.equal(prepared.report,report);
  assert.ok(calls.some(a=>a.includes(`repos/${repo}/contents/tools/ci/report.rs?ref=stable`)));
+});
+
+test('the validator compiles in the worktree with a rustup proxy when rustc is not on PATH',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ws-report-test-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const reportFile=join(dir,'report.md');await writeFile(reportFile,report);
+ const gh=async()=>JSON.stringify({encoding:'base64',content:Buffer.from('trusted validator').toString('base64')});
+ const tried=[];let compiled;
+ const missing=()=>Object.assign(Error('spawn ENOENT'),{code:'ENOENT'});
+ const exec=async(command,args,options)=>{
+  if(args[0]==='--pr')return;
+  tried.push(command);
+  if(command!==rustcCommands()[2])throw missing();
+  compiled=options.cwd;
+ };
+ const prepared=await prepareOpeningReport({gh,exec,repo,base:'stable',policy,body,reportFile,cwd:dir});
+ t.after(prepared.close);
+ assert.deepEqual(tried,rustcCommands().slice(0,3));
+ assert.equal(compiled,dir);
+ await assert.rejects(prepareOpeningReport({gh,exec:async()=>{throw missing();},repo,base:'stable',policy,body,reportFile}),/rustc is not on PATH/);
 });
 
 function publication({existing=[],comments=[],permission='write',loseResponse=false,loseCreation=false,user='author',remote=head}={}){
