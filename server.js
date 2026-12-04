@@ -10,7 +10,7 @@ import {createContinuationStarts,createResumeRequests} from './lib/resume-reques
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
 import {draftExitFailure} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause} from './lib/repair-authority.js';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout} from './lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,currentName} from './lib/state-dir.js';
@@ -2154,7 +2154,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   const refusal=(code,blocked)=>saved?{publication:{commit:saved,code,blocked}}:undefined;
   if(!run.permissions?.publish)return refusal('publish-permission','This run lacks permission to publish the signed repair.');
   if(!pr.headRefName||!pr.headRefOid)return refusal('pr-head','The PR head branch and commit could not be identified.');
-  const git=(d,args)=>exec('git',['-C',d,...args],{timeout:20000,maxBuffer:4*1024*1024}).then(r=>r.stdout.trim());
+  const git=gitRunner(exec);
   dirs=[...new Set([...(dirs||[]),...await prCheckouts({home:worktreeHome(worktreeBase(),pr.repo),repo:pr.repo,number:pr.number,exec})])];
   // Agents repair in worktrees on their own branch names, so every worktree of the run's checkouts is a candidate.
   // Resolve the base and head repositories independently; contributor checkouts can have their fork as origin.

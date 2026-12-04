@@ -5,7 +5,16 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,clearStaleLocks,STALE_LOCK_MS} from '../lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,clearStaleLocks,STALE_LOCK_MS} from '../lib/agent-preparation.js';
+
+test('a slow git step gets the time limit its caller asks for, and a kill reads as a timeout',async()=>{
+ const limits=[];
+ const exec=async(_cmd,args,{timeout})=>{limits.push(timeout);if(args.includes('status'))throw Object.assign(Error('Command failed: git status'),{killed:true,signal:'SIGTERM',stderr:''});return {stdout:' abc \n'};};
+ const git=gitRunner(exec);
+ assert.equal(await git('/w',['rev-parse','HEAD']),'abc');
+ await assert.rejects(git('/w',['status','--porcelain'],SLOW_GIT_MS),e=>e.code==='ETIMEDOUT'&&/git status timed out after 15 minutes/.test(e.message));
+ assert.deepEqual(limits,[20000,SLOW_GIT_MS]);
+});
 import {existsSync,utimesSync} from 'node:fs';
 const exec=promisify(execFile);
 
