@@ -917,7 +917,6 @@ function greeting(){const h=new Date().getHours();return h<5?'Burning the midnig
 function projectsPage(){
  if(!loaded)return loadingBlock('Loading your projects…');
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
- const states=[...openPRStates().values()],ready=states.filter(s=>s==='ready').length,waiting=states.filter(s=>s==='approval').length;
  const initials=userInitials();
  const hidden=state.projects.filter(dashboardHidden).length;
  const list=state.projects.filter(dashboardVisible);
@@ -927,8 +926,6 @@ function projectsPage(){
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
   <div class="hero-gems">
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
-   ${heroGem('violet','check',ready,'Ready for review','nudge','','Technical gates pass; human review or merge is next')}
-   ${heroGem('topaz','clock',waiting,'Maintainer Approval Required','nudge','','A verified approval or permission is needed before Warp can continue')}
    ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','')}
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
@@ -998,14 +995,23 @@ function swimLanes(){
   ${rows.map(lane).join('')}
  </section>`;
 }
-/* The range on the home page (since the last 6 PM at least eight hours back, a week or a month): the PRs opened in it,
-   then every PR opened, worked on, readied or merged in it, each in exactly one state: landed in the range, under repair
-   now, ready for review now (repaired), or stalled short of it. Each tile notes the total now and shows its PRs. */
-const OVERNIGHT_RANGES=[['night','Overnight'],['week','1 week'],['month','1 month']];
+/* The range on the home page (now, since the last 6 PM at least eight hours back, a week or a month): the PRs opened in
+   it, then every PR opened, worked on, readied or merged in it, each in exactly one state: landed in the range, under
+   repair now, ready for review now (repaired), waiting on a maintainer's approval now, or stalled short of it. Now covers
+   every open PR as it stands, with today's merges and spend. Each tile notes the total now and shows its PRs. */
+const OVERNIGHT_RANGES=[['now','Now'],['night','Overnight'],['week','1 week'],['month','1 month']];
 // Ready for review counts what is ready now: a PR that merged is Landed, and one closed, back in draft or stalled is not ready.
 const flowChip=(p,w)=>{const q=projectOf(p);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="${esc(p.id)}" title="${esc(`${q?.name||p.repo} #${p.number}: ${p.title||''}${w?`\n${w(p)}`:''}`)}">${q?projectLogo(q,'sm'):''}<span>#${p.number}</span></button>`;};
 // A row of tiles: [key, tone, icon, label, PRs, note, why a PR is there, extra], each showing its count and its PRs.
-const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}${ui.flowFocus?.key===key&&Date.now()<ui.flowFocus.until?' is-focus':''}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${prs.slice(0,12).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>12?`<span class="muted">+${prs.length-12}</span>`:''}</div></div>`).join('')}</div>`;
+// A tile pins at most FLOW_PINS PRs, taken a project at a time so one busy project does not fill it.
+const FLOW_PINS=10;
+function flowPins(prs,n=FLOW_PINS){
+ const byProject=new Map();for(const p of prs){const k=projectOf(p)?.id||p.repo;if(!byProject.has(k))byProject.set(k,[]);byProject.get(k).push(p);}
+ const queues=[...byProject.values()],out=[];
+ for(let i=0;out.length<n&&queues.some(q=>i<q.length);i++)for(const q of queues)if(i<q.length&&out.length<n)out.push(q[i]);
+ return out;
+}
+const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}${ui.flowFocus?.key===key&&Date.now()<ui.flowFocus.until?' is-focus':''}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${flowPins(prs).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>FLOW_PINS?`<span class="muted">+${prs.length-FLOW_PINS}</span>`:''}</div></div>`).join('')}</div>`;
 // Who holds a stalled PR's next step: you, a project maintainer (approving CI, /ok-to-test), or CI and upstream.
 // Who Shepherd waits on; a wait it recorded without one falls back to the last Goal's hand-back on the same head.
 const goalOwner=p=>{const r=state.runs.filter(r=>r.goal?.end&&(r.prIds||[]).includes(p.id)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0];
@@ -1050,29 +1056,31 @@ function openPRStates(prs=state.prs){
 function prFlow(){
  const range=OVERNIGHT_RANGES.some(([v])=>v===ui.overnightRange)?ui.overnightRange:'night';
  const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
- const from=range==='week'?Date.now()-7*864e5:range==='month'?Date.now()-30*864e5:d.getTime();
- const since=range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
+ const from=range==='now'?new Date().setHours(0,0,0,0):range==='week'?Date.now()-7*864e5:range==='month'?Date.now()-30*864e5:d.getTime();
+ const since=range==='now'?'every open PR as it stands, merged and spent today':range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
  const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing','testing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
  const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||p.acceptance));
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
- const touched=open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
- const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p));
- const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0),when=range==='night'?'overnight':range==='week'?'this week':'this month';
+ const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
+ const waiting=open.filter(p=>now.get(p.id)==='approval');
+ const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=touched.filter(p=>waiting.includes(p));
+ const allLanded=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
  const costModels=(spent?.models||[]).filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,4),costTop=costModels[0]?.usd||1;
  // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
  const shown=ui.showCost,hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
- const tiles=[['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
-  ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],['landed','emerald','merge','Merged',landed,`${allLanded} all time`,null],
+ const tiles=[range==='now'?['open','sapphire','pr','Open',open,`${opened.length} opened today`,null]:['open','sapphire','pr','Opened',opened,`${open.length} open overall`,null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
+  ['ready','violet','check','Ready for review',repaired,`${ready.length} ready overall`,null],
+  ['approval','topaz','clock','Maintainer approval',approval,`${waiting.length} waiting overall`,pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',landed,`${allLanded} all time`,null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}<small>${esc(since)}</small></header>
-  ${flowRow(tiles,5)}
+  ${flowRow(tiles,6)}
  </section>`;
 }
 function heroGem(tone,ic,value,label,page,filter,title='',span=''){

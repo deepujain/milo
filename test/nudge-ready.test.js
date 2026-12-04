@@ -58,22 +58,26 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)&&\(p\.state!=='CLOSED'\|\|p\.acceptance\)\);/,'a PR closed without landing is not counted as opened');
  assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
- assert.match(f,/const touched=open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
- assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\);/);
- assert.doesNotMatch(f,/\['(stuck|approval)',/,'stuck and waiting are counts beside merged; their PRs are on the Shepherd page');
- assert.match(app,/heroGem\('violet','check',ready,'Ready for review'/);assert.match(app,/heroGem\('topaz','clock',waiting,'Maintainer Approval Required'/);assert.doesNotMatch(app,/Stalled now/);
+ assert.match(f,/const touched=range==='now'\?open:open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
+ assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),approval=touched\.filter\(p=>waiting\.includes\(p\)\);/);
+ assert.doesNotMatch(f,/\['stuck',/,'stuck PRs are on the Shepherd page');
+ assert.match(f,/\['approval','topaz','clock','Maintainer approval',approval,/,'PRs waiting on a maintainer sit in the first row beside ready for review');
+ assert.doesNotMatch(app,/heroGem\('(violet|topaz)'/,'ready and approval counts live in the first row, not the top right');assert.doesNotMatch(app,/Stalled now/);
  const states=/function openPRStates\(prs=state.prs\)\{[\s\S]*?\n\}/.exec(app)[0];
  assert.match(states,/workflowOf\(p\)\.key/,'the canonical workflow partitions every open PR');
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
  assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',landed,`\$\{allLanded\} all time`,null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
- assert.match(f,/\$\{flowRow\(tiles,5\)\}/);
+ assert.match(f,/\$\{flowRow\(tiles,6\)\}/);
+ const pins=Function('projectOf',`${/const FLOW_PINS=\d+;\nfunction flowPins[\s\S]*?\n\}/.exec(app)[0]};return flowPins;`)(p=>({id:p.repo}));
+ const prs=[...Array.from({length:12},(_,i)=>({repo:'a',number:i})),{repo:'b',number:100},{repo:'c',number:200}];
+ assert.deepEqual(pins(prs).map(p=>`${p.repo}${p.number}`),['a0','b100','c200','a1','a2','a3','a4','a5','a6','a7'],'a tile pins at most 10 PRs, every project first');
  assert.match(f,/const shown=ui\.showCost,hide=v=>shown\?v:'•••';/,'spend is hidden until shown');
  assert.match(f,/data-do="toggleCost"/,'the eye in the cost box shows it');
  assert.match(f,/spent\?hide\(usd\(spent\.usd\?\?0\)\):'…'/);
  assert.match(app,/toggleCost:\(\)=>\{ui\.showCost=!ui\.showCost;render\(\);\},/);
  assert.match(f,/factoryData\(`\/api\/usage\?from=\$\{Math\.floor\(from\/6e5\)\*6e5\}`\)/,'priced on the server, cached per ten minutes');
- assert.match(app,/<div class="on-chips">\$\{prs\.slice\(0,12\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
+ assert.match(app,/<div class="on-chips">\$\{flowPins\(prs\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
  assert.match(app,/const flowChip=\(p,w\)=>\{const q=projectOf\(p\);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="\$\{esc\(p\.id\)\}"/,'a PR opens in its project\'s PR tab');
  assert.match(app,/ui\.prFilter=pr\.state!=='OPEN'\?'closed':t\.closest\('\[data-flow="stalled"\]'\)\?'stalled':'open';/,'a landed or closed PR opens under Closed, and a stalled one under Stalled');
  assert.match(app,/ui\.prFilter=PR_FILTERS\.includes\(q\.get\('filter'\)\)/,'the PR filter is read from the URL');
@@ -137,11 +141,11 @@ test('a Goal waiting on a failure outside the PR reads as waiting on what the Go
   assert.match(app,/if\(f\.upstream\|\|!\(f\.station>=JS\.ci&&f\.station<=JS\.e2e\)\)return f\.status;/,'its station result does not turn it red');
 });
 
-test('the Overnight section picks its range: overnight by default, 1 week or 1 month, remembered', ()=>{
+test('the Overnight section picks its range: overnight by default, now, 1 week or 1 month, remembered', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/const OVERNIGHT_RANGES=\[\['night','Overnight'\],\['week','1 week'\],\['month','1 month'\]\];/);
+  assert.match(app,/const OVERNIGHT_RANGES=\[\['now','Now'\],\['night','Overnight'\],\['week','1 week'\],\['month','1 month'\]\];/);
   assert.match(app,/localStorage\.getItem\('starfighter-overnight-range'\)\|\|'night'/);
-  assert.match(app,/const from=range==='week'\?Date\.now\(\)-7\*864e5:range==='month'\?Date\.now\(\)-30\*864e5:d\.getTime\(\);/);
+  assert.match(app,/const from=range==='now'\?new Date\(\)\.setHours\(0,0,0,0\):range==='week'\?Date\.now\(\)-7\*864e5:range==='month'\?Date\.now\(\)-30\*864e5:d\.getTime\(\);/);
   assert.match(app,/themedPick\(\{id:'overnight-range',change:'overnightRange',/);
 });
 
