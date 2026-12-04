@@ -599,10 +599,14 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   const fn=/function brevFollowUp[\s\S]*?\n}\n/.exec(server)[0];
   const started=[],notes=[];
   const refused=new Set(['cursor']);
-  const follow=new Function('addProgress','store','broadcast','startCommand','setTimeout','BREV_AUTO_MAX','agentLabels','sshRefused',fn+';return brevFollowUp;')((r,k,t)=>notes.push(t),{save(){}},()=>{},d=>{started.push(d);return Promise.resolve();},f=>f(),10,{codex:'Codex',cursor:'Cursor'},a=>refused.has(a));
+  const runProjectId=r=>r.projectIds?.[0]||(r.scope?.[0]==='eBay/nvidiagpubeat'?'ebay--nvidiagpubeat':'');
+  const follow=new Function('addProgress','store','broadcast','startCommand','setTimeout','BREV_AUTO_MAX','agentLabels','sshRefused','runProjectId',fn+';return brevFollowUp;')((r,k,t)=>notes.push(t),{save(){}},()=>{},d=>{started.push(d);return Promise.resolve();},f=>f(),10,{codex:'Codex',cursor:'Cursor'},a=>refused.has(a),runProjectId);
   const run={intent:'testing',status:'completed',prIds:['p'],projectIds:['nvidia--nemoclaw'],permissions:{fullAccess:true},prNext:{14252:{next:'approve-gpu',gpu:{type:'n2d-standard-4',price:0.13,gpu:'None'}}}};
   follow(run,{gpu:null});
   assert.equal(started.length,1);assert.equal(started[0].gpu,'n2d-standard-4');assert.equal(started[0].intent,'testing');assert.deepEqual(started[0].prIds,['p']);
+  const {projectIds,...bare}=run;follow({...bare,scope:['eBay/nvidiagpubeat']},{gpu:null});
+  assert.equal(started.at(-1).target,'ebay--nvidiagpubeat','a testing run that records only its repository still names its project for the Brev test');started.pop();
+  assert.match(server,/const runProjectId=run=>run\.projectIds\?\.\[0\]\|\|store\.state\.projects\.find\(/,'the project comes from the run repository when the run records no project ids');
   assert.match(notes[0],/one Brev n2d-standard-4 \(None\) at \$0\.13\/hr and deletes it when the test ends/);
   follow(run,{gpu:'n2d-standard-4'});assert.equal(started.length,1,'a run on Brev never starts another');
   follow({...run,prNext:{14252:{next:'approve-gpu',gpu:{type:'a100',price:40}}}},{gpu:null});assert.equal(started.length,1,'an expensive box is left for the user to start');

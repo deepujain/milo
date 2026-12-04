@@ -1343,7 +1343,7 @@ function brevFollowUp(run,spec){
  // Cursor's sandbox on this team blocks ssh, so a box would bill while its agent cannot reach it.
  if(sshRefused(run.agent)){addProgress(run,'result',`This test needs one Brev ${g.type}, but ${agentLabels[run.agent]||run.agent} may not use ssh on this machine, so its agent could not reach the box. Starfighter starts none; run this test with an agent that can use ssh.`);store.save();broadcast();return;}
  addProgress(run,'checks',`This machine cannot run the scenario, so Starfighter tests it on one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${Number(g.price).toFixed(2)}/hr and deletes it when the test ends.`);store.save();broadcast();
- setTimeout(()=>startCommand({command:'repair',intent:'testing',target:run.projectIds?.[0],prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type,agent:run.agent},null,{testingFollowUp:run.testingFollowUp})
+ setTimeout(()=>startCommand({command:'repair',intent:'testing',target:runProjectId(run),prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type,agent:run.agent},null,{testingFollowUp:run.testingFollowUp})
   .catch(err=>{addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
 }
 async function closedProject(repo){
