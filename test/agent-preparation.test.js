@@ -51,7 +51,7 @@ test('host preparation refreshes every distinct saved object store, again on lat
   assert.equal(calls.length,2,'linked aliases share a store; a standalone saved clone requires its own fetch');
   assert.ok(calls.every(c=>c.includes('--no-recurse-submodules')),'a base refresh never walks submodules');
   assert.ok(timeouts.every(t=>t===SLOW_GIT_MS),'a large checkout on an external drive gets time to fetch');
-  await assert.rejects(prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],publicationBase:head}]}),/branch moved/);
+  await assert.rejects(prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],publicationBase:head}]}),e=>/branch moved/.test(e.message)&&e.code==='base-moved');
   assert.equal(prepared.bases.length,2);assert.ok(prepared.bases.every(b=>b.sha===tip));
   for(const path of [primary,saved,linked]){assert.equal(await git(path,['rev-parse','origin/main']),tip);assert.equal(await git(path,['rev-parse','HEAD']),head,'preparation does not rebase or reset the candidate');}
   assert.equal(await git(other,['rev-parse','origin/main']),head,'an unrelated repository never gets this base');
