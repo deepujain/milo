@@ -9,7 +9,7 @@ import {readQualificationRuns,qualificationState} from './lib/qualification-runs
 import {createContinuationStarts,createResumeRequests} from './lib/resume-request.js';
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
 import {draftExitFailure} from './lib/draft-exit.js';
-import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause} from './lib/repair-authority.js';
+import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,descriptionAuthority,descriptionAuthorityPrompt} from './lib/repair-authority.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
@@ -1692,7 +1692,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
+    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+descriptionAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -3148,6 +3148,7 @@ server.on('request',async(req,res)=>{
       const campaign=data.repairCampaign!==undefined?updateRepairCampaign(store.state,data.repairCampaign):undefined;
       if(campaign!==undefined)store.state.settings.repairCampaign=campaign;
       if(authority!==undefined)store.state.settings.repairAuthority=authority;
+      if(data.descriptionAuthority!==undefined){if(typeof data.descriptionAuthority!=='boolean')throw Error('Choose whether Starfighter writes PR descriptions for you.');store.state.settings.descriptionAuthority=data.descriptionAuthority;}
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Core project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined)store.state.settings.priorityRepairOnly=data.priorityRepairOnly;
@@ -4868,7 +4869,8 @@ async function updateTestingDescription(run,worker){
        !latest?.permissions?.publish||latest.status==='stopped'||parent.goal?.end?.head!==head||
        manualGitHubMessages(pr.repo)||tested?.proofContinuation?.key!==key)throw Error('The testing proof no longer has publication authority on this PR head.');
     const adapter=project.adapter?await readFile(project.adapter,'utf8'):'';
-    if(policyLabels(adapter).some(l=>['ai-own-description','ai-no-replies'].includes(l.id)))throw Error('The project requires a human-authored GitHub update.');
+    const held=policyLabels(adapter).filter(l=>l.id==='ai-no-replies'||l.id==='ai-own-description'&&!descriptionAuthority(store.state.settings));
+    if(held.length)throw Error('The project requires a human-authored GitHub update.');
     const [owner,name]=pr.repo.split('/');
     const query=`query{repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${Number(pr.number)}){state headRefOid updatedAt body title viewerCanUpdate viewerDidAuthor}}}`;
     const live=JSON.parse(await gh(['api','graphql','-f',`query=${query}`])).data?.repository?.pullRequest;

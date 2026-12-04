@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause} from '../lib/repair-authority.js';
+import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,descriptionAuthority,descriptionAuthorityPrompt} from '../lib/repair-authority.js';
+
+test('the PR-description authorization reaches every publishing run once granted, and nothing else',()=>{
+ const on={descriptionAuthority:true};
+ for(const spec of [{command:'launch',issueTask:'implement',publish:true},{command:'goal',publish:true},{command:'repair',publish:true}])
+  assert.match(descriptionAuthorityPrompt(on,spec),/adopts it as their own description/);
+ assert.match(descriptionAuthorityPrompt(on,{command:'launch',publish:true}),/comments, replies and commit-message rules are unchanged/);
+ for(const spec of [{command:'launch',publish:false},{command:'status',readOnly:true,publish:true}])assert.equal(descriptionAuthorityPrompt(on,spec),'');
+ for(const settings of [{},{descriptionAuthority:'yes'},{descriptionAuthority:false}]){assert.equal(descriptionAuthority(settings),false);assert.equal(descriptionAuthorityPrompt(settings,{command:'launch',publish:true}),'');}
+});
 import {draftExitFailure} from '../lib/draft-exit.js';
 
 test('standing approval persists reviewed heads and remains scoped to repairs of the authorized project',()=>{
