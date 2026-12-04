@@ -1,7 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {launchBranch,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,prNumberFromUrl} from '../lib/launch-handoff.js';
+import {launchBranch,launchBase,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,prNumberFromUrl} from '../lib/launch-handoff.js';
+
+test('a launch branches from the project branch, else the repository default, so a master repository finds its base',()=>{
+ assert.equal(launchBase({repo:'kubernetes/kubernetes',defaultBranch:'master'}),'master');
+ assert.equal(launchBase({repo:'NVIDIA/NemoClaw',branch:'v1',defaultBranch:'main'}),'v1');
+ assert.equal(launchBase({repo:'a/b'}),'main');
+});
 
 test('a Cursor launch branch follows the fix/<issue>-<slug> names earlier launches used',()=>{
  assert.equal(launchBranch(14067,'[Ubuntu 24.04][Onboard] Hermes onboarding passes with a 32K-context model, then Hermes cannot start'),'fix/14067-hermes-onboarding-passes-with-a');

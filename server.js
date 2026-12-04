@@ -63,7 +63,7 @@ import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
 import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
-import {launchBranch,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
+import {launchBranch,launchBase,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
 import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
@@ -2006,7 +2006,7 @@ async function preparePRTree(run,checkout,pr,path){
 }
 // A Cursor launch's branches, made outside its sandbox: an issue worktree already there is reused as it is.
 async function prepareLaunch(run,spec,checkout,placed){
- const repo=spec.scope[0].repo,base=spec.scope[0].branch||'main',git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
+ const repo=spec.scope[0].repo,base=launchBase({...spec.scope[0],defaultBranch:spec.scope[0].defaultBranch||store.state.projects.find(p=>p.repo===repo&&!p.branchOf)?.defaultBranch}),git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
  await git(checkout,['fetch','--quiet','--no-recurse-submodules','origin',base],SLOW_GIT_MS).catch(()=>{});
  const out=[];
  for(const url of spec.issueUrls||[]){
