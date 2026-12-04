@@ -1332,7 +1332,7 @@ div.timeline-head:hover{background:none}
 .jl-tl-commit.tone-pass{color:var(--emerald)}.jl-tl-commit.tone-fail{color:var(--ruby)}.jl-tl-commit.tone-run{color:var(--amethyst)}
 .jl-tl-gem{flex:none;width:12px;height:12px;margin:0 2px;transform:rotate(45deg);border-radius:2px;background:var(--surface);border:2px solid currentColor;box-shadow:0 0 8px -1px currentColor;z-index:1}
 .jl-tl-commit.head .jl-tl-gem{background:currentColor}
-.jl-tl-commit span{display:block;min-width:0;line-height:1.3}
+.jl-tl-commit span{display:block;min-width:0;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jl-tl-commit code,.jl-tl-commit strong{font-size:12px;color:var(--ink);font-weight:650;background:none;padding:0}
 .jl-tl-commit b{margin-left:6px;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--amethyst-ink);background:var(--amethyst-soft);padding:1px 6px;border-radius:999px;vertical-align:1px}
 .jl-tl-commit small{display:block;color:var(--muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1417,7 +1417,7 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-tl-future{position:absolute;top:0;bottom:16px;right:0;border-radius:0 10px 10px 0;background:color-mix(in srgb,var(--muted) 10%,var(--surface));pointer-events:none;z-index:2}
 .jl-tl-future-tick{position:absolute;top:0;bottom:16px;width:1px;background:color-mix(in srgb,var(--muted) 28%,transparent);pointer-events:none;z-index:2}
 .jl-tl-now{position:absolute;top:20px;bottom:16px;width:2px;margin-left:-1px;border-radius:2px;background:var(--amethyst);box-shadow:0 0 12px var(--amethyst);z-index:4;animation:gem-pulse 2.4s ease-in-out infinite}
-@media (max-width:900px){.jl-tl-body{grid-template-columns:150px 1fr}}
+@media (max-width:900px){.jl-tl-body{grid-template-columns:180px 1fr}}
 @media (prefers-reduced-motion:reduce){.jl-tl-seg.tone-run,.jl-tl-now{animation:none}}
 .jl-controls{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
 .jl-buttons{display:flex;align-items:center;gap:4px}

@@ -141,6 +141,13 @@ test('a Goal waiting on a failure outside the PR reads as waiting on what the Go
   assert.match(app,/if\(f\.upstream\|\|!\(f\.station>=JS\.ci&&f\.station<=JS\.e2e\)\)return f\.status;/,'its station result does not turn it red');
 });
 
+test('a timeline round label stays on its two lines, so it never spills into the next round', ()=>{
+  const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(css,/\.jl-tl-commit,\.jl-tl-lane\{height:calc\(var\(--lanes,1\) \* var\(--tl-lane\) \+ 22px\)/,'a label is as tall as its lanes');
+  assert.match(css,/\.jl-tl-commit span\{[^}]*white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/,'its name and agent badge are one line');
+  assert.match(css,/\.jl-tl-commit small\{display:block;[^}]*white-space:nowrap/,'its time and status are the second');
+});
+
 test('the Overnight section picks its range: overnight by default, now, 1 week or 1 month, remembered', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const OVERNIGHT_RANGES=\[\['now','Now'\],\['night','Overnight'\],\['week','1 week'\],\['month','1 month'\]\];/);
