@@ -2036,6 +2036,7 @@ dialog.wide:has(.harness-doc){width:min(1100px,calc(100vw - 48px))}
 .batch-status{display:inline-flex;align-items:center;gap:10px}
 .project-table td>.batch-status{margin-left:10px}
 .project-table .col-count{text-align:center;width:1%;white-space:nowrap}
+.th-sort{font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit}.th-sort.on{color:var(--ink)}
 .count-pill{display:inline-block;min-width:26px;padding:2px 8px;border-radius:999px;background:var(--tone-soft);color:var(--tone-ink);font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
 .activity-hidden{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px dashed var(--line);border-radius:12px}
 .claim-text{display:grid;gap:6px;margin-top:8px;font-size:13px;font-weight:600}

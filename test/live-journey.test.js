@@ -581,6 +581,9 @@ test('Starfighter creates the Brev box, waits until its shell is ready, and dele
   assert.deepEqual(brevFallbacks('',  'g6.xlarge',10),['g6.xlarge']);
   const gone=JSON.stringify(JSON.parse(cat).filter(r=>r.type!=='massedcompute_RTXPro6000'));
   assert.deepEqual(brevFallbacks(gone,'massedcompute_RTXPro6000',10,2,[row('massedcompute_RTXPro6000',2.628)]),['massedcompute_RTXPro6000','g7e.2xlarge','g7e.4xlarge'],'a type with no capacity left the catalog; its remembered shape finds the same GPU');
+  const a4000=(type,price,o={})=>row(type,price,{gpu_name:'A4000',vram_per_gpu_gb:16,capability:8.6,...o});
+  const busy=JSON.stringify([a4000('hyperstack_A4000',0.18),a4000('paperspace_A4000',0.3),a4000('t4',0.49,{gpu_name:'T4',capability:7.5}),a4000('a6000',0.64,{gpu_name:'A6000',vram_per_gpu_gb:48}),a4000('small',0.1,{vram_per_gpu_gb:8})]);
+  assert.deepEqual(brevFallbacks(busy,'hyperstack_A4000',10,3),['hyperstack_A4000','paperspace_A4000','a6000'],'when both A4000 providers are full, a GPU with more memory and no lower compute is the next cheapest box');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   const src=['brevUp','brevDelete','brevDown'].map(f=>new RegExp(`async function ${f}[\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
   const calls=[];let polls=0;

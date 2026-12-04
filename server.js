@@ -527,9 +527,15 @@ async function triagePool(repo,checked=[],only=''){
  catch{return null;}
 }
 // A failed read leaves the listing to the agent, as a failed issue listing does.
-const catalogueJSON=async u=>{const r=await fetch(u,{headers:{accept:'application/json'},signal:AbortSignal.timeout(30000)});if(!r.ok)throw new Error(`The work catalogue answered ${r.status}.`);return r.json();};
+const catalogueJSON=async u=>{
+ const r=await fetch(u,{headers:{accept:'application/json'},signal:AbortSignal.timeout(30000)});if(!r.ok)throw new Error(`The work catalogue answered ${r.status}.`);
+ if(!/json/i.test(r.headers.get('content-type')||'')){const page=(await r.text()).match(/<title>([^<]{1,120})/i)?.[1]?.trim();throw new Error(`it answered with a web page${page?` titled "${page}"`:''} instead of JSON, so a network filter or the site is blocking it.`);}
+ return r.json();
+};
+// A catalogue project never falls back to its GitHub issues, so a failed read ends the triage.
 async function catalogueTriagePool(cat,checked){
- try{return cataloguePool(cat,await readCatalogue(cat,catalogueJSON),checked);}catch{return null;}
+ try{return cataloguePool(cat,await readCatalogue(cat,catalogueJSON),checked);}
+ catch(e){throw new Error(`Starfighter could not read the work catalogue ${cat.list}: ${e.cause?.code||e.message}`);}
 }
 // Runs from before branch projects carry no project ids and belong to the repository's main project.
 const sameLine=(run,p)=>run.projectIds?run.projectIds.includes(p.id):!p.branchOf;
@@ -1214,7 +1220,7 @@ async function brevUp(run,spec){
  const name=brevName(spec.prs[0]?.number||'pr');
  run.brev={name,type:spec.gpu,at:new Date().toISOString()};run.phase=`Starting one Brev ${spec.gpu}`;
  addProgress(run,'prepare',`Starting one Brev ${spec.gpu} for this test. Starfighter deletes it when the run ends.`);store.save();broadcast();
- const listed=await brevSearch(),types=brevFallbacks(listed.json,spec.gpu,BREV_AUTO_MAX,2,listed.seen);
+ const listed=await brevSearch(),types=brevFallbacks(listed.json,spec.gpu,BREV_AUTO_MAX,3,listed.seen);
  if(types.length>1)addProgress(run,'prepare',`If Brev has no ${spec.gpu}, it tries ${types.slice(1).join(' then ')}, the same GPU under $${BREV_AUTO_MAX}/hr.`);
  // brev prints why a create failed on stdout, not stderr. An expired sign-in asks to press enter, so stdin is closed to end it.
  const creating=exec('brev',['create',name,'--type',types.join(',')],{timeout:BREV_WAIT_MS,maxBuffer:8*1024*1024});creating.child?.stdin?.end();

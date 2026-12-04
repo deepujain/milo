@@ -3312,8 +3312,10 @@ function allProjectsWorkspace(){
  const since=workspaceWeekStart();
  const batch=(state.batches||[]).find(b=>actions.includes(b.command)&&(b.status==='running'||Date.parse(b.finishedAt||b.startedAt)>=since)),running=batch?.status==='running';
  const chosen=eligible.filter(p=>d.ids.has(p.id)),all=eligible.length&&chosen.length===eligible.length;
+ const sort=ui.projectTableSort||{},rows=sortProjects(eligible,sort);
+ const th=(k,label,title='',cls='')=>`<th class="${cls}" ${title?`title="${esc(title)}"`:''} aria-sort="${sort.key===k?(sort.dir>0?'ascending':'descending'):'none'}"><button type="button" class="mh-sort th-sort ${sort.key===k?'on':''}" data-do="projectTableSort" data-k="${k}">${esc(label)}${sort.key===k?icon(sort.dir>0?'up':'down'):''}</button></th>`;
  const body=`<section class="panel"><header class="panel-head"><h3>${batch?`${ACTIONS[batch.command]?.label} · ${esc(exactTime(batch.startedAt))}`:'Projects'}</h3>${batch?badge(runStatus(batch.status)[0],runStatus(batch.status)[1]):''}<span class="toolbar-spacer"></span>${running?`<button type="button" class="button ghost small" data-do="stopBatch" data-id="${esc(batch.id)}">${icon('stop')}Stop all</button>`:batch?'<button class="link-button" data-do="nav" data-page="activity">All runs in Activity '+icon('arrow')+'</button>':''}${!chosen.length&&eligible.length?`<span class="hint select-hint">${icon('check')}Tick projects to ${ui.tab==='prs'?'repair, reload or learn from':'launch or train'} them</span>`:''}</header>
- <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><input type="checkbox" id="select-all-projects" data-change="batchAll" aria-label="Select all projects" ${all?'checked':''} ${eligible.length?'':'disabled'} data-partial="${Boolean(chosen.length&&!all)}"></th><th>Project</th><th>Open / limit</th>${PROJECT_COUNTS.map(([,label,,title])=>`<th class="col-count" title="${esc(title)}">${esc(label)}</th>`).join('')}</tr></thead><tbody>${eligible.map(p=>batchRow(p,batch,{...d,command:actions[ui.tab==='prs'?1:0]})).join('')}</tbody></table></div></section>
+ <div class="table-scroll"><table class="data-table project-table"><thead><tr><th class="col-check"><input type="checkbox" id="select-all-projects" data-change="batchAll" aria-label="Select all projects" ${all?'checked':''} ${eligible.length?'':'disabled'} data-partial="${Boolean(chosen.length&&!all)}"></th>${th('name','Project')}${th('open','Open / limit')}${PROJECT_COUNTS.map(([k,label,,title])=>th(k,label,title,'col-count')).join('')}</tr></thead><tbody>${rows.map(p=>batchRow(p,batch,{...d,command:actions[ui.tab==='prs'?1:0]})).join('')}</tbody></table></div></section>
  `;
  return {header,tabs,body,dock:batchDock(chosen,actions)};
 }
@@ -3357,6 +3359,13 @@ const PROJECT_COUNTS=[
  ['merged','Merged','emerald','PRs merged'],
 ];
 const COUNT_GROUP={building:'repairing',testing:'repairing'};
+// No sort keeps the project order Starfighter works in; ties keep it too.
+function sortProjects(list,{key,dir}={}){
+ if(!key)return list;
+ const val=p=>key==='name'?String(p.name||'').toLowerCase():key==='open'?openPRCount(p):projectCounts(p)[key]||0;
+ const keyed=list.map((p,i)=>({p,i,v:val(p)}));
+ return keyed.sort((a,b)=>(a.v<b.v?-1:a.v>b.v?1:0)*dir||a.i-b.i).map(x=>x.p);
+}
 function projectCounts(p){
  const mine=state.prs.filter(r=>!r.watch&&inProject(r,p)),open=mine.filter(r=>r.state==='OPEN'),n={merged:mine.filter(landed).length,failing:open.filter(r=>failingChecks(r).length).length};
  for(const r of open){const k=COUNT_GROUP[workflowOf(r).key]||workflowOf(r).key;n[k]=(n[k]||0)+1;}
@@ -7844,6 +7853,7 @@ const actions={
  projectSkills:()=>{ui.skillGroup='project:'+ui.projectId;ui.skillQuery='';go('skills');},
  prFilter:t=>{ui.prFilter=t.dataset.value;writeRoute();render();if(ui.prFilter==='closed')loadClosedWeeks();},
  // A third click on the same column goes back to the default order: who acts next.
+ projectTableSort:t=>{const k=t.dataset.k,s=ui.projectTableSort||{},first=k==='name'?1:-1;ui.projectTableSort=s.key!==k?{key:k,dir:first}:s.dir===first?{key:k,dir:-first}:{key:'',dir:1};render();},
  prSort:t=>{const k=t.dataset.k,s=ui.prSort||{};ui.prSort=s.key!==k?{key:k,dir:1}:s.dir>0?{key:k,dir:-1}:{key:'',dir:1};render();},
  allPrSort:t=>{const k=t.dataset.k,s=ui.allPrSort||{key:'status',dir:-1};ui.allPrSort=s.key!==k?{key:k,dir:k==='status'?-1:1}:{key:k,dir:-s.dir};render();},
  assignedFilter:t=>{ui.assignedFilter=t.dataset.value;render();},
