@@ -62,6 +62,7 @@ test('host disk requests lower internal temp reservations only for a known singl
  assert.equal(request.volume,'drive');assert.equal(request.tempOnWorkVolume,true);
  const env=await externalProjectTempEnv(alias,{TMPDIR:'/internal'});
  assert.equal(env.TMPDIR,await realpath(join(external,'.ws-tmp','tmp')));assert.equal(env.TMP,env.TMPDIR);assert.equal(env.TEMP,env.TMPDIR);
+ assert.deepEqual(await externalProjectTempEnv(undefined,{TMPDIR:'/internal'}),{TMPDIR:'/internal'},'a triage of an external project has no checkout and still starts');
  assert.equal(diskRequest(state,{command:'goal',scope:[project,other]}).tempOnWorkVolume,false);
  assert.equal(diskRequest(state,{command:'goal',scope:[project]},{workspace:'/unverified'}).tempOnWorkVolume,false);
  assert.equal(diskRequest(state,{command:'read',scope:[project],readOnly:true}).tempOnWorkVolume,false);
