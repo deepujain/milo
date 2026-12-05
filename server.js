@@ -6,7 +6,7 @@ import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
-import {createContinuationStarts,createResumeRequests} from './lib/resume-request.js';
+import {createContinuationStarts,createResumeRequests,savedHandover} from './lib/resume-request.js';
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
 import {draftExitFailure} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,descriptionAuthority,descriptionAuthorityPrompt} from './lib/repair-authority.js';
@@ -4586,7 +4586,7 @@ async function carryOnLaunches() {
     if (store.state.runs.some(x => x !== r && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)))) continue;
     const target = r.projectIds?.[0] || store.state.projects.find(p => p.repo === r.scope?.[0] && !p.branchOf)?.id;
     try {
-      const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: true });
+      const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: true, ...savedHandover(r) });
       run.autoResumes = launchResumes(r); r.carriedOn = true; store.save(); broadcast();
       event('launch', `Resumed the launch for ${r.issueUrls.map(u => `#${u.split('/').pop()}`).join(', ')} where it stopped: ${String(r.error || '').split('.')[0]}.`);
     } catch (e) { if (e.busy) continue; r.carryError = e.message; store.save(); }

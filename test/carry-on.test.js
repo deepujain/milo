@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {transientAgentError,AGENT_RETRY_MINUTES} from '../lib/agent-runtime.js';
+import {savedHandover} from '../lib/resume-request.js';
+
+test('a launch resumed after a restart keeps the PR description and commit message the user handed over',()=>{
+  assert.deepEqual(savedHandover({userPRBody:'My words.'}),{prBody:'My words.'});
+  assert.deepEqual(savedHandover({userCommitMessage:'fix: x',commitIssueUrl:'u',commitPath:'p',commitOverride:true}),{commitMessage:'fix: x',commitIssueUrl:'u',commitPath:'p',commitOverride:true});
+  assert.deepEqual(savedHandover({commitIssueUrl:'u'}),{},'commit targeting means nothing without the message');
+  assert.deepEqual(savedHandover({}),{});
+});
 
 test('a model service outage is worth another try; a failure of the work is not', () => {
   assert.equal(transientAgentError('Selected model is at capacity. Please try a different model.'),true);
@@ -85,9 +93,9 @@ test('a launch cut off by the turn limit, a restart or an outage resumes in its 
   const fn=server.slice(server.indexOf('async function carryOnLaunches'),server.indexOf('async function carryOnGoals'));
   assert.match(fn,/\['failed', 'interrupted'\]\.includes\(r\.status\)/,'a launch the user stopped stays stopped');
   assert.match(fn,/!r\.abandonedAt && !r\.carriedOn/);
-  assert.match(fn,/\(r\.autoResumes \|\| 0\) < LAUNCH_RESUMES/);
+  assert.match(fn,/launchResumes\(r\) <= LAUNCH_RESUMES/);
   assert.match(fn,/String\(x\.startedAt\) > String\(r\.startedAt\)/,'a later launch of the same issue took it over');
-  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: true \}\)/);
+  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: true, \.\.\.savedHandover\(r\) \}\)/);
   assert.match(server,/setInterval\(\(\) => \{ void carryOnLaunches\(\); \}, 120000\)/);
 });
 
