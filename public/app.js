@@ -1241,8 +1241,9 @@ function onboardingStations(run){
  const said=stage=>{const p=(run.progress||[]).filter(p=>p.stage===stage&&p.kind!=='command').at(-1);return p?stripStage(String(p.text||'')).replace(/\s+/g,' ').trim().slice(0,120):'';};
  const stations=OB_STATIONS.map(([key,ic,label,what],i)=>{
   const state=done||i<cur?'done':i===cur?(live?'active':failed?'ahead-fail':'done'):'';
-  const sub=state==='active'?said(key)||what:state==='ahead-fail'?(run.error||'Stopped here').slice(0,120):state==='done'&&!seen.has(key)?'Not needed':state==='done'?'Done':what;
-  return `<li class="jl-station ob-st ${state}"><span class="jl-gem">${icon(state==='ahead-fail'?'alert':state==='done'?'check':ic)}</span><span class="jl-label"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></li>`;});
+  // A green station says it is done; only a skipped one needs words.
+  const sub=state==='active'?said(key)||what:state==='ahead-fail'?(run.error||'Stopped here').slice(0,120):state==='done'?(seen.has(key)?'':'Not needed'):what;
+  return `<li class="jl-station ob-st ${state}"><span class="jl-gem">${icon(state==='ahead-fail'?'alert':state==='done'?'check':ic)}</span><span class="jl-label"><strong>${esc(label)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</span></li>`;});
  const pct=done?100:Math.min(95,Math.round((cur+(live?.5:1))/OB_STATIONS.length*100));
  return {pct,failed,html:`<ol class="jl-stations ob-stations">${stations.join('')}</ol>`};
 }
@@ -1263,13 +1264,12 @@ function onboardingDialog(){
    </form>
   </div>`}
   ${run?`<div class="onboarding-progress">
-   <div class="row-between"><strong${busy?' id="onboarding-title"':''}>${busy?'Adding ':''}${esc(repo||'Onboarding')}</strong>${badge(runState(run)[0],runState(run)[1])}</div>
+   <div class="row-between ob-head">${runs.length>1&&!busy?themedPick({id:'onboarding-history',change:'onboardingRun',label:'Recent onboarding',value:run.id,small:true,options:runs.map(r=>({value:r.id,label:runScopeName(r)}))}):`<strong${busy?' id="onboarding-title"':''}>${busy?'Adding ':''}${esc(repo||'Onboarding')}</strong>`}${badge(runState(run)[0],runState(run)[1])}</div>
    <div class="ob-bar${st.failed?' is-failed':''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.pct}" aria-label="Onboarding progress"><span style="width:${st.pct}%"></span></div>
    ${st.html}
    <button type="button" class="button ghost small ob-log-toggle" data-do="onboardingLog" aria-expanded="${Boolean(ui.onboardingLog)}">${icon(ui.onboardingLog?'up':'down')}${ui.onboardingLog?'Hide agent log':'Show agent log'}</button>
    ${ui.onboardingLog?`<pre class="log" data-follow="onboarding-${esc(run.id)}">${esc(run.output||'Reading repository guidance…')}</pre>`:''}
-   <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
-   ${runs.length>1?themedPick({id:'onboarding-history',change:'onboardingRun',label:'Recent onboarding',value:run.id,small:true,options:runs.map(r=>({value:r.id,label:`${runScopeName(r)} · ${runStatus(r.status)[0]}`}))}):''}</div>
+   <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}</div>
   </div>`:`<div class="onboarding-progress empty">${icon('gem')}<p>The setup report streams here. The project card appears once its skills are discovered.</p></div>`}
  </section>`;
 }

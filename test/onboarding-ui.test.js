@@ -21,6 +21,8 @@ test('a finished add fills the bar and marks a skipped skills step as not needed
   assert.equal(done.pct,100);
   assert.deepEqual(states(done.html),['done','done','done','done','done']);
   assert.match(done.html,/Write skills<\/strong><small>Not needed/);
+  assert.match(done.html,/Checkout<\/strong><\/span>/,'a green station needs no "Done"');
+  assert.doesNotMatch(done.html,/>Done</);
   const failed=onboardingStations({status:'failed',error:'GitHub access was denied.',progress:[{stage:'prepare'},{stage:'review'}]});
   assert.equal(failed.failed,true);
   assert.deepEqual(states(failed.html),['done','ahead-fail','','','']);
