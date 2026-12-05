@@ -937,7 +937,7 @@ function projectsPage(){
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
-  <button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>
+  ${(r=>r?`<button class="button primary is-busy" data-do="onboardingOpen" title="See how adding ${esc(runScopeName(r))} is going">${icon('clock')}Adding ${esc(runScopeName(r))}…</button>`:`<button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>`)(activeRuns().find(r=>r.action==='bootstrap'))}
  </div>
  ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
  ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
@@ -1230,11 +1230,29 @@ function profileCard(){
   <p class="profile-note">Agents commit and sign off as you. Blank values use git and your GitHub sign-in.</p>
   </section>`;
 }
+/* Adding a project, as stations top to bottom in the PR journey's own diamonds. Each is one stage of the onboarding
+   run; writing skills may be skipped when the project's guidance needs no change. */
+const OB_STATIONS=[['prepare','folder','Checkout','Finds or clones the repository'],['review','book','Read policies','Contribution guide, CI and PR template'],
+ ['repair','wrench','Write skills','Project adapter and checks'],['checks','scan','Validate','Checks the project guidance'],['result','gem','Project ready','Report and project card']];
+function onboardingStations(run){
+ const seen=new Set((run.progress||[]).map(p=>p.stage)),idx=OB_STATIONS.map(s=>s[0]);
+ const cur=Math.max(0,...(run.progress||[]).map(p=>idx.indexOf(p.stage)));
+ const live=run.status==='running',failed=['failed','stopped','interrupted'].includes(run.status),done=run.status==='completed';
+ const said=stage=>{const p=(run.progress||[]).filter(p=>p.stage===stage&&p.kind!=='command').at(-1);return p?stripStage(String(p.text||'')).replace(/\s+/g,' ').trim().slice(0,120):'';};
+ const stations=OB_STATIONS.map(([key,ic,label,what],i)=>{
+  const state=done||i<cur?'done':i===cur?(live?'active':failed?'ahead-fail':'done'):'';
+  const sub=state==='active'?said(key)||what:state==='ahead-fail'?(run.error||'Stopped here').slice(0,120):state==='done'&&!seen.has(key)?'Not needed':state==='done'?'Done':what;
+  return `<li class="jl-station ob-st ${state}"><span class="jl-gem">${icon(state==='ahead-fail'?'alert':state==='done'?'check':ic)}</span><span class="jl-label"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></li>`;});
+ const pct=done?100:Math.min(95,Math.round((cur+(live?.5:1))/OB_STATIONS.length*100));
+ return {pct,failed,html:`<ol class="jl-stations ob-stations">${stations.join('')}</ol>`};
+}
 function onboardingDialog(){
  const blocked=onboardingBlocker(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===ui.onboardingRunId)||runs[0];
  const repo=run?runScopeName(run):'',home=String(run?.repository||'').replace('https://github.com/','').replace(/\/$/,''),added=run&&state.projects.find(p=>sameRepo({repo:home},p)&&(run.branch?p.branch===run.branch:!p.branchOf));
- return `<section class="onboarding">
-  <div class="onboarding-form">
+ // While a project is being added the form has nothing to offer, so the run takes the whole dialog.
+ const busy=run?.status==='running',st=run?onboardingStations(run):null;
+ return `<section class="onboarding${busy?' is-running':''}">
+  ${busy?'':`<div class="onboarding-form">
    <header><span class="step-icon">${icon('plus')}</span><div><h2 id="onboarding-title">Add a project</h2><p>Starfighter reads the repository’s contribution policies and sets up its skills. No contributions start. A branch URL adds that branch as its own project.</p></div></header>
    <form id="onboarding-form">
     <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
@@ -1243,12 +1261,13 @@ function onboardingDialog(){
     <p class="hint">${icon('shield')}Uses your local ${AGENT_NAMES[selectedAgent()]} sign-in. Existing project skills are refreshed, not replaced blindly.</p>
     ${ui.onboardingError?`<p class="error-text" role="alert">${esc(ui.onboardingError)}</p>`:''}
    </form>
-  </div>
+  </div>`}
   ${run?`<div class="onboarding-progress">
-   <div class="row-between"><strong>${esc(repo||'Onboarding')}</strong>${badge(runState(run)[0],runState(run)[1])}</div>
-   ${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}
-   <span class="field-label">Agent log</span>
-   <pre class="log">${esc(run.output||'Reading repository guidance…')}</pre>
+   <div class="row-between"><strong${busy?' id="onboarding-title"':''}>${busy?'Adding ':''}${esc(repo||'Onboarding')}</strong>${badge(runState(run)[0],runState(run)[1])}</div>
+   <div class="ob-bar${st.failed?' is-failed':''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.pct}" aria-label="Onboarding progress"><span style="width:${st.pct}%"></span></div>
+   ${st.html}
+   <button type="button" class="button ghost small ob-log-toggle" data-do="onboardingLog" aria-expanded="${Boolean(ui.onboardingLog)}">${icon(ui.onboardingLog?'up':'down')}${ui.onboardingLog?'Hide agent log':'Show agent log'}</button>
+   ${ui.onboardingLog?`<pre class="log" data-follow="onboarding-${esc(run.id)}">${esc(run.output||'Reading repository guidance…')}</pre>`:''}
    <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}
    ${runs.length>1?themedPick({id:'onboarding-history',change:'onboardingRun',label:'Recent onboarding',value:run.id,small:true,options:runs.map(r=>({value:r.id,label:`${runScopeName(r)} · ${runStatus(r.status)[0]}`}))}):''}</div>
   </div>`:`<div class="onboarding-progress empty">${icon('gem')}<p>The setup report streams here. The project card appears once its skills are discovered.</p></div>`}
@@ -7668,10 +7687,13 @@ function refreshModal(){
  if(!modal.open||!modalRender)return;
  const body=modal.querySelector('.modal-body'),top=body?.scrollTop||0;
  const focus=body?.contains(document.activeElement)&&document.activeElement.id,{selectionStart:from,selectionEnd:to}=focus?document.activeElement:{};
- if(body){body.innerHTML=withRunDetails('modal',modalRender);body.scrollTop=top;}
+ // A live log that was at its end stays there as it grows; one scrolled back keeps its place.
+ const logs=new Map([...(body?.querySelectorAll('pre[data-follow]')||[])].map(p=>[p.dataset.follow,p.scrollHeight-p.scrollTop-p.clientHeight<24?null:p.scrollTop]));
+ if(body){body.innerHTML=withRunDetails('modal',modalRender);body.scrollTop=top;followLogs(body,logs);}
  const back=focus&&document.getElementById(focus);
  if(back){back.focus();if(from!=null)try{back.setSelectionRange(from,to);}catch{}}
 }
+function followLogs(root,was=new Map()){for(const p of root.querySelectorAll('pre[data-follow]')){const at=was.get(p.dataset.follow);p.scrollTop=at==null?p.scrollHeight:at;}}
 function openOnboarding(){
  openModal(onboardingDialog(),{kind:'wide onboarding-dialog',label:'onboarding-title',render:onboardingDialog});
  document.getElementById('onboarding-repository')?.focus();
@@ -7841,6 +7863,7 @@ const actions={
  nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('starfighter-nudge-period',ui.nudgePeriod);render();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('starfighter-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>openOnboarding(),
+ onboardingLog:()=>{ui.onboardingLog=!ui.onboardingLog;refreshModal();},
  onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
  setupOpen:()=>openSetup(),
  setupCheck:()=>{setupCapture();setupState.data=null;refreshModal();loadSetup();},
