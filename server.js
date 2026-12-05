@@ -2347,7 +2347,9 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      }
     }
     // A relaunched Goal on the same PR head has already had its local reviews, so it pushes instead of starting over.
-    const passKey=validationKey?createHash('sha256').update(validationKey).digest('hex'):pr.headRefOid;
+    // Counted per pushed head, not per candidate: every fix the agent commits has a new sha, so a per-candidate count never
+    // reaches LOCAL_PASSES and the review and fix turns would alternate without a push.
+    const passKey=`${pr.repo}#${pr.number}@${pr.headRefOid}`;
     const passes=store.state.runs.reduce((n,r)=>n+(r.goal?.localPasses?.[passKey]||0),0);
     if(tests&&files.length&&worker&&passes<LOCAL_PASSES&&needsValidation){
      run.phase='Rerunning the failed tests before pushing';
@@ -2379,16 +2381,20 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      if(found?.blocking.length){addProgress(run,'review',`The local review would block ${head.slice(0,7)} on ${found.blocking.length} finding${found.blocking.length>1?'s':''}, so it is not pushed: ${found.blocking.map(f=>`${f.file}${f.line?`:${f.line}`:''}`).join(', ').slice(0,300)}.`);store.save();broadcast();
       return {findings:found.blocking,commit:head,pass:passes+1};}
      addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Starfighter pushes it and the review gates on GitHub decide.`);
+    }else if(rules&&needsValidation&&passes>=LOCAL_PASSES&&!receipts.review){
+     pack.review=receipts.review={ran:false,limit:true,findings:0,specialists:0};
+     addProgress(run,'review',`${head.slice(0,7)} follows ${LOCAL_PASSES} local reviews of ${pr.headRefOid.slice(0,7)}, so Starfighter pushes it and the review gates on GitHub decide.`);store.save();broadcast();
     }
+    const reviewed=Boolean(receipts.review?.ran||receipts.review?.limit);
     if(verifiedBase&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
     if(await git(work,['rev-parse','HEAD']).catch(()=>'')!==head)return {publication:{commit:head,code:'worktree-head',blocked:'The validated worktree changed. The saved commit was not pushed.'}};
     if(inputs){
      const complete=(!checks||receipts.preflight&&!receipts.preflight.skipped.length)&&
-      (!tests||!files.length||receipts.tests?.result==='passed')&&(!rules||receipts.review?.ran);
+      (!tests||!files.length||receipts.tests?.result==='passed')&&(!rules||reviewed);
      pack.publicationValidation={...inputs,key:validationKey,receipts,complete};
      store.save();
      if(!store.flush())return {publication:{commit:head,base:verifiedBase,code:'receipt-storage',blocked:'Starfighter could not save the exact candidate and validation receipts before publication.'}};
-     if(rules&&!receipts.review?.ran)return {publication:{commit:head,base:verifiedBase,code:'validation-incomplete',blocked:'Independent review of this candidate did not complete.'}};
+     if(rules&&!reviewed)return {publication:{commit:head,base:verifiedBase,code:'validation-incomplete',blocked:'Independent review of this candidate did not complete.'}};
      let finalBase;
      try{finalBase=await publicationBase(pr,headRepo,gh);}catch(error){return {publication:{commit:head,base:verifiedBase,code:'published-head',blocked:error.message}};}
      if(stopped()||!run.permissions?.publish)return;
@@ -2623,7 +2629,7 @@ function earlierRounds(run,pr){
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
-let agentsBusy=0;
+let agentsBusy=0;const slotQueue=[];
 const CODEX_HOME=process.env.CODEX_HOME||join(homedir(),'.codex');
 /* A run's agent turns go to the factory's remote machine when it is enabled, for a write run on one PR worktree with
    Codex. The conversation then lives on that machine, so a run that started there stays there. */
@@ -2640,11 +2646,15 @@ const agentSlots=async()=>(await loadFactory(root,'')).config.compute?.maxAgents
 async function agentSlot(run,stopped){
  quotaAssertRun(run);
  let said=false;
- const slots=await agentSlots();
- while(agentsBusy>=slots&&!stopped()){
-  if(!said){said=true;run.phase='Waiting for a free agent slot';addProgress(run,'checks',`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
-  await new Promise(r=>setTimeout(r,5000));
- }
+ const slots=await agentSlots(),ticket={};
+ // First come, first served: a Goal that just released a slot and asks again goes behind the rounds already waiting.
+ slotQueue.push(ticket);
+ try{
+  while((agentsBusy>=slots||slotQueue[0]!==ticket)&&!stopped()){
+   if(!said){said=true;run.phase='Waiting for a free agent slot';addProgress(run,'checks',`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
+   await new Promise(r=>setTimeout(r,agentsBusy<slots?250:5000));
+  }
+ }finally{slotQueue.splice(slotQueue.indexOf(ticket),1);}
  if(stopped())return null;
  quotaAssertRun(run);
  agentsBusy++;let done=false;return ()=>{if(!done){done=true;agentsBusy--;}};

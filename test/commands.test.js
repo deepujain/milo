@@ -157,6 +157,9 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
   assert.match(p,/A documentation change is a user-visible difference[^\n]*build the docs the way the repository does on both sides and screenshot the page section/,'a docs PR gets the rendered page, before and after');
   assert.doesNotMatch(p,/a pure refactor, docs or CI change/);
+  assert.match(p,/When the PR fixes a reported bug, the scenario is that bug: reproduce the failure the linked issue reports/,'a bug fix is tested by its reported failure');
+  assert.match(p,/Docs, guides, generated references or unit tests the PR also edits are never the scenario for a code fix/);
+  assert.match(p,/Only when the PR exists to change docs \(its linked issue reports a documentation problem and it changes no runtime behavior\)/);
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const prReady=pr=>pr\?\.state==='OPEN'&&!pr\.isDraft&&pr\.readiness\?\.head===pr\.headRefOid&&pr\.readiness\?\.state==='handoff'/);
   assert.match(app,/if\(pr\.watch\)return[^\n]*\n[^\n]*\n if\(agentOnPR\(pr\)\)return null;/,'no Request review or Start testing while a launch or Repair is still on the PR');

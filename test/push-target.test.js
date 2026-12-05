@@ -34,6 +34,8 @@ test('the agent is told which refs Starfighter fetched for it, and to not fetch 
   assert.equal(fetchedPrompt([]),'');
   assert.match(fetchedPrompt([{number:1,base:'main',sha:'a'.repeat(40)}]),/stage the change and write its complete commit message to a file named after your worktree with \.commit\.txt appended/);
   assert.match(fetchedPrompt([{number:143725,base:'master',sha:'0123456789abcdef'}]),/origin\/master at 0123456789ab for #143725[\s\S]*do not fetch, pull or push/);
+  // A base fix is consumed without waiting for direction, by merge where published history must not be rewritten.
+  assert.match(fetchedPrompt([{number:1,base:'main',sha:'a'.repeat(40)}]),/already fixed on the fetched base, bring that base in during this turn without waiting for direction[\s\S]*git merge -S --signoff/);
 });
 
 test('Starfighter fetches each PR\'s base before the agent starts and pushes to the PR\'s own branch repository', async ()=>{
