@@ -9,7 +9,8 @@ import {readQualificationRuns,qualificationState} from './lib/qualification-runs
 import {createContinuationStarts,createResumeRequests,savedHandover} from './lib/resume-request.js';
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
 import {draftExitFailure} from './lib/draft-exit.js';
-import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,descriptionAuthority,descriptionAuthorityPrompt} from './lib/repair-authority.js';
+import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
+import {authorshipHolds} from './public/authorship.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
@@ -165,11 +166,12 @@ async function noteSavedWork(run){
 /* A launch for a project that forbids AI-written commit messages ends with each validated change uncommitted, waiting
    for the user to write its message. Reports from before the handover field name it only in the blocked reason. Runs
    from before per-issue handovers kept one run.handover; it stays in the list even once its worktree is committed. */
+const heldPolicy=text=>authorshipHolds(policyLabels(text),store.state.settings);
 const handoversOf=run=>run.handovers||(run.handover?.kind==='commit-message'?[run.handover]:[]);
 async function noteHandover(run){
  if(run.issueTask!=='implement'||run.handovers)return false;
  const repo=String(run.scope?.[0]||''),project=store.state.projects.find(p=>p.repo.toLowerCase()===repo.toLowerCase()&&!p.branchOf);
- if(!(project?.policy||[]).some(x=>x.id==='ai-own-commit'))return false;
+ if(!authorshipHolds(project?.policy,store.state.settings).some(x=>x.id==='ai-own-commit'))return false;
  const asks=i=>i.status==='blocked'&&/commit (?:subject|message)/i.test(i.reason),found=[];
  for(const issue of (run.issueShortlist?.issues||[]).filter(i=>run.issueUrls?.includes(i.url)&&(i.handover||asks(i)))){
   const planned=join(worktreeHome(worktreeBase(),repo),`issue-${issue.number}`),path=issue.handover?.path||planned;
@@ -1692,7 +1694,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+descriptionAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
+    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -2694,8 +2696,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
   const project=spec.scope?.find(p=>String(p.repo||'').toLowerCase()===String(pr.repo||'').toLowerCase()),rules=project?.localReview||'',tests=project?.localTests||'',checks=project?.checks||prProject(pr)?.checks||null;
   let next=run.prNext?.[pr.number];
-  if(repairAuthority(store.state.settings,spec)&&authorApprovalPause(next)){
-   next=run.prNext[pr.number]={...next,outcome:'tooling',next:'retry-repair',owner:'starfighter',reason:'The user completed review and granted standing Repair approval. Continue the saved repair and verify its remaining technical gates; do not repeat the superseded approval pause.'};
+  if((repairAuthority(store.state.settings,spec)||spec.publish===true&&!spec.readOnly&&authorshipAuthority(store.state.settings))&&authorApprovalPause(next)){
+   next=run.prNext[pr.number]={...next,outcome:'tooling',next:'retry-repair',owner:'starfighter',reason:'The user reviews every description, comment, commit message and line of code and granted standing approval. Continue the saved repair and verify its remaining technical gates; do not repeat the superseded approval pause.'};
   }
   const prerequisite=preparedPrerequisite(run,pr);
   if(!prerequisite&&next&&['upstream','nothing-to-fix','local','blocked'].includes(next.outcome)&&!publicationHookBlocker(next)&&hostPublicationBlocked(next.reason))
@@ -2750,7 +2752,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   const openThreads=(pr.readinessFacts?.threadsRequired||pr.readinessFacts?.threads?.unresolved)?await reviewThreads(gh,pr.repo,pr.number).then(({withOutdated:t})=>t.unresolved?{count:t.unresolved,url:t.url,items:t.rabbitItems}:null).catch(()=>null):null;
   const replyAdapter=prProject(pr)?.adapter,replyPolicy=replyAdapter?await readFile(replyAdapter,'utf8').catch(()=>''):'';
-  const reviewRepliesAllowed=!manualGitHubMessages(pr.repo)&&!/^kubernetes(?:-sigs)?\//i.test(pr.repo)&&!policyLabels(replyPolicy).some(l=>l.id==='ai-no-replies');
+  const reviewRepliesAllowed=!manualGitHubMessages(pr.repo)&&!/^kubernetes(?:-sigs)?\//i.test(pr.repo)&&!heldPolicy(replyPolicy).some(l=>l.id==='ai-no-replies');
   const publication=local?.publication;
   if(publication&&!publication.blocked&&!heldCommit)run.goal.savedPublication={head:publicationHead,commit:publication.commit,base:publication.base,toolchain:publication.toolchain};
   if(!publication&&!prerequisite)await settleLocalClaim(run,pr);
@@ -3148,7 +3150,7 @@ server.on('request',async(req,res)=>{
       const campaign=data.repairCampaign!==undefined?updateRepairCampaign(store.state,data.repairCampaign):undefined;
       if(campaign!==undefined)store.state.settings.repairCampaign=campaign;
       if(authority!==undefined)store.state.settings.repairAuthority=authority;
-      if(data.descriptionAuthority!==undefined){if(typeof data.descriptionAuthority!=='boolean')throw Error('Choose whether Starfighter writes PR descriptions for you.');store.state.settings.descriptionAuthority=data.descriptionAuthority;}
+      if(data.authorshipAuthority!==undefined){if(typeof data.authorshipAuthority!=='boolean')throw Error('Choose whether project rules asking for your own words can hold a PR.');store.state.settings.authorshipAuthority=data.authorshipAuthority;delete store.state.settings.descriptionAuthority;}
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Core project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined)store.state.settings.priorityRepairOnly=data.priorityRepairOnly;
@@ -3403,7 +3405,7 @@ server.on('request',async(req,res)=>{
       if(!name){
         const t=await readTesting(dir),project=repoProject(pr.repo);
         // A project that takes no AI-written comments gets no draft to post, and Kubernetes gets no bot comments at all.
-        const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+        const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
         const comparison=!t.images.length&&await savedTestingComparison(dataDir,pr,store.state.runs);
         if(comparison)return json(res,200,{...t,quiet,draft:null,comparisonHead:comparison.head,
           at:comparison.at||t.at,images:comparison.images.map(({body,type,...image})=>({...image,head:comparison.head}))});
@@ -3843,7 +3845,7 @@ server.on('request',async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
@@ -4559,7 +4561,7 @@ async function noteDependency(run, pr, d) {
   const open = (await depStates(pr.repo, d.dependsOn)).filter(x => x?.state === 'open');
   const key = `${pr.headRefOid}:${open.map(x => x.number).join(',')}`;
   const project = store.state.projects.find(p => p.repo.toLowerCase() === pr.repo.toLowerCase() && !p.branchOf);
-  const policy = policyLabels(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
+  const policy = heldPolicy(project?.adapter ? await readFile(project.adapter, 'utf8').catch(() => '') : '');
   const waits = open.map(x => `#${x.number}`).join(', ');
   // One comment per head and fix, including one already on GitHub from an earlier server or by hand.
   const said = dependencyFrom(pr.comments || [], pr.headRefOid), already = said && open.every(x => said.numbers.includes(x.number));
@@ -4869,7 +4871,7 @@ async function updateTestingDescription(run,worker){
        !latest?.permissions?.publish||latest.status==='stopped'||parent.goal?.end?.head!==head||
        manualGitHubMessages(pr.repo)||tested?.proofContinuation?.key!==key)throw Error('The testing proof no longer has publication authority on this PR head.');
     const adapter=project.adapter?await readFile(project.adapter,'utf8'):'';
-    const held=policyLabels(adapter).filter(l=>l.id==='ai-no-replies'||l.id==='ai-own-description'&&!descriptionAuthority(store.state.settings));
+    const held=heldPolicy(adapter).filter(l=>l.id==='ai-no-replies'||l.id==='ai-own-description');
     if(held.length)throw Error('The project requires a human-authored GitHub update.');
     const [owner,name]=pr.repo.split('/');
     const query=`query{repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${Number(pr.number)}){state headRefOid updatedAt body title viewerCanUpdate viewerDidAuthor}}}`;
@@ -4950,7 +4952,7 @@ async function postTesting() {
     const body = testingComment(proof.comment);
     if (!body || proof.images.length < 2) continue;
     const adapter = prProject(pr).adapter ? await readFile(prProject(pr).adapter, 'utf8').catch(() => '') : '';
-    if (policyLabels(adapter).some(l => l.id === 'ai-no-replies') || githubCommentProblem(pr.repo,body) || localReference(body)) continue;
+    if (heldPolicy(adapter).some(l => l.id === 'ai-no-replies') || githubCommentProblem(pr.repo,body) || localReference(body)) continue;
     const lead = body.slice(0, 80), at = new Date().toISOString();
     const earlier = (pr.comments || []).find(c => String(c.author?.login || '').toLowerCase() === me && String(c.body || '').includes(lead));
     if (earlier) { pr.testingPosted = { head: pr.headRefOid, at, url: earlier.url || '' }; store.save(); continue; }
@@ -4992,7 +4994,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
     for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done)).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank||(Date.parse(m.prs[a.id]?.checkedAt)||0)-(Date.parse(m.prs[b.id]?.checkedAt)||0))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>processes.has(r.id));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
-      const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+      const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
       // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
       if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
       let cls=monitorClassify({pr,runs,busy,role,quiet}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
@@ -5133,7 +5135,7 @@ async function spendRoom(pr,last,runs){
    no AI-written replies. The PR then waits on those reviewers, and the two-day ask follows if they stay quiet. */
 async function monitorReviewAction(m,pr,e,cls,d){
   if(pr.watch)throw new Error('Starfighter only watches this PR.');
-  const project=repoProject(pr.repo),quiet=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+  const project=repoProject(pr.repo),quiet=heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
   // CI that waits for the repository to approve its workflow runs is asked about before the PR is ready, in the fixed
   // approval note and once per head, since the PR cannot become ready until it runs.
   const approval=Boolean(!pr.isDraft&&pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length&&!/kubernetes|kubernetes-sigs/i.test(pr.repo));
@@ -5159,7 +5161,7 @@ async function monitorReviewAction(m,pr,e,cls,d){
    yourself, so the comment on GitHub is yours. */
 async function monitorAskReview(m,pr,e,cls,now){
   if(pr.watch||manualGitHubMessages(pr.repo))return;
-  const project=repoProject(pr.repo),policy=policyLabels(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
+  const project=repoProject(pr.repo),policy=heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
   const own=policy.some(l=>l.id==='ai-no-replies');
   if(own&&e.pingDraft?.head===pr.headRefOid)return;
   const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews,reviewRequests']))};

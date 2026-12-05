@@ -59,7 +59,7 @@ test('Airflow Shepherd requests a reviewer without posting its generated note',a
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const fn=source.slice(source.indexOf('async function monitorReviewAction'),source.indexOf('async function monitorAskReview'));
  const writes=[],entry={pingDraft:{text:'A saved note'}};
- const review=new Function('repoProject','policyLabels','manualGitHubMessages','githubCommentProblem','localReference','reviewGate','reviewNoteHeld','recommendFor','gh','monitorLog','event',`${fn}\nreturn monitorReviewAction;`)(()=>null,policyLabels,manualGitHubMessages,githubCommentProblem,()=>null,()=>'',()=>'',async()=>['reviewer'],async args=>{writes.push(args);},()=>{},()=>{});
+ const review=new Function('repoProject','heldPolicy','manualGitHubMessages','githubCommentProblem','localReference','reviewGate','reviewNoteHeld','recommendFor','gh','monitorLog','event',`${fn}\nreturn monitorReviewAction;`)(()=>null,policyLabels,manualGitHubMessages,githubCommentProblem,()=>null,()=>'',()=>'',async()=>['reviewer'],async args=>{writes.push(args);},()=>{},()=>{});
  await review({}, {repo:'apache/airflow',number:42,headRefOid:'a',author:{login:'author'}},entry,{key:'review'},{comment:'Generated note',why:'Awaiting review.'});
  assert.deepEqual(writes,[['pr','edit','42','-R','apache/airflow','--add-reviewer','reviewer']]);
  assert.equal(entry.pingDraft,undefined);

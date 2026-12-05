@@ -9,7 +9,8 @@ import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage
 import {resumePrompt} from '../lib/goal.js';
 import {evidenceFor} from '../lib/evidence.js';
 import {savedRepairCommit} from '../public/live-journey.js';
-import {SLOW_GIT_MS,gitTimeout} from '../lib/agent-preparation.js';
+import {SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from '../lib/agent-preparation.js';
+Object.assign(globalThis,{gitRunner,retryLookup,restoreHookTools:async()=>{}});
 import {cleanDiagnostic} from '../lib/agent-runtime.js';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -112,7 +113,7 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
   branchHead:async()=>currentHead,hookToolchainPins:async()=>[],
   gh:null,publicationBase:async snapshot=>{if(snapshot.headRefOid!==currentHead)throw Error('PR head changed');return currentBase;},
   prepareAgentBases:async({prs})=>({bases:[{sha:prs[0].publicationBase}]}),
-  verifyHookToolchain:async()=>({pins:[],versions:{}}),SLOW_GIT_MS,gitTimeout,cleanDiagnostic,hostCommits:new Set()};
+  verifyHookToolchain:async()=>({pins:[],versions:{}}),SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,restoreHookTools:async()=>{},cleanDiagnostic,hostCommits:new Set()};
  vm.runInNewContext(server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'))+'\nglobalThis.publish=publishSaved;',context);
  const opts={rules:'read repository rules',worker:{}};
  const raced=await context.publish(run,pr,[path],opts);

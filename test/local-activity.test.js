@@ -12,6 +12,8 @@ import {prCheckouts} from '../lib/checkouts.js';
 import {publicationHookBlocker,savedRepairCommit} from '../public/live-journey.js';
 import {hookToolchainPins} from '../lib/git-hooks.js';
 import {savedPublicationDecision} from '../lib/goal.js';
+import {gitRunner,retryLookup} from '../lib/agent-preparation.js';
+Object.assign(globalThis,{gitRunner,retryLookup});
 
 test('shortstat parsing handles singular and missing parts', () => {
   assert.deepEqual(parseShortstat(' 1 file changed, 1 insertion(+)'),{files:1,additions:1,deletions:0});
