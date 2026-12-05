@@ -182,6 +182,9 @@ test('testing checks the machine first, proposes a priced Brev box instead of a 
   assert.equal(spec.gpu,null);
   const p=commandPrompt(spec,'/lib',{testingDir:'/t'});
   assert.match(p,/docker context show/,'the active Docker context, such as Colima, not the default socket');
+  assert.match(p,/try every other context in docker context ls/,'a stopped active context does not hide a running Colima');
+  assert.match(p,/request that exact command again with escalated permissions[^.]*\)?, and continue the test when it is approved/,'a sandbox refusal asks for approval instead of ending the test');
+  assert.doesNotMatch(p,/open Docker Desktop/);
   assert.match(p,/do not run a substitute here/);assert.match(p,/create nothing/);assert.match(p,/next approve-gpu/);
   assert.match(p,/not a nearby signal such as a health probe/,'it tests the promise the issue is about');
   assert.match(p,/fails because of this machine \([^)]*\) is not: [^.]*save no pictures and no comment/,'an environment failure on both sides is not evidence');
