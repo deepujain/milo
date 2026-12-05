@@ -23,7 +23,9 @@ test('a slow git step gets the time limit its caller asks for, and a kill reads 
  const git=gitRunner(exec);
  assert.equal(await git('/w',['rev-parse','HEAD']),'abc');
  await assert.rejects(git('/w',['status','--porcelain'],SLOW_GIT_MS),e=>e.code==='ETIMEDOUT'&&/git status timed out after 15 minutes/.test(e.message));
- assert.deepEqual(limits,[20000,SLOW_GIT_MS]);
+ assert.deepEqual(limits,[120000,SLOW_GIT_MS]);
+ await assert.rejects(git('/w',['status'],20000),e=>/git status timed out after 20 seconds\.$/.test(e.message),'a limit under a minute is reported as it was');
+ await assert.rejects(git('/w',['status']),e=>/git status timed out after 2 minutes\.$/.test(e.message));
 });
 import {existsSync,utimesSync} from 'node:fs';
 const exec=promisify(execFile);
