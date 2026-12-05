@@ -214,8 +214,9 @@ Starfighter checkout and are not part of the library.
   behavior-changing PR; otherwise limit to docs, CI, tests or mechanical changes.
 - Do not touch cost-map rows, `uv.lock`, any `pyproject.toml` dependency list,
   `.github/**`, migrations or `litellm/enterprise/` without the user's decision.
-- Leave the handwritten PR section to the user; never claim role, sign or
-  mention the user in PR prose; no em dash anywhere in outbound text.
+- Fill the handwritten PR section under the user's standing authorship
+  authorization (see the adapter); never claim role, sign or mention the user
+  in PR prose; no em dash anywhere in outbound text.
 - Expect maintainer-triggered bot reviews and a first-contribution CI approval
   wait; do not request them without the user's decision.
 

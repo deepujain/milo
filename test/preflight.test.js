@@ -114,6 +114,8 @@ test('a PR description rule holds new PRs to the repository\'s DCO line',()=>{
  const checks=parseChecks(JSON.stringify({body:{pattern:'^Signed-off-by:\\s+.+\\s+<[^<>]+>$',hint:'DCO'}}));
  assert.equal(bodyProblem(checks,'Summary\r\n\r\nSigned-off-by: A B <a@b.c>\r\n'),'');
  assert.match(bodyProblem(checks,'Summary'),/description does not match.*DCO/);
+ assert.match(bodyProblem(null,'## Handwritten 1-3 sentence description\n\n[insert handwritten description here]\n'),/template placeholder \[insert handwritten description here\]/,'a leftover template placeholder is never published');
+ assert.equal(bodyProblem(null,'## Handwritten 1-3 sentence description\n\nKeys with bad durations now get a 400.\n'),'');
 });
 
 test('every Goal round names the local command for each failed check, and the agent gets ws-check',()=>{
