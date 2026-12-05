@@ -8,6 +8,8 @@ import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,sav
 import {hostPublicationBlocked} from '../lib/git-hooks.js';
 import {classify,askable,shepherdDependency} from '../lib/monitor.js';
 import {publicationHookBlocker,savedRepairCommit,preparedPrerequisite} from '../public/live-journey.js';
+import {parseProofReply,proofNeedsAttempt,proofPublishable} from '../lib/testing.js';
+import {descriptionAuthority} from '../lib/repair-authority.js';
 const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
 test('the fixed symlink executor failure gets one recovery after admission, with its original scope and permissions',async()=>{
@@ -296,7 +298,7 @@ test('same-head testing proof survives refused admission and reload until an acc
  const state={prs:[pr],projects:[project],runs:[tested,last]},calls=[];
  let proof={images:[],comment:'',at:null},mode='busy',saved=0;
  const install=target=>{
-  const context={shuttingDown:false,devDraining:()=>false,createHash,prProject:()=>project,projectAutomationHeld:()=>false,backgroundReads:()=>1,
+  const context={shuttingDown:false,devDraining:()=>false,createHash,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,proofNeedsAttempt,backgroundReads:()=>1,
    cleanDiagnostic:String,store:{state:target,save(){},flush(){saved++;return true;}},dataDir:'/d',testingDir:()=>'/d/testing',
    readTesting:async()=>proof,broadcast(){},startCommand:async (data,_batch,opts)=>{
     assert.ok(saved,'queue saved before admission');calls.push({data,opts});
@@ -334,7 +336,7 @@ test('the proof child rechecks author permission, body and head before a descrip
  const run={status:'running',permissions:{publish:true},proofContinuation:receipt},parent={id:'parent',action:'goal',prIds:['p'],goal:{end:{head}},permissions:{publish:true}};
  let body='Existing text',authority=true,move=false,unavailable=false,reads=0,writes=0;
  const context={store:{state:{prs:[pr],runs:[run,parent,{id:'test',proofContinuation:receipt}]},save(){},flush:()=>true},
-  shuttingDown:false,cleanDiagnostic:String,prProject:()=>project,projectAutomationHeld:()=>false,manualGitHubMessages:()=>false,policyLabels:()=>[],
+  shuttingDown:false,cleanDiagnostic:String,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,parseProofReply,descriptionAuthority,readFile:async()=>'',manualGitHubMessages:()=>false,policyLabels:()=>[],
   bodyProblem:()=>'',proofRead:async()=>proof,proofKey:()=>key,localReference:()=>false,prTextProblems:()=>[],you:{},homedir:()=>'/h',
   root:'/workspace',githubMessageGuidance:()=>'',readOnlyTurn:async opts=>{assert.equal(opts.localOnly,true);return '{"evidence":"The scenario completed after the fix."}';},
   gh:async args=>{

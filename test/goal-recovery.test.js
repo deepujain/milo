@@ -101,6 +101,11 @@ test('dependency continuation requires merged repair ancestry on the selected ba
  status='diverged';assert.equal(await dependencyLanded(pr(),[8],gh),false);
  status='identical';assert.equal(await dependencyLanded(pr(),[8],gh),true);
  merged=false;assert.equal(await dependencyLanded(pr(),[8],gh),false,'closed without merge is not recovery');
+ // GitHub's baseRefOid is the base at the PR's last push, so a fix merged after it is checked against the live branch.
+ merged=true;status='ahead';paths.length=0;
+ const stale=async args=>args[0]==='pr'?JSON.stringify(pr({baseRefOid:'old-base'})):gh(args);
+ assert.equal(await dependencyLanded(pr({baseRefOid:'old-base'}),[8],stale),true);
+ assert.ok(paths.includes('repos/o/r/compare/repair...main')&&!paths.some(p=>/old-base/.test(p)),'the stale base commit is never the yardstick');
  await assert.rejects(dependencyLanded(pr(),[8],async()=>{throw new Error('cannot verify');}),/cannot verify/);
 });
 
