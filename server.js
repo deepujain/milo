@@ -112,7 +112,7 @@ import { createHash } from 'node:crypto';
 import { gzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { githubCommentProblem,githubMessageGuidance,manualGitHubMessages,policyLabels } from './lib/policy.js';
+import { githubCommentProblem,githubMessageGuidance,manualGitHubMessages,policyLabels,configureAuthorship,quietKubernetes } from './lib/policy.js';
 import {commitMessageProblems} from './public/commit-message.js';
 import { projectSkillPath } from './lib/issue-skills.js';
 import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
@@ -910,6 +910,7 @@ async function resumeQuotaRuns(){
 setInterval(()=>{void refreshQuota().catch(()=>{});void resumeQuotaRuns().catch(()=>{});},60000).unref();
 setTimeout(()=>{if(!process.env.STARFIGHTER_DATA_DIR)void refreshQuota().catch(()=>{});},5000).unref();
 configureCursor({runEverything:()=>!store.state.settings.cursorWriteBlocked});
+configureAuthorship(()=>authorshipAuthority(store.state.settings));
 // Before and after tests and gathered evidence run the product on this machine (Docker, ps, kill, local ports), which
 // Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
 // Cursor's sandbox cannot run a checkout's hooks or push, so while it cannot write every run that pushes goes to Codex.
@@ -2752,7 +2753,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   const openThreads=(pr.readinessFacts?.threadsRequired||pr.readinessFacts?.threads?.unresolved)?await reviewThreads(gh,pr.repo,pr.number).then(({withOutdated:t})=>t.unresolved?{count:t.unresolved,url:t.url,items:t.rabbitItems}:null).catch(()=>null):null;
   const replyAdapter=prProject(pr)?.adapter,replyPolicy=replyAdapter?await readFile(replyAdapter,'utf8').catch(()=>''):'';
-  const reviewRepliesAllowed=!manualGitHubMessages(pr.repo)&&!/^kubernetes(?:-sigs)?\//i.test(pr.repo)&&!heldPolicy(replyPolicy).some(l=>l.id==='ai-no-replies');
+  const reviewRepliesAllowed=!manualGitHubMessages(pr.repo)&&!quietKubernetes(pr.repo)&&!heldPolicy(replyPolicy).some(l=>l.id==='ai-no-replies');
   const publication=local?.publication;
   if(publication&&!publication.blocked&&!heldCommit)run.goal.savedPublication={head:publicationHead,commit:publication.commit,base:publication.base,toolchain:publication.toolchain};
   if(!publication&&!prerequisite)await settleLocalClaim(run,pr);
@@ -3405,7 +3406,7 @@ server.on('request',async(req,res)=>{
       if(!name){
         const t=await readTesting(dir),project=repoProject(pr.repo);
         // A project that takes no AI-written comments gets no draft to post, and Kubernetes gets no bot comments at all.
-        const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+        const quiet=manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
         const comparison=!t.images.length&&await savedTestingComparison(dataDir,pr,store.state.runs);
         if(comparison)return json(res,200,{...t,quiet,draft:null,comparisonHead:comparison.head,
           at:comparison.at||t.at,images:comparison.images.map(({body,type,...image})=>({...image,head:comparison.head}))});
@@ -4498,7 +4499,7 @@ async function reviewTick(rule){
    active rule of its own. Elsewhere GitHub lets only the repository's members request them. */
 function autoReviewRules(active){
  const own=new Set(active.map(r=>r.projectId)),rules=(store.state.autoReview||={});
- return store.state.projects.filter(p=>!p.branchOf&&p.provider==='github'&&p.maintainer&&!own.has(p.id)&&!/^kubernetes(?:-sigs)?\//i.test(p.repo))
+ return store.state.projects.filter(p=>!p.branchOf&&p.provider==='github'&&p.maintainer&&!own.has(p.id)&&!quietKubernetes(p.repo))
   .map(p=>rules[p.id]||=({id:`auto:${p.id}`,projectId:p.id,kind:'review',reviewers:[],history:[],fired:[],auto:true}));
 }
 async function reviewRulesTick(){
@@ -4942,7 +4943,7 @@ async function postTesting() {
   if (!me) return;
   for (const pr of store.state.prs) {
     if(projectAutomationHeld(prProject(pr)||{repo:pr.repo}))continue;
-    if (manualGitHubMessages(pr.repo) || pr.state !== 'OPEN' || pr.isDraft || pr.watch || pr.issue || !pr.headRefOid || !prProject(pr) || /kubernetes|kubernetes-sigs/i.test(pr.repo)) continue;
+    if (manualGitHubMessages(pr.repo) || pr.state !== 'OPEN' || pr.isDraft || pr.watch || pr.issue || !pr.headRefOid || !prProject(pr) || quietKubernetes(pr.repo)) continue;
     if (String(pr.author?.login || '').toLowerCase() !== me || pr.testingPosted?.head === pr.headRefOid) continue;
     const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
@@ -4994,7 +4995,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
     for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done)).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank||(Date.parse(m.prs[a.id]?.checkedAt)||0)-(Date.parse(m.prs[b.id]?.checkedAt)||0))){
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>processes.has(r.id));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
-      const quiet=manualGitHubMessages(pr.repo)||/^kubernetes(?:-sigs)?\//i.test(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+      const quiet=manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
       // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
       if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
       let cls=monitorClassify({pr,runs,busy,role,quiet}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
@@ -5138,7 +5139,7 @@ async function monitorReviewAction(m,pr,e,cls,d){
   const project=repoProject(pr.repo),quiet=heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
   // CI that waits for the repository to approve its workflow runs is asked about before the PR is ready, in the fixed
   // approval note and once per head, since the PR cannot become ready until it runs.
-  const approval=Boolean(!pr.isDraft&&pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length&&!/kubernetes|kubernetes-sigs/i.test(pr.repo));
+  const approval=Boolean(!pr.isDraft&&pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length&&!quietKubernetes(pr.repo));
   if(approval&&(e.pings||[]).some(p=>p.kind==='approval'&&(p.head===pr.headRefOid||Date.now()-(Date.parse(p.at)||0)<REVIEW_PING_AFTER_MS))){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting for the workflow runs to be approved.';return;}
   const manual=manualGitHubMessages(pr.repo);
   const comment=manual?'':approval?reviewPingComment({pr,kind:'approval'}):String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
@@ -5169,7 +5170,7 @@ async function monitorAskReview(m,pr,e,cls,now){
   // Approving fork workflow runs is how CI goes green, so only that ask goes out before the PR is ready.
   if(ask.kind!=='approval'&&reviewGate(live))return;
   const body=reviewPingComment({pr:live,...ask});
-  if(ask.kind==='approval'&&/kubernetes|kubernetes-sigs/i.test(pr.repo))return;
+  if(ask.kind==='approval'&&quietKubernetes(pr.repo))return;
   if(own){e.pingDraft={at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,text:body};monitorLog(m,`#${pr.number} has waited two days for review; your review request is drafted on the Shepherd page.`,pr);store.save();broadcast();return;}
   const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',body])).trim().split('\n').pop();
   (e.pings||=[]).push({at:new Date(now).toISOString(),head:live.headRefOid,reviewers:ask.reviewers,url,text:body});
