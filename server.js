@@ -2355,7 +2355,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      run.phase='Rerunning the failed tests before pushing';
      const command=tests.replace('{files}',files.map(f=>`'${f.replace(/'/g,'')}'`).join(' '));
      addProgress(run,'checks',`Starfighter is rerunning the ${files.length} test file${files.length>1?'s':''} CI failed on ${pr.headRefOid.slice(0,7)} against the agent's commit ${head.slice(0,7)} before pushing it.`);store.save();broadcast();
-     const release=await agentSlot(run,stopped);if(!release)return;
+     const release=await agentSlot(run,stopped,'checks');if(!release)return;
      let output='',failed=false,tree=null;
      try{
       tree=await mergedCheckout(d,head,baseBranch,baseRemoteName,verifiedBase);
@@ -2373,7 +2373,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation){
      run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Starfighter is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
-     const release=await agentSlot(run,stopped);if(!release)return;
+     const release=await agentSlot(run,stopped,'checks');if(!release)return;
      let found;try{found=await reviewLocally({run,worker,dir:work,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,remote:rebased?verifiedBase:pr.headRefOid,commit:head,rules})+userAuthority+(userAuthority?'\nThis independent review remains read-only. Standing user approval does not waive any technical finding or validation requirement.':'')});}finally{release();}
      if(stopped())return;
      if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
@@ -2629,7 +2629,7 @@ function earlierRounds(run,pr){
 }
 /* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
    hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
-let agentsBusy=0;const slotQueue=[];
+const slotPools={rounds:{busy:0,queue:[]},checks:{busy:0,queue:[]}};
 const CODEX_HOME=process.env.CODEX_HOME||join(homedir(),'.codex');
 /* A run's agent turns go to the factory's remote machine when it is enabled, for a write run on one PR worktree with
    Codex. The conversation then lives on that machine, so a run that started there stays there. */
@@ -2643,21 +2643,23 @@ function remoteFor(run,spec,worker,worktree,compute){
  return {host:r.host,x:remotes.get(key)};
 }
 const agentSlots=async()=>(await loadFactory(root,'')).config.compute?.maxAgents||2;
-async function agentSlot(run,stopped){
+/* Agent rounds share maxAgents slots. The read-only review and test rerun before a push have one slot of their own, so a
+   finished commit is not held behind another PR's round, which can run for hours. */
+async function agentSlot(run,stopped,kind='rounds'){
  quotaAssertRun(run);
  let said=false;
- const slots=await agentSlots(),ticket={};
+ const pool=slotPools[kind]||slotPools.rounds,slots=pool===slotPools.checks?1:await agentSlots(),ticket={};
  // First come, first served: a Goal that just released a slot and asks again goes behind the rounds already waiting.
- slotQueue.push(ticket);
+ pool.queue.push(ticket);
  try{
-  while((agentsBusy>=slots||slotQueue[0]!==ticket)&&!stopped()){
-   if(!said){said=true;run.phase='Waiting for a free agent slot';addProgress(run,'checks',`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
-   await new Promise(r=>setTimeout(r,agentsBusy<slots?250:5000));
+  while((pool.busy>=slots||pool.queue[0]!==ticket)&&!stopped()){
+   if(!said){said=true;run.phase=pool===slotPools.checks?'Waiting for the pre-push check slot':'Waiting for a free agent slot';addProgress(run,'checks',pool===slotPools.checks?'Another commit is being checked before its push, so this one waits for it to finish.':`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
+   await new Promise(r=>setTimeout(r,pool.busy<slots?250:5000));
   }
- }finally{slotQueue.splice(slotQueue.indexOf(ticket),1);}
+ }finally{pool.queue.splice(pool.queue.indexOf(ticket),1);}
  if(stopped())return null;
  quotaAssertRun(run);
- agentsBusy++;let done=false;return ()=>{if(!done){done=true;agentsBusy--;}};
+ pool.busy++;let done=false;return ()=>{if(!done){done=true;pool.busy--;}};
 }
 /* The lines the change before this head added, per file, read once per pair of heads and only while a gate blocks it;
    null when unknown. */
@@ -3390,7 +3392,7 @@ server.on('request',async(req,res)=>{
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
       const check=r&&url.searchParams.get('check')==='1'?await remoteExecutor({host:r.host,root:r.root},{starfighterRoot:root,worktree:root}).check('codex'):null;
-      return json(res,200,{priority:c.priority||'normal',maxAgents:await agentSlots(),busy:agentsBusy,remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
+      return json(res,200,{priority:c.priority||'normal',maxAgents:await agentSlots(),busy:slotPools.rounds.busy,remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
     }
     // The Cursor model a stage starts on, saved in the shared factory file; an empty model uses the settings model.
     if(url.pathname==='/api/factory/routing' && req.method==='POST'){

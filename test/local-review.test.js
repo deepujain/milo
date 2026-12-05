@@ -163,7 +163,7 @@ test('Starfighter reviews a saved commit before pushing it, at most twice per pu
   assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[passKey\]\|\|0\),0\);/);
   // A new candidate commit (each fix) must not reset the count, or the review and fix turns alternate without a push.
   assert.match(server,/const passKey=`\$\{pr\.repo\}#\$\{pr\.number\}@\$\{pr\.headRefOid\}`;/);
-  assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n\s+let found;try\{found=await reviewLocally\(/);
+  assert.match(server,/const release=await agentSlot\(run,stopped,'checks'\);if\(!release\)return;\n\s+let found;try\{found=await reviewLocally\(/);
   assert.match(server,/if\(found\?\.blocking\.length\)\{[^\n]*\n\s+return \{findings:found\.blocking,commit:head,pass:passes\+1\};\}/);
   assert.match(server,/agentCommand\(\{agent:worker\.agent,readOnly:true,cwd:dir,/,'the reviewer is read-only');
 });
