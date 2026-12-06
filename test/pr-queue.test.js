@@ -57,8 +57,8 @@ test('each PR gets the command its next step needs, and nothing when the step is
  const base={state:'OPEN',headRefOid:'h'},key=agentStateKey(base);
  const closing=bulkStep({...base,agentNext:{next:'close',by:7,head:'h',key,runId:'r'}});
  assert.equal(closing?.kind,'close');assert.match(closing.ask.key,/^close:/);
- assert.equal(bulkStep({...base,agentNext:{next:'close',by:7,head:'h',key,runId:'r'},asks:{[closing.ask.key]:{at:'x'}}}),null,'a close already posted is not offered again');
- assert.equal(bulkStep({...base,reviewDecision:'REVIEW_REQUIRED',reviewRequests:[{login:'r'}]}),null,'waiting on a reviewer');
+ assert.equal(bulkStep({...base,agentNext:{next:'close',by:7,head:'h',key,runId:'r'},asks:{[closing.ask.key]:{at:'x'}}})?.kind,'fix','a close already posted is not offered again; a repair still is');
+ assert.equal(bulkStep({...base,reviewDecision:'REVIEW_REQUIRED',reviewRequests:[{login:'r'}]})?.kind,'fix','waiting on a reviewer, it can still be repaired on request');
  assert.equal(bulkStep({...base,statusCheckRollup:fail},{owner:'starfighter',running:true,action:'repair'}),null,'already running');
  assert.equal(bulkStep({...base,watch:true,statusCheckRollup:fail}),null,'watched');
 });

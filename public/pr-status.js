@@ -530,7 +530,8 @@ export function bulkStep(pr,next=nextAction(pr)){
  if(ask?.close)return {kind:'close',ask};
  if(next?.action==='repair'&&(next.owner==='You'||next.fromRun))return {kind:'fix'};
  if(ask)return {kind:'ask',ask};
- return null;
+ // Any other open PR can still be repaired on request; only one with work already running is left alone.
+ return {kind:'fix'};
 }
 /* A PR that has gone quiet: open at least QUIET_DAYS, and in that time no comment or review from anyone but its author,
    people or bots alike. Until GitHub reports when it was opened, the earliest comment or review stands in for that date;
