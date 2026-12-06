@@ -3401,6 +3401,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-cleanup-info strong{font-size:13px;overflow-wrap:anywhere}
 .disk-cleanup-info strong span,.disk-cleanup-info small{color:var(--muted);font-weight:400}
 .disk-cleanup-info .has-changes{color:var(--topaz)}
+.disk-idle-row.has-leftovers{border-left:3px solid var(--ruby,var(--topaz));padding-left:8px}
 .disk-cleanup-row>b{flex-shrink:0;font-size:13px;font-variant-numeric:tabular-nums}
 @media (max-width:600px){.disk-wrap{padding-inline:12px}.disk-actions{width:100%;flex-wrap:wrap}.disk-actions .button{white-space:normal}}
 .disk-map{position:relative;width:100%;aspect-ratio:2/1;margin-top:16px}

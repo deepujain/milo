@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm,realpath,symlink,chmod} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFile,spawn} from 'node:child_process';
+import {promisify} from 'node:util';
+import {openManifest,recordEntry,closeManifest,readEntries,cwdProtect} from '../lib/run-manifest.js';
+import {sweepDisk} from '../lib/disk-sweep.js';
+import {createDiskAdmission} from '../lib/disk-admission.js';
+
+const run=promisify(execFile),GiB=2**30;
+const repo=new URL('..',import.meta.url).pathname;
+const CLEANUP=join(repo,'library','scripts','cleanup-run.sh'),BOUNDED=join(repo,'library','scripts','run-bounded.sh'),SHIM=join(repo,'scripts','agent-shim.mjs');
+
+/* A docker that logs every call and answers the label queries a run's cleanup makes. */
+async function fakeDocker(dir,{containers='',images='',volumes='',rows={}}={}){
+ const bin=join(dir,'bin'),log=join(dir,'docker.log');await mkdir(bin,{recursive:true});
+ await writeFile(join(bin,'docker'),`#!/bin/sh
+echo "$*" >> '${log}'
+case "$*" in
+ "info"*) exit 0;;
+ "ps -aq --filter label="*) printf '${containers}';;
+ "images -q --filter label="*) printf '${images}';;
+ "volume ls -q --filter label="*) printf '${volumes}';;
+ "image inspect -f"*) echo 1073741824;;
+ "ps -a --filter label="*) printf '${rows.containers||''}';;
+ "images --filter label="*) printf '${rows.images||''}';;
+ "volume ls --filter label="*) printf '${rows.volumes||''}';;
+esac
+exit 0
+`);await chmod(join(bin,'docker'),0o755);
+ await writeFile(join(bin,'colima'),'#!/bin/sh\nexit 1\n');await chmod(join(bin,'colima'),0o755);
+ const env={...process.env,PATH:`${bin}:${process.env.PATH}`};
+ const exec=(c,a,o={})=>run(c,a,{...o,env});
+ return {bin,log,env,exec,calls:async()=>(await readFile(log,'utf8').catch(()=>'')).split('\n').filter(Boolean)};
+}
+async function fixture(t){
+ const root=await realpath(await mkdtemp(join(tmpdir(),'sf-disk-')));t.after(()=>rm(root,{recursive:true,force:true}));
+ const dataDir=join(root,'data');await mkdir(dataDir,{recursive:true});return {root,dataDir};
+}
+
+test('a run that fails mid-E2E leaves no image, container, volume or temporary folder, and writes its Cleanup line',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root,{containers:'c1\n',images:'i1\n',volumes:'v1\n'});
+ const ix=await openManifest({dataDir,run:{id:'run-e2e-1'},scratchRoot:join(dataDir,'scratch')});
+ await mkdir(join(ix.scratch,'e2e','node_modules'),{recursive:true});await writeFile(join(ix.scratch,'e2e','out.log'),'x');
+ const temp=join(root,'work','tmp-e2e');await mkdir(temp,{recursive:true});
+ await recordEntry(ix.file,{kind:'path',path:temp});
+ for(const e of [{kind:'label'},{kind:'image',ref:'e2e:test'},{kind:'container',name:'e2e-db'},{kind:'volume',name:'e2e-data'}])await recordEntry(ix.file,e);
+ const closed=await closeManifest({dataDir,id:'run-e2e-1',exec:d.exec,cleanupScript:CLEANUP});
+ assert.equal(existsSync(ix.scratch),false,'scratch is gone');
+ assert.equal(existsSync(temp),false,'temporary folder is gone');
+ const calls=await d.calls();
+ for(const want of ['rm -f -v c1','rm -f -v e2e-db','image rm i1','image rm e2e:test','volume rm v1','volume rm e2e-data','builder prune -f'])assert.ok(calls.includes(want),`docker ${want}`);
+ assert.ok(calls.indexOf('builder prune -f')>calls.indexOf('volume rm v1'),'builder prune runs after the run\'s objects are removed');
+ assert.match(closed.line,/^Cleanup: (✅|🔴) /);
+ assert.equal(closed.icon,'✅');
+ const again=await closeManifest({dataDir,id:'run-e2e-1',exec:d.exec,cleanupScript:CLEANUP});
+ assert.equal(again.line,closed.line,'closing twice reports the same receipt');
+});
+
+test('a run that created nothing reports ➖ and one that cannot remove something reports 🔴 with the reason',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root);
+ const a=await openManifest({dataDir,run:{id:'run-empty'},scratchRoot:join(dataDir,'scratch')});
+ assert.match((await closeManifest({dataDir,id:'run-empty',exec:d.exec,cleanupScript:CLEANUP})).line,/^Cleanup: ✅ removed 1 folder/,'only its own scratch');
+ const b=await openManifest({dataDir,run:{id:'run-kept'},scratchRoot:join(dataDir,'scratch')});
+ const live=join(root,'live-work');await mkdir(live,{recursive:true});await recordEntry(b.file,{kind:'path',path:live});
+ const closed=await closeManifest({dataDir,id:'run-kept',exec:d.exec,cleanupScript:CLEANUP,protect:async p=>p===live?'a live process works in this folder':null});
+ assert.equal(closed.icon,'🔴');assert.match(closed.line,/live-work \(a live process works in this folder\)/);
+ assert.equal(existsSync(live),true);assert.ok(a);
+});
+
+test('killing the agent during a Docker build: the next startup sweep ends its processes and removes the build leftovers',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root,{images:'buildlayer1\n'});
+ const ix=await openManifest({dataDir,run:{id:'run-killed'},scratchRoot:join(dataDir,'scratch')});
+ const agent=spawn('sh',['-c','sleep 300 & sleep 300'],{detached:true,stdio:'ignore'});agent.unref();
+ const started=(await run('ps',['-o','lstart=','-p',String(agent.pid)])).stdout.trim();
+ await recordEntry(ix.file,{kind:'pgroup',pgid:agent.pid,started});
+ await recordEntry(ix.file,{kind:'label'});await recordEntry(ix.file,{kind:'image',ref:'app:build'});
+ const out=await sweepDisk({dataDir,exec:d.exec,cleanupScript:CLEANUP,alive:()=>false,docker:join(d.bin,'docker')});
+ assert.equal(out.closed.length,1);
+ assert.throws(()=>process.kill(-agent.pid,0),'the killed run\'s process group is gone');
+ const calls=await d.calls();
+ assert.ok(calls.includes('image rm buildlayer1')&&calls.includes('image rm app:build')&&calls.includes('builder prune -f'));
+ assert.equal(existsSync(ix.scratch),false);
+});
+
+test('with 45 GB free a new run refuses to start and the sweep is asked to run',async()=>{
+ let asked=0;
+ const disk=createDiskAdmission({probe:async()=>45*GiB,onShort:()=>asked++});
+ await assert.rejects(disk.reserve('r1',{command:'launch'}),e=>e.diskHold&&/below the 50\.0 GiB floor/.test(e.message));
+ assert.ok(asked>0);
+ const ok=createDiskAdmission({probe:async()=>60*GiB,onShort:()=>asked=-100});
+ await ok.reserve('r2',{command:'launch'});assert.ok(asked>0,'above the floor nothing is swept');
+});
+
+test('a hanging turbo is killed at its limit with no stray child processes, and the run is told to stop',async t=>{
+ const {root,dataDir}=await fixture(t),bin=join(root,'tools');await mkdir(bin,{recursive:true});
+ const marker=`sfhang${process.pid}${Date.now()}`;
+ await writeFile(join(bin,'turbo'),`#!/bin/sh\nexport SFMARK=${marker}\nsleep 300 &\nsleep 301\n`);await chmod(join(bin,'turbo'),0o755);
+ const ix=await openManifest({dataDir,run:{id:'run-hang'},scratchRoot:join(dataDir,'scratch')});
+ const shims=join(root,'shims');await mkdir(shims,{recursive:true});
+ const env={...process.env,PATH:`${shims}:${bin}:${process.env.PATH}`,STARFIGHTER_SHIMS:shims,STARFIGHTER_MANIFEST:ix.file,STARFIGHTER_RUN:'run-hang',STARFIGHTER_RUN_BOUNDED:BOUNDED,STARFIGHTER_BOUND_MINUTES:'3s'};
+ const started=Date.now();
+ const code=await new Promise(ok=>spawn(process.execPath,[SHIM,'turbo','run','build'],{env,stdio:'ignore'}).on('exit',ok));
+ assert.equal(code,124);assert.ok(Date.now()-started<20000);
+ const entries=await readEntries(ix.file);
+ assert.ok(entries.some(e=>e.kind==='timeout'&&/turbo run build/.test(e.cmd)),'the timeout is recorded for the run to stop on');
+ assert.ok(entries.some(e=>e.kind==='heavyDone'));
+ const left=await run('sh',['-c',`ps -Eww -ax -o pid=,command= | grep SFMARK=${marker} | grep -v grep || true`]);
+ assert.equal(left.stdout.trim(),'','no child of the timed-out command is left');
+});
+
+test('docker builds are labelled and recorded; a clone onto the internal drive is refused; the PR checkout is allowed',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root);
+ const ix=await openManifest({dataDir,run:{id:'run-shim'},scratchRoot:join(dataDir,'scratch')});
+ const shims=join(root,'shims');await mkdir(shims,{recursive:true});
+ const home=join(root,'worktrees','o','r');await mkdir(home,{recursive:true});
+ const env={...d.env,PATH:`${shims}:${d.env.PATH}`,STARFIGHTER_SHIMS:shims,STARFIGHTER_MANIFEST:ix.file,STARFIGHTER_RUN:'run-shim',STARFIGHTER_PR:'o/r#5',STARFIGHTER_CHECKOUT_HOMES:home};
+ const shim=(name,args,cwd=root)=>new Promise(ok=>{let err='';const c=spawn(process.execPath,[SHIM,name,...args],{env,cwd});c.stderr.on('data',b=>err+=b);c.on('exit',code=>ok({code,err}));});
+ assert.equal((await shim('docker',['build','-t','app:pr5','.'])).code,0);
+ assert.ok((await d.calls()).includes('build --label starfighter.run=run-shim --label starfighter.pr=o/r#5 -t app:pr5 .'));
+ const refused=await shim('git',['clone','https://github.com/o/r',join(root,'r-base')]);
+ assert.equal(refused.code,1);assert.match(refused.err,/internal drive, which is not allowed/);
+ assert.equal(existsSync(join(root,'r-base')),false);
+ const src=join(root,'src');await run('git',['init','-q',src]);await run('git',['-C',src,'-c','user.email=t@t','-c','user.name=t','commit','-q','--allow-empty','-m','x']);
+ assert.equal((await shim('git',['-C',src,'worktree','add','-q','--detach',join(home,'pr-5')])).code,0);
+ const entries=await readEntries(ix.file);
+ assert.ok(entries.some(e=>e.kind==='image'&&e.ref==='app:pr5'));
+ assert.ok(entries.some(e=>e.kind==='checkout'&&e.path.endsWith('/o/r/pr-5')),'the PR checkout is recorded as lasting');
+ assert.equal((await shim('git',['-C',src,'worktree','add','-q','--detach',join(home,'pr-5-base')])).code,1,'a base copy beside it is refused');
+});
+
+test('merging a PR deletes its checkouts and images within one sweep',async t=>{
+ const {root,dataDir}=await fixture(t);
+ const d=await fakeDocker(root,{rows:{images:'img5\\t\\to/r#5\\nimg6\\t\\to/r#6\\n'}});
+ const src=join(root,'src'),wt=join(root,'worktrees','o','r','pr-5');
+ await run('git',['init','-q',src]);await run('git',['-C',src,'-c','user.email=t@t','-c','user.name=t','commit','-q','--allow-empty','-m','x']);
+ await mkdir(join(root,'worktrees','o','r'),{recursive:true});await run('git',['-C',src,'worktree','add','-q','--detach',wt]);
+ const ix=await openManifest({dataDir,run:{id:'run-pr5'},scratchRoot:join(dataDir,'scratch'),prs:['o/r#5']});
+ await recordEntry(ix.file,{kind:'checkout',path:wt});
+ await closeManifest({dataDir,id:'run-pr5',exec:d.exec,cleanupScript:CLEANUP});
+ assert.equal(existsSync(wt),true,'the checkout stays while the PR is open');
+ const out=await sweepDisk({dataDir,exec:d.exec,cleanupScript:CLEANUP,alive:()=>false,prs:[{repo:'o/r',number:5,state:'MERGED'},{repo:'o/r',number:6,state:'OPEN'}],docker:join(d.bin,'docker')});
+ assert.equal(existsSync(wt),false,'merged PR checkout deleted');
+ const calls=await d.calls();
+ assert.ok(calls.includes('image rm img5'),'merged PR image deleted');
+ assert.ok(!calls.includes('image rm img6'),'open PR image kept');
+ assert.deepEqual(out.checkouts,[wt]);
+});
+
+test('the latest Spark image, links into the external drive and a live run folder all survive a sweep',async t=>{
+ const {root,dataDir}=await fixture(t);
+ const d=await fakeDocker(root,{rows:{images:'sparkimg\\tdead\\t\\nother\\tdead\\t\\n'}});
+ const worktrees=join(root,'worktrees'),ext=join(root,'Volumes','TimeMachine','Starfighter');
+ await mkdir(join(ext,'o','far','pr-1'),{recursive:true});await writeFile(join(ext,'o','far','pr-1','.git'),'gitdir: /nowhere/.git/worktrees/pr-1\n');
+ await mkdir(join(worktrees,'o'),{recursive:true});await symlink(join(ext,'o','far'),join(worktrees,'o','far'),'dir');
+ const liveTree=join(worktrees,'o','near','pr-2'),orphan=join(worktrees,'o','near','pr-3');
+ for(const p of [liveTree,orphan]){await mkdir(p,{recursive:true});await writeFile(join(p,'.git'),'gitdir: /nowhere/.git/worktrees/x\n');}
+ const scratch=join(dataDir,'scratch','oldrun');await mkdir(scratch,{recursive:true});
+ await run('touch',['-t','202001010000',scratch]);
+ const protect=async p=>cwdProtect([join(liveTree,'src')])(p);
+ const out=await sweepDisk({dataDir,exec:d.exec,cleanupScript:CLEANUP,alive:()=>false,worktrees,externalRoot:ext,protect,protectImage:async id=>id==='sparkimg'?'latest deployable image':null,docker:join(d.bin,'docker')});
+ const calls=await d.calls();
+ assert.ok(!calls.includes('image rm sparkimg'),'latest Spark image kept');
+ assert.ok(calls.includes('image rm other'));
+ assert.equal(existsSync(join(ext,'o','far','pr-1')),true,'nothing behind a link into the external drive is swept');
+ assert.equal(existsSync(join(worktrees,'o','far')),true,'the link itself stays');
+ assert.equal(existsSync(liveTree),true,'the folder a live process works in stays');
+ assert.equal(existsSync(orphan),false,'a worktree whose repository is gone is removed');
+ assert.equal(existsSync(scratch),false,'scratch older than a week is removed');
+ assert.deepEqual(out.orphans,[orphan]);
+});
+
+test('cleanup protects only folders that hold a live working folder, not everything beneath one',()=>{
+ const p=cwdProtect(['/Users/me','/Users/me/w/pr-1/src']);
+ assert.ok(p('/Users/me/w/pr-1'));assert.ok(p('/Users/me/w/pr-1/src'));
+ assert.equal(p('/Users/me/w/pr-2'),null);
+});

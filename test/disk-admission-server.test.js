@@ -114,7 +114,7 @@ else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()
   const run=state.runs.find(r=>r.id===started.data.id);assert.equal(run.status,'completed',JSON.stringify(run));
   assert.equal(state.diskPressure.reservedBytes,0);assert.equal(state.diskPressure.blocked,false);
   await writeFile(join(data,'disk-usage.json'),JSON.stringify({projects:[{repo:project.repo,checkout:2**30,trees:[{number:7,bytes:2*2**30},{number:99,bytes:80*2**30}]}]}));
-  await writeFile(free,String(44*2**30));
+  await writeFile(free,String(60*2**30));
   const repair=await request('/api/commands',{command:'goal',target:project.id,prIds:['p'],publish:true});
   assert.equal(repair.status,202,JSON.stringify(repair.data));
   const recovering=(await request('/api/state')).data;

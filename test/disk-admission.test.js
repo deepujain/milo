@@ -22,7 +22,7 @@ test('work uses what it needs: starts never reserve space, even side by side',as
 test('a start is refused only below the system reserve, and clears when space returns',async()=>{
  let free=DISK_RESERVE_BYTES-GiB;
  const guard=createDiskAdmission({probe:async()=>free});
- await assert.rejects(guard.reserve('low',write),e=>e.diskHold&&e.busy&&e.status===507&&/below the 20.0 GiB system reserve/.test(e.message)&&!/retries automatically/.test(e.message));
+ await assert.rejects(guard.reserve('low',write),e=>e.diskHold&&e.busy&&e.status===507&&/below the 50.0 GiB floor/.test(e.message)&&!/retries automatically/.test(e.message));
  assert.equal(guard.status.blocked,true);assert.equal(guard.status.deferred.length,1);assert.equal(guard.status.reservations.length,0);
  free=DISK_RESERVE_BYTES;await guard.refresh();
  assert.equal(guard.status.blocked,false);assert.equal(guard.status.deferred.length,0);

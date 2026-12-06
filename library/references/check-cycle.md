@@ -66,7 +66,9 @@ the changed files. Never bypass hooks (`--no-verify` or equivalent). When a
 budget fails, move or fold the new coverage instead of raising the budget. When
 a validator needs a toolchain the machine lacks, run it in a container from the
 project's toolchain image rather than skipping it. The adapter lists the gate
-commands and any host quirks needed to run them.
+commands and any host quirks needed to run them. On external projects, the
+[execution guardrails](execution-guardrails.md) limit this to the changed files
+under a hard timeout; never run the full pre-push stage locally.
 
 ## 6. Know the lanes a PR can never turn green
 

@@ -397,12 +397,36 @@ const diskGone=k=>k==='closed'||k==='leftover';
 const DISK_WHY={MERGED:'PR merged',CLOSED:'PR closed',COPY:'An older copy of an open PR',LANDED:'No PR, and its commits are on the default branch',IDLE:'No PR',IDLE_PROJECT:'Project without open PRs',PROJECT_CACHE:'Build cache. Recreated when needed'};
 const diskPos=(x,y,w,h)=>`left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%`;
 const diskWhen=d=>`${d.at?`measured ${relative(d.at)}`:'Not yet measured'}${d.busy?' · updating…':''}`;
+/* Disk health: internal free space against the 50 GB floor and the 20 GB stop line, Colima's disk, an idle second
+   Docker runtime, the last cleanup sweep and each run's Cleanup line, with leftovers flagged. */
+let diskHealthAsked=0;
+function askDiskHealth(){diskHealthAsked=Date.now();api('/api/disk-health').then(r=>{ui.diskHealth=r;renderSoon();},e=>{ui.diskHealth={error:e.message};renderSoon();});}
+function diskHealthCard(){
+ if(Date.now()-diskHealthAsked>60000)setTimeout(askDiskHealth);
+ const h=ui.diskHealth;if(!h)return '';
+ if(h.error)return `<p class="hint">Disk health could not be read: ${esc(h.error)}</p>`;
+ const tone=h.freeBytes<h.stopBytes?'ruby':h.freeBytes<h.floorBytes?'topaz':'emerald';
+ const level=h.freeBytes<h.stopBytes?`Below ${sizeText(h.stopBytes)}: heavy steps in flight are stopped and nothing new starts.`:h.freeBytes<h.floorBytes?`Below the ${sizeText(h.floorBytes)} floor: nothing new starts until the sweep or you free space.`:`Above the ${sizeText(h.floorBytes)} floor.`;
+ const runRow=r=>{const pr=state.prs.find(p=>(r.prIds||[]).includes(p.id));const name=pr?`${pr.repo.split('/').pop()} #${pr.number}`:(r.scope||[]).join(', ')||'Run';
+  return `<li class="disk-idle-row${r.cleanup.icon==='🔴'?' has-leftovers':''}"><span class="disk-cleanup-info"><strong>${esc(name)} <span>· ${esc(ACTIONS[r.action]?.label||r.action||'')}</span></strong><small class="${r.cleanup.icon==='🔴'?'has-changes':''}">${esc(r.cleanup.line.replace(/^Cleanup:\s*/,''))}</small></span><b>${r.cleanup.bytes?esc(sizeText(r.cleanup.bytes)):''}</b></li>`;};
+ const sweep=h.sweep?`Last sweep ${relative(h.sweep.at)}${h.sweep.did?.length?`: ${h.sweep.did.join('; ')}`:': nothing to remove'}.${h.sweep.errors?.length?` ${plural(h.sweep.errors.length,'item was','items were')} left: ${h.sweep.errors.slice(0,2).join('; ')}.`:''}`:'No sweep yet since Starfighter started.';
+ return fxCard({title:'Disk health',cls:'is-wide',
+  head:`<span class="tone-${tone}">${fxNum(h.freeBytes/2**30,{dp:1,suf:' GB'})}</span>`,
+  caption:`free on this Mac of ${esc(sizeText(h.totalBytes))} · ${esc(level)}`,
+  chart:`<ul class="disk-cleanup-list">
+   <li class="disk-idle-row"><span class="disk-cleanup-info"><strong>Colima disk</strong><small>${h.colimaBytes?`Docker's VM disk on this Mac${h.dockerContext?` · context ${esc(h.dockerContext)}`:''}. Each run trims it after removing its images.`:'Colima is not set up.'}</small></span><b>${esc(sizeText(h.colimaBytes))}</b></li>
+   ${(h.dockerDf||[]).map(d=>`<li class="disk-idle-row"><span class="disk-cleanup-info"><strong>Docker ${esc(d.type)}</strong><small>${esc(d.reclaimable)} reclaimable</small></span><b>${esc(d.size)}</b></li>`).join('')}
+   ${h.unusedRuntime?`<li class="disk-idle-row has-leftovers"><span class="disk-cleanup-info"><strong>Unused runtime: ${esc(h.unusedRuntime.name)}</strong><small class="has-changes">${esc(h.unusedRuntime.text)}</small></span><b>${esc(sizeText(h.unusedRuntime.bytes))}</b></li>`:''}
+  </ul>
+  <div class="disk-cleanup-heading"><div class="disk-cleanup-state"><strong>${h.leftovers?`${plural(h.leftovers,'run')} left files behind`:'Runs clean up after themselves'}</strong><small>${esc(sweep)}</small></div><div class="row-actions disk-actions"><button type="button" class="link-button" data-do="diskSweep" ${h.sweeping?'disabled':''}>${h.sweeping?'Sweeping…':'Sweep now'}</button></div></div>
+  ${h.runs?.length?`<details class="disk-idle-projects" data-key="disk-runs" ${isOpen('disk-runs')||h.leftovers?'open':''}><summary>Run footprints<span>${plural(h.runs.length,'recent run')}</span></summary><ul class="disk-cleanup-list">${h.runs.map(runRow).join('')}</ul></details>`:''}`});
+}
 /* One map of everything: a box per project, sized by what it takes, with a tile inside for each of its folders,
    colored by whether it is in use or old. Old ones are selected by clicking them, then deleted one at a time. */
 function diskMap(){
  if(Date.now()-diskAsked>120000&&!ui.cleanup?.run){diskAsked=Date.now();askDisk();}
  const d=ui.disk||{},all=d.projects||[],c=ui.cleanup||{},breakdown=ui.diskView==='breakdown',drive=ui.diskDrive==='external'?'external':'internal';
- if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap"><p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
+ if(!all.length||!all.every(p=>p.trees))return `<div class="disk-wrap">${diskHealthCard()}<p class="hint">${d.error?esc(`Could not measure disk use: ${d.error}`):'Measuring every folder. This takes a few minutes.'}</p></div>`;
  if(!c.offers&&!c.busy&&!diskScanned){diskScanned=true;setTimeout(()=>actions.cleanupScan(null,{pickNone:true}));}
  const offers=new Map((c.offers||[]).map(o=>[o.path,o])),old=c.offers||[],picked=c.picked||new Set(),run=c.run;
  const kindOf=t=>{const o=offers.get(t.path);return o?.verified?o.number?'closed':'leftover':t.kind==='clone'||t.kind==='open'||t.kind==='busy'?t.kind:t.kind==='done'?'closed':'leftover';};
@@ -448,7 +472,7 @@ function diskMap(){
   :c.error?`Cleanup check failed: ${c.error}`:c.errors?.length?`${plural(c.errors.length,'folder could','folders could')} not be checked on GitHub and ${c.errors.length===1?'was':'were'} kept. Check again to retry.`:'';
  const driveName=drive==='external'?state.settings.externalStorage?.volume?.split('/').filter(Boolean).at(-1)||'external storage':'this Mac';
  const content=!total?`<p class="disk-empty">No project files on ${esc(driveName)}.</p>`:breakdown?`<div class="disk-map">${boxes}</div><div class="disk-foot">${legend}</div>`:`<div class="disk-summary" style="${usageRows.map((r,i)=>`--pc-${i+1}:${r.color}`).join(';')}">${usage}</div>`;
- return `<div class="disk-wrap">${fxCard({title:'Project storage',tools:driveTabs,cls:'is-wide',
+ return `<div class="disk-wrap">${diskHealthCard()}${fxCard({title:'Project storage',tools:driveTabs,cls:'is-wide',
   head:`${fxNum(total/2**30,{dp:1,suf:' GB'})}<button type="button" class="button ghost small disk-refresh" data-do="diskRefresh" title="Measure again" aria-label="Measure storage again" ${d.busy?'disabled':''}>${icon('refresh')}</button>`,
   caption:`${plural(onDrive.length,'project')} on ${esc(driveName)} · ${diskWhen(d)}`,
   chart:`${tabs}${content}${cleanupList}${progress}${note?`<p class="hint disk-note">${c.confirming?icon('alert'):''}${esc(note)}</p>`:''}`})}</div>`;
@@ -3599,6 +3623,7 @@ function prDetail(id){
   ${pr.state==='OPEN'&&!pr.watch?decisionPanel(pr,p):''}
   ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
   ${prHarness(pr)}
+  ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Local files</h3><p class="hint">Delete what this ${pr.state==='MERGED'?'merged':'closed'} PR left on this Mac: its checkouts, worktrees and Docker images. Nothing on GitHub changes.</p><div class="row-actions"><button class="button ghost small" data-do="cleanupPR" data-id="${esc(pr.id)}">${icon('trash')}Clean up</button></div></section>`}
   ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
    ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
@@ -7983,6 +8008,8 @@ const actions={
   openModal(`<form id="triage-delete-form" class="dialog-form" data-ids="${esc(ids.join(' '))}"><header class="dialog-head"><span class="dialog-icon">${icon('trash')}</span><div><h2 id="dialog-title">${n>1?`Delete ${plural(n,kind,kind==='launch'?'launches':undefined)}?`:`Delete this ${kind}?`}</h2><p>${what} Nothing on GitHub changes.</p></div></header><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('trash')}Delete</button></footer></form>`,{label:'Delete triage runs'});},
  stopScreening:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/enough`,{});toast('Stopping screening. The issues checked so far are kept.');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  stopRun:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/stop`,{});toast('Stopping the run…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
+ cleanupPR:async t=>{t.disabled=true;toast('Cleaning up this PR’s local files…');try{const r=await api(`/api/prs/${t.dataset.id}/cleanup`,{});toast(r.freedBytes?`Freed ${sizeText(r.freedBytes)}.`:'Nothing of this PR was left on this Mac.');askDiskHealth();}catch(e){toast(e.message,'error');}t.disabled=false;},
+ diskSweep:async t=>{t.disabled=true;try{await api('/api/disk-sweep',{});toast('Cleanup sweep started.');setTimeout(askDiskHealth,5000);}catch(e){toast(e.message,'error');}t.disabled=false;},
  stopBatch:async t=>{t.disabled=true;try{await api(`/api/project-runs/${t.dataset.id}/stop`,t.dataset.project?{projectId:t.dataset.project}:{});toast(t.dataset.project?'Stopping that project…':'Stopping all projects…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
  journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},

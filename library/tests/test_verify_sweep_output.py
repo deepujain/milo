@@ -41,6 +41,7 @@ Observed: 2026-09-10T12:00:00Z; base: abc123.
 ## Validation and receipts
 
 - Receipt.
+- Cleanup: ✅ Removed the run's image and proof copy; Colima trimmed; 180 GB free.
 
 ## External blockers
 
@@ -112,6 +113,32 @@ class VerifySweepOutputTests(unittest.TestCase):
         )
         self.assertIn(
             "every PR-state cell must begin with a canonical status icon",
+            MODULE.validate_report(report),
+        )
+
+    def test_requires_cleanup_result(self) -> None:
+        report = VALID_REPORT.replace(
+            "- Cleanup: ✅ Removed the run's image and proof copy; Colima trimmed; 180 GB free.\n", ""
+        )
+        self.assertIn(
+            "Validation and receipts must contain exactly one '- Cleanup:' line",
+            MODULE.validate_report(report),
+        )
+
+    def test_cleanup_needs_an_outcome_icon(self) -> None:
+        report = VALID_REPORT.replace("- Cleanup: ✅", "- Cleanup: ⏳")
+        self.assertIn(
+            "Cleanup line must begin with ✅, ➖ or 🔴 and name what was removed or left",
+            MODULE.validate_report(report),
+        )
+
+    def test_failed_cleanup_blocks_ready_overall_status(self) -> None:
+        report = VALID_REPORT.replace(
+            "- Cleanup: ✅ Removed the run's image and proof copy; Colima trimmed; 180 GB free.",
+            "- Cleanup: 🔴 pr-1-base copy left; it is still in use.",
+        ).replace("| 🟡 RFR; review blocked |", "| ✅ Ready |")
+        self.assertIn(
+            "Overall Status cannot be ✅ while cleanup is 🔴",
             MODULE.validate_report(report),
         )
 

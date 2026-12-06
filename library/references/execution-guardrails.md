@@ -28,3 +28,55 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
 - **Parallelize by PR when it helps.** When a sweep covers several open PRs and
   parallel work would reduce latency, split work by PR so each agent owns one
   branch, comment and CI loop.
+- **Clean up after every test run.** A run's only durable outputs are the PR
+  comment and its evidence images. When a test, validation, E2E, proof or repair
+  run finishes, pass or fail, save those first, then delete everything else the
+  run created: the Docker images and containers it built or pulled, its volumes,
+  `docker builder prune -f`, temporary checkouts and `*.tmp`, `-before`,
+  `-base`, `-proof` or round-numbered copies, and run-local `node_modules`,
+  virtualenvs and caches. When Docker runs in Colima, finish with
+  `colima ssh -- sudo fstrim -a`; its disk lives on the internal drive and does
+  not shrink on its own. Remove only what this run created: never run a global
+  `docker system prune`, and never delete an image, container or checkout that
+  another active run is using, the project's main checkout, or the latest
+  deployable image of a product being deployed. Pass the run's own paths,
+  containers, images and volumes to `scripts/cleanup-run.sh`, which removes only
+  those and then trims Colima, and record its result as the receipt's `Cleanup:`
+  line. A run is not done until that line is written.
+- **One checkout per PR.** Reuse the PR's main checkout for every round. Never
+  create base, before, deps, proof, `-N` or round copies of it on the internal
+  drive. When a baseline is truly needed, add a `git worktree` under
+  `/Volumes/TimeMachine/Starfighter` and remove it in the same run. When a PR is
+  merged or closed, delete its checkouts, worktrees and images.
+- **Keep 50 GB free on the internal drive.** Check `df -g /` before starting a
+  run. Below 50 GB free, start nothing new: clean up finished runs first, and
+  report the shortfall if cleanup cannot restore the floor.
+- **Keep local validation small on external projects.** On any project outside
+  NVIDIA and NemoClaw, never run the full local pre-push, lint, typecheck or
+  build suites on the user's Mac (for example Airflow Breeze or
+  `prek --stage pre-push`, a full `mypy`, or a monorepo `turbo` build). Run only
+  the narrowest checks for the changed files and rely on upstream CI for the
+  rest. Start every local command through `scripts/run-bounded.sh`, which runs it
+  at low priority under a hard limit of at most 30 minutes, and on a timeout
+  kill it and stop instead of retrying. No validation may hold the machine for
+  hours. When a PR can only move forward with heavy local validation, stop and
+  report that instead of grinding.
+- **Starfighter enforces these during a run.** Each run has a manifest of what
+  it created (`$STARFIGHTER_MANIFEST`), and Starfighter closes it on every exit
+  path: pass, fail, timeout or cancel. After a crash, the next startup sweep
+  closes it. The `docker`, `git` and heavy tool commands on the run's PATH are
+  wrappers:
+  - Docker objects are labelled `starfighter.run=<run>` and recorded.
+  - A clone or worktree on the internal drive is refused, unless it is the PR's
+    own `pr-N` checkout.
+  - Installs and builds are skipped below the 50 GB floor (exit 75).
+  - Heavy commands run through `run-bounded.sh` under the run's limit, and one
+    that hits it (exit 124) stops the run.
+
+  When a wrapper refuses something, report it; do not work around it. Below
+  20 GB free, Starfighter stops heavy steps in flight. An hourly low-priority
+  sweep removes leftovers of dead runs, checkouts and images of merged or closed
+  PRs, orphaned worktrees, scratch older than 7 days and logs older than 14
+  days. It never touches links into the external drive, open PRs' checkouts,
+  running containers, folders a live process works in, or another run's
+  entries.

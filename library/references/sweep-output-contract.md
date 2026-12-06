@@ -76,6 +76,7 @@ Observed: <ISO-8601 timestamp>; base: <upstream revision or unavailable with rea
 ## Validation and receipts
 
 - <focused and broad validation, signatures, remote receipts, and artifact links>
+- Cleanup: <✅ what was removed and internal free space, ➖ the run created nothing, or 🔴 exactly what is left and why>
 
 ## External blockers
 
@@ -155,6 +156,13 @@ gate.
   inspection-only matrix from masquerading as completed PR Repair or Replenish.
 - Put task artifacts, graph receipts, commits, and other evidence under
   `Validation and receipts`; do not replace the readiness matrix with an artifact list.
+- `Validation and receipts` has exactly one `- Cleanup:` line, written
+  after the run's cleanup from the
+  [execution guardrails](execution-guardrails.md) has finished: `✅` with what
+  was removed (images, containers, builder cache, temporary copies, Colima
+  trim) and the internal drive's free space, `➖` when the run created nothing,
+  or `🔴` with exactly what is left and why. A `🔴` cleanup keeps
+  `Overall Status` from being `✅`.
 - Put only genuine external dependencies under `External blockers`. If none
   remain, write `- None.`
 

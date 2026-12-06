@@ -23,6 +23,8 @@ REQUIRED_TAIL_CATEGORIES = (
 )
 STATUS_ICONS = ("✅", "⏳", "❌", "🟡", "🔴", "➖", "❓")
 REQUIRED_SECTIONS = ("## Validation and receipts", "## External blockers")
+CLEANUP_PREFIX = "- Cleanup:"
+CLEANUP_ICONS = ("✅", "➖", "🔴")
 
 
 def _category(cell: str) -> str:
@@ -99,7 +101,29 @@ def validate_report(text: str) -> list[str]:
         if lines.count(section) != 1:
             errors.append(f"missing required section: {section}")
 
+    errors.extend(_cleanup_errors(lines))
     return errors
+
+
+def _cleanup_errors(lines: list[str]) -> list[str]:
+    """Require one cleanup result, and no Ready overall status over a failed cleanup."""
+    if lines.count(REQUIRED_SECTIONS[0]) != 1:
+        return []
+    start = lines.index(REQUIRED_SECTIONS[0]) + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    cleanup = [line for line in lines[start:end] if line.startswith(CLEANUP_PREFIX)]
+    if len(cleanup) != 1:
+        return ["Validation and receipts must contain exactly one '- Cleanup:' line"]
+    result = cleanup[0][len(CLEANUP_PREFIX):].strip()
+    if not result.startswith(CLEANUP_ICONS) or len(result) < 3:
+        return ["Cleanup line must begin with ✅, ➖ or 🔴 and name what was removed or left"]
+    if result.startswith("🔴"):
+        for line in lines:
+            cells = line.split("|")[1:-1]
+            if len(cells) > 2 and _category(cells[0]) == "Overall Status":
+                if any(cell.strip().startswith("✅") for cell in cells[2:]):
+                    return ["Overall Status cannot be ✅ while cleanup is 🔴"]
+    return []
 
 
 def main() -> int:

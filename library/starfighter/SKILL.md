@@ -421,6 +421,10 @@ Do not report success until all of these are true:
   records why the task did not exercise it. There is no aggregate score.
 - Delivery state is known: commit, PR, signature, CI, review, and external
   blockers are reported exactly.
+- The run's cleanup from the
+  [execution guardrails](../references/execution-guardrails.md) has finished,
+  and the handoff states its result: what was removed and the internal drive's
+  free space, or exactly what is left and why.
 - A completed contribution-queue sweep follows the canonical
   [sweep output contract](../references/sweep-output-contract.md). Draft the
   final Markdown report, run `python3 scripts/verify_sweep_output.py <file>`,
