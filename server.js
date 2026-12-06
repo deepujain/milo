@@ -4592,16 +4592,18 @@ const CARRY_MAX = 3, CARRY_DAY = 864e5;
 const SANDBOX_BLOCK = /operation not permitted|read-only|index\.lock|FETCH_HEAD|sandbox|filesystem profile|EPERM/i;
 /* A launch the turn limit, a restart or a model outage cut off resumes in its own conversation, so it finishes its
    issues and opens their PRs without anyone pressing Resume. A launch the user stopped stays stopped. */
-const LAUNCH_RESUMES = 2;
+const LAUNCH_RESUMES = 2, LAUNCH_WINDOW = 3 * CARRY_DAY;
 async function carryOnLaunches() {
   if (shuttingDown) return;
   const now = Date.now(), cut = r => r.timedOut || /Run timed out after|was silent for|Local service stopped|Starfighter restarted\. Start a new run/.test(String(r.error || '')) || transientAgentError(String(r.error || ''));
-  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && ['failed', 'interrupted'].includes(r.status) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.threadId && r.agent && r.permissions?.publish && r.issueUrls?.length && cut(r) && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < CARRY_DAY)) {
+  // A launch cut off while preparing has no agent conversation yet, so it starts its issues again instead of resuming one.
+  // Busy slots can hold a resume back for hours, so a cut-off launch stays eligible for LAUNCH_WINDOW, not one day.
+  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && ['failed', 'interrupted'].includes(r.status) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.agent && r.permissions?.publish && r.issueUrls?.length && cut(r) && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < LAUNCH_WINDOW)) {
     // A later launch of the same issues, running or done, has taken them over.
     if (store.state.runs.some(x => x !== r && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)))) continue;
     const target = r.projectIds?.[0] || store.state.projects.find(p => p.repo === r.scope?.[0] && !p.branchOf)?.id;
     try {
-      const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: true, ...savedHandover(r) });
+      const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: Boolean(r.threadId), ...savedHandover(r) });
       run.autoResumes = launchResumes(r); r.carriedOn = true; store.save(); broadcast();
       event('launch', `Resumed the launch for ${r.issueUrls.map(u => `#${u.split('/').pop()}`).join(', ')} where it stopped: ${String(r.error || '').split('.')[0]}.`);
     } catch (e) { if (e.busy) continue; r.carryError = e.message; store.save(); }

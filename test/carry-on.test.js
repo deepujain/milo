@@ -13,7 +13,7 @@ test('a launch resumed after a restart keeps the PR description and commit messa
 
 test('a model service outage is worth another try; a failure of the work is not', () => {
   assert.equal(transientAgentError('Selected model is at capacity. Please try a different model.'),true);
-  for(const t of ['Overloaded','429 Too Many Requests','HTTP 503 Service Unavailable','stream disconnected before completion','read ECONNRESET'])assert.equal(transientAgentError(t),true,t);
+  for(const t of ['Overloaded','429 Too Many Requests','HTTP 503 Service Unavailable','stream disconnected before completion','read ECONNRESET','RetriableError: Connection stalled repeatedly'])assert.equal(transientAgentError(t),true,t);
   for(const t of ['Run timed out after 60 minutes.','The agent did not return a decision.','HTTP 403 listing repository runners',''])assert.equal(transientAgentError(t),false,t);
   assert.ok(AGENT_RETRY_MINUTES.reduce((a,b)=>a+b,0)>=90,'tries span well over an hour');
 });
@@ -95,7 +95,10 @@ test('a launch cut off by the turn limit, a restart or an outage resumes in its 
   assert.match(fn,/!r\.abandonedAt && !r\.carriedOn/);
   assert.match(fn,/launchResumes\(r\) <= LAUNCH_RESUMES/);
   assert.match(fn,/String\(x\.startedAt\) > String\(r\.startedAt\)/,'a later launch of the same issue took it over');
-  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: true, \.\.\.savedHandover\(r\) \}\)/);
+  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: Boolean\(r\.threadId\), \.\.\.savedHandover\(r\) \}\)/,'a launch cut off before its agent started begins its issues again');
+  assert.doesNotMatch(fn,/r\.threadId && r\.agent/,'a launch with no agent conversation yet is still carried on');
+  assert.match(server,/const LAUNCH_RESUMES = 2, LAUNCH_WINDOW = 3 \* CARRY_DAY;/);
+  assert.match(fn,/< LAUNCH_WINDOW\)\)/,'busy slots for a day do not drop a cut-off launch');
   assert.match(server,/setInterval\(\(\) => \{ void carryOnLaunches\(\); \}, 120000\)/);
 });
 
