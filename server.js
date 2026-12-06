@@ -58,7 +58,7 @@ import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} 
 import {forgetStorage} from './public/storage-usage.js';
 import {createDiskAdmission,diskRequest,setDiskHold,DISK_RESERVE_BYTES,DISK_STOP_BYTES} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
-import {localActivity,parseWorktrees,prWorktree} from './lib/local-activity.js';
+import {localActivity,parseWorktrees,prWorktree,prNamedCheckout} from './lib/local-activity.js';
 import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter,runBudget,prSize,usdOf} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
@@ -2387,7 +2387,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   if(saved&&(isolated||!byCommit.some(tree=>tree.branch))){
     // A rebase can move HEAD without losing the reported object. Use a PR-scoped checkout,
     // never its replacement tip. Hook recovery can also use the project checkout after removal.
-    const sources=[...trees.values()].filter(tree=>prWorktree(tree,pr)).map(tree=>tree.path);
+    const sources=[...trees.values()].filter(tree=>prWorktree(tree,pr)||prNamedCheckout(tree,pr)).map(tree=>tree.path);
     for(const path of new Set([...(isolated?dirs||[]:[]),...sources]))try{
       if(!/^[0-9a-f]{40}$/.test(saved)||!await baseRemote(git,path,pr.repo)||await git(path,['cat-file','-t',saved])!=='commit')continue;
       return verify(path,saved,true);

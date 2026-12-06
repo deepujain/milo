@@ -6,7 +6,7 @@ import {mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename,join} from 'node:path';
 import {promisify} from 'node:util';
-import {parseWorktrees,parseShortstat,localActivity,worktreeActivity,prWorktree} from '../lib/local-activity.js';
+import {parseWorktrees,parseShortstat,localActivity,worktreeActivity,prWorktree,prNamedCheckout} from '../lib/local-activity.js';
 import {baseRemote,ownFork,verifySavedCandidate} from '../lib/push-target.js';
 import {prCheckouts} from '../lib/checkouts.js';
 import {publicationHookBlocker,savedRepairCommit} from '../public/live-journey.js';
@@ -103,7 +103,7 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  const run={permissions:{publish:true},goal:{round:1,rounds:[]},prNext:{7:{outcome:'local',reason:`Signed commit ${commit} awaits independent review.`}}};
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const publishSource=source.slice(source.indexOf('async function publishSaved'),source.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','prWorktree','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead','hookToolchainPins','publicationBase','prepareAgentBases','gh',`${publishSource}\nreturn publishSaved;`)(prCheckouts,()=>root,()=>root,exec,parseWorktrees,prWorktree,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main',baseOid:head});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head,hookToolchainPins,async()=>head,async()=>({bases:[{sha:head}]}),null);
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','prWorktree','prNamedCheckout','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead','hookToolchainPins','publicationBase','prepareAgentBases','gh',`${publishSource}\nreturn publishSaved;`)(prCheckouts,()=>root,()=>root,exec,parseWorktrees,prWorktree,prNamedCheckout,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main',baseOid:head});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head,hookToolchainPins,async()=>head,async()=>({bases:[{sha:head}]}),null);
  const before=calls.length;
  assert.deepEqual(await publish(run,pr,[checkout]),{publication:{commit,path:candidate,base:head,toolchain:{pins:[]}}});
  const local=await localActivity({prs:[pr],checkoutFor:async()=>checkout,exec});
@@ -165,4 +165,15 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  const moved={...pr,headRefOid:'f'.repeat(40)};
  assert.match((await publish(run,moved,[checkout])).publication.blocked,/no longer matches/);
  assert.ok(calls.slice(before).every(call=>!['push','commit'].includes(call[3])));
+});
+
+test('a saved repair is looked for in the PR-named checkout even after a review run switched its branch',async()=>{
+ const pr={number:14465,headRefName:'fix/hermes-archive'};
+ const switched={path:'/w/nvidia/nemoclaw/pr-14465',branch:'starfighter/14465-review-main-0f5582e'};
+ assert.equal(prWorktree(switched,pr),false,'a checkout on another branch is not the publish candidate');
+ assert.equal(prNamedCheckout(switched,pr),true,'but it is still the PR\'s checkout and may hold the saved commit');
+ assert.equal(prNamedCheckout({path:'/w/nvidia/nemoclaw/pr-14465-base',branch:'x'},pr),true);
+ assert.equal(prNamedCheckout({path:'/w/nvidia/nemoclaw/pr-144650',branch:'x'},pr),false,'another PR number is never matched');
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(src,/const sources=\[\.\.\.trees\.values\(\)\]\.filter\(tree=>prWorktree\(tree,pr\)\|\|prNamedCheckout\(tree,pr\)\)/);
 });
