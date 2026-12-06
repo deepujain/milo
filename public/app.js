@@ -228,6 +228,8 @@ function dayLabel(value){
 }
 
 // Gem tones: amethyst = in motion, emerald = done, topaz = needs attention, ruby = broken, sapphire = info.
+// Repair rounds after which an open PR that is still not ready for review counts as stuck on the PR page.
+const STUCK_ROUNDS=5;
 const TONES={green:'emerald',amber:'topaz',purple:'amethyst',muted:'muted',red:'ruby',blue:'sapphire'};
 function badge(text,tone='muted'){return `<span class="badge tone-${TONES[tone]||tone}"><i aria-hidden="true"></i>${esc(text)}</span>`;}
 function gemDot(tone,extra=''){return `<span class="gem-dot tone-${TONES[tone]||tone} ${extra}" aria-hidden="true"></span>`;}
@@ -306,7 +308,7 @@ const ui={
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
- prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
+ prState:'open',prQuery:'',prNeedsYou:false,prQuiet:false,prStuck:false,prLimit:30,bulkPRs:[],bulkFix:'goal',bulkMode:'parallel',queueSeen:'',
  activityLimit:25,factoryDays:28,
  skillDocs:null,skillGroup:'',skillQuery:'',skillDocId:'',skillDoc:null,skillError:'',skillLimit:150,
  settingsNote:''
@@ -3442,13 +3444,16 @@ function prsPage(){
  const open=scoped.filter(pr=>pr.state==='OPEN'),merged=scoped.filter(landed),unmerged=scoped.filter(pr=>pr.state==='CLOSED'&&!landed(pr));
  let rows=ui.prState==='merged'?merged:ui.prState==='unmerged'?unmerged:open;
  const quietView=ui.prState==='open'&&ui.prQuiet,quiet=open.filter(pr=>unanswered(pr));
+ const rounds=new Map(open.map(pr=>[pr.id,roundCount(prStarts(pr))])),stuck=open.filter(pr=>rounds.get(pr.id)>=STUCK_ROUNDS&&!prReady(pr));
+ const stuckView=ui.prState==='open'&&ui.prStuck;
  if(ui.prState==='open'&&ui.prNeedsYou)rows=rows.filter(needsYou);
  if(quietView)rows=quiet;
+ if(stuckView)rows=stuck;
  const q=ui.prQuery.toLowerCase();
  if(q)rows=rows.filter(pr=>`${pr.title} ${pr.number} ${pr.repo} ${projectNameByRepo(pr.repo)}`.toLowerCase().includes(q));
- rows=[...rows].sort(quietView?(a,b)=>String(a.createdAt||a.updatedAt||'').localeCompare(String(b.createdAt||b.updatedAt||'')):ui.prState==='open'?(a,b)=>Number(needsYou(b))-Number(needsYou(a))||byUpdated(a,b):(a,b)=>String(b.mergedAt||b.updatedAt||'').localeCompare(String(a.mergedAt||a.updatedAt||'')));
+ rows=[...rows].sort(stuckView?(a,b)=>rounds.get(b.id)-rounds.get(a.id)||byUpdated(a,b):quietView?(a,b)=>String(a.createdAt||a.updatedAt||'').localeCompare(String(b.createdAt||b.updatedAt||'')):ui.prState==='open'?(a,b)=>Number(needsYou(b))-Number(needsYou(a))||byUpdated(a,b):(a,b)=>String(b.mergedAt||b.updatedAt||'').localeCompare(String(a.mergedAt||a.updatedAt||'')));
  // Open PRs across projects are one sortable table, furthest along first: ready for review, then maintainer approval, and on down.
- const table=ui.prState==='open'&&!quietView&&rows.length>0;
+ const table=ui.prState==='open'&&!quietView&&!stuckView&&rows.length>0;
  const cells=table?new Map(rows.map((pr,i)=>[pr.id,prColumns(pr,'',i)])):null;
  if(table){const s=ui.allPrSort||{},key=s.key||'status',dir=s.key?s.dir:-1,cmp=(a,b)=>typeof a==='string'?a.localeCompare(b):a-b,at=new Map(rows.map((pr,i)=>[pr.id,i]));
   rows.sort((a,b)=>cmp(cells.get(a.id).keys[key]??-1,cells.get(b.id).keys[key]??-1)*dir||at.get(a.id)-at.get(b.id));}
@@ -3456,7 +3461,7 @@ function prsPage(){
  return `${pageHeader('Pull requests',p?`Your PRs in <strong>${esc(p.name)}</strong>.`:'Every PR you’ve authored across your projects.',`<button class="button ghost" data-do="trackPR">${icon('plus')}Track a PR</button>`)}
  <div class="toolbar">
   ${segmented('prState',[['open','Open',open.length],['merged','Merged',merged.length||''],['unmerged','Closed · not merged',unmerged.length||'']],ui.prState)}
-  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button><button class="chip ${ui.prQuiet?'on':''}" data-do="toggleQuiet" aria-pressed="${ui.prQuiet}" title="Open at least ${STALE_DAYS} days, with no comment or review from anyone else, people or bots, in the last ${STALE_DAYS} days. Oldest first.">${gemDot('muted')}Quiet ${STALE_DAYS}+ days <span class="count">${quiet.length}</span></button>`:''}
+  ${ui.prState==='open'?`<button class="chip ${ui.prNeedsYou?'on':''}" data-do="toggleNeedsYou" aria-pressed="${ui.prNeedsYou}">${gemDot('amber')}Needs you <span class="count">${open.filter(needsYou).length}</span></button><button class="chip ${ui.prQuiet?'on':''}" data-do="toggleQuiet" aria-pressed="${ui.prQuiet}" title="Open at least ${STALE_DAYS} days, with no comment or review from anyone else, people or bots, in the last ${STALE_DAYS} days. Oldest first.">${gemDot('muted')}Quiet ${STALE_DAYS}+ days <span class="count">${quiet.length}</span></button><button class="chip ${ui.prStuck?'on':''}" data-do="toggleStuck" aria-pressed="${ui.prStuck}" title="Open PRs that have had ${STUCK_ROUNDS} or more repair rounds and are still not ready for review on their current head. Most rounds first.">${gemDot('ruby')}Stuck ${STUCK_ROUNDS}+ rounds <span class="count">${stuck.length}</span></button>`:''}
   <span class="toolbar-spacer"></span>
   ${projectSelect('prs-project')}
   <label class="search">${icon('search')}<input id="pr-search" data-input="prQuery" placeholder="Search title or number…" value="${esc(ui.prQuery)}" aria-label="Search pull requests"><kbd>/</kbd></label>
@@ -3465,7 +3470,7 @@ function prsPage(){
  ${ui.historyError?`<p class="error-text pad" role="alert">${esc(ui.historyError)}</p>`:''}
  ${p?.historyIncomplete&&ui.prState!=='open'?'<p class="hint pad">Showing the most recent 1,000 closed PRs.</p>':''}
  ${ui.prState==='open'?prQueueStrip():''}
- <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}${table?`${prHead(ui.allPrSort||{key:'status',dir:-1},'allPrSort')}<div class="pr-list" role="list">${shown.map(pr=>workspaceRow(pr,{cols:cells.get(pr.id),bulk:true})).join('')}</div>`:''}<div class="pr-table" role="list">${table?'':shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(quietView?`Every open PR had activity in the last ${STALE_DAYS} days`:ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
+ <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}${table?`${prHead(ui.allPrSort||{key:'status',dir:-1},'allPrSort')}<div class="pr-list" role="list">${shown.map(pr=>workspaceRow(pr,{cols:cells.get(pr.id),bulk:true})).join('')}</div>`:''}<div class="pr-table" role="list">${table?'':shown.map(prsRow).join('')||emptyState(q?'search':'pr',q?'No matching pull requests':ui.historyLoading?'Loading…':ui.prState==='open'?(stuckView?`No open PR has had ${STUCK_ROUNDS}+ repair rounds without reaching ready for review`:quietView?`Every open PR had activity in the last ${STALE_DAYS} days`:ui.prNeedsYou?'Nothing needs you':'No open pull requests'):'Nothing here yet',q?'Try a different title or PR number.':ui.prState==='open'?'Nice. Everything is moving on its own.':'Closed PRs load from GitHub when you open this view.')}</div>
  ${rows.length>ui.prLimit?`<button class="load-more" data-do="morePRs">Show more · ${ui.prLimit} of ${rows.length}</button>`:''}</section>
  <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review.</p>`;
 }
@@ -3480,7 +3485,7 @@ function prsRow(pr){
 function prsLine(pr,p,st,next,mine,attrs,queued=null){
  return `<button class="pr-line ${mine?'mine':''}" ${attrs} data-do="prDetail" data-id="${esc(pr.id)}">
   ${p?projectLogo(p,'sm'):'<span class="logo logo-sm"></span>'}
-  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'&&ui.prQuiet&&pr.createdAt?`opened ${relative(pr.createdAt)}, quiet ${STALE_DAYS}+ days`:pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
+  <span class="pr-line-main"><strong>${esc(pr.title)}</strong><small>${esc(p?.name||pr.repo)} · #${pr.number} · ${pr.state==='OPEN'&&ui.prStuck?`${plural(roundCount(prStarts(pr)),'repair round')}, still not ready for review · updated ${relative(pr.updatedAt)}`:pr.state==='OPEN'&&ui.prQuiet&&pr.createdAt?`opened ${relative(pr.createdAt)}, quiet ${STALE_DAYS}+ days`:pr.state==='OPEN'?`checked ${relative(pr.observedAt)}`:pr.mergedAt?`merged ${relative(pr.mergedAt)}`:`updated ${relative(pr.updatedAt)}`}</small></span>
   <span class="pr-line-signals">${queued?`<span class="tag tone-sapphire">${icon('cycle')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</span>
   ${pr.state==='OPEN'?`<span class="pr-line-next ${mine?'mine':''}"><small>${nextLabel(next)}</small>${esc(next.label)}</span>`:`<span class="pr-line-next"><small>Change</small><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span></span>`}
   ${icon('right','row-chevron')}
@@ -8100,8 +8105,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  batchNext:t=>{ui.batch.next=t.dataset.value==='true';render();},
  toggleBatchRow:t=>{const k=t.dataset.id;expandedBatchRows.has(k)?expandedBatchRows.delete(k):expandedBatchRows.add(k);render();},
  prState:t=>{ui.prState=t.dataset.value;ui.prLimit=30;render();if(ui.prState!=='open')loadHistory();},
- toggleNeedsYou:()=>{ui.prNeedsYou=!ui.prNeedsYou;ui.prQuiet=false;ui.bulkPRs=[];render();},
- toggleQuiet:()=>{ui.prQuiet=!ui.prQuiet;ui.prNeedsYou=false;ui.bulkPRs=[];render();},
+ toggleNeedsYou:()=>{ui.prNeedsYou=!ui.prNeedsYou;ui.prQuiet=false;ui.prStuck=false;ui.bulkPRs=[];render();},
+ toggleQuiet:()=>{ui.prQuiet=!ui.prQuiet;ui.prNeedsYou=false;ui.prStuck=false;ui.bulkPRs=[];render();},
+ toggleStuck:()=>{ui.prStuck=!ui.prStuck;ui.prNeedsYou=false;ui.prQuiet=false;ui.bulkPRs=[];render();},
  closeQuiet:()=>closeQuietDialog(),
  morePRs:()=>{ui.prLimit+=30;render();},
  bulkMode:t=>{ui.bulkMode=t.dataset.value==='serial'?'serial':'parallel';render();},
