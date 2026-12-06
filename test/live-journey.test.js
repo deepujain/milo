@@ -652,7 +652,7 @@ test('open PRs are one sortable table with one status per PR, not sections', asy
   assert.match(cols,/keys:\{pr:pr\.number,round:[^}]*next:order\}/,'every column can sort');
   assert.doesNotMatch(app,/class="pr-group/,'no group sections');
   assert.match(app,/prSort:t=>\{ui\.prSort=nextSort\(ui\.prSort,t\.dataset\.k,\{clearable:true\}\)\|\|\{\}/,'a third click goes back to the default order');
-  {const {nextSort}=await import('../public/pr-table.js');const one=nextSort({},'cost',{clearable:true}),two=nextSort(one,'cost',{clearable:true});
+  {const {nextSort}=await import('../public/pr-status.js');const one=nextSort({},'cost',{clearable:true}),two=nextSort(one,'cost',{clearable:true});
    assert.equal(nextSort(two,'cost',{clearable:true}),null,'the third click on the same column clears the sort');}
 });
 

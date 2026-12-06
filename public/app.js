@@ -7,12 +7,11 @@ import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from 
 import {agentHealth} from './agent-health.js';
 import {modelRows,modelRow,modelShown} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
-import {readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,prCost,costCell,DEFAULT_PRS_SORT} from './pr-table.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
-import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld} from './pr-status.js';
+import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
@@ -2099,10 +2098,16 @@ const usdText=n=>n==null?'–':n<100?`$${n.toFixed(2)}`:`$${Math.round(n)}`;
 const tokText=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n);
 function spendShare(used,limit){const f=[limit?.usd&&used.usd!=null?used.usd/limit.usd:0,limit?.tokens?used.tokens/limit.tokens:0];return Math.max(...f);}
 const spendTone=f=>f>=0.85?'ruby':f>=0.6?'topaz':'emerald';
-// Under a running PR's title: the agent's next step and its definition of done, without opening it. Spend has its own column.
+// The run's spend as one chip: what it used against its limit, coloured as it nears it.
+function spendChip(run){
+ const m=run.spendMeter;if(!m)return '';
+ const f=m.limit?Math.min(1,spendShare(m,m.limit)):0,stopped=run.goal?.end?.kind==='spend';
+ return `<span class="spend-chip tone-${stopped?'ruby':m.limit?spendTone(f):'sapphire'}" title="${esc(`${tokText(m.tokens)} tokens over ${plural(m.turns,'turn')}`)}">${usdText(m.usd)}${m.limit?.usd?` of ${usdText(m.limit.usd)}`:''}${stopped?' · stopped':''}</span>`;
+}
+// Under a running PR's title: the agent's next step, the run's spend and its definition of done, without opening it.
 function prPulse(pr){
  const i=prInstruments(pr);
- const bits=`${i.status?statusPin(i.status,{compact:true}):''}${i.done?doneCard(i.done,{compact:true}):''}`;
+ const bits=`${i.status?statusPin(i.status,{compact:true}):''}${i.meter?spendChip(i.meter):''}${i.done?doneCard(i.done,{compact:true}):''}`;
  return bits?`<div class="pr-pulse">${bits}</div>`:'';
 }
 /* The runs each card reads: a running run alone, so nothing stale mixes in; with nothing running, the PR's latest spend
@@ -6931,21 +6936,20 @@ function prColumns(pr,gid,order){
 /* The PR table's cells, the same on the Pull requests page and in a project's Workspace. Open PRs take their journey
    columns from prColumns; closed and merged PRs keep their rounds, cost and when they ended. keys are what each header
    sorts by; null sorts last either way. */
-const PR_COLS={pr:['Pull request'],project:['Project'],status:['Status'],station:['Station'],round:['Rounds','num'],cost:['Cost','num'],time:['Duration','num'],updated:['Updated','num'],test:['Testing']};
-const PRS_COLS=['pr','project','status','station','round','cost','time','updated','test'],WS_COLS=PRS_COLS.filter(k=>k!=='project');
+const PR_COLS={pr:['Pull request'],project:['Project'],status:['Status'],station:['Station'],round:['Rounds','num'],time:['Duration','num'],updated:['Updated','num'],test:['Testing']};
+const PRS_COLS=['pr','project','status','station','round','time','updated','test'],WS_COLS=PRS_COLS.filter(k=>k!=='project');
 function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
  const c=pr.state==='OPEN'?prColumns(pr,gid,order):null,st=workflowOf(pr),home=projectOf(pr),none='<span class="mc-none">–</span>';
- const cost=costCell(prCost(runsForPR(pr)),{plural}),known=v=>v==null||v<0?null:v;
+ const known=v=>v==null||v<0?null:v;
  const when=pr.state==='OPEN'?pr.updatedAt||pr.observedAt:pr.mergedAt||pr.closedAt||pr.updatedAt,done=!c&&roundCount(prStarts(pr));
  const ci=c&&!pr.issue&&!CI_STATUS.has(st.label)?ciBadge(pr):'';
  const keys={pr:pr.number,project:home?.name||pr.repo,status:c?c.keys.status:STATUS_RANK[st.key]??-1,station:c?known(c.keys.station):null,
-  round:c?known(c.keys.round):done||null,cost:cost.sort,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:c?known(c.keys.test):null,next:order};
+  round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:c?known(c.keys.test):null,next:order};
  const cell={
   project:`<div class="mc mc-project" data-k="Project">${home?`${projectLogo(home,'sm')}<span>${esc(home.name)}</span>`:`<span>${esc(pr.repo)}</span>`}</div>`,
   status:`<div class="mc mc-status" data-k="Status">${c?`${c.cells.badge}${ci}${c.cells.note}`:badge(st.label,st.tone)}</div>`,
-  station:`<div class="mc mc-station" data-k="Station">${c?`${c.cells.station}${c.owner&&c.owner!=='–'?`<small class="mc-owner">waiting on ${esc(c.owner)}</small>`:''}`:none}</div>`,
+  station:`<div class="mc mc-station" data-k="Station">${c?c.cells.station:none}</div>`,
   round:`<div class="mc mc-no num" data-k="Rounds">${c?c.cells.round:done?`<b>${done}</b>`:none}</div>`,
-  cost:`<div class="mc mc-cost num tone-${cost.tone}" data-k="Cost" title="${esc(cost.title)}"><b>${esc(cost.text)}</b>${cost.sub?`<small>${esc(cost.sub)}</small>`:''}</div>`,
   time:`<div class="mc mc-time num ${c?.cells.live?'running':''}" data-k="Duration">${c?c.cells.time:none}</div>`,
   updated:`<div class="mc mc-updated num" data-k="Updated"><time datetime="${esc(when||'')}" title="${esc(`${pr.state==='OPEN'?'Updated':pr.mergedAt?'Merged':'Closed'} ${exactTime(when)}`)}">${esc(relative(when))}</time></div>`,
   test:`<div class="mc mc-test-col" data-k="Testing">${c?c.cells.test:none}</div>`};

@@ -487,18 +487,14 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .round-links{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .round-links .link-button{white-space:nowrap;flex:none}.round-links .ready-chip{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The PR table: check, pull request, [project], status, station, rounds, cost, duration, updated, testing, details. */
-.pr-row.motion-row,.motion-head{grid-template-columns:28px minmax(200px,1fr) 190px 128px 62px 108px 76px 78px 108px 36px;column-gap:12px}
-.pr-row.motion-row.with-project,.motion-head.with-project{grid-template-columns:28px minmax(200px,1fr) 124px 180px 124px 62px 108px 76px 78px 108px 36px}
+.pr-row.motion-row,.motion-head{grid-template-columns:28px minmax(200px,1fr) 190px 128px 62px 76px 78px 108px 36px;column-gap:12px}
+.pr-row.motion-row.with-project,.motion-head.with-project{grid-template-columns:28px minmax(200px,1fr) 124px 180px 124px 62px 76px 78px 108px 36px}
 .pr-row[data-row-detail]{cursor:pointer}
 .mh-sort.num{justify-self:end}
 .mc.num{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}
 .mc-project{display:flex;align-items:center;gap:7px;font-weight:600;min-width:0}.mc-project>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mc-project .logo{width:18px;height:18px;flex:none}
-.mc-cost b{font-weight:650;color:var(--ink)}.mc-cost small{font-size:11px;color:var(--muted);white-space:nowrap}
-.mc-cost.tone-muted b{color:var(--muted);font-weight:500}
-.mc-cost:is(.tone-ruby,.tone-topaz) small{color:var(--tone-ink)}
 .mc-updated time{white-space:nowrap}
-.mc-owner{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--muted)}
 .pr-filters .select-pill{padding:0}
 .pick-prefix{font-size:10.5px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .tpick .pick-button .count,.pick-option .count{min-width:18px;height:18px;font-size:11px}

@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,prCost,costCell,costText,DEFAULT_PRS_SORT} from '../public/pr-table.js';
+import {readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,prCost,costCell,costText,DEFAULT_PRS_SORT} from '../public/pr-status.js';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const params=s=>new URLSearchParams(s);
 
 test('filters and sort read from the URL and write back only what differs from the default',()=>{
  assert.deepEqual(readPrView(params('')),{state:'open',attention:'',q:'',sort:null});
- assert.deepEqual(readPrView(params('state=merged&show=stuck&q=hermes&sort=cost&dir=asc')),{state:'merged',attention:'',q:'hermes',sort:{key:'cost',dir:1}},'attention describes open PRs only');
+ assert.deepEqual(readPrView(params('state=merged&show=stuck&q=hermes&sort=round&dir=asc')),{state:'merged',attention:'',q:'hermes',sort:{key:'round',dir:1}},'attention describes open PRs only');
  assert.deepEqual(readPrView(params('show=quiet&sort=round')),{state:'open',attention:'quiet',q:'',sort:{key:'round',dir:-1}},'a sort without a direction takes its natural one');
  assert.deepEqual(readPrView(params('state=bogus&show=nope&sort=evil&dir=sideways')),{state:'open',attention:'',q:'',sort:null},'an unknown value falls back to the default');
- const view={state:'open',attention:'stuck',q:'fix(state)',sort:{key:'cost',dir:-1}};
+ const view={state:'open',attention:'stuck',q:'fix(state)',sort:{key:'round',dir:-1}};
  const url=writePrView(view,params(''));
- assert.equal(url.toString(),'show=stuck&q=fix%28state%29&sort=cost&dir=desc');
+ assert.equal(url.toString(),'show=stuck&q=fix%28state%29&sort=round&dir=desc');
  assert.deepEqual(readPrView(url),view,'what is written reads back the same');
  assert.equal(writePrView({state:'open',attention:'',q:'',sort:DEFAULT_PRS_SORT},params('')).toString(),'','the default view keeps the URL clean');
  assert.equal(writePrView({state:'merged',attention:'quiet'},params('')).toString(),'state=merged');
@@ -21,11 +21,11 @@ test('filters and sort read from the URL and write back only what differs from t
 });
 
 test('a header click starts a column in its natural direction and flips it on the next click',()=>{
- assert.deepEqual(nextSort(DEFAULT_PRS_SORT,'cost'),{key:'cost',dir:-1},'money starts biggest first');
+ assert.deepEqual(nextSort(DEFAULT_PRS_SORT,'round'),{key:'round',dir:-1},'rounds start biggest first');
  assert.deepEqual(nextSort(DEFAULT_PRS_SORT,'pr'),{key:'pr',dir:1},'text starts A to Z');
- assert.deepEqual(nextSort({key:'cost',dir:-1},'cost'),{key:'cost',dir:1});
- assert.deepEqual(nextSort({key:'cost',dir:1},'cost'),{key:'cost',dir:-1},'without clearable it keeps flipping');
- assert.equal(nextSort({key:'cost',dir:1},'cost',{clearable:true}),null,'the Workspace list goes back to its own order');
+ assert.deepEqual(nextSort({key:'round',dir:-1},'round'),{key:'round',dir:1});
+ assert.deepEqual(nextSort({key:'round',dir:1},'round'),{key:'round',dir:-1},'without clearable it keeps flipping');
+ assert.equal(nextSort({key:'round',dir:1},'round',{clearable:true}),null,'the Workspace list goes back to its own order');
  assert.deepEqual(nextSort({},'round',{clearable:true}),{key:'round',dir:-1});
 });
 
@@ -102,7 +102,7 @@ test('the Pull requests page has one kind of filter control and both PR lists sh
  assert.match(page,/data-do="clearPrFilter"/,'active filters clear from one line');
  assert.match(page,/prHead\(ui\.prsSort,'prsSort',PRS_COLS\)/);
  assert.match(app,/c:prTableCells\(pr,\{gid:at\.gid,order:at\.order,cols:WS_COLS\}\)/,'the Workspace list uses the same cells');
- assert.match(app,/const PRS_COLS=\['pr','project','status','station','round','cost','time','updated','test'\],WS_COLS=PRS_COLS\.filter\(k=>k!=='project'\)/);
+ assert.match(app,/const PRS_COLS=\['pr','project','status','station','round','time','updated','test'\],WS_COLS=PRS_COLS\.filter\(k=>k!=='project'\)/);
  assert.doesNotMatch(app,/toggleNeedsYou|toggleQuiet|toggleStuck|allPrSort|function prsRow|function prsLine/,'the old filters and list rows are gone');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/for \(const r of store\.state\.runs\) if \(r\.spend\?\.tokens && !r\.spendMeter && await refreshSpendMeter\(r\)\) n\+\+;/,'every measured run gets a priced meter, not only last week\'s');

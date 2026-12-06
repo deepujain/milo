@@ -68,8 +68,8 @@ test('the status is pinned under the agent header and shown on the run and PR li
 });
 test('the Pull requests row and PR Journey show the run without opening it',()=>{
  assert.match(app,/<div class="pr-meta">[\s\S]*?\n   \$\{pr\.state==='OPEN'\?prPulse\(pr\):''\}\n  <\/div>/,'a thin line under the PR title');
- assert.match(app,/const bits=`\$\{i\.status\?statusPin\(i\.status,\{compact:true\}\):''\}\$\{i\.done\?doneCard\(i\.done,\{compact:true\}\):''\}`;/,'spend has its own Cost column, not a chip under the title');
- assert.doesNotMatch(app,/function spendChip\(/);
+ assert.match(app,/const bits=`\$\{i\.status\?statusPin\(i\.status,\{compact:true\}\):''\}\$\{i\.meter\?spendChip\(i\.meter\):''\}\$\{i\.done\?doneCard\(i\.done,\{compact:true\}\):''\}`;/,'spend is a chip under the title');
+ assert.doesNotMatch(app,/mc-cost/,'no Cost column');
  assert.match(app,/extra:isLive&&entry&&!entry\.issue\?jlDoneBadge\(entry\.pr,entry\.run\):''/,'the definition of done rides the Approval stop');
  assert.match(app,/style="left:\$\{stationX\(JS\.queue\)\};top:\$\{JL_Y\}px"/);
  assert.match(app,/<div class="jl-caption" aria-live="polite"><h3><\/h3><p><\/p><\/div>[\s\S]*?\$\{isLive&&entry&&!entry\.issue\?jlInstruments\(entry\.pr,entry\.run\):''\}\n  \$\{tl\}/,'spend and the agent\'s notes under the journey\'s status sentence');

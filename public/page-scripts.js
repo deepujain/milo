@@ -49,7 +49,7 @@ export const PAGE_SCRIPTS={
  prs:{title:'Starfighter Pull requests',steps:[
   {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
   {target:'#main .toolbar',say:'Switch between open, merged and closed. Needs you and Quiet 30+ days pick out the PRs waiting on you or gone silent. Filter by project, or search.'},
-  {target:'.pr-table',say:'Each row shows the PR\'s checks, what blocks it, and whose move it is: yours, a reviewer\'s, or CI\'s. The next step is written out for you.'},
+  {target:'.pr-list',say:'Each row shows the PR\'s checks, what blocks it, and whose move it is: yours, a reviewer\'s, or CI\'s. The next step is written out for you.'},
   {target:'.bulk-bar',say:'Tick PRs to repair, close or ask for review across projects at once. Each one gets the step it needs.'},
   {target:'.page-header-actions',say:'Track a PR adds any pull request by its link.'},
   {heading:'Pull requests',say:'So this page tells you, PR by PR, what to do next.'}
@@ -121,7 +121,7 @@ const OVERVIEW=[
  ['workspace',{target:'.ws-header',say:'Workspace is where you act. Pick projects or PRs, choose an action like Repair, and Starfighter starts an agent.'}],
  [null,{target:'#main .tabs',say:'Its tabs follow the work: find an issue, launch a PR, watch it in Journey, and see what landed in Receipts.'}],
  ['prs',{heading:'Pull requests',say:'Pull requests lists every PR you have authored, with its checks, what blocks it, and whose move it is.'}],
- [null,{target:'.pr-table',say:'The next step is written on each row, so you always know what to do.'}],
+ [null,{target:'.pr-list',say:'The next step is written on each row, so you always know what to do.'}],
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
  [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
  ['nudge',{heading:'Shepherd',say:'Shepherd watches all your open PRs and restarts any that stall, until each lands.'}],
