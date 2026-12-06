@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp,mkdir,writeFile,utimes,rm,stat} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {adoptStrays,staleCopies,writeShellProfiles} from '../lib/stray-copies.js';
+
+const run=promisify(execFile);
+const exec=(cmd,args,o)=>run(cmd,args,o);
+const git=(cwd,...a)=>run('git',['-C',cwd,...a]);
+const old=new Date(Date.now()-5*3600000);
+
+async function repo(){
+ const home=await mkdtemp(join(tmpdir(),'stray-'));
+ const main=join(home,'pr-12');
+ await mkdir(main);await git(main,'init','-q','-b','main');
+ await git(main,'-c','user.email=t@t','-c','user.name=t','commit','-q','--allow-empty','-m','base');
+ return {home,main};
+}
+const age=async p=>{await utimes(p,old,old);};
+
+test('a login zsh puts the run shims ahead of path_helper and the user profile',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'zdot-')),shims=join(dir,'shims');t.after(()=>rm(dir,{recursive:true,force:true}));
+ await mkdir(shims);await writeShellProfiles(join(dir,'zsh'));
+ const {stdout}=await run('zsh',['-lc','print -r -- $PATH'],{env:{HOME:dir,PATH:`/usr/bin:/bin`,ZDOTDIR:join(dir,'zsh'),STARFIGHTER_SHIMS:shims}});
+ const parts=stdout.trim().split(':');
+ assert.equal(parts[0],shims);
+ assert.equal(parts.filter(p=>p===shims).length,1);
+});
+
+test('a run adopts the copies it made of its own PR and leaves other PRs alone',async t=>{
+ const {home}=await repo();t.after(()=>rm(home,{recursive:true,force:true}));
+ const since=new Date(Date.now()-1000).toISOString();
+ for(const n of ['pr-12-testing','pr-12-before','pr-99-before','scratch-build','.hidden'])await mkdir(join(home,n));
+ const got=(await adoptStrays({homes:[home],since,own:['12']})).map(e=>e.path.split('/').pop()).sort();
+ assert.deepEqual(got,['pr-12-before','pr-12-testing','scratch-build']);
+ const shared=(await adoptStrays({homes:[home],since,own:['12'],othersBusy:true})).map(e=>e.path.split('/').pop()).sort();
+ assert.deepEqual(shared,['pr-12-before','pr-12-testing']);
+});
+
+test('the sweep removes an idle detached copy, keeps its commit, and reports clones and branches',async t=>{
+ const {home,main}=await repo();t.after(()=>rm(home,{recursive:true,force:true}));
+ const detached=join(home,'pr-12-before'),branch=join(home,'pr-12-work'),clone=join(home,'pr-12-clone'),plain=join(home,'pr-12.tmp');
+ await git(main,'worktree','add','-q','--detach',detached);
+ await git(detached,'-c','user.email=t@t','-c','user.name=t','commit','-q','--allow-empty','-m','only here');
+ const head=(await git(detached,'rev-parse','HEAD')).stdout.trim();
+ await git(main,'worktree','add','-q','-b','work',branch);
+ await git(home,'clone','-q',main,clone);
+ await mkdir(plain);await writeFile(join(plain,'x'),'x');
+ for(const p of [detached,branch,clone,plain])await age(p);
+ const gd=join(main,'.git','worktrees');
+ for(const w of ['pr-12-before','pr-12-work'])for(const f of ['index','HEAD','logs/HEAD'])await stat(join(gd,w,f)).then(()=>age(join(gd,w,f)),()=>{});
+
+ const r=await staleCopies({home,repo:'o/r',exec});
+ assert.deepEqual(r.remove.map(c=>c.path).sort(),[detached,plain].sort());
+ assert.equal(r.remove.find(c=>c.path===detached).recoveryRef,`refs/recovery/${head}`);
+ assert.equal((await git(main,'rev-parse',`refs/recovery/${head}`)).stdout.trim(),head);
+ assert.deepEqual(r.left.map(c=>c.path).sort(),[branch,clone].sort());
+
+ assert.deepEqual((await staleCopies({home,repo:'o/r',exec,busy:k=>k==='o/r#12'})).remove,[]);
+ assert.deepEqual((await staleCopies({home,repo:'o/r',exec,now:Date.now()-4*3600000})).remove,[]);
+});

@@ -119,6 +119,7 @@ import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
 import { readFile, writeFile, mkdir, realpath, access, rm, stat, readdir, symlink, statfs } from 'node:fs/promises';
 import {openManifest,readIndex,readEntries,listIndexes,closeManifest,liveSignals,liveCwds,cwdProtect,recordEntry,inside as insidePath} from './lib/run-manifest.js';
 import {sweepDisk} from './lib/disk-sweep.js';
+import {adoptStrays,writeShellProfiles} from './lib/stray-copies.js';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir, tmpdir } from 'node:os';
@@ -1319,11 +1320,14 @@ setInterval(()=>{void pruneIdle().catch(e=>console.error('Idle project cleanup:'
    a killed server) is closed by the next sweep. */
 const SHIM_TOOLS=['docker','git','turbo','mypy','tsc','prek','pre-commit','breeze','npm','pnpm','yarn','pip','pip3','uv','pytest'];
 const shimDir=join(dataDir,'shims'),CLEANUP_SCRIPT=join(root,'library','scripts','cleanup-run.sh'),RUN_BOUNDED=join(root,'library','scripts','run-bounded.sh');
+// zsh -lc runs path_helper and the user's profile, which put the system git and docker ahead of the shims.
+const shellDir=join(shimDir,'zsh');
 const BOUND_EXTERNAL_MINUTES=30,BOUND_NVIDIA_MINUTES=90,DISK_FLOOR_GB=DISK_RESERVE_BYTES/2**30;
 const runManifests=new Map();
 async function writeShims(){
  await mkdir(shimDir,{recursive:true});const script=join(root,'scripts','agent-shim.mjs');
  for(const t of SHIM_TOOLS)await writeFile(join(shimDir,t),`#!/bin/sh\nexec '${process.execPath}' '${script}' ${t} "$@"\n`,{mode:0o755});
+ await writeShellProfiles(shellDir);
 }
 void writeShims().catch(e=>console.error('Agent shims:',e.message));
 async function openRunManifest(run,{scope=[],homes=[],prs=[]}={}){
@@ -1348,7 +1352,7 @@ async function openRunManifest(run,{scope=[],homes=[],prs=[]}={}){
 }
 function manifestEnv(run,env){
  const m=runManifests.get(run.id);if(!m)return env;
- return {...env,PATH:`${shimDir}:${env.PATH||process.env.PATH||''}`,STARFIGHTER_SHIMS:shimDir,STARFIGHTER_MANIFEST:m.index.file,STARFIGHTER_RUN:run.id,
+ return {...env,PATH:`${shimDir}:${env.PATH||process.env.PATH||''}`,STARFIGHTER_SHIMS:shimDir,ZDOTDIR:shellDir,STARFIGHTER_MANIFEST:m.index.file,STARFIGHTER_RUN:run.id,
   STARFIGHTER_BOUND_MINUTES:String(m.bound),STARFIGHTER_RUN_BOUNDED:RUN_BOUNDED,STARFIGHTER_DISK_FLOOR_GB:String(DISK_FLOOR_GB),STARFIGHTER_CHECKOUT_HOMES:m.homes.join(':'),
   ...(m.pr?{STARFIGHTER_PR:m.pr}:{}),...(m.externalRoot?{STARFIGHTER_EXTERNAL_ROOT:m.externalRoot}:{}),TMPDIR:m.index.scratch,TMP:m.index.scratch,TEMP:m.index.scratch};
 }
@@ -1383,6 +1387,10 @@ const cleanupSummary=c=>({line:c.line,icon:c.icon,bytes:c.bytes,freeBytes:c.free
 async function closeRun(run){
  const m=runManifests.get(run.id);if(m){clearInterval(m.timer);runManifests.delete(run.id);}
  try{
+  if(m?.homes.length){
+   const own=(m.index.prs||[]).map(k=>String(k).split('#')[1]).filter(Boolean),othersBusy=[...runManifests.keys()].some(id=>processes.has(id));
+   for(const e of await adoptStrays({homes:m.homes,since:m.index.openedAt,own,othersBusy}).catch(()=>[]))await recordEntry(m.index.file,e);
+  }
   const closed=await closeManifest({dataDir,id:run.id,exec:tidyExec,cleanupScript:CLEANUP_SCRIPT,...await diskProtection(run.id)});
   if(!closed){
    const free=await statfs('/').then(s=>Number(s.bavail)*Number(s.bsize),()=>null);
@@ -4047,7 +4055,7 @@ server.on('request',async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/pr-table.js':'pr-table.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
