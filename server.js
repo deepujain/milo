@@ -2613,6 +2613,15 @@ function noteStatus(run,text){
  const s=agentStatus(text);if(!s)return;
  run.agentStatus={...s,at:new Date().toISOString()};const log=run.statusLog||=[];log.push(run.agentStatus);if(log.length>30)log.splice(0,log.length-30);
 }
+// The PR row reads the cost from the meter, so spend measured from a session log (after a restart or for an older run)
+// gets its meter too, not only spend added as a turn ends.
+async function refreshSpendMeter(run){
+ if(!run.spend?.tokens)return false;
+ try{const {config}=await loadFactory(root,runProjectId(run));const f=sizedFactory(config,run);
+  run.spendText=spendLine(run.spend,f.prices,f.budget);
+  run.spendMeter=spendMeter(run.spend,f.prices,f.budget,f.budget?.day&&run.scope?.[0]?daySpend(store.state.runs,run.scope[0],dayStart(),f.prices):null);
+  return true;}catch{return false;}
+}
 function countTurn(run,worker,m,child){
  const u=turnUsage(worker.agent,m);if(!u)return;
  addUsage(run,u,run.agentModel||worker.model||'');
@@ -3901,7 +3910,7 @@ function archive(run){
  if(store.state.prQueue?.items?.some(i=>i.runId===run.id))void noteQueueReport().catch(()=>{});
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
   if(await rememberRun(run).catch(()=>false))store.save();
-  if(run.agentStartedAt&&run.spend?.v!==2){const rec=await spendRecord(run);run.spend=rec.measured||!run.spend?.tokens?rec:{...run.spend,v:2,measured:true,live:true};store.save();}
+  if(run.agentStartedAt&&run.spend?.v!==2){const rec=await spendRecord(run);run.spend=rec.measured||!run.spend?.tokens?rec:{...run.spend,v:2,measured:true,live:true};await refreshSpendMeter(run);store.save();broadcast();}
   if(run.judgeAsked&&!run.judged){const j=parseJudge(runReportText(run)||run.output);run.judged=j?j.rounds.length:0;
    if(j)for(const r of store.state.runs){const mine=j.rounds.filter(x=>x.run===r.id&&(r.prIds||[]).some(id=>run.prIds?.includes(id)));if(mine.length)r.judge={by:run.id,summary:j.summary,rounds:mine};}
    store.save();}
@@ -3921,7 +3930,7 @@ async function backfillSpend(prs,days){
  for(const run of store.state.runs){
   if(n>=SPEND_BATCH)break;
   if(run.spend?.v===2||run.status==='running'||!run.agentStartedAt||Date.parse(run.startedAt)<from||!(run.prIds||[]).some(id=>ids.has(id)))continue;
-  run.spend=await spendRecord(run);n++;
+  run.spend=await spendRecord(run);await refreshSpendMeter(run);n++;
  }
  if(n)store.save();
 }
@@ -4611,6 +4620,12 @@ async function carryOnLaunches() {
 }
 setInterval(() => { void carryOnLaunches(); }, 120000).unref();
 setTimeout(() => { void carryOnLaunches(); }, 25000).unref();
+// Runs whose spend was measured without a meter before refreshSpendMeter existed get one, from the last week.
+setTimeout(async () => {
+  let n = 0;
+  for (const r of store.state.runs) if (r.spend?.tokens && !r.spendMeter && Date.now() - Date.parse(r.startedAt || 0) < 7 * CARRY_DAY && await refreshSpendMeter(r)) n++;
+  if (n) { store.save(); broadcast(); }
+}, 30000).unref();
 /* A long Goal's stored progress lost its oldest entries, and with them where its earlier rounds started and paused, so
    its timeline drew hours of rounds as one. Its full log still has them; they go back in once. */
 async function restoreTurns() {

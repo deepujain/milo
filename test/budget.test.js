@@ -135,3 +135,11 @@ test('a run on PRs is capped by their size: 25, 50 or 100 dollars from the files
   assert.match(checkFactory({version:1,budget:{sizes:{huge:1}}}).join(),/budget\.sizes\.huge: unknown key/);
   assert.match(spendLine({tokens:{input:10,cached:0,output:0},turns:1},null,runBudget(f,[{changedFiles:20}])),/limit \$100\.00 for a high PR \(20 files\)/);
 });
+
+test('spend measured from a session log gets the meter the PR row shows, not only spend added as a turn ends',()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/run\.spend=rec\.measured\|\|!run\.spend\?\.tokens\?rec:\{[^}]*\};await refreshSpendMeter\(run\);/,'a run archived at a restart keeps its cost');
+  assert.match(server,/run\.spend=await spendRecord\(run\);await refreshSpendMeter\(run\);n\+\+;/,'an older measured run gets its cost');
+  assert.match(server,/r\.spend\?\.tokens && !r\.spendMeter && [^\n]*await refreshSpendMeter\(r\)/,'runs already missing it are filled once at startup');
+  assert.equal(spendMeter({v:2,measured:true,model:'m',tokens:{input:10,cached:0,output:5}},{m:{input:1,cached:0,output:1}},null,null).tokens,15,'a measured record has tokens the meter reads');
+});
