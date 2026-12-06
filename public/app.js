@@ -6924,7 +6924,7 @@ function prColumns(pr,gid,order){
  const none='<span class="mc-none">–</span>',tc=testCell(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
  const cells={round:no,station:at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none,
-  badge:status?badge(status[0].toUpperCase()+status.slice(1),workflow.tone):none,note:next?`<span class="round-dep" title="${esc(working?activeDetail:wait?.reason||why||'')}">${next}</span>`:'',
+  badge:status?badge(status[0].toUpperCase()+status.slice(1),workflow.tone):none,note:next?`<span class="round-dep" title="${esc(working?activeDetail:wait?.reason||why||'')}">${next}</span>`:'',tip:String((working?activeDetail:wait?.reason||why)||workflow.detail||''),
   time:box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none,live,test:tc.html};
  return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:STATUS_RANK[workflow.key]??-1,time:took,test:tc.rank,next:order},owner:nextOwner,cells,html:`<div class="motion-cells">
   <div class="mc mc-no" data-k="Round">${cells.round}</div>
@@ -6942,12 +6942,11 @@ function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
  const c=pr.state==='OPEN'?prColumns(pr,gid,order):null,st=workflowOf(pr),home=projectOf(pr),none='<span class="mc-none">–</span>';
  const known=v=>v==null||v<0?null:v;
  const when=pr.state==='OPEN'?pr.updatedAt||pr.observedAt:pr.mergedAt||pr.closedAt||pr.updatedAt,done=!c&&roundCount(prStarts(pr));
- const ci=c&&!pr.issue&&!CI_STATUS.has(st.label)?ciBadge(pr):'';
  const keys={pr:pr.number,project:home?.name||pr.repo,status:c?c.keys.status:STATUS_RANK[st.key]??-1,station:c?known(c.keys.station):null,
   round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:c?known(c.keys.test):null,next:order};
  const cell={
   project:`<div class="mc mc-project" data-k="Project">${home?`${projectLogo(home,'sm')}<span>${esc(home.name)}</span>`:`<span>${esc(pr.repo)}</span>`}</div>`,
-  status:`<div class="mc mc-status" data-k="Status">${c?`${c.cells.badge}${ci}${c.cells.note}`:badge(st.label,st.tone)}</div>`,
+  status:`<div class="mc mc-status" data-k="Status"${c?.cells.tip?` title="${esc(c.cells.tip)}"`:''}>${c?c.cells.badge:badge(st.label,st.tone)}</div>`,
   station:`<div class="mc mc-station" data-k="Station">${c?c.cells.station:none}</div>`,
   round:`<div class="mc mc-no num" data-k="Rounds">${c?c.cells.round:done?`<b>${done}</b>`:none}</div>`,
   time:`<div class="mc mc-time num ${c?.cells.live?'running':''}" data-k="Duration">${c?c.cells.time:none}</div>`,
