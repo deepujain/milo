@@ -300,10 +300,9 @@ let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrati
 let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
- projectSort:(v=>['merged','active','paused','lanes'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
+ projectSort:(v=>['merged','active','paused','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
  nudgePeriod:localStorage.getItem('starfighter-nudge-period')||'week',
- hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('starfighter-hidden-projects')||'[]');}catch{return [];}})()),showHidden:false,
- overnightRange:(()=>{try{return localStorage.getItem('starfighter-overnight-range')||'night';}catch{return 'night';}})(),
+ hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('starfighter-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('starfighter-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
@@ -944,8 +943,8 @@ function projectsPage(){
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  const initials=userInitials();
  const hidden=state.projects.filter(dashboardHidden).length;
- const visible=state.projects.filter(dashboardVisible),paused=p=>projectMode(p)==='paused';
- const list=visible.filter(ui.projectSort==='active'?projectHasOpenPRs:ui.projectSort==='paused'?paused:()=>true);
+ const shown=state.projects.filter(p=>!dashboardHidden(p)),paused=p=>projectMode(p)==='paused';
+ const list=state.projects.filter(dashboardVisible).filter(ui.projectSort==='active'?projectHasOpenPRs:ui.projectSort==='paused'?paused:()=>true);
  list.sort((a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
@@ -957,14 +956,13 @@ function projectsPage(){
  </section>
  ${prFlow()}
  <div class="toolbar">
-  ${segmented('projectSort',[['merged','Most merged'],['active','Active',visible.filter(projectHasOpenPRs).length],['paused','Paused',visible.filter(paused).length],['lanes','Lanes']],ui.projectSort)}
-  ${hidden?`<button class="button ghost small" data-do="toggleHidden" aria-pressed="${ui.showHidden}" title="${ui.showHidden?'Stop showing hidden projects':'Show hidden projects, to unhide them'}">${icon(ui.showHidden?'eye':'minus')}${hidden} hidden</button>`:''}
+  ${segmented('projectSort',[['merged','Most merged'],['lanes','Lanes'],['active','Active',shown.filter(projectHasOpenPRs).length],['paused','Paused',shown.filter(paused).length],...(hidden||ui.projectSort==='hidden'?[['hidden','Hidden',hidden]]:[])],ui.projectSort)}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   ${(r=>r?`<button class="button primary is-busy" data-do="onboardingOpen" title="See how adding ${esc(runScopeName(r))} is going">${icon('clock')}Adding ${esc(runScopeName(r))}…</button>`:`<button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>`)(activeRuns().find(r=>r.action==='bootstrap'))}
  </div>
- ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(ui.projectSort==='active'?emptyState('search','No active projects','No project has an open PR right now.'):ui.projectSort==='paused'?emptyState('search','No paused projects','Pause a project from its settings to stop new work there.'):state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
+ ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(ui.projectSort==='active'?emptyState('search','No active projects','No project has an open PR right now.'):ui.projectSort==='paused'?emptyState('search','No paused projects','Pause a project from its settings to stop new work there.'):ui.projectSort==='hidden'?emptyState('search','No hidden projects','Hide projects without open PRs by selecting them and choosing Hide.'):state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
  ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
 const HOME_BATCH=['repair','learn','topup'];
@@ -1132,7 +1130,7 @@ function saveHidden(){try{localStorage.setItem('starfighter-hidden-projects',JSO
 // A saved hide preference must never make outstanding PRs disappear.
 const projectHasOpenPRs=p=>p.openCount>0||openPRs(p).length>0;
 const dashboardHidden=p=>ui.hiddenProjects.has(p.id)&&!projectHasOpenPRs(p);
-const dashboardVisible=p=>ui.showHidden||!dashboardHidden(p);
+const dashboardVisible=p=>ui.projectSort==='hidden'?dashboardHidden(p):!dashboardHidden(p);
 const pickable=p=>p.queueTracked!==false&&dashboardVisible(p);
 function projectCard(p){
  const open=openPRs(p),needs=open.filter(needsYou).length,limit=p.contributionLimit;
@@ -8089,8 +8087,7 @@ const actions={
  toggleIssueRun:t=>{const id=t.dataset.id,key=t.dataset.first?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
 batchClear:()=>{ui.batch.ids=new Set();render();},
  hideProjects:()=>{const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id)),ids=chosen.filter(p=>!projectHasOpenPRs(p)).map(p=>p.id);ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(ids.length?`Hid ${plural(ids.length,'project')}.${chosen.length>ids.length?' Projects with open PRs stay visible.':` Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`}`:'Projects with open PRs stay visible.');},
- unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(!ui.hiddenProjects.size)ui.showHidden=false;render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
- toggleHidden:()=>{ui.showHidden=!ui.showHidden;render();},
+ unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(ui.projectSort==='hidden'&&!state.projects.some(dashboardHidden))ui.projectSort='merged';render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleCost:()=>{ui.showCost=!ui.showCost;render();},
  resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
   openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Starfighter can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
