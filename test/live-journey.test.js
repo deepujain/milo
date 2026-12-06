@@ -651,7 +651,9 @@ test('open PRs are one sortable table with one status per PR, not sections', asy
   assert.doesNotMatch(cols,/data-k="Next"/,'the status line already says who acts next');
   assert.match(cols,/keys:\{pr:pr\.number,round:[^}]*next:order\}/,'every column can sort');
   assert.doesNotMatch(app,/class="pr-group/,'no group sections');
-  assert.match(app,/prSort:t=>\{[^\n]*\{key:'',dir:1\}/,'a third click goes back to the default order');
+  assert.match(app,/prSort:t=>\{ui\.prSort=nextSort\(ui\.prSort,t\.dataset\.k,\{clearable:true\}\)\|\|\{\}/,'a third click goes back to the default order');
+  {const {nextSort}=await import('../public/pr-table.js');const one=nextSort({},'cost',{clearable:true}),two=nextSort(one,'cost',{clearable:true});
+   assert.equal(nextSort(two,'cost',{clearable:true}),null,'the third click on the same column clears the sort');}
 });
 
 test('a picture of part of the page keeps the page width, so its layout matches what is on screen', async ()=>{
