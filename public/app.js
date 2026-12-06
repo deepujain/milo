@@ -11,7 +11,7 @@ import * as projectLines from './project-lines.js';
 import {journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
-import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
+import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
@@ -6942,11 +6942,12 @@ function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
  const c=pr.state==='OPEN'?prColumns(pr,gid,order):null,st=workflowOf(pr),home=projectOf(pr),none='<span class="mc-none">–</span>';
  const known=v=>v==null||v<0?null:v;
  const when=pr.state==='OPEN'?pr.updatedAt||pr.observedAt:pr.mergedAt||pr.closedAt||pr.updatedAt,done=!c&&roundCount(prStarts(pr));
- const keys={pr:pr.number,project:home?.name||pr.repo,status:c?c.keys.status:STATUS_RANK[st.key]??-1,station:c?known(c.keys.station):null,
+ const ps=prStatus(pr);
+ const keys={pr:pr.number,project:home?.name||pr.repo,status:ps.rank,station:c?known(c.keys.station):null,
   round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:c?known(c.keys.test):null,next:order};
  const cell={
   project:`<div class="mc mc-project" data-k="Project">${home?`${projectLogo(home,'sm')}<span>${esc(home.name)}</span>`:`<span>${esc(pr.repo)}</span>`}</div>`,
-  status:`<div class="mc mc-status" data-k="Status"${c?.cells.tip?` title="${esc(c.cells.tip)}"`:''}>${c?c.cells.badge:badge(st.label,st.tone)}</div>`,
+  status:`<div class="mc mc-status" data-k="Status" title="${esc(ps.detail)}">${badge(ps.label,ps.tone)}</div>`,
   station:`<div class="mc mc-station" data-k="Station">${c?c.cells.station:none}</div>`,
   round:`<div class="mc mc-no num" data-k="Rounds">${c?c.cells.round:done?`<b>${done}</b>`:none}</div>`,
   time:`<div class="mc mc-time num ${c?.cells.live?'running':''}" data-k="Duration">${c?c.cells.time:none}</div>`,

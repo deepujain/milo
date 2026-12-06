@@ -451,6 +451,26 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  return make('queued',pr.error||execution?.reason||entry?.reason||nextAction(pr,{execution:false}).detail||ready?.detail||'Shepherd will continue this PR.');
 }
 export const currentPRStatus=pr=>prWorkflowStatus(pr);
+/* The PR's own state on GitHub, for the PR table's Status column: where the PR stands and how its last checks ended,
+   never what Starfighter is doing with it (queued, paused, repairing). rank orders the column, furthest along first. */
+export const PR_STATUS=[['merged','Merged','green',10],['ready','Ready for review','green',9],['approval','Maintainer Approval Required','amber',8],
+ ['passed','Checks passed','green',7],['running','Checks running','purple',6],['changes','Changes requested','amber',5],['failed','Checks failed','red',4],
+ ['conflict','Merge conflict','red',3],['draft','Draft','muted',2],['none','No checks','muted',1],['closed','Closed','muted',0]];
+export function prStatus(pr){
+ const make=(key,detail)=>{const [,label,tone,rank]=PR_STATUS.find(x=>x[0]===key);return {key,label,tone,rank,detail};};
+ if(landed(pr))return make('merged','GitHub confirms this change landed.');
+ if(pr.state==='CLOSED')return make('closed','Closed without merging.');
+ const ci=prSignals(pr).ci,ready=currentReadiness(pr),approval=maintainerApprovalRequired(pr);
+ if(!pr.isDraft&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
+ if(approval)return make('approval',approval.detail);
+ if(pr.mergeable==='CONFLICTING')return make('conflict','The PR conflicts with its base branch.');
+ if(ci.failed)return make('failed',`${ci.failed} of ${ci.total} checks failed on the current head.`);
+ if(reviewDisposition(pr)==='actionable')return make('changes','Review comments are waiting to be addressed.');
+ if(ci.pending)return make('running',`${ci.pending} of ${ci.total} checks still running on the current head.`);
+ if(ci.passed)return make('passed',ready?.detail||`All ${ci.passed} checks passed on the current head; readiness is not green yet.`);
+ if(pr.isDraft)return make('draft','The PR is still a draft.');
+ return make('none','No checks have reported on the current head.');
+}
 export function projectChecks(pr){
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  const workflows=[...(evidence?.workflows||[]),...(evidence?.linked||[])].map(w=>({name:w.name,status:w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
