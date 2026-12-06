@@ -54,7 +54,7 @@ import {agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EF
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
-import {findIdleProjects,findBuildCaches,removeIdleResources} from './lib/idle-projects.js';
+import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
 import {createDiskAdmission,diskRequest,setDiskHold} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
@@ -1286,6 +1286,27 @@ async function autoCleanup(){
  if(r.removed.length)event('cleanup',`Disk cleanup deleted ${r.removed.length} worktree${r.removed.length>1?'s':''} with nothing left to lose, freeing ${(r.freed/2**30).toFixed(1)} GB.${r.failed.length?` ${r.failed.length} could not be deleted.`:''}`);
 }
 setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
+let pruningIdle=false;
+async function pruneIdle(){
+ if(shuttingDown||pruningIdle||devReload.pending()||storageMoving)return;
+ pruningIdle=true;
+ try{
+  const s=store.state.settings,external=s.externalStorage?await externalStatus(s.externalStorage):null;
+  const busy=(repo,path)=>cleaningProjects.has(repo)||idleProjectBusy(repo,path)||Boolean(store.state.storageMoves?.[repo]&&!['completed','cancelled'].includes(store.state.storageMoves[repo].phase));
+  const r=await pruneIdleProjects({base:worktreeBase(),projects:store.state.projects,prs:store.state.prs,workspaces:s.workspaces||{},external,self:root,exec:tidyExec,busy,
+   core:repo=>store.state.projects.some(p=>p.repo.toLowerCase()===repo&&quotaPriority(p,s)),
+   openOnGitHub:async repo=>{const rows=JSON.parse(await gh(['pr','list','-R',repo,'--author','@me','--state','open','--limit','1','--json','number']));if(!Array.isArray(rows))throw Error('Invalid open PR response.');return rows.length;}});
+  if(!r.removed.length)return;
+  for(const x of r.removed)if(x.clearWorkspace&&s.workspaces)for(const k of Object.keys(s.workspaces))if(k.toLowerCase()===x.repo)delete s.workspaces[k];
+  if(Object.keys(r.placements).length)Object.assign(s.projectStorage||={},r.placements);
+  store.save();cleanupScan=null;await diskForget(r.forget);void diskRefresh();
+  const gb=(r.removed.reduce((n,x)=>n+x.freed,0)/2**30).toFixed(1);
+  event('cleanup',`Deleted the code of ${r.removed.length} project${r.removed.length>1?'s':''} with no open PRs, freeing ${gb} GB: ${r.removed.map(x=>x.repo).join(', ')}.`);
+  broadcast();
+ }finally{pruningIdle=false;}
+}
+setTimeout(()=>{void pruneIdle().catch(e=>console.error('Idle project cleanup:',e.message));},90000).unref();
+setInterval(()=>{void pruneIdle().catch(e=>console.error('Idle project cleanup:',e.message));},3600000).unref();
 /* A merged or closed PR's folders go as soon as GitHub says so and no agent works in them, not at the daily sweep: its
    worktrees with nothing to lose, then the scratch files and plain copies named after them. A worktree with uncommitted
    changes or commits that are not on the PR waits in Disk use. The scan runs only when a PR has newly finished, or

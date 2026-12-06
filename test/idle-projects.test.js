@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {findIdleProjects,findBuildCaches,removeIdleResources} from '../lib/idle-projects.js';
+import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} from '../lib/idle-projects.js';
 import {resolveCheckout} from '../lib/checkouts.js';
 import {removeWorktrees} from '../lib/worktree-tidy.js';
 import {sourceRemoved} from '../lib/checkout-storage.js';
@@ -108,4 +108,41 @@ test('automatic worktree cleanup keeps ignored personal files, while still freei
  const f=await fixture(t),tree=join(f.root,'o','r','pr-8');await f.git('worktree','add','-q','-b','pr-8',tree);
  await writeFile(join(tree,'.env'),'personal');const offer={path:tree,repo:'o/r',checkout:f.checkout,head:await f.git('rev-parse','HEAD'),branch:'pr-8',verified:true};
  const held=await removeWorktrees({remove:[tree],offers:[offer],exec:f.args.exec,lookup:async()=>null,preserveIgnored:true});assert.match(held.failed[0].error,/local files/);assert.ok(existsSync(join(tree,'.env')));
+});
+
+test('a project with no open PR loses all its code and its next clone lands on the external drive',async t=>{
+ const root=await realpath(await mkdtemp(join(tmpdir(),'ws-prune-')));t.after(()=>rm(root,{recursive:true,force:true}));
+ const base=join(root,'worktrees'),ext=join(root,'ext');
+ const exec=(c,a,o={})=>promisify(execFile)(c,a,o);
+ for(const d of ['idle/a/checkout/.git','idle/a/issue-1','open/b/checkout','busy/c/checkout','core/d/checkout','gone/e/x'])await mkdir(join(base,d),{recursive:true});
+ await mkdir(join(ext,'far','f','checkout'),{recursive:true});await mkdir(join(base,'far'),{recursive:true});await symlink(join(ext,'far','f'),join(base,'far','f'),'dir');
+ await mkdir(join(base,'legacy-g'),{recursive:true});await writeFile(join(base,'legacy-g','x'),'x');
+ await mkdir(join(root,'mine'),{recursive:true});
+ const asked=[];
+ const r=await pruneIdleProjects({base,exec,self:join(root,'starfighter'),
+  projects:['idle/a','open/b','busy/c','core/d','gone/e','far/f','lost/g','user/h'].map(repo=>({repo})),
+  prs:[{repo:'open/b',state:'OPEN'},{repo:'idle/a',state:'CLOSED'}],
+  workspaces:{'lost/g':join(base,'legacy-g'),'user/h':join(root,'mine'),'idle/a':join(base,'idle','a','checkout')},
+  external:{connected:true,root:ext},core:repo=>repo==='core/d',busy:repo=>repo==='busy/c',
+  openOnGitHub:async repo=>{asked.push(repo);if(repo==='gone/e')throw Error('offline');return 0;}});
+ assert.deepEqual(r.removed.map(x=>x.repo).sort(),['core/d','far/f','idle/a','lost/g']);
+ assert.equal(existsSync(join(base,'idle','a','checkout')),false,'checkout, worktrees and Git history go');
+ assert.equal(existsSync(join(ext,'idle','a')),true,'a project that is not core is cloned on the external drive next time');
+ assert.equal(await realpath(join(base,'idle','a')),await realpath(join(ext,'idle','a')));
+ assert.deepEqual(Object.keys(r.placements).sort(),['idle/a','lost/g']);
+ assert.equal(existsSync(join(base,'core','d')),false,'a core project is deleted and later cloned on the internal disk');
+ assert.equal(existsSync(join(ext,'far','f','checkout')),false,'an external project is emptied');
+ assert.equal(await realpath(join(base,'far','f')),await realpath(join(ext,'far','f')),'and keeps its link to the drive');
+ assert.equal(existsSync(join(base,'legacy-g')),false,'a saved checkout elsewhere in the managed folder goes too');
+ assert.ok(r.removed.find(x=>x.repo==='idle/a').clearWorkspace&&r.removed.find(x=>x.repo==='lost/g').clearWorkspace);
+ assert.equal(existsSync(join(root,'mine')),true,'a checkout outside the managed folder is never touched');
+ assert.equal(existsSync(join(base,'open','b','checkout'))&&existsSync(join(base,'busy','c','checkout'))&&existsSync(join(base,'gone','e','x')),true,'open PRs, a working agent or an unverified GitHub answer keep the code');
+ assert.equal(asked.includes('open/b')||asked.includes('busy/c'),false,'GitHub is asked only when nothing local keeps the project');
+});
+
+test('Starfighter source is never pruned',async t=>{
+ const root=await realpath(await mkdtemp(join(tmpdir(),'ws-prune-self-')));t.after(()=>rm(root,{recursive:true,force:true}));
+ const base=join(root,'worktrees');await mkdir(join(base,'o','sf','src'),{recursive:true});
+ const r=await pruneIdleProjects({base,exec:(c,a,o={})=>promisify(execFile)(c,a,o),self:join(base,'o','sf','src'),projects:[{repo:'o/sf'}],openOnGitHub:async()=>0});
+ assert.equal(r.removed.length,0);assert.equal(existsSync(join(base,'o','sf','src')),true);
 });
