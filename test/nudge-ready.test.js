@@ -94,7 +94,7 @@ test('the Shepherd page uses current workflow cards and retains its points board
 
 test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(app,/\['name','A–Z'\],\['lanes','Lanes'\]/);
+  assert.match(app,/\['paused','Paused',[^\]]*\],\['lanes','Lanes'\]/);
   assert.match(app,/if\(\/found no\/\.test\(w\)\)return \['empty','No ready issues','ruby','','triage'\]/);
   const fn=app.slice(app.indexOf('function laneState('),app.indexOf('function swimLanes('));
   const order=['Triaging','Opening a PR','Repairing','Testing','Idle'].map(w=>fn.indexOf(w));
