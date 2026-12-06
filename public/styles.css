@@ -487,8 +487,8 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .round-links{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .round-links .link-button{white-space:nowrap;flex:none}.round-links .ready-chip{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The PR table: check, pull request, [project], status, station, rounds, cost, duration, updated, testing, details. */
-.pr-row.motion-row,.motion-head{grid-template-columns:28px minmax(200px,1fr) 190px 128px 62px 76px 78px 108px 36px;column-gap:12px}
-.pr-row.motion-row.with-project,.motion-head.with-project{grid-template-columns:28px minmax(200px,1fr) 124px 180px 124px 62px 76px 78px 108px 36px}
+.pr-row.motion-row,.motion-head{grid-template-columns:28px minmax(240px,2.2fr) minmax(170px,1.3fr) minmax(110px,.9fr) minmax(56px,.45fr) minmax(76px,.55fr) minmax(76px,.55fr) minmax(100px,.7fr) 36px;column-gap:16px}
+.pr-row.motion-row.with-project,.motion-head.with-project{grid-template-columns:28px minmax(240px,2.2fr) minmax(110px,.9fr) minmax(170px,1.3fr) minmax(110px,.9fr) minmax(56px,.45fr) minmax(76px,.55fr) minmax(76px,.55fr) minmax(100px,.7fr) 36px}
 .pr-row[data-row-detail]{cursor:pointer}
 .mh-sort.num{justify-self:end}
 .mc.num{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}
@@ -532,7 +532,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .station-link{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;color:inherit;text-align:left}.station-link:hover span{color:var(--amethyst-ink);text-decoration:underline}
 .mc-status .badge{white-space:normal;border-radius:12px;max-width:100%}
 .mc-none{color:var(--muted)}
-.motion-head{display:grid;column-gap:14px;align-items:end;padding:8px 16px 6px;border-bottom:1px solid var(--line)}
+.motion-head{display:grid;column-gap:16px;align-items:end;padding:8px 16px 6px;border-bottom:1px solid var(--line)}
 .mh-sort{all:unset;display:inline-flex;align-items:center;gap:3px;cursor:pointer;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
 .mh-sort:hover,.mh-sort.on{color:var(--ink)}.mh-sort:focus-visible{outline:2px solid var(--focus,var(--amethyst));outline-offset:2px;border-radius:3px}
 .mh-sort .icon{width:12px;height:12px}
