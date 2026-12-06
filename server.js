@@ -1423,7 +1423,13 @@ function sweepNow(reason='scheduled'){
    externalRoot:ext?.connected?ext.root:null,protect:prot.protect,protectImage:prot.protectImage,sessionFiles:sessions,
    onClosed:(id,closed)=>{const run=store.state.runs.find(x=>x.id===id);if(run&&!run.cleanup)run.cleanup={...cleanupSummary(closed),bySweep:true};}});
   for(const run of archived)run.sessionArchived=true;
-  const did=[r.closed.length&&`closed ${r.closed.length} run manifest${r.closed.length>1?'s':''} left by runs that stopped`,r.docker.length&&`removed ${r.docker.length} Docker object${r.docker.length>1?'s':''} of finished runs`,r.checkouts.length&&`deleted ${r.checkouts.length} checkout${r.checkouts.length>1?'s':''} of merged or closed PRs`,r.orphans.length&&`removed ${r.orphans.length} worktree${r.orphans.length>1?'s':''} whose repository is gone`,r.scratch.length&&`deleted ${r.scratch.length} scratch folder${r.scratch.length>1?'s':''} older than a week`,r.logs&&`archived ${r.logs} log${r.logs>1?'s':''} older than two weeks`,r.archive&&'moved the run archive to the external drive'].filter(Boolean);
+  // Colima's disk image only gives freed blocks back to the Mac after a trim inside the VM.
+  let trimmed=false;
+  if(Date.now()-(Date.parse(store.state.colimaTrimAt||0)||0)>20*3600000||r.docker.length){
+   trimmed=await tidyExec('colima',['ssh','--','sudo','fstrim','-a'],{timeout:600000}).then(()=>true,()=>false);
+   if(trimmed)store.state.colimaTrimAt=new Date().toISOString();
+  }
+  const did=[r.closed.length&&`closed ${r.closed.length} run manifest${r.closed.length>1?'s':''} left by runs that stopped`,r.docker.length&&`removed ${r.docker.length} Docker object${r.docker.length>1?'s':''} of finished runs`,r.checkouts.length&&`deleted ${r.checkouts.length} checkout${r.checkouts.length>1?'s':''} of merged or closed PRs`,r.orphans.length&&`removed ${r.orphans.length} worktree${r.orphans.length>1?'s':''} whose repository is gone`,r.scratch.length&&`deleted ${r.scratch.length} scratch folder${r.scratch.length>1?'s':''} older than a week`,r.logs&&`archived ${r.logs} log${r.logs>1?'s':''} older than two weeks`,r.archive&&'moved the run archive to the external drive',trimmed&&'returned freed Colima space to the Mac'].filter(Boolean);
   store.state.diskSweep={at:new Date().toISOString(),reason,did,errors:r.errors.slice(0,10),freeBytes:r.freeBytes};
   if(did.length)event('cleanup',`Disk sweep: ${did.join('; ')}.${r.freeBytes!=null?` Internal drive: ${(r.freeBytes/2**30).toFixed(1)} GB free.`:''}`);
   store.save();broadcast();
