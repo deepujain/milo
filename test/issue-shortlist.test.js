@@ -213,3 +213,12 @@ test('a final report with a broken string keeps the issues reported while screen
  assert.deepEqual(r.issues.map(i=>i.number),[3]);
  assert.throws(()=>parseShortlist('```starfighter-issues\n{"summary":"cut \n```','owner/repo'),'with nothing reported live the error stands');
 });
+test('a resumed launch that reports a bare list of decisions is read as its shortlist, not failed',()=>{
+ const text='```starfighter-issues\n'+JSON.stringify([{issue:'https://github.com/owner/repo/issues/7',decision:'skip',reason:'Open PRs already cover it.'}])+'\n```';
+ const list=parseShortlist(text,'owner/repo');
+ assert.equal(list.issues.length,1);
+ assert.equal(list.issues[0].url,'https://github.com/owner/repo/issues/7');
+ assert.equal(list.issues[0].status,'blocked');
+ assert.equal(list.issues[0].reason,'Open PRs already cover it.');
+ assert.throws(()=>parseShortlist('```starfighter-issues\n{"summary":"x"}\n```','owner/repo'),/Invalid issue shortlist/);
+});
