@@ -150,6 +150,20 @@ test('merging a PR deletes its checkouts and images within one sweep',async t=>{
  assert.deepEqual(out.checkouts,[wt]);
 });
 
+test('Starfighter scratch goes after a week untouched, unless a file inside changed or it is the live temp folder',async t=>{
+ const {root,dataDir}=await fixture(t);
+ const ws=join(root,'.ws-tmp'),stale=join(ws,'recover-1'),fresh=join(ws,'native-2'),tmp=join(ws,'tmp');
+ for(const p of [stale,fresh,tmp])await mkdir(p,{recursive:true});
+ await writeFile(join(stale,'a'),'a');await writeFile(join(fresh,'b'),'b');
+ for(const p of [join(stale,'a'),stale,join(fresh,'b'),tmp])await run('touch',['-t','202001010000',p]);
+ await writeFile(join(fresh,'new'),'n');await run('touch',['-t','202001010000',fresh]);
+ const out=await sweepDisk({dataDir,exec:run,cleanupScript:CLEANUP,alive:()=>false,scratchDirs:[ws],docker:'/nonexistent-docker'});
+ assert.equal(existsSync(stale),false);
+ assert.equal(existsSync(fresh),true,'a recent write one level down keeps the folder');
+ assert.equal(existsSync(tmp),true,'the shared temp folder is never swept');
+ assert.ok(out.scratch.includes(stale));
+});
+
 test('the latest Spark image, links into the external drive and a live run folder all survive a sweep',async t=>{
  const {root,dataDir}=await fixture(t);
  const d=await fakeDocker(root,{rows:{images:'sparkimg\\tdead\\t\\nother\\tdead\\t\\n'}});

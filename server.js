@@ -1336,7 +1336,10 @@ async function openRunManifest(run,{scope=[],homes=[],prs=[]}={}){
   const external=Boolean(ext?.connected&&scope.length&&scope.every(r=>s.projectStorage?.[String(r).toLowerCase()]?.location==='external'));
   const keys=prs.map(p=>`${p.repo}#${p.number}`.toLowerCase());
   let index=await readIndex(dataDir,run.id);
-  if(!index||index.closed)index=await openManifest({dataDir,run,scratchRoot:external?join(ext.root,'.scratch'):join(dataDir,'scratch'),prs:keys});
+  if(!index||index.closed){
+   index=await openManifest({dataDir,run,scratchRoot:external?join(ext.root,'.scratch'):join(dataDir,'scratch'),prs:keys});
+   const ids=await dockerImageIds();if(ids)await writeFile(join(index.scratch,'images-before.json'),JSON.stringify(ids)).catch(()=>{});
+  }
   const old=runManifests.get(run.id);if(old)clearInterval(old.timer);
   const nvidia=scope.length>0&&scope.every(r=>/^nvidia/i.test(String(r)));
   // A command that hits its limit stops the run instead of being retried.
@@ -1383,6 +1386,7 @@ async function diskProtection(selfId){
   protectImage:async ref=>{images||=await deployableImages();return images.has(ref)?'latest deployable image':null;}
  };
 }
+const dockerImageIds=()=>tidyExec('docker',['images','-q','--no-trunc'],{timeout:20000}).then(r=>[...new Set(r.stdout.split('\n').map(s=>s.trim()).filter(Boolean))],()=>null);
 const cleanupSummary=c=>({line:c.line,icon:c.icon,bytes:c.bytes,freeBytes:c.freeBytes,removed:c.removed.length,left:c.left,closedAt:c.closedAt});
 async function closeRun(run){
  const m=runManifests.get(run.id);if(m){clearInterval(m.timer);runManifests.delete(run.id);}
@@ -1390,6 +1394,13 @@ async function closeRun(run){
   if(m?.homes.length){
    const own=(m.index.prs||[]).map(k=>String(k).split('#')[1]).filter(Boolean),othersBusy=[...runManifests.keys()].some(id=>processes.has(id));
    for(const e of await adoptStrays({homes:m.homes,since:m.index.openedAt,own,othersBusy}).catch(()=>[]))await recordEntry(m.index.file,e);
+  }
+  // Images made without the docker wrapper (an absolute path, a Docker SDK) carry no run label. With no other run
+  // alive, whatever appeared since this run started is this run's.
+  const before=m&&await readFile(join(m.index.scratch,'images-before.json'),'utf8').then(JSON.parse,()=>null);
+  if(before&&![...runManifests.keys()].some(id=>processes.has(id))){
+   const had=new Set(before);
+   for(const id of await dockerImageIds()||[])if(!had.has(id))await recordEntry(m.index.file,{kind:'image',ref:id});
   }
   const closed=await closeManifest({dataDir,id:run.id,exec:tidyExec,cleanupScript:CLEANUP_SCRIPT,...await diskProtection(run.id)});
   if(!closed){
@@ -1420,7 +1431,7 @@ function sweepNow(reason='scheduled'){
    const f=await findSession(r.threadId,r.startedAt).catch(()=>null);if(f){sessions.push(f);archived.push(r);}else r.sessionArchived=true;
   }
   const r=await sweepDisk({dataDir,exec:tidyExec,cleanupScript:CLEANUP_SCRIPT,alive:id=>processes.has(id),prs:store.state.prs,workspaces:s.workspaces||{},worktrees:worktreeBase(),
-   externalRoot:ext?.connected?ext.root:null,protect:prot.protect,protectImage:prot.protectImage,sessionFiles:sessions,
+   externalRoot:ext?.connected?ext.root:null,scratchDirs:[join(root,'.ws-tmp')],protect:prot.protect,protectImage:prot.protectImage,sessionFiles:sessions,
    onClosed:(id,closed)=>{const run=store.state.runs.find(x=>x.id===id);if(run&&!run.cleanup)run.cleanup={...cleanupSummary(closed),bySweep:true};}});
   for(const run of archived)run.sessionArchived=true;
   // Colima's disk image only gives freed blocks back to the Mac after a trim inside the VM.
