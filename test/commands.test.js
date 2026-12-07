@@ -7,6 +7,13 @@ test('command scopes preserve untracked and repair-only restrictions',()=>{
  assert.throws(()=>commandSpec({command:'status',target:'c'},projects,registry),/untracked/);
  assert.throws(()=>commandSpec({command:'fill',target:'a'},projects),/supported/);
 });
+test('a paused project runs a one-time repair of chosen PRs and nothing else',()=>{
+ const paused=[{id:'p',name:'P',repo:'owner/p',contributionPaused:true}],pr={id:'x',repo:'owner/p',url:'https://github.com/owner/p/pull/5',state:'OPEN'};
+ assert.deepEqual(commandSpec({command:'repair',target:'p',prIds:['x']},paused,'',[pr]).scope.map(p=>p.id),['p']);
+ assert.throws(()=>commandSpec({command:'repair',target:'p'},paused,'',[pr]),/does not allow/);
+ assert.throws(()=>commandSpec({command:'goal',target:'p',prIds:['x']},paused,'',[pr]),/does not allow/);
+ assert.throws(()=>commandSpec({command:'launch',target:'p'},paused,'',[pr]),/does not allow/);
+});
 test('full access is an explicit per-run choice and never applies to status',()=>{
  assert.equal(commandSpec({command:'repair',target:'a'},projects,registry).fullAccess,false);
  const full=commandSpec({command:'repair',target:'a',fullAccess:true},projects,registry);
