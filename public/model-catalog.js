@@ -5,8 +5,9 @@ export const FEATURED=[
  ['claude-opus-5-5','medium'],
  ['claude-sonnet-5-5','high'],
  ['gpt-5.6-sol','medium'],
+ ['gemini-4-neon','high'],
+ ['gemini-4-hydrogen','high'],
  ['gemini-4-carbon','medium'],
- ['gemini-4-argon','medium'],
  ['cursor-grok-4.6','xhigh'],
  ['composer-2.5',''],
 ];
@@ -25,6 +26,30 @@ export function modelRows(models){
  const featured=FEATURED.map(([family,effort])=>byId.get(effort?`${family}-${effort}`:family)).filter(Boolean);
  const top=new Set(featured.map(r=>r.id));
  return {featured,rest:all.filter(r=>!top.has(r.id))};
+}
+/* The few models that suit each stage's work, best first. Coding stages (Build, Repair) need repository-level edits;
+   reading stages (Triage, Shepherd, Learn) read and write notes, so a fast model at moderate effort does them.
+   Argon is retired by Google and routes to Carbon. */
+export const STAGE_MODELS={
+ triage:['gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
+ research:['gemini-4-neon-high','gemini-4-hydrogen-high','claude-sonnet-5-5-high'],
+ build:['gemini-4-neon-high','gemini-4-neon-xhigh','gemini-4-carbon-high','claude-opus-5-5-high','gpt-6.2-sol-high'],
+ repair:['gemini-4-neon-high','gemini-4-neon-xhigh','gemini-4-carbon-high','claude-opus-5-5-high','gpt-6.2-sol-high'],
+ shepherd:['gemini-4-hydrogen-medium','gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
+ learn:['gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
+ testing:['gemini-4-neon-high','gemini-4-hydrogen-high','claude-sonnet-5-5-high'],
+};
+const PROVIDERS=[['Google',/^gemini-/],['Anthropic',/^claude-/],['OpenAI',/^gpt-/],['xAI',/grok/],['Cursor',/^composer-/]];
+const providerOf=id=>PROVIDERS.find(([,test])=>test.test(id))?.[0]||'Other';
+// One stage's choices in sections, the default model's provider first; each section keeps the stage's order.
+export function stageModelGroups(models,stage,defaultId=''){
+ const listed=new Map(models.map(m=>[m.id,m])),home=providerOf(defaultId);
+ const ids=(STAGE_MODELS[stage]||[]).filter(id=>listed.has(id));
+ const groups=[...new Set([home,...PROVIDERS.map(([name])=>name)])];
+ return groups.flatMap(group=>ids.filter(id=>providerOf(id)===group).map(id=>{
+  const r=modelRow(listed.get(id));
+  return {value:id,label:`${r.effort?`${r.name} ${r.effort}`:r.name}${id===STAGE_MODELS[stage][0]?' · recommended':''}`,group};
+ }));
 }
 // Without a search: Auto, the featured rows and the current choice. With one: every row whose words all match.
 export function modelShown(row,{query='',featured=false,selected=false}={}){

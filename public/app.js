@@ -5,7 +5,7 @@ import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
 import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from './shepherd-state.js';
 import {agentHealth} from './agent-health.js';
-import {modelRows,modelRow,modelShown} from './model-catalog.js';
+import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
 import {journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
@@ -754,7 +754,8 @@ function drawPage(){
  applyFocus();
  const active=document.activeElement,focusId=app.contains(active)?active.id:'';
  let range=null;try{range=[active.selectionStart,active.selectionEnd];}catch{}
- const hadDock=!!app.querySelector('.action-dock'),hadPick=app.querySelector('.pick-menu'),pickScroll=hadPick?.scrollTop||0;
+ const OPEN_PICK='.pick-menu:not([hidden])',hadPick=app.querySelector(OPEN_PICK),pickScroll=hadPick?.scrollTop||0;
+ const pickFocus=hadPick?.contains(active)?active.dataset.pickValue:undefined,hadDock=!!app.querySelector('.action-dock');
  const term=app.querySelector('.agent-terminal'),termRun=term?.dataset.run,termTop=term?.scrollTop,termPinned=!term||term.scrollHeight-term.scrollTop-term.clientHeight<24;
  const navOpen=app.querySelector('.bottom-nav')?.matches(':hover,:focus-within');
  const next=shell();
@@ -776,7 +777,8 @@ function drawPage(){
  if(navOpen&&navChanged){const n=app.querySelector('.bottom-nav');n?.classList.add('held');n?.addEventListener('mouseleave',()=>n.classList.remove('held'),{once:true});setTimeout(()=>{if(n&&!n.matches(':hover,:focus-within'))n.classList.remove('held');},600);}
  const termNow=app.querySelector('.agent-terminal');if(termNow)termNow.scrollTop=termNow.dataset.run===termRun&&!termPinned?termTop:termNow.scrollHeight;
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
- const pickMenu=app.querySelector('.pick-menu');if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');}
+ const pickMenu=app.querySelector(OPEN_PICK);if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');
+  if(pickFocus!==undefined)[...pickMenu.querySelectorAll('[data-pick-value]')].find(o=>o.dataset.pickValue===pickFocus)?.focus({preventScroll:true});}
  receiptUI?.mounted();styleMenu.mounted();recordMenu.mounted();pageRecord?.refresh();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk')])if(all)all.indeterminate=all.dataset.partial==='true';
@@ -7604,13 +7606,10 @@ function agentRows(){
   cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
    :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
  if(!cursor)return codexAgentRows(head);
- const {featured,rest}=modelRows(cursorModels()),label=r=>r.effort?`${r.name} ${r.effort}`:r.name;
- const claude=/^claude-(opus|sonnet)-5-5-(low|medium|high|xhigh|max)$/,rank=r=>{const [,f,e]=claude.exec(r.id);return (f==='opus'?0:10)+['low','medium','high','xhigh','max'].indexOf(e);};
- const choices=[...[...featured,...rest].filter(r=>claude.test(r.id)).sort((a,b)=>rank(a)-rank(b)),...featured.filter(r=>!claude.test(r.id))];
  // Triage, Build and Repair keep their model in the shared factory file; the other stages keep theirs in Settings.
  const routed=['triage','build','repair'],chosen=stage=>routed.includes(stage)?routing[stage]?.cursorModel||'':state.settings?.cursorModels?.[stage]||'';
- const pick=stage=>{const v=chosen(stage),opts=[{value:'',label:`Default · ${base}`},...[...new Map(choices.map(r=>[r.id,r])).values()].map(r=>({value:r.id,label:label(r)}))];
-  if(v&&!opts.some(o=>o.value===v))opts.push({value:v,label:modelLabel(v)});
+ const pick=stage=>{const v=chosen(stage),opts=[{value:'',label:`Default · ${base}`},...stageModelGroups(cursorModels(),stage,state.settings?.model||'')];
+  if(v&&!opts.some(o=>o.value===v))opts.push({value:v,label:modelLabel(v),group:'Other'});
   return themedPick({id:`stage-model-${stage}`,change:routed.includes(stage)?'stageModel':'cursorStageModel',label:`${stage} model`,value:v,options:opts});};
  const codexModels=connections.codex?.models||[],codexPick=stage=>themedPick({id:`codex-model-${stage}`,change:'codexStageModel',label:`Codex ${stage} model`,value:codexSelectedModel(stage),options:codexModels.map(m=>({value:m.id,label:`Codex · ${m.label}`}))});
  const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',pick('research')],
