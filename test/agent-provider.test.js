@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CODEX_RECOMMENDED,codexChoices,updateCodexModels} from '../lib/agent-models.js';
+import {CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels} from '../lib/agent-models.js';
 import {agentHealth,providerFailure} from '../public/agent-health.js';
 import {readAgentReply} from '../lib/read-only-agent.js';
 import {agentCommand,agentResumeCommand} from '../lib/agent-runtime.js';
@@ -51,4 +51,16 @@ test('read-only agent flushes the final response without a newline and tolerates
  const event={type:'item.completed',item:{type:'agent_message',text:'grounded direction'}};
  assert.equal(await reply(`process.stderr.write('informational notice');process.stdout.write(${JSON.stringify(JSON.stringify(event))})`,'codex'),'grounded direction');
  await assert.rejects(reply('process.exitCode=1'),/exited with code 1/);
+});
+
+test('Cursor stages without a factory route keep their own model and fall back to the default', ()=>{
+ const settings={model:'gemini-4-neon-high'};
+ assert.equal(cursorChoice(settings,'testing'),'gemini-4-neon-high');
+ settings.cursorModels=updateCursorModels(settings,{research:'claude-sonnet-5-5-medium'});
+ assert.equal(cursorChoice(settings,'research'),'claude-sonnet-5-5-medium');
+ assert.equal(cursorChoice(settings,'learn'),'gemini-4-neon-high');
+ assert.deepEqual(updateCursorModels(settings,{research:''}),{});
+ assert.throws(()=>updateCursorModels(settings,{build:'gemini-4-neon-high'}),/Research, Shepherd, Learn or Testing/);
+ assert.throws(()=>updateCursorModels(settings,{learn:'bad model; rm'}),/Research, Shepherd, Learn or Testing/);
+ assert.throws(()=>updateCursorModels(settings,['learn']),/by stage/);
 });

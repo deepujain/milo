@@ -7590,9 +7590,9 @@ function agentSetupSteps(id,c){
 }
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();toast(data.agent?`Starfighter now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
-/* The agent, its default model, and the model each stage starts on. Triage, Build and Repair have their own route in the
-   shared factory file; the other stages use the default, and work that runs the product or pushes goes to Codex while
-   Cursor cannot. Codex keeps its own stage choices, separate from Cursor's factory routes. */
+/* The agent, its default model, and the model each stage starts on, every stage chosen the same way. Testing runs the
+   product, so it goes to Codex while Cursor cannot have full access; repairs stay on Cursor and Starfighter pushes them.
+   Codex keeps its own stage choices, separate from Cursor's. */
 function agentRows(){
  const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
  const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Cursor default';
@@ -7607,14 +7607,16 @@ function agentRows(){
  const {featured,rest}=modelRows(cursorModels()),label=r=>r.effort?`${r.name} ${r.effort}`:r.name;
  const claude=/^claude-(opus|sonnet)-5-5-(low|medium|high|xhigh|max)$/,rank=r=>{const [,f,e]=claude.exec(r.id);return (f==='opus'?0:10)+['low','medium','high','xhigh','max'].indexOf(e);};
  const choices=[...[...featured,...rest].filter(r=>claude.test(r.id)).sort((a,b)=>rank(a)-rank(b)),...featured.filter(r=>!claude.test(r.id))];
- const pick=stage=>{const v=routing[stage]?.cursorModel||'',opts=[{value:'',label:`Default · ${base}`},...[...new Map(choices.map(r=>[r.id,r])).values()].map(r=>({value:r.id,label:label(r)}))];
+ // Triage, Build and Repair keep their model in the shared factory file; the other stages keep theirs in Settings.
+ const routed=['triage','build','repair'],chosen=stage=>routed.includes(stage)?routing[stage]?.cursorModel||'':state.settings?.cursorModels?.[stage]||'';
+ const pick=stage=>{const v=chosen(stage),opts=[{value:'',label:`Default · ${base}`},...[...new Map(choices.map(r=>[r.id,r])).values()].map(r=>({value:r.id,label:label(r)}))];
   if(v&&!opts.some(o=>o.value===v))opts.push({value:v,label:modelLabel(v)});
-  return themedPick({id:`stage-model-${stage}`,change:'stageModel',label:`${stage} model`,value:v,options:opts});};
- const fixed=t=>`<span class="stage-fixed">${esc(t)}</span>`,codex=`Codex · ${connections?.codex?.model||'Codex default'} · ${state.settings?.codexEffort||'xhigh'}`;
- const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',fixed(base)],
-  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair','Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.',pick('repair')],
-  ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',fixed(base)],['Learn and Memory','Improves Starfighter\'s guidance from finished runs.',fixed(base)],
-  ['Testing and pushes',blocked?'Runs the product and pushes from this machine. Full access is off for Cursor on your team, so these run on Codex.':'Runs the product and pushes from this machine.',fixed(blocked?codex:base)]];
+  return themedPick({id:`stage-model-${stage}`,change:routed.includes(stage)?'stageModel':'cursorStageModel',label:`${stage} model`,value:v,options:opts});};
+ const codexModels=connections.codex?.models||[],codexPick=stage=>themedPick({id:`codex-model-${stage}`,change:'codexStageModel',label:`Codex ${stage} model`,value:codexSelectedModel(stage),options:codexModels.map(m=>({value:m.id,label:`Codex · ${m.label}`}))});
+ const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',pick('research')],
+  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair',`Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.${blocked?' Starfighter pushes its commits, since Cursor\'s sandbox cannot.':''}`,pick('repair')],
+  ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',pick('shepherd')],['Learn and Memory','Improves Starfighter\'s guidance from finished runs.',pick('learn')],
+  ['Testing',blocked?'Runs the product on this machine for before-and-after pictures and evidence. Full access is off for Cursor on your team, so testing runs on Codex.':'Runs the product on this machine for before-and-after pictures and evidence.',blocked?codexPick('testing'):pick('testing')]];
  return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
 }
 function codexSelectedModel(stage){
@@ -8495,6 +8497,8 @@ const changes={
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),
+ cursorStageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
+  try{state.settings=await api('/api/settings',{cursorModels:{[stage]:t.value}});toast(`${name} now starts on ${t.value?modelLabel(t.value):'the default model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  stageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
   try{await api('/api/factory/routing',{stage,cursorModel:t.value});factoryCache.delete('/api/factory');toast(`${name} now starts on ${t.value?modelLabel(t.value):'the agent model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  schedPick:t=>{const key={'sched-kind':'schedKind','sched-every':'schedEvery','sched-day':'schedDay','sched-publish':'schedPublish'}[t.id];if(key){ui[key]=t.value;render();}},
