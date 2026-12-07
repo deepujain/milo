@@ -1441,7 +1441,7 @@ function sweepNow(reason='scheduled'){
    const f=await findSession(r.threadId,r.startedAt).catch(()=>null);if(f){sessions.push(f);archived.push(r);}else r.sessionArchived=true;
   }
   const r=await sweepDisk({dataDir,exec:tidyExec,cleanupScript:CLEANUP_SCRIPT,alive:id=>processes.has(id),prs:store.state.prs,workspaces:s.workspaces||{},worktrees:worktreeBase(),
-   externalRoot:ext?.connected?ext.root:null,scratchDirs:[join(root,'.ws-tmp')],protect:prot.protect,protectImage:prot.protectImage,sessionFiles:sessions,
+   externalRoot:ext?.connected?ext.root:null,scratchDirs:[join(root,'.ws-tmp')],closedPRs:closedPRArgs(),protect:prot.protect,protectImage:prot.protectImage,sessionFiles:sessions,
    onClosed:(id,closed)=>{const run=store.state.runs.find(x=>x.id===id);if(run&&!run.cleanup)run.cleanup={...cleanupSummary(closed),bySweep:true};}});
   for(const run of archived)run.sessionArchived=true;
   // Colima's disk image only gives freed blocks back to the Mac after a trim inside the VM.
@@ -1450,7 +1450,7 @@ function sweepNow(reason='scheduled'){
    trimmed=await tidyExec('colima',['ssh','--','sudo','fstrim','-a'],{timeout:600000}).then(()=>true,()=>false);
    if(trimmed)store.state.colimaTrimAt=new Date().toISOString();
   }
-  const did=[r.closed.length&&`closed ${r.closed.length} run manifest${r.closed.length>1?'s':''} left by runs that stopped`,r.docker.length&&`removed ${r.docker.length} Docker object${r.docker.length>1?'s':''} of finished runs`,r.checkouts.length&&`deleted ${r.checkouts.length} checkout${r.checkouts.length>1?'s':''} of merged or closed PRs`,r.orphans.length&&`removed ${r.orphans.length} worktree${r.orphans.length>1?'s':''} whose repository is gone`,r.scratch.length&&`deleted ${r.scratch.length} scratch folder${r.scratch.length>1?'s':''} older than a week`,r.logs&&`archived ${r.logs} log${r.logs>1?'s':''} older than two weeks`,r.archive&&'moved the run archive to the external drive',trimmed&&'returned freed Colima space to the Mac'].filter(Boolean);
+  const did=[r.closed.length&&`closed ${r.closed.length} run manifest${r.closed.length>1?'s':''} left by runs that stopped`,r.docker.length&&`removed ${r.docker.length} Docker object${r.docker.length>1?'s':''} of finished runs`,r.checkouts.length&&`deleted ${r.checkouts.length} checkout${r.checkouts.length>1?'s':''} of merged or closed PRs`,r.orphans.length&&`removed ${r.orphans.length} worktree${r.orphans.length>1?'s':''} whose repository is gone`,r.scratch.length&&`deleted ${r.scratch.length} scratch folder${r.scratch.length>1?'s':''} older than a week`,r.logs&&`archived ${r.logs} log${r.logs>1?'s':''} older than two weeks`,r.archive&&'moved the run archive to the external drive',(r.closedPRs?.paths.length||r.closedPRs?.branches.length)&&`removed ${r.closedPRs.paths.length} folders and ${r.closedPRs.branches.length} local branches of merged or closed PRs`,trimmed&&'returned freed Colima space to the Mac'].filter(Boolean);
   store.state.diskSweep={at:new Date().toISOString(),reason,did,errors:r.errors.slice(0,10),freeBytes:r.freeBytes};
   if(did.length)event('cleanup',`Disk sweep: ${did.join('; ')}.${r.freeBytes!=null?` Internal drive: ${(r.freeBytes/2**30).toFixed(1)} GB free.`:''}`);
   store.save();broadcast();
@@ -1459,6 +1459,10 @@ function sweepNow(reason='scheduled'){
   return r;
  })().catch(e=>{console.error('Disk sweep:',e.message);return null;}).finally(()=>{sweeping=null;});
  return sweeping;
+}
+function closedPRArgs(){
+ const live=new Set(store.state.runs.filter(r=>processes.has(r.id)).flatMap(r=>r.prIds||[]));
+ return {held:pr=>live.has(pr.id),extras:pr=>[testingDir(prDataDir(pr),pr,store.state.projects),testingNextDir(prDataDir(pr),pr,store.state.projects)]};
 }
 setTimeout(()=>{void sweepNow('startup');},60000).unref();
 setInterval(()=>{void sweepNow('scheduled');},3600000).unref();

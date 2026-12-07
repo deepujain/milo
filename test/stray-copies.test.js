@@ -6,6 +6,9 @@ import {mkdtemp,mkdir,writeFile,utimes,rm,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {adoptStrays,staleCopies,writeShellProfiles} from '../lib/stray-copies.js';
+import {sweepClosedPRs} from '../lib/disk-sweep.js';
+import {fileURLToPath} from 'node:url';
+const CLEANUP=fileURLToPath(new URL('../library/scripts/cleanup-run.sh',import.meta.url));
 
 const run=promisify(execFile);
 const exec=(cmd,args,o)=>run(cmd,args,o);
@@ -28,6 +31,27 @@ test('a login zsh puts the run shims ahead of path_helper and the user profile',
  const parts=stdout.trim().split(':');
  assert.equal(parts[0],shims);
  assert.equal(parts.filter(p=>p===shims).length,1);
+});
+
+test('a closed PR leaves nothing on disk: checkout, copies, notes, branches and pictures go; open and held PRs stay',async t=>{
+ const {home,main}=await repo();t.after(()=>rm(home,{recursive:true,force:true}));
+ const checkout=join(home,'checkout');await run('mv',[main,checkout]);
+ await git(checkout,'worktree','add','-q','-b','ws/pr-12-round3',join(home,'pr-12'));
+ await git(checkout,'worktree','add','-q','--detach',join(home,'pr-12-before'));
+ for(const b of ['starfighter/12-repair-ab12','fix/feature-x','ws/pr-120-other','starfighter/77-repair','ws/pr-55-hold'])await git(checkout,'branch',b);
+ await writeFile(join(home,'pr-12-06aa-validation.commit.txt'),'x');
+ await git(checkout,'worktree','add','-q','-b','ws/pr-77-live',join(home,'pr-77'));
+ await mkdir(join(home,'pr-55'));
+ const pics=join(home,'archive','12','testing');await mkdir(pics,{recursive:true});await writeFile(join(pics,'12-before.png'),'p');
+ const prs=[{id:'a',repo:'O/R',number:12,state:'CLOSED',headRefName:'fix/feature-x'},{id:'b',repo:'o/r',number:77,state:'OPEN'},{id:'c',repo:'o/r',number:55,state:'MERGED'},{id:'d',repo:'o/r',number:120,state:'OPEN'}];
+ const r=await sweepClosedPRs({prs,workspaces:{'o/r':checkout},exec,cleanupScript:CLEANUP,held:pr=>pr.id==='c',extras:pr=>pr.number===12?[pics]:[]});
+ assert.deepEqual(r.errors,[]);
+ for(const p of ['pr-12','pr-12-before','pr-12-06aa-validation.commit.txt'])assert.equal(await stat(join(home,p)).then(()=>true,()=>false),false,p);
+ assert.equal(await stat(pics).then(()=>true,()=>false),false,'testing pictures go with the closed PR');
+ const left=(await git(checkout,'for-each-ref','--format=%(refname:short)','refs/heads')).stdout.trim().split('\n').sort();
+ assert.deepEqual(left,['main','starfighter/77-repair','ws/pr-120-other','ws/pr-55-hold','ws/pr-77-live']);
+ assert.equal(await stat(join(home,'pr-77')).then(()=>true,()=>false),true,'an open PR keeps its checkout');
+ assert.equal(await stat(join(home,'pr-55')).then(()=>true,()=>false),true,'a PR a live run holds is left alone');
 });
 
 test('a run adopts the copies it made of its own PR and leaves other PRs alone',async t=>{
