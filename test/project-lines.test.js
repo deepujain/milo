@@ -23,6 +23,18 @@ test('a PR belongs to the project for the branch it lands on, and a stacked PR f
  assert.equal(repoProject('ACME/widget',projects),main);
 });
 
+test('a main project whose adapter names a target branch keeps it when GitHub moves the default to a branch project',async()=>{
+ const {launchBase}=await import('../lib/launch-handoff.js');
+ const classic={...main,defaultBranch:'next',targetBranch:'v0'},list=[classic,next];
+ const prs=[pr(1,'v0'),pr(2,'next'),pr(3,'main')];
+ assert.equal(lineOf(classic,list,prs),'v0');
+ assert.deepEqual(prs.filter(x=>inProject(x,classic,list,prs)).map(x=>x.number),[1]);
+ assert.deepEqual(prs.filter(x=>inProject(x,next,list,prs)).map(x=>x.number),[2]);
+ assert.equal(launchBase(classic),'v0');
+ assert.equal(launchBase({...next,targetBranch:'v0'}),'next');
+ assert.match(commandPrompt(commandSpec({command:'launch',target:classic.id},list),'/root'),/Widget covers PRs into acme\/widget's v0 branch, and new work branches from v0/);
+});
+
 test('before the default branch is known, the main line is the most common base outside branch projects',()=>{
  const bare={...main,defaultBranch:undefined},list=[bare,next];
  const prs=[pr(1,'next'),pr(2,'next'),pr(3,'next'),pr(4,'trunk')];

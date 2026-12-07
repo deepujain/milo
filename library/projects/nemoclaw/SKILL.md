@@ -14,9 +14,15 @@ description: >-
 
 ## Branch routing
 
-This adapter covers the `main` contribution line. For an explicit `v1` branch,
-v1 PR, or `nemoclaw-v1` request, read [the v1 adapter](../nemoclaw-v1/SKILL.md)
-and execute that adapter instead of this recipe's main-specific commands.
+Target branch: `v0`
+
+This adapter covers NemoClaw Classic, the `v0` contribution line. Since the
+cutover (issue #14794) `v1` is the repository's default branch, Classic PRs
+target `v0`, and `main` is a protected orphan that only carries Classic's
+standalone install scripts: never open, retarget, or branch a PR from `main`.
+For an explicit `v1` branch, v1 PR, or `nemoclaw-v1` request, read
+[the v1 adapter](../nemoclaw-v1/SKILL.md) and execute that adapter instead of
+this recipe's Classic-specific commands.
 Refresh a PR's actual base before routing. Both lines share the repository's
 authored-open limit; selecting v1 does not create extra slots. An unspecified
 NemoClaw request retains this adapter's scope unless the active user context
@@ -47,7 +53,7 @@ independently validated PR is open.
 
 **Repo:** [NVIDIA/NemoClaw](https://github.com/NVIDIA/NemoClaw) - open source stack for running OpenClaw always-on assistants safely with OpenShell. Apache-2.0. Contributions require **signed-off commits** (`git commit -s`) and **verified (SSH-signed) commits** (`-S`).
 
-**Git commands:** The agent **must** run all git commands directly via the integrated terminal. **CRITICAL:** Before executing or suggesting any sync, checkout, or commit, the agent must run `git status` and `git branch` silently to verify the current state. If the local state already matches the target (e.g., already on the correct branch, already up to date with upstream/main), **skip the command and proceed immediately to the next step.** Never use platform-specific sync widgets if terminal access is available. Use explicit `-m` messages and the current upstream hook/validation contract; do not bypass hooks by default. Apply permission behavior through the selected runtime adapter.
+**Git commands:** The agent **must** run all git commands directly via the integrated terminal. **CRITICAL:** Before executing or suggesting any sync, checkout, or commit, the agent must run `git status` and `git branch` silently to verify the current state. If the local state already matches the target (e.g., already on the correct branch, already up to date with upstream/v0), **skip the command and proceed immediately to the next step.** Never use platform-specific sync widgets if terminal access is available. Use explicit `-m` messages and the current upstream hook/validation contract; do not bypass hooks by default. Apply permission behavior through the selected runtime adapter.
 
 **Lessons:** detailed lessons from real contributions live in [references/lessons.md](references/lessons.md);
 read the matching section when a step below names it.
@@ -89,7 +95,7 @@ Project deltas:
 ## 1. Checkout setup (only when needed)
 
 For missing or broken checkout readiness, load upstream
-[`nemoclaw-contributor-onboard`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-onboard/SKILL.md)
+[`nemoclaw-contributor-onboard`](https://github.com/NVIDIA/NemoClaw/blob/v0/.agents/skills/nemoclaw-contributor-onboard/SKILL.md)
 from the current default branch. It owns remotes, dependencies, hooks and
 readiness checks. Existing-PR repair goes directly to §8; do not load setup
 or issue selection unless that stage is actually needed.
@@ -103,7 +109,7 @@ existing user authorization; a repair request alone does not grant it.
 ## 2. Issue selection (new contributions only)
 
 For Launch or an explicit issue-selection request, load upstream
-[`nemoclaw-contributor-plan-issue`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-plan-issue/SKILL.md).
+[`nemoclaw-contributor-plan-issue`](https://github.com/NVIDIA/NemoClaw/blob/v0/.agents/skills/nemoclaw-contributor-plan-issue/SKILL.md).
 Use its current ownership, scope and product-decision gates, plus the shared
 [contribution queue](../../references/contribution-queues.md), project
 [queue policy](references/queue-policy.md) and
@@ -163,13 +169,13 @@ When explicitly requested, use
 ## 3. Branch preparation (new implementation only)
 
 Follow the current upstream planning and
-[`nemoclaw-contributor-implement-issue`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-implement-issue/SKILL.md)
+[`nemoclaw-contributor-implement-issue`](https://github.com/NVIDIA/NemoClaw/blob/v0/.agents/skills/nemoclaw-contributor-implement-issue/SKILL.md)
 stage owners before editing. Inspect existing worktrees and saved commits;
 reuse the selected work where possible. Keep concurrent work in isolated
 worktrees and preserve unrelated changes; do not stash, reset or switch a
 shared source checkout to prepare a branch. For an existing PR, retain its
 branch and follow §8 and upstream
-[`nemoclaw-contributor-create-pr`](https://github.com/NVIDIA/NemoClaw/blob/main/.agents/skills/nemoclaw-contributor-create-pr/SKILL.md)
+[`nemoclaw-contributor-create-pr`](https://github.com/NVIDIA/NemoClaw/blob/v0/.agents/skills/nemoclaw-contributor-create-pr/SKILL.md)
 for review follow-up and permitted base integration. No stage owner expands
 the run's publication or maintainer authority.
 
@@ -221,7 +227,7 @@ and local validation).
 
 ## 5. Commit (sign-off required)  - the agent runs commit directly
 
-- **Sign-off:** NemoClaw requires [DCO](https://github.com/NVIDIA/NemoClaw/blob/main/CONTRIBUTING.md) sign-off. Every commit must use `-s` or `--signoff`.
+- **Sign-off:** NemoClaw requires [DCO](https://github.com/NVIDIA/NemoClaw/blob/v0/CONTRIBUTING.md) sign-off. Every commit must use `-s` or `--signoff`.
 - **Author and Signed-off-by:** GitHub username is **{{you.github}}**. Use real name and email so both **Author** and **Signed-off-by** show **{{you.name}} &lt;{{you.email}}&gt;** (not your computer username or the GitHub username). Always use `-c user.name="{{you.name}}" -c user.email="{{you.email}}"` and `--author="{{you.name}} <{{you.email}}>"`. Put `-c` on `git`, not on `commit`.
 - **Treat repository Git identity as test-contaminated state.** Tests and fixtures can write `Test User <test@example.com>` into the shared worktree config. After the final test run and immediately before every commit or amend, inspect `git config --show-origin --get user.name` and `user.email`, restore them if needed, and still pass the explicit `-c user.*` plus `--author` arguments below. Never rely on a previously correct config.
 - **Message:** Clear summary; reference the issue (e.g. `Fixes #NNNNN`). Use **single quotes** in shell to avoid zsh history expansion.
@@ -281,7 +287,7 @@ start draft; non-sensitive docs may use the upstream exception. For an eligible
 code PR the creation command includes `--draft` and the selected source branch:
 
 ```bash
-gh pr create --repo NVIDIA/NemoClaw --base main --head <eligible-owner>:<branch> --draft --title 'fix: short summary (Fixes #NNNNN)' --body-file PR_NNNNN_body.md
+gh pr create --repo NVIDIA/NemoClaw --base v0 --head <eligible-owner>:<branch> --draft --title 'fix: short summary (Fixes #NNNNN)' --body-file PR_NNNNN_body.md
 ```
 
 Use the actual approved base/branch/title/body. Reconcile the created PR's
@@ -298,7 +304,7 @@ successful result or silently scheduling a new recurring task.
 - Create a local file (e.g. `PR_NNNNN_body.md`) for the PR description; do not commit it. Use it for copy-paste into the GitHub PR description.
 - **PR title:** Include the issue number so the PR links to the issue and is easy to find. Use: `fix: short summary (Fixes #66)` or `fix: short summary (#66)`. Example: `fix: use nvcr.io/nim/nvidia/nemotron-3-nano for NIM local pull (Fixes #66)`.
 - **PR body format:** Read `.github/pull_request_template.md` on the PR's base branch and fill its current sections, ending with `Signed-off-by: {{you.name}} <{{you.email}}>`. Do not carry section names over from an older template or from v1. Include "Fixes #66" (or Closes #66) only when the PR fully resolves the issue so GitHub auto-closes it on merge; otherwise use `Refs #66` and explain the remaining scope.
-- **PR description rules (NemoClaw Classic, base `main`).** Think like an architect, implement like a principal engineer in Classic's actual stack, and explain like a technical writer.
+- **PR description rules (NemoClaw Classic, base `v0`).** Think like an architect, implement like a principal engineer in Classic's actual stack, and explain like a technical writer.
   - **Write like a human:** concise, natural and specific to the change. Do not repeat a generic template or fill sections with stock phrases.
   - **Lead with the problem and outcome:** what failed, what triggered it, and what users experience after the fix.
   - **Explain the key decision:** why the fix belongs in that component, and any tradeoff that matters.
@@ -307,10 +313,10 @@ successful result or silently scheduling a new recurring task.
   - **Describe the final implementation:** leave out abandoned approaches and conversation history.
   - **Scale the detail:** a small fix usually needs a few sentences plus validation. Use headings when they help.
   - **Vary the structure:** do not use the same headings, opening sentence or layout for every PR. Choose the form that best explains the change: a short narrative, a before/after example, a few focused bullets, or sections for a complex change. Keep the problem, outcome, key decision and validation clear without turning them into mandatory headings. Follow any required repository template. Aim for natural variation that helps the reviewer, not novelty for its own sake.
-  - **Follow Classic's current conventions:** its required title format, PR template and labels, targeting `main`. Verify each requirement on the live repository rather than importing v1 rules.
+  - **Follow Classic's current conventions:** its required title format, PR template and labels, targeting `v0` (GitHub labels PRs into `v0` as `v0` automatically). Verify each requirement on the live repository rather than importing v1 rules.
   - **Keep public prose clean:** no local paths, internal orchestration or tool names, secrets, em dashes, or claims about unpushed work.
   - **Keep readiness separate:** claim the PR is ready only after Classic's applicable review, CI and E2E gates pass on the latest commit.
-- **Documentation Writer Review is revision-bound evidence.** After every commit, merge-from-main update, conflict resolution, or maintainer push, rerun or refresh the documentation review and update its head/blob receipt metadata to the latest PR commit. Do this even when the final change is test-only: the receipt attests to the complete final change set, not only the latest file. In the PR body and review comments, say `latest PR commit <sha>` or cite the SHA directly; do not use `current-head` or `exact-head` as revision terminology.
+- **Documentation Writer Review is revision-bound evidence.** After every commit, merge-from-v0 update, conflict resolution, or maintainer push, rerun or refresh the documentation review and update its head/blob receipt metadata to the latest PR commit. Do this even when the final change is test-only: the receipt attests to the complete final change set, not only the latest file. In the PR body and review comments, say `latest PR commit <sha>` or cite the SHA directly; do not use `current-head` or `exact-head` as revision terminology.
 - **Evidence it works is mandatory.** Every PR must show concrete validation, not just "looks correct". For normal code changes, include the exact local test/build commands and outcomes. For environment-sensitive fixes, include the real workflow or smoke/e2e evidence that matches the bug report.
 - **Launch every Quality Gate honestly.** Mark whether tests were added, existing tests cover the change, or tests are not applicable with a concrete justification. For sensitive paths, either cite the reviewer/approval link or explicitly say review is pending. For skipped, non-success, or missing CI, name the check and justification or leave it pending rather than implying it passed.
 - **DGX Station evidence is a real section.** For Station/platform changes, include tested commit, profile/scenario, result, and supporting evidence links. For non-Station changes, explicitly mark the fields not applicable instead of deleting the section.
@@ -411,8 +417,9 @@ behavior even if its display name still contains `sweep`. Follow the shared
   total, so do not attempt an eleventh PR. Read the current workflow before
   relying on an exemption because the core-maintainer list can change. Treat
   ten as the queue target and hard ceiling; every replenishment reads
-  `.github/pr-limits.json` from current canonical `main` and uses the lower of
-  the live `{{you.github}}` entry and the configured target.
+  `.github/pr-limits.json` from current `v0` and `v1` (`main` no longer carries
+  it) and uses the lowest of the live `{{you.github}}` entries and the
+  configured target.
 - Treat queue health as a stricter gate below the numeric limit: do **not** open
   a new PR while authored branches are stale, conflicting, red, blocked on
   runner approval you have not surfaced, or waiting on follow-up you can still
@@ -429,7 +436,7 @@ behavior even if its display name still contains `sweep`. Follow the shared
   maintainer policy friction.
 - **Refresh live state at the delivery boundary.** After the last remote
   mutation, query the authored-open PR set again, compare every live head with
-  the then-current `main`, and re-read exact-head signature, CI, review, and
+  the then-current `v0`, and re-read exact-head signature, CI, review, and
   publication state; an earlier observation or just-created PR URL proves
   nothing. Reconcile a changed count; reassess evidence after a base advance
   without automatically integrating or restarting checks. Complete the sweep
@@ -569,7 +576,7 @@ shape) and the shared typography rules in
 
 **Re-read the PR after each push before declaring it done.** CodeRabbit often posts a fresh actionable review on the new head commit within minutes. For open-PR work, do one more read of the latest PR comments/checks after your push or rebase. If a new actionable comment appears, address it in the same thread instead of stopping early. Apply the [delayed CI follow-up and handled-comment reactions](references/repair.md#post-push-follow-up).
 
-**Do not treat GitHub's `mergeStateStatus: BLOCKED` as proof the branch is still stale.** After a rebase/push, verify locally with `git merge-base --is-ancestor upstream/main HEAD`. If that succeeds, the branch already contains current `main`, and `BLOCKED` usually means required checks or review state rather than "out of date".
+**Do not treat GitHub's `mergeStateStatus: BLOCKED` as proof the branch is still stale.** After a rebase/push, verify locally with `git merge-base --is-ancestor upstream/v0 HEAD`. If that succeeds, the branch already contains current `v0`, and `BLOCKED` usually means required checks or review state rather than "out of date".
 
 For `gh` versus app permission failures and auth checks, read
 [lessons](references/lessons.md#github-tooling) (section: GitHub tooling).

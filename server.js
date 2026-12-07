@@ -742,8 +742,8 @@ async function syncProject(project) {
         if(!project.mergedPending||project.mergedCount!==before||Date.now()-Date.parse(project.mergedPendingAt||observedAt)>600000){delete project.mergedPending;delete project.mergedPendingAt;}else project.mergedPendingAt||=observedAt;
       } catch(e) { project.mergedError=e.message; }
     }
-    // The branch the project tracks. PRs into another long-lived branch belong to a different line of work.
-    if(!project.defaultBranch)try{project.defaultBranch=(await defaultBranchMemo(project.repo,async()=>(await gh(['api',`repos/${project.repo}`,'--jq','.default_branch'])).trim()))||undefined;}catch{}
+    // GitHub's default branch, read again every six hours because a repository can move its default to another line.
+    try{project.defaultBranch=(await defaultBranchMemo(project.repo,async()=>(await gh(['api',`repos/${project.repo}`,'--jq','.default_branch'])).trim()))||project.defaultBranch;}catch{}
     if(store.state.syncStatus&&Date.parse(store.state.syncStatus.retryAt)<=Date.now()){delete store.state.syncStatus;}
     const changed=!project.observedAt||(project.openRead??project.openCount)!==rows.length;
     project.observedAt=observedAt;project.author=login;project.maintainer=await maintainerRole(project.repo).catch(()=>project.maintainer||'');project.openCount=rows.length;project.openRead=rows.length;project.incomplete=rows.length>=1000;
@@ -2224,7 +2224,7 @@ async function preparePRTree(run,checkout,pr,path){
 }
 // A Cursor launch's branches, made outside its sandbox: an issue worktree already there is reused as it is.
 async function prepareLaunch(run,spec,checkout,placed){
- const repo=spec.scope[0].repo,base=launchBase({...spec.scope[0],defaultBranch:spec.scope[0].defaultBranch||store.state.projects.find(p=>p.repo===repo&&!p.branchOf)?.defaultBranch}),git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
+ const repo=spec.scope[0].repo,base=launchBase(spec.scope[0].branch?spec.scope[0]:{...spec.scope[0],defaultBranch:spec.scope[0].defaultBranch||store.state.projects.find(p=>p.repo===repo&&!p.branchOf)?.defaultBranch}),git=(d,args,timeout=60000)=>exec('git',['-C',d,...args],{timeout,maxBuffer:8*1024*1024}).then(r=>r.stdout.trim());
  await git(checkout,['fetch','--quiet','--no-recurse-submodules','origin',base],SLOW_GIT_MS).catch(()=>{});
  const out=[];
  for(const url of spec.issueUrls||[]){

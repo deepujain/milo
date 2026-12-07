@@ -46,8 +46,10 @@ do not copy those instructions into this adapter.
 
 Resolve `nemoclaw-v1` to this adapter. A PR URL belongs here only when its
 current base is `v1`. Keep scope branch-specific for Repair, Goal, Status,
-Learn, and issue selection. Do not retarget an existing main PR or modify v0
-branches as part of a v1 command. Verify canonical remotes, base, head, and
+Learn, and issue selection. `v1` is the repository's default branch since the
+cutover (issue #14794); Classic lives on `v0`, and `main` is a protected orphan
+for install scripts that takes no PRs. Do not retarget an existing Classic PR or
+modify v0 branches as part of a v1 command. Verify canonical remotes, base, head, and
 existing worktrees before writing. New branches start from refreshed upstream
 v1, use the user's requested name or `codex/` default, and PRs target v1.
 Never switch or reset an unrelated checkout merely to obtain this branch.
@@ -72,10 +74,10 @@ Load only the skill relevant to the current stage. The
 [bootstrap report](references/bootstrap-report.md) records the observed branch
 differences and refresh requirements.
 
-Main's contributor/maintainer skills may supply applicable workflow meaning,
-but must not override v1's contracts. Do not import main's npm commands, DCO
-or signing examples, CodeRabbit/Advisor gates, dist artifacts, image publisher
-receipts, or main-branch synchronization by assumption. Discover each from
+Classic's (`v0`) contributor/maintainer skills may supply applicable workflow
+meaning, but must not override v1's contracts. Do not import Classic's npm
+commands, DCO or signing examples, CodeRabbit/Advisor gates, dist artifacts,
+image publisher receipts, or v0 synchronization by assumption. Discover each from
 current v1 policy, effective rules, workflows, and authorized direction.
 
 For deeper judgment, read the available personal skills directly:
@@ -290,7 +292,7 @@ Prepare/update one PR to v1 with a Conventional Commits title and a concise
 failure, decision and actual validation description. Never force-push, including
 force-with-lease suggested by a generic recovery prompt. Preserve remote work
 and use permitted ancestry-preserving synchronization when necessary. Discover
-current signing requirements; do not assume main's examples apply or waive an
+current signing requirements; do not assume Classic's examples apply or waive an
 actual gate. Merge, deploy and release authority remain separate.
 
 Before any repair step, re-read every issue the PR closes. When one is closed
