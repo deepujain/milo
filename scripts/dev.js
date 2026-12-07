@@ -27,8 +27,9 @@ export async function checkReloadBusy(port){
 }
 
 // The server re-checks on SIGUSR2 and refuses to exit if protected work is still active.
-export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortConflict=()=>{},debounceMs=300,pollMs=3000,exitWaitMs=5000,crashDelayMs=1000,crashLimit=5,stableMs=60000}){
-  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null,crashes=0;
+/* A busy server can miss a two-second check, so one miss keeps the last answer; only a long silence is reported. */
+export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortConflict=()=>{},debounceMs=300,pollMs=3000,exitWaitMs=5000,crashDelayMs=1000,crashLimit=5,stableMs=60000,silentPolls=10}){
+  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null,crashes=0,misses=0;
   const alive=()=>Boolean(child&&!child.exited);
   function start(){
     const proc=spawnServer();child=proc;
@@ -65,9 +66,13 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         try{status=await checkBusy();}catch{status=null;}
         if(stopping)return;
         if(!status){
-          if(lastWaiting!=='unknown')log('[dev] Restart pending: server did not answer the busy check. Retrying.');
-          lastWaiting='unknown';return schedule(pollMs);
+          misses++;
+          if(lastWaiting===null)log('[dev] Restart pending: server did not answer the busy check. Retrying.');
+          else if(misses===silentPolls)log(`[dev] Restart pending: server has not answered the busy check for ${Math.round(misses*pollMs/1000)}s. Still retrying.`);
+          if(lastWaiting===null)lastWaiting='unknown';
+          return schedule(pollMs);
         }
+        misses=0;
         const n=busyCount(status);
         if(status.storageWarning){
           if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Starfighter to save its state');
@@ -89,7 +94,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         }
       }
       if(stopping)return;
-      const files=[...new Set(pending)];pending=[];lastWaiting=null;
+      const files=[...new Set(pending)];pending=[];lastWaiting=null;misses=0;
       start();
       log(`[dev] Restarted server (${files.slice(0,3).join(', ')}${files.length>3?` and ${files.length-3} more`:''})`);
     }finally{attempting=false;if(pending.length&&!stopping&&!timer)schedule(debounceMs);}
@@ -110,9 +115,11 @@ function main(){
   const root=join(dirname(fileURLToPath(import.meta.url)),'..');
   const port=Number(process.env.PORT||4317);
   // Re-read on every change: server.js may start importing another public module while the supervisor runs.
-  const serverImports=()=>{try{return [...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]);}catch{return [];}};
+  const serverImports=()=>{try{return [...new Set([...readFileSync(join(root,'server.js'),'utf8').matchAll(/from\s+'\.\/(public\/[^']+)'/g)].map(m=>m[1]))];}catch{return [];}};
   const serverPublic=serverImports();
+  const log=m=>console.log(`${new Date().toTimeString().slice(0,8)} ${m}`);
   const supervisor=createSupervisor({
+    log,
     spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,STARFIGHTER_DEV:'1'},stdio:'inherit'}),
     checkBusy:()=>checkReloadBusy(port),
     onPortConflict:()=>{for(const w of watchers)w.close();},
@@ -120,7 +127,7 @@ function main(){
   const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,rel.startsWith('public/')?serverImports():[]))supervisor.change(rel);};
   const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib'))),watch(join(root,'public'),onFile(join(root,'public')))];
   for(const w of watchers)w.on('error',e=>console.error('[dev] Watcher error:',e.message));
-  console.log(`[dev] Watching server.js, lib/${serverPublic.length?', '+serverPublic.join(', '):''}. Frontend changes reload the browser.`);
+  log(`[dev] Watching server.js, lib/${serverPublic.length?` and ${plural(serverPublic.length,'public module')} server.js imports`:''}. Frontend changes reload the browser.`);
   supervisor.start();
   let exiting=false;
   const quit=signal=>{if(exiting)return;exiting=true;for(const w of watchers)w.close();supervisor.stop(signal).then(()=>process.exit(0));};

@@ -127,6 +127,17 @@ test('supervisor treats an unanswered busy check as busy and never kills',async(
  await s.stop();
 });
 
+test('a busy check missed between answers keeps the last state instead of logging it again',async()=>{
+ const {spawned,spawnServer}=fakeServer(),logs=[];let polls=0;
+ const s=createSupervisor({spawnServer,checkBusy:async()=>{if(++polls%2===0)throw new Error('timeout');return {busy:true,runs:1};},log:m=>logs.push(m),...opts});
+ s.start();s.change('lib/x.js');
+ await until(()=>polls>=8);
+ assert.equal(logs.filter(l=>l.includes('waiting for 1 run')).length,1);
+ assert.equal(logs.filter(l=>l.includes('did not answer')).length,0);
+ assert.deepEqual(spawned[0].signals,[]);
+ await s.stop();
+});
+
 test('supervisor keeps the server when it declines to stop, and retries',async()=>{
  let declines=1;const {spawned,spawnServer}=fakeServer({refuse:sig=>sig==='SIGUSR2'&&declines-->0}),logs=[];
  const s=createSupervisor({spawnServer,checkBusy:async()=>({busy:false,runs:0}),log:m=>logs.push(m),...opts});
