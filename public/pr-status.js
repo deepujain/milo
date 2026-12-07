@@ -80,12 +80,14 @@ export const awaitsApproval=(pr,c)=>pr?.reviewDecision!=='APPROVED'&&APPROVAL_BO
 export const deploymentWaits=pr=>latestChecks(pr?.statusCheckRollup||[]).filter(c=>c.name&&String(c.status||'').toUpperCase()==='WAITING').map(c=>c.name);
 /* While this head's workflows wait for a maintainer to approve them, a commit status that sums them up ("CI must complete
    successfully") fails only because they have not run: it waits with them. */
-/* GitHub ends a run nobody approves after 30 days, so a parked approval holds only while the head's run evidence does
-   not show that workflow finished. */
+/* Run evidence lists every run on the head, held ones included, so when it is newer than the parked list it decides:
+   GitHub ends a run nobody approves after 30 days, and a project can delete held runs. */
 export const approvalHeld=pr=>{
  if(!pr?.headRefOid)return false;
- const workflows=pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[],ended=new Set(workflows.filter(w=>w.status==='completed'&&w.conclusion!=='action_required').map(w=>w.name));
- return workflows.some(w=>w.conclusion==='action_required')||pr.parkedRuns?.head===pr.headRefOid&&(pr.parkedRuns.approval||[]).some(n=>!ended.has(n));
+ const evidence=pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null,parked=pr.parkedRuns?.head===pr.headRefOid?pr.parkedRuns:null;
+ if(evidence?.workflows?.some(w=>w.conclusion==='action_required'))return true;
+ if(!parked?.approval?.length)return false;
+ return Boolean(!evidence||parked.at&&String(parked.at)>String(evidence.observedAt||''));
 };
 export const heldGates=(pr,checks)=>approvalHeld(pr)?checks.map(c=>(c.__typename==='StatusContext'||c.context&&!c.name&&!c.workflowName)&&['FAILURE','ERROR'].includes(String(c.state||c.conclusion||'').toUpperCase())?{...c,state:'EXPECTED',conclusion:null,heldByApproval:true}:c):checks;
 // The PR's own CI checks on the head, without CodeRabbit, which reports as a review.
@@ -483,6 +485,8 @@ export function prStatus(pr){
  if(disposition==='actionable')return make('changes','Review comments are waiting to be addressed.');
  if(!ci.pending&&!ci.approvalRequired&&!approval&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
  if(approval)return make('approval',approval.detail);
+ if(ci.awaitingOkToTest)return make('approval','A project member must approve CI with /ok-to-test.');
+ if(ci.approvalRequired)return make('approval','A maintainer must approve the CI workflows before they can run.');
  if(pr.reviewDecision==='APPROVED'&&!ci.pending)return make('approved',ci.passed?`Approved, and all ${ci.passed} checks passed on the current head.`:'Approved; no checks ran on the current head.');
  if(ci.pending)return make('running',`${ci.pending} of ${ci.total} checks still running on the current head.`);
  if(ci.passed)return make('passed',ready?.detail||`All ${ci.passed} checks passed on the current head; readiness is not green yet.`);

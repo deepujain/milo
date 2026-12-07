@@ -976,7 +976,9 @@ test('a status a finished workflow left pending is parked: the Goal reads past i
  const gh=async args=>JSON.stringify(args[1].includes('?head_sha=')?{workflow_runs:[]}:{status:args[1].endsWith('/1')?'completed':'in_progress'});
  assert.deepEqual(pendingChecks(pr),['gate 1','gate 2']);
  await parkStatuses(pr,gh);
- assert.deepEqual(pr.parkedRuns,{head:'h',ids:['1'],names:['gate 1'],approval:[],approvalIds:[]});
+ const {at,...parked}=pr.parkedRuns;
+ assert.deepEqual(parked,{head:'h',ids:['1'],names:['gate 1'],approval:[],approvalIds:[]});
+ assert.ok(!Number.isNaN(Date.parse(at)),'the parked list records when it was read');
  assert.equal(pendingChecks({...pr,statusCheckRollup:[status(1)]}).length,0,'the finished run is a verdict');
  assert.equal(pendingChecks({...pr,statusCheckRollup:[status(2)]}).length,1,'a run still going is still pending');
  assert.equal(pendingChecks({...pr,headRefOid:'new',statusCheckRollup:[status(1)]}).length,1,'a new head is read again');
@@ -986,7 +988,7 @@ test('a status a finished workflow left pending is parked: the Goal reads past i
   if(args[1].includes('?head_sha='))throw Error('Actions list unavailable');
   return JSON.stringify({status:'completed'});
  });
- assert.deepEqual(pr.parkedRuns,{head:'h',ids:['3'],names:['gate 3'],approval:['CI'],approvalIds:[45],approvalError:true});
+ assert.deepEqual(pr.parkedRuns,{head:'h',ids:['3'],names:['gate 3'],approval:['CI'],approvalIds:[45],at,approvalError:true},'a failed read keeps the time of the list it kept');
 });
 
 test('a fork approval hand-back becomes a wait for the exact run IDs while independent work still proceeds',async()=>{

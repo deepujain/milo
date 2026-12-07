@@ -46,6 +46,22 @@ test('fork runs GitHub ended unapproved after 30 days are not failed checks and 
  assert.equal(approvalHeld({...pr,evidence:null}),true);
 });
 
+test('run evidence newer than the parked approval list decides whether CI still awaits approval',()=>{
+ const parkedRuns={head,ids:[],names:[],approval:['pull','Lint']};
+ const deleted=open({statusCheckRollup:[],evidence:{head,ci:{},observedAt:'2026-12-07T14:52:28Z',workflows:[]},parkedRuns});
+ assert.equal(approvalHeld(deleted),false,'a parked list with no time loses to evidence on the head');
+ assert.equal(prStatus(deleted).label,'No checks');
+ assert.equal(approvalHeld({...deleted,parkedRuns:{...parkedRuns,at:'2026-12-07T15:00:00Z'}}),true,'a newer parked list still holds');
+ assert.equal(approvalHeld({...deleted,parkedRuns:{...parkedRuns,at:'2026-12-07T14:00:00Z'}}),false);
+});
+
+test('workflows awaiting approval show Maintainer Approval Required even when another readiness row is stale',()=>{
+ const workflows=[{name:'CI',status:'completed',conclusion:'action_required'},{name:'PR Title',status:'completed',conclusion:'startup_failure'}];
+ const pr=open({evidence:{head,ci:{},workflows}});
+ pr.readiness={head,state:'blocked',rows:[{id:'coderabbit',kind:'review-tool',state:'stale'},{id:'checks:ci',kind:'checks',state:'blocked'}]};pr.readiness.key=agentStateKey(pr);
+ assert.equal(prStatus(pr).label,'Maintainer Approval Required');
+});
+
 test('a failed check still wins over a ready handoff and over an approval',()=>{
  const failed=[{__typename:'CheckRun',name:'lint',workflowName:'CI',status:'COMPLETED',conclusion:'FAILURE'}];
  assert.equal(prStatus(handedOff(open({statusCheckRollup:failed,reviewDecision:'APPROVED'}))).label,'Checks failed');
