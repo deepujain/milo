@@ -2386,6 +2386,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   }catch{}
   const detached=[...trees.values()].filter(tree=>!tree.branch&&prWorktree(tree,pr));
   const isolated=saved&&(run.savedRepairRecovery?.startsWith('hook:')||publicationHookBlocker(entry));
+  // A Cursor sandbox cannot reach GitHub, so a publication turn handed back to it only repeats its refusal.
+  const hostPush=!isolated&&run.agent==='cursor'&&Boolean(store.state.settings.cursorWriteBlocked);
   // A reported local commit takes precedence over older staged attempts. Route detached commits through the project's
   // publication procedure, which can require independent review and an exact conditional branch update.
   const byCommit=saved?[...trees.values()].filter(tree=>tree.head?.startsWith(saved)):[];
@@ -2418,13 +2420,14 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       return {publication:{...publication,base,toolchain:{pins}}};
     }catch(error){return {publication:{commit,base,code:'toolchain',blocked:error.message}};}
   };
-  if(candidate){
+  if(candidate&&!hostPush){
     const result=await verify(candidate.path,candidate.head);
     if(result.publication.code!=='worktree-head')return result;
     // HEAD can move between the worktree listing and the live PR read. Keep the exact candidate.
     return verify(candidate.path,candidate.head,true);
   }
-  if(saved&&(isolated||!byCommit.some(tree=>tree.branch))){
+  const hostTree=tree=>tree.branch||hostPush&&prWorktree(tree,pr);
+  if(saved&&(isolated||!byCommit.some(hostTree))){
     // A rebase can move HEAD without losing the reported object. Use a PR-scoped checkout,
     // never its replacement tip. Hook recovery can also use the project checkout after removal.
     const sources=[...trees.values()].filter(tree=>prWorktree(tree,pr)||prNamedCheckout(tree,pr)).map(tree=>tree.path);
@@ -2447,7 +2450,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   // Worktrees of one checkout hold other PRs' repairs too: only this PR's own are committed or pushed.
   const names=new Set([`pr-${pr.number}`,...linkedIssues(pr).map(i=>`issue-${i.number}`)]);
   const mine=async d=>names.has(basename(d))||await git(d,['rev-parse','--abbrev-ref','HEAD']).then(b=>b===pr.headRefName,()=>false)||await git(d,['merge-base','--is-ancestor',pr.headRefOid,'HEAD']).then(()=>true,()=>false);
-  const paths=saved?byCommit.filter(tree=>tree.branch).sort((a,b)=>Number(prWorktree(b,pr))-Number(prWorktree(a,pr))).map(tree=>tree.path):
+  const paths=saved?byCommit.filter(hostTree).sort((a,b)=>Number(prWorktree(b,pr))-Number(prWorktree(a,pr))).map(tree=>tree.path):
     [...new Set([...dirs||[],...[...trees.values()].filter(tree=>tree.branch).map(tree=>tree.path),...detached.filter(tree=>tree.head===pr.headRefOid).map(tree=>tree.path)])];
   let firstRefusal;
   const reject=(code,reason)=>{firstRefusal||=refusal(code,reason);};
@@ -2602,7 +2605,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      addProgress(run,'review',`${head.slice(0,7)} follows ${LOCAL_PASSES} local reviews of ${pr.headRefOid.slice(0,7)}, so Starfighter pushes it and the review gates on GitHub decide.`);store.save();broadcast();
     }
     const reviewed=Boolean(receipts.review?.ran||receipts.review?.limit);
-    if(verifiedBase&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
+    if(verifiedBase&&!hostPush&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
     if(await git(work,['rev-parse','HEAD']).catch(()=>'')!==head)return {publication:{commit:head,code:'worktree-head',blocked:'The validated worktree changed. The saved commit was not pushed.'}};
     if(inputs){
      const complete=(!checks||receipts.preflight&&!receipts.preflight.skipped.length)&&
@@ -2614,7 +2617,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      let finalBase;
      try{finalBase=await publicationBase(pr,headRepo,gh);}catch(error){return {publication:{commit:head,base:verifiedBase,code:'published-head',blocked:error.message}};}
      if(stopped()||!run.permissions?.publish)return;
-     if(finalBase!==verifiedBase)return verify(d,head);
+     if(finalBase!==verifiedBase&&!hostPush)return verify(d,head);
      if(await git(work,['status','--porcelain','--untracked-files=no'],SLOW_GIT_MS).catch(()=>true))
       return {publication:{commit:head,base:verifiedBase,code:'worktree-head',blocked:'The saved worktree changed after validation.'}};
     }

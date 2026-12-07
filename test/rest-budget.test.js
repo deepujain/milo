@@ -118,3 +118,13 @@ test('while Cursor cannot write, only runs that run the product go to Codex; Cur
   assert.match(commandPrompt(spec,'/root',{hostPush:true}),/STARFIGHTER PUSHES FOR THIS SANDBOX: you cannot push[\s\S]*report outcome local[\s\S]*\.commit\.txt/);
   assert.doesNotMatch(commandPrompt(spec,'/root'),/STARFIGHTER PUSHES FOR THIS SANDBOX/);
 });
+
+test('while Cursor cannot write, Starfighter validates and pushes a saved commit itself, even from a detached worktree or a moved base', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const hostPush=!isolated&&run\.agent==='cursor'&&Boolean\(store\.state\.settings\.cursorWriteBlocked\);/);
+  assert.match(server,/if\(candidate&&!hostPush\)\{/);
+  assert.match(server,/const hostTree=tree=>tree\.branch\|\|hostPush&&prWorktree\(tree,pr\);/);
+  assert.match(server,/const paths=saved\?byCommit\.filter\(hostTree\)/);
+  assert.match(server,/if\(verifiedBase&&!hostPush&&await readBase\(\)!==verifiedBase\)/);
+  assert.match(server,/if\(finalBase!==verifiedBase&&!hostPush\)return verify\(d,head\);/);
+});
