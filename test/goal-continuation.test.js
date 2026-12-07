@@ -298,7 +298,7 @@ test('same-head testing proof survives refused admission and reload until an acc
  let proof={images:[],comment:'',at:null},mode='busy',saved=0;
  const install=target=>{
   const context={shuttingDown:false,devDraining:()=>false,createHash,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,proofNeedsAttempt,backgroundReads:()=>1,
-   cleanDiagnostic:String,store:{state:target,save(){},flush(){saved++;return true;}},dataDir:'/d',testingDir:()=>'/d/testing',
+   cleanDiagnostic:String,store:{state:target,save(){},flush(){saved++;return true;}},dataDir:'/d',prDataDir:()=>'/d',testingDir:()=>'/d/testing',
    readTesting:async()=>proof,broadcast(){},startCommand:async (data,_batch,opts)=>{
     assert.ok(saved,'queue saved before admission');calls.push({data,opts});
     if(mode==='busy')throw Error('worker busy');

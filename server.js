@@ -1386,6 +1386,8 @@ async function diskProtection(selfId){
   protectImage:async ref=>{images||=await deployableImages();return images.has(ref)?'latest deployable image':null;}
  };
 }
+// A project assigned to the external drive keeps its PR testing pictures there too.
+const prDataDir=pr=>{const s=store.state.settings;return s.projectStorage?.[String(pr.repo).toLowerCase()]?.location==='external'&&s.externalStorage?.root?join(s.externalStorage.root,'.starfighter'):dataDir;};
 const dockerImageIds=()=>tidyExec('docker',['images','-q','--no-trunc'],{timeout:20000}).then(r=>[...new Set(r.stdout.split('\n').map(s=>s.trim()).filter(Boolean))],()=>null);
 const cleanupSummary=c=>({line:c.line,icon:c.icon,bytes:c.bytes,freeBytes:c.freeBytes,removed:c.removed.length,left:c.left,closedAt:c.closedAt});
 async function closeRun(run){
@@ -1714,7 +1716,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    const homes=dirs.length&&!spec.selfApply?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
    for(const h of homes)await mkdir(h,{recursive:true});
    await openRunManifest(run,{scope:spec.scope.map(p=>p.repo),homes,prs:spec.prs.map(p=>store.state.prs.find(x=>x.url===p.url)||p).filter(p=>p.repo&&p.number)});
-   tPr=spec.testing?store.state.prs.find(p=>p.url===spec.prs[0]?.url)||null:null;tDir=tPr?testingNextDir(dataDir,tPr,store.state.projects):'';const outs=tDir?[tDir]:[];
+   tPr=spec.testing?store.state.prs.find(p=>p.url===spec.prs[0]?.url)||null:null;tDir=tPr?testingNextDir(prDataDir(tPr),tPr,store.state.projects):'';const outs=tDir?[tDir]:[];
    if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
    if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>p.catalogue?catalogueId(p.catalogue,u):u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)).map(u=>p.catalogue?`item/${catalogueId(p.catalogue,u)}`:u)})):[];
@@ -2014,7 +2016,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(dataDir,tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
@@ -3628,7 +3630,7 @@ server.on('request',async(req,res)=>{
     if(testingMatch && req.method==='GET'){
       const pr=store.state.prs.find(p=>p.id===testingMatch[1]);
       if(!pr)return json(res,404,{error:'PR not found.'});
-      const dir=testingDir(dataDir,pr,store.state.projects),name=testingMatch[2]&&decodeURIComponent(testingMatch[2]);
+      const dir=testingDir(prDataDir(pr),pr,store.state.projects),name=testingMatch[2]&&decodeURIComponent(testingMatch[2]);
       if(!name){
         const t=await readTesting(dir),project=repoProject(pr.repo);
         // A project that takes no AI-written comments gets no draft to post, and Kubernetes gets no bot comments at all.
@@ -5056,7 +5058,7 @@ setInterval(() => { void autoTest(); }, 5 * 60000).unref();
 // from a completed update and reconcile a restart between the write and its readback.
 const proofStarting=new Set();
 const proofKey=(head,proof)=>createHash('sha256').update(JSON.stringify([head,proof.at,proof.comment,proof.images])).digest('hex');
-const proofRead=pr=>readTesting(testingDir(dataDir,pr,store.state.projects));
+const proofRead=pr=>readTesting(testingDir(prDataDir(pr),pr,store.state.projects));
 async function continueTestingProof(only=null){
   if(shuttingDown||devDraining())return;
   for(const pr of store.state.prs.filter(p=>p.state==='OPEN'&&!p.watch&&(!only||p.id===only))){
@@ -5184,7 +5186,7 @@ async function postTesting() {
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
     const tested = runs.filter(r => r.intent === 'testing' && r.status === 'completed').sort((a, b) => Date.parse(b.startedAt || 0) - Date.parse(a.startedAt || 0))[0];
     if (!tested || (tested.head || tested.prHeads?.[pr.id]) !== pr.headRefOid) continue;
-    const proof = await readTesting(testingDir(dataDir, pr, store.state.projects));
+    const proof = await readTesting(testingDir(prDataDir(pr), pr, store.state.projects));
     const body = testingComment(proof.comment);
     if (!body || proof.images.length < 2) continue;
     const adapter = prProject(pr).adapter ? await readFile(prProject(pr).adapter, 'utf8').catch(() => '') : '';
