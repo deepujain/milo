@@ -376,7 +376,15 @@ async function gh(args) {
     throw error;
   }
 }
-function broadcast() { if(executionReady&&reconcilePRExecutions())store.save();for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`); }
+/* Each notice makes every open page read a delta, and a delta rebuilds the whole state text first, so notices go out
+   at most every UPDATE_GAP with the last one always sent. */
+const UPDATE_GAP=2000;let updateAt=0,updateTimer=null;
+function broadcast() {
+ if(executionReady&&reconcilePRExecutions())store.save();
+ if(updateTimer)return;
+ updateTimer=setTimeout(()=>{updateTimer=null;updateAt=Date.now();for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`);},Math.max(0,updateAt+UPDATE_GAP-Date.now()));
+ updateTimer.unref();
+}
 /* Ends a triage's screening and keeps what it found: at once when the user asks, and a grace period after it reaches
    READY_TARGET ready issues, so the agent can still rank them and return its own block. */
 const SCREEN_GRACE_MS=180000;
@@ -2016,7 +2024,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to

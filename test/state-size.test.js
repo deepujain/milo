@@ -57,6 +57,25 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test('a slow write spaces out the next one in proportion, so a large state does not block the server every second',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const file=join(dir,'state.json'),write=fs.writeFileSync;let writes=0,lastWriteEnd=0;
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1_000_000});
+ t.mock.method(fs,'writeFileSync',(path,text,options)=>{if(path===file+'.tmp'){writes++;lastWriteEnd=Date.now()+500;t.mock.timers.setTime(lastWriteEnd);}return write(path,text,options);});
+ syncBuiltinESMExports();
+ try{
+  const store=createStore(dir);
+  store.state.settings.workspace='/a';store.save();t.mock.timers.tick(1000);
+  assert.equal(writes,1,'the first save waits only the usual second');
+  const done=lastWriteEnd;
+  store.state.settings.workspace='/b';store.save();t.mock.timers.tick(done+9999-Date.now());
+  assert.equal(writes,1,'a 500 ms write holds the next one for 20 times as long');
+  t.mock.timers.tick(1);
+  assert.equal(writes,2);
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).settings.workspace,'/b');
+ }finally{t.mock.restoreAll();syncBuiltinESMExports();}
+});
+
 test('a full disk leaves the last checkpoint intact while coalescing and retrying the latest state',t=>{
  const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
  const file=join(dir,'state.json'),warnings=[];
