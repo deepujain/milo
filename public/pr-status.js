@@ -80,7 +80,13 @@ export const awaitsApproval=(pr,c)=>pr?.reviewDecision!=='APPROVED'&&APPROVAL_BO
 export const deploymentWaits=pr=>latestChecks(pr?.statusCheckRollup||[]).filter(c=>c.name&&String(c.status||'').toUpperCase()==='WAITING').map(c=>c.name);
 /* While this head's workflows wait for a maintainer to approve them, a commit status that sums them up ("CI must complete
    successfully") fails only because they have not run: it waits with them. */
-export const approvalHeld=pr=>Boolean(pr?.headRefOid&&(pr.evidence?.head===pr.headRefOid&&(pr.evidence.workflows||[]).some(w=>w.conclusion==='action_required')||pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length));
+/* GitHub ends a run nobody approves after 30 days, so a parked approval holds only while the head's run evidence does
+   not show that workflow finished. */
+export const approvalHeld=pr=>{
+ if(!pr?.headRefOid)return false;
+ const workflows=pr.evidence?.head===pr.headRefOid?pr.evidence.workflows||[]:[],ended=new Set(workflows.filter(w=>w.status==='completed'&&w.conclusion!=='action_required').map(w=>w.name));
+ return workflows.some(w=>w.conclusion==='action_required')||pr.parkedRuns?.head===pr.headRefOid&&(pr.parkedRuns.approval||[]).some(n=>!ended.has(n));
+};
 export const heldGates=(pr,checks)=>approvalHeld(pr)?checks.map(c=>(c.__typename==='StatusContext'||c.context&&!c.name&&!c.workflowName)&&['FAILURE','ERROR'].includes(String(c.state||c.conclusion||'').toUpperCase())?{...c,state:'EXPECTED',conclusion:null,heldByApproval:true}:c):checks;
 // The PR's own CI checks on the head, without CodeRabbit, which reports as a review.
 export const ownChecks=pr=>heldGates(pr,latestChecks(pr.statusCheckRollup)).filter(c=>!isRabbit(c));
@@ -109,7 +115,14 @@ export function prSignals(pr){
     run; it supplies counts only when GitHub lists no checks, and otherwise only says whether workflows await approval. */
  if(evidence?.ciError){ci.label='Unavailable';ci.tone='muted';}
  else if(evidence?.workflows?.length){
-  if(!own.length)Object.assign(ci,checkSummary(evidence.workflows.map(w=>({status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()}))));
+  if(!own.length){
+   // A run held for approval that then failed was ended by GitHub unapproved, before any job ran: nothing failed.
+   const parked=new Set(pr.parkedRuns?.head===pr.headRefOid?pr.parkedRuns.approval||[]:[]);
+   const runs=evidence.workflows.map(w=>({name:w.name,status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()})),unstarted=w=>w.conclusion==='STARTUP_FAILURE'||w.conclusion==='FAILURE'&&parked.has(w.name);
+   Object.assign(ci,checkSummary(runs.filter(w=>!unstarted(w))));
+   const n=runs.filter(unstarted).length;
+   if(n){ci.notStarted=n;if(!ci.total){ci.label='Not started';ci.tone='amber';}}
+  }
   const gated=evidence.workflows.filter(w=>w.conclusion==='action_required').length;
   if(gated){ci.label='Approval required';ci.tone='amber';ci.approvalRequired=true;ci.awaitingApproval=gated;ci.failed=Math.max(0,ci.failed-(own.length?own.filter(c=>(c.conclusion||c.state)==='ACTION_REQUIRED').length:gated));}
  }
@@ -453,22 +466,27 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
 export const currentPRStatus=pr=>prWorkflowStatus(pr);
 /* The PR's own state on GitHub, for the PR table's Status column: where the PR stands and how its last checks ended,
    never what Starfighter is doing with it (queued, paused, repairing). rank orders the column, furthest along first. */
-export const PR_STATUS=[['merged','Merged','green',10],['ready','Ready for review','green',9],['approval','Maintainer Approval Required','amber',8],
+export const PR_STATUS=[['merged','Merged','green',11],['ready','Ready for review','green',10],['approved','Approved','green',9],['approval','Maintainer Approval Required','amber',8],
  ['passed','Checks passed','green',7],['running','Checks running','purple',6],['changes','Changes requested','amber',5],['failed','Checks failed','red',4],
  ['conflict','Merge conflict','red',3],['draft','Draft','muted',2],['none','No checks','muted',1],['closed','Closed','muted',0]];
+/* What GitHub shows first wins: a draft is a draft, and a reviewer's open change request blocks the PR on GitHub until
+   that reviewer re-reviews, however Starfighter judges the follow-up. */
 export function prStatus(pr){
  const make=(key,detail)=>{const [,label,tone,rank]=PR_STATUS.find(x=>x[0]===key);return {key,label,tone,rank,detail};};
  if(landed(pr))return make('merged','GitHub confirms this change landed.');
  if(pr.state==='CLOSED')return make('closed','Closed without merging.');
- const ci=prSignals(pr).ci,ready=currentReadiness(pr),approval=maintainerApprovalRequired(pr);
- if(!pr.isDraft&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
- if(approval)return make('approval',approval.detail);
+ const ci=prSignals(pr).ci,ready=currentReadiness(pr),approval=maintainerApprovalRequired(pr),disposition=reviewDisposition(pr);
+ if(pr.isDraft)return make('draft',approval?.detail||'The PR is still a draft.');
  if(pr.mergeable==='CONFLICTING')return make('conflict','The PR conflicts with its base branch.');
  if(ci.failed)return make('failed',`${ci.failed} of ${ci.total} checks failed on the current head.`);
- if(reviewDisposition(pr)==='actionable')return make('changes','Review comments are waiting to be addressed.');
+ if(pr.reviewDecision==='CHANGES_REQUESTED')return make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes; the follow-up is pushed and that reviewer has not re-reviewed yet.');
+ if(disposition==='actionable')return make('changes','Review comments are waiting to be addressed.');
+ if(!ci.pending&&!ci.approvalRequired&&!approval&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
+ if(approval)return make('approval',approval.detail);
+ if(pr.reviewDecision==='APPROVED'&&!ci.pending)return make('approved',ci.passed?`Approved, and all ${ci.passed} checks passed on the current head.`:'Approved; no checks ran on the current head.');
  if(ci.pending)return make('running',`${ci.pending} of ${ci.total} checks still running on the current head.`);
  if(ci.passed)return make('passed',ready?.detail||`All ${ci.passed} checks passed on the current head; readiness is not green yet.`);
- if(pr.isDraft)return make('draft','The PR is still a draft.');
+ if(ci.notStarted)return make('none',`${ci.notStarted} workflow run${ci.notStarted===1?'':'s'} on the current head never started (GitHub ends runs nobody approves after 30 days), so no checks ran.`);
  return make('none','No checks have reported on the current head.');
 }
 export function projectChecks(pr){
