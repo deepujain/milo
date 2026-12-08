@@ -421,11 +421,12 @@ function resourcesPage(){
   ${card('Starfighter agents',`${pct(r.agents.cpu)} <span>CPU</span>`,`${plural(r.agents.runs,'running agent')} using ${sizeText(r.agents.rss)} memory (${pct(agentMem)} of this Mac). The Starfighter server uses ${pct(r.starfighter.cpu)} CPU and ${sizeText(r.starfighter.rss)}.`,bar(r.agents.cpu,'Agents CPU'))}
  </div>`;
  const runRow=x=>{const run=state.runs.find(y=>y.id===x.runId),p=run&&state.projects.find(q=>(run.projectIds||[]).includes(q.id)),prs=run?(run.prIds||[]).map(id=>state.prs.find(q=>q.id===id)).filter(Boolean):[];
-  return `<tr><td><strong>${esc(run?runTitle(run):x.runId.slice(0,8))}</strong><small>${esc([p?.name,prs.map(q=>'#'+q.number).join(', '),run&&runAgentLabel(run)].filter(Boolean).join(' · '))}</small></td><td>${pct(x.cpu)}</td><td>${sizeText(x.rss)}</td><td>${x.procs}</td><td>${esc(x.top)}</td><td>${run?.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(run.id)}">Stop</button>`:''}</td></tr>`;};
- const runs=r.runs.length?`<table class="res-table"><thead><tr><th>Running agent</th><th>CPU</th><th>Memory</th><th>Processes</th><th>Busiest</th><th></th></tr></thead><tbody>${r.runs.map(runRow).join('')}</tbody></table>`:'<p class="hint">No agent is running on this Mac.</p>';
+  return `<tr><td><strong>${esc(run?runTitle(run):x.runId.slice(0,8))}</strong><small>${esc([p?.name,prs.map(q=>'#'+q.number).join(', '),run&&runAgentLabel(run)].filter(Boolean).join(' · '))}</small></td><td>${pct(x.cpu)}</td><td>${sizeText(x.rss)}</td><td>${x.procs}</td><td><span class="res-busiest">${run?runMark(run):''}${esc(x.top)}</span></td><td>${run?.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}</td></tr>`;};
+ const sf=r.starfighter,self=`<tr class="res-self"><td><strong>Starfighter</strong><small>The server behind this page: Shepherd, the queue and every save. Agents are listed below it.</small></td><td>${pct(sf.cpu)}</td><td>${sizeText(sf.rss)}</td><td>${sf.procs}</td><td><span class="res-busiest">${esc(sf.top||'')}</span></td><td></td></tr>`;
+ const runs=`<table class="res-table"><thead><tr><th>Process</th><th>CPU</th><th>Memory</th><th>Processes</th><th>Busiest</th><th></th></tr></thead><tbody>${self}${r.runs.map(runRow).join('')}</tbody></table>${r.runs.length?'':'<p class="hint">No agent is running on this Mac.</p>'}`;
  const appRows=list=>list.map(a=>`<tr><td>${esc(a.name)}${a.procs>1?` <small>${a.procs} processes</small>`:''}</td><td>${pct(a.cpu)}</td><td>${sizeText(a.rss)}</td></tr>`).join('');
  const apps=`<div class="res-split"><section><h2>Most CPU</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byCpu)}</tbody></table></section><section><h2>Most memory</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byMemory)}</tbody></table></section></div>`;
- return `${head}${cards}<section class="res-section"><h2>Agents</h2>${runs}</section>${apps}<p class="hint">Read ${relative(r.at)}. CPU is the share of the whole Mac; an agent counts every tool it started.</p>`;
+ return `${head}${cards}<section class="res-section"><h2>Starfighter and its agents</h2>${runs}</section>${apps}<p class="hint">Read ${relative(r.at)}. CPU is the share of the whole Mac; an agent counts every tool it started.</p>`;
 }
 function askDiskHealth(){diskHealthAsked=Date.now();api('/api/disk-health').then(r=>{ui.diskHealth=r;renderSoon();},e=>{ui.diskHealth={error:e.message};renderSoon();});}
 function diskHealthCard(){
@@ -1179,6 +1180,11 @@ function modelMark(p){
  const own=state.settings?.projectProviders?.[p.id],id=own||PROVIDERS.find(x=>x[2]===selectedAgent())?.[0],m=MODEL_MARKS[id];if(!m)return '';
  const agent=PROVIDERS.find(x=>x[0]===id)[2];
  return `<span class="model-mark mark-${id}" title="${esc(`${m[0]} through ${AGENT_NAMES[agent]}${own?', set for this project':''}`)}" aria-label="${esc(m[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
+}
+// A run's mark follows the model it ran, since Grok Build can run Claude or GPT models as well as Gemini.
+function runMark(run){
+ const m=String(run.agentModel||run.model||''),id=/claude|opus|sonnet|haiku/i.test(m)?'anthropic':/gemini/i.test(m)?'grok':/gpt|codex/i.test(m)?'openai':PROVIDERS.find(x=>x[2]===run.agent)?.[0],mark=MODEL_MARKS[id];
+ return mark?`<span class="model-mark mark-${id}" title="${esc(`${mark[0]} through ${AGENT_NAMES[run.agent]||run.agent}`)}" aria-label="${esc(mark[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${mark[1]}</svg></span>`:'';
 }
 function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
