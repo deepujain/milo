@@ -460,13 +460,22 @@ function noticeOpenedPR(run,text){
   const mine=()=>found.map(known).filter(Boolean);
   if(project&&mine().length<found.length)syncProject(project).then(()=>Promise.all(mine().map(pr=>liveReadiness(pr,false)))).catch(()=>{});
 }
-async function refresh() {
+/* Nothing works on a stopped or paused project, so only a refresh of that one project reads it. Shepherd needs fresh
+   checks and reviews on open PRs; a project with none only has its merged count to update, so the background reads it hourly. */
+const SYNC_IDLE_MS=60*60000;
+function syncDue(main,background){
+  const held=new Set(store.state.monitor?.pausedProjects||[]);
+  if([main,...store.state.projects.filter(b=>b.branchOf===main.id)].every(p=>held.has(p.id)||p.contributionPaused))return false;
+  if(!background)return true;
+  return store.state.prs.some(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===main.repo.toLowerCase())||Date.now()-Date.parse(main.observedAt||0)>=SYNC_IDLE_MS-60000;
+}
+async function refresh(background=false) {
   if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
   refreshing = true;
   try {
     const projects=store.state.projects.filter(p=>p.provider==='github'&&p.observedAt&&!p.branchOf);
     const projectRepos=new Set(projects.map(p=>p.repo.toLowerCase()));
-    const queue=[...projects];
+    const queue=projects.filter(p=>syncDue(p,background));
     async function syncQueue(){while(queue.length){if(Date.parse(store.state.syncStatus?.retryAt)>Date.now())break;await syncProject(queue.shift());}}
     await Promise.all([syncQueue(),syncQueue()]);
     for (const old of [...store.state.prs].filter(p=>!projectRepos.has(p.repo.toLowerCase())&&p.state==='OPEN')) {
@@ -4594,7 +4603,7 @@ setInterval(()=>{void syncReviewRequests();},180000).unref();
 setInterval(()=>{void readRateLimit();},60000).unref();setTimeout(()=>{void liveActivity().catch(()=>{});},1500).unref();setTimeout(()=>{void readRateLimit();},2000).unref();
 setTimeout(()=>{void syncReviewRequests();for(const r of store.state.runs.filter(r=>r.kind==='review').slice(0,30))void recordReviewAuthors(r);},5000).unref();
 let nextBackgroundSync=Date.now()+10*60000;
-setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh();}},30000).unref();
+setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh(true);}},30000).unref();
 
 // A Goal waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
