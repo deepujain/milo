@@ -3388,7 +3388,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .jl-dod .dod-mini{gap:4px}
 
 
-.disk-wrap{padding:4px 20px 18px}
+.disk-wrap{padding:4px 20px 18px;display:flex;flex-direction:column;gap:20px}
 .disk-wrap .fx-card{box-shadow:none}
 .disk-wrap .fx-card>header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
 .disk-refresh{margin-left:auto;align-self:center}
@@ -3405,6 +3405,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .disk-tabs button span{margin-left:3px;color:var(--muted);font-variant-numeric:tabular-nums}
 .disk-cleanup{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .disk-cleanup-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.disk-cleanup-list+.disk-cleanup-heading{margin-top:20px}
 .disk-cleanup-state{display:grid;gap:4px;font-size:13px}.disk-cleanup-state small{color:var(--muted);font-weight:400}
 .disk-cleanup-list{list-style:none;margin:12px 0 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .disk-cleanup-list li+li{border-top:1px solid var(--line)}
