@@ -50,7 +50,7 @@ export function quotaBlock(state,projects,agent,now=Date.now()){
 }
 // Use the same eligibility and reason in dispatch and status views. A saved PR
 // diagnosis predates a project pause or resource-focus change.
-export function projectAutomationHold(state,project,agent=state.settings?.agent==='cursor'?'cursor':'codex'){
+export function projectAutomationHold(state,project,agent=['cursor','claude'].includes(state.settings?.agent)?state.settings.agent:'codex'){
  if(project?.contributionPaused)return {kind:'paused',message:'This project is paused.'};
  if((state.monitor?.pausedProjects||[]).includes(project?.id))return {kind:'paused',message:'Shepherd is paused for this project.'};
  const campaign=repairCampaignHold(state,project);if(campaign)return campaign;

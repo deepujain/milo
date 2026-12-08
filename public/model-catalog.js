@@ -33,13 +33,13 @@ export function modelRows(models){
 export const STAGE_MODELS={
  triage:['gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
  research:['gemini-4-neon-high','gemini-4-hydrogen-high','claude-sonnet-5-5-high'],
- build:['gemini-4-neon-high','gemini-4-neon-xhigh','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh','gpt-6.2-sol-high'],
- repair:['gemini-4-neon-high','gemini-4-neon-xhigh','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh','gpt-6.2-sol-high'],
+ build:['gemini-4-neon-xhigh','gemini-4-neon-high','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh','gpt-6.2-sol-high'],
+ repair:['gemini-4-neon-xhigh','gemini-4-neon-high','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh','gpt-6.2-sol-high'],
  shepherd:['gemini-4-hydrogen-medium','gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
  learn:['gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
  testing:['gemini-4-neon-high','gemini-4-hydrogen-high','claude-sonnet-5-5-high'],
 };
-const PROVIDERS=[['Google',/^gemini-/],['Anthropic',/^claude-/],['OpenAI',/^gpt-/],['xAI',/grok/],['Cursor',/^composer-/]];
+const PROVIDERS=[['Google',/^gemini-/],['Anthropic',/^claude-/],['OpenAI',/^gpt-/],['xAI',/grok/],['Grok Build',/^composer-/]];
 const providerOf=id=>PROVIDERS.find(([,test])=>test.test(id))?.[0]||'Other';
 // One stage's choices in sections, the default model's provider first; each section keeps the stage's order.
 export function stageModelGroups(models,stage,defaultId=''){

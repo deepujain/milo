@@ -12,7 +12,7 @@ import {draftExitFailure} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
 import {authorshipHolds} from './public/authorship.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
-import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels} from './lib/agent-models.js';
+import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT} from './lib/agent-models.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,currentName} from './lib/state-dir.js';
 import {migrateOldInstall} from './lib/old-install.js';
@@ -50,7 +50,7 @@ import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untested
 import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
-import {agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
+import {agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
@@ -757,10 +757,11 @@ async function syncProject(project) {
 async function connections() {
   let github = { connected: false }, codex = { connected: false };
   try { const user=await connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))); github = { connected: true, verifiedAt: new Date().toISOString(), login: user.login, name: user.name||'' }; } catch { github.message = 'Run gh auth login in your terminal.'; }
-  const [codexState, cursor] = await Promise.all([codexConnection(exec), cursorConnection(exec)]);
+  const [codexState, cursor, claudeState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec)]);
+  const claude = { ...claudeState, efforts: CLAUDE_EFFORTS, models: CLAUDE_MODELS, recommended: CLAUDE_RECOMMENDED };
   codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS, models: CODEX_MODELS, recommended: CODEX_RECOMMENDED };
-  for (const [agent, c] of [['codex', codex], ['cursor', cursor]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.verifiedAt;
-  return { github, codex, cursor };
+  for (const [agent, c] of [['codex', codex], ['cursor', cursor], ['claude', claude]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.verifiedAt;
+  return { github, codex, cursor, claude };
 }
 const signIns={};let signInCheckAt=0;
 const providerHealth=agent=>agentHealth(store.state.runs,agent,Date.now(),{verifiedAt:signIns[agent]});
@@ -778,14 +779,14 @@ const identities=new Map();
 async function agentIdentity(agent,runtime){
   const hit=identities.get(agent);if(hit&&Date.now()-hit.at<600000)return hit;
   const ask=args=>exec(runtime.binary,args,{env:runtime.env,timeout:10000}).then(r=>`${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g,''),()=>'');
-  const [v,status]=await Promise.all([ask(['--version']),ask(agent==='cursor'?['status']:['login','status'])]);
-  const signIn=agent==='cursor'?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
+  const [v,status]=await Promise.all([ask(['--version']),ask(agent==='cursor'?['status']:agent==='claude'?['auth','status']:['login','status'])]);
+  const signIn=agent==='claude'?(/"email":\s*"([^"]+)"/.exec(status)?.[1]||''):agent==='cursor'?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
   const id={at:Date.now(),version:v.trim().split('\n')[0].slice(0,60),signIn};identities.set(agent,id);return id;
 }
 async function noteAgent(run,worker,runtime,args,readOnly){
   const id=await agentIdentity(worker.agent,runtime).catch(()=>({}));
   const model=worker.model||(worker.agent==='codex'?(await codexConfiguredModel(true))||'':'');
-  run.agentInfo=agentInfo({agent:worker.agent,label:worker.label,args,version:id.version,signIn:id.signIn,model,effort:worker.agent==='codex'&&!readOnly?worker.effort:'',readOnly});
+  run.agentInfo=agentInfo({agent:worker.agent,label:worker.label,args,version:id.version,signIn:id.signIn,model,effort:worker.agent==='codex'&&!readOnly||worker.agent==='claude'?worker.effort:'',readOnly});
 }
 async function codexConfiguredModel(readOnly,chosen=CODEX_WRITE_EFFORT){
   const text=await readFile(join(homedir(),'.codex','config.toml'),'utf8').catch(()=>'');
@@ -801,7 +802,7 @@ async function findSkillByName(name,project){
     const field=k=>new RegExp(`^${k}:\\s*(.+)$`,'m').exec(meta)?.[1]?.trim().replace(/^["']|["']$/g,'')||'';
     return {name:field('name')||name,description:field('description'),source,location,body:(front?text.slice(front[0].length):text).slice(0,40000)};
   };
-  for(const [dir,source] of [[join(homedir(),'.codex','skills'),'Your Codex skills'],[join(homedir(),'.cursor','skills'),'Your Cursor skills'],[join(root,'library','skills'),'Starfighter library']]){
+  for(const [dir,source] of [[join(homedir(),'.codex','skills'),'Your Codex skills'],[join(homedir(),'.cursor','skills'),'Your Grok Build skills'],[join(root,'library','skills'),'Starfighter library']]){
     const file=join(dir,name,'SKILL.md'),text=await readFile(file,'utf8').catch(()=>null);
     if(text!=null)return describe(text,source,file);
   }
@@ -848,7 +849,11 @@ async function tidyText(text){
 const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.STARFIGHTER_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
 // Settings shows the one folder every project's worktrees and fresh clones live under, so it is saved from the start.
 store.state.settings.worktreeRoot||=worktreeBase();
-function runAgent(chosen,stage='default'){const agent=['codex','cursor'].includes(chosen)?chosen:selectedAgent(store.state.settings);return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage):codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};}
+function runAgent(chosen,stage='default'){
+ const agent=Object.hasOwn(agentLabels,chosen)?chosen:selectedAgent(store.state.settings);
+ if(agent==='claude'){const c=claudeChoice(store.state.settings,stage);return {agent,label:agentLabels[agent],model:c.model,effort:c.effort};}
+ return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage):codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
+}
 function quotaProjects(scopes=[]){return scopes.map(p=>typeof p==='string'?store.state.projects.find(q=>q.id===p)||store.state.projects.find(q=>q.repo?.toLowerCase()===p.toLowerCase()&&!q.branchOf)||{repo:p}:p);}
 function quotaRunProjects(run){
  if(run.projectIds?.length)return quotaProjects(run.projectIds);
@@ -876,8 +881,23 @@ function quotaAssert(projects,agent=selectedAgent(store.state.settings)){
 }
 function quotaAssertRun(run){try{quotaAssert(quotaRunProjects(run),run.agent||selectedAgent(store.state.settings));}catch(e){if(e.quotaHold){run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';}throw e;}}
 function quotaSnapshot(){
- const agent=selectedAgent(store.state.settings),providers=Object.fromEntries(['codex','cursor'].map(id=>[id,{...quotaProtection(store.state,id),observation:store.state.quotaBudget?.[id]?.observation||null,checkedAt:store.state.quotaBudget?.[id]?.checkedAt||null}]));
+ const agent=selectedAgent(store.state.settings),providers=Object.fromEntries(['codex','cursor','claude'].map(id=>[id,{...quotaProtection(store.state,id),observation:store.state.quotaBudget?.[id]?.observation||null,checkedAt:store.state.quotaBudget?.[id]?.checkedAt||null}]));
  return {...providers[agent],agent,settings:quotaSettings(store.state.settings),providers};
+}
+/* One provider for every stage: its agent, and each stage on that provider's recommended model, extra high for Build and
+   Repair. Grok Build keeps Triage, Build and Repair in the shared factory file. */
+async function useProvider(provider){
+ const agent=PROVIDER_AGENTS[provider];if(!agent)throw new Error('Choose OpenAI, Anthropic or Grok.');
+ const s=store.state.settings;s.agent=agent;if(store.state.monitor)delete store.state.monitor.error;
+ if(agent==='codex'){s.codexModels={...CODEX_RECOMMENDED};s.codexEffort=CODEX_WRITE_EFFORT;}
+ if(agent==='claude')s.claudeModels={...CLAUDE_RECOMMENDED};
+ if(agent==='cursor'){
+  s.model=GROK_DEFAULT;s.cursorModels=Object.fromEntries(['research','shepherd','learn','testing'].map(k=>[k,GROK_RECOMMENDED[k]]));
+  const file=join(root,'factory','default.json'),data=JSON.parse(await readFile(file,'utf8'));
+  for(const k of ['triage','build','repair'])data.routing={...(data.routing||{}),[k]:{...(data.routing?.[k]||{}),cursorModel:GROK_RECOMMENDED[k]}};
+  const problems=checkFactory(data);if(problems.length)throw new Error(problems[0]);
+  await writeFile(file,`${JSON.stringify(data,null,1)}\n`);
+ }
 }
 let accountQuotaProbe=null;
 async function refreshQuota(force=false){
@@ -925,10 +945,10 @@ configureAuthorship(()=>authorshipAuthority(store.state.settings));
 // Before and after tests and gathered evidence run the product on this machine (Docker, ps, kill, local ports), which
 // Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
 // Repairs and launches stay on Cursor: its sandbox commits, and Starfighter pushes with every hook outside it.
-const hostRun=spec=>Boolean((spec.testing||spec.evidence)&&spec.fullAccess&&store.state.settings.cursorWriteBlocked);
+const hostRun=spec=>Boolean((spec.testing||spec.evidence)&&spec.fullAccess&&store.state.settings.cursorWriteBlocked&&selectedAgent(store.state.settings)==='cursor');
 const hostPushes=(spec,worker)=>Boolean(worker.agent==='cursor'&&spec.publish&&!spec.readOnly&&spec.prs?.length&&store.state.settings.cursorWriteBlocked);
 // Only a run that asked for full access is told it did not get it.
-const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOnly&&fullAccess&&store.state.settings.cursorWriteBlocked?'Full access is off for Cursor on your team, so this run uses Cursor\'s sandbox.':'';
+const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOnly&&fullAccess&&store.state.settings.cursorWriteBlocked?'Full access is off for Grok Build on your team, so this run uses Grok Build\'s sandbox.':'';
 /* One write agent per PR, each in its own worktree, so several PRs of one repository can repair in parallel.
    A write run without selected PRs (Launch, project Repair) holds the whole repository. At most maxAgents() (Settings) run at
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
@@ -1112,7 +1132,7 @@ async function startRun(pr, action) {
       await refreshYou();
       const cmd=agentCommand({agent:worker.agent,readOnly:action!=='fix',cwd:work,model:worker.model,effort:worker.effort,prompt:withYou(prompt),ephemeral:true});
       await noteAgent(run,worker,runtime,cmd.args,action!=='fix');store.save();broadcast();
-      const child = spawn(runtime.binary,cmd.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true});
+      const child = spawn(runtime.binary,cmd.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(cmd.cwd?{cwd:cmd.cwd}:{})});
       processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;store.save();broadcast();
       child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
       let buffer='', errorText='';
@@ -1223,7 +1243,7 @@ async function clearStuckShells(run,root){
  const ps=(await exec('ps',['-axo','pid=,ppid=,etime=,command='],{timeout:20000,maxBuffer:32*1024*1024}).catch(()=>({stdout:''}))).stdout;
  const pids=stuckSandboxShells(ps,root);if(!pids.length)return;
  for(const pid of pids){try{process.kill(pid,'SIGTERM');}catch{}}
- addProgress(run,run.progress?.at(-1)?.stage||'review',`Ended a Cursor sandbox shell that had been stuck for over ${STUCK_SHELL_MS/60000} minutes before running its command, so the agent can go on.`);store.save();broadcast();
+ addProgress(run,run.progress?.at(-1)?.stage||'review',`Ended a Grok Build sandbox shell that had been stuck for over ${STUCK_SHELL_MS/60000} minutes before running its command, so the agent can go on.`);store.save();broadcast();
 }
 // Every Brev type Starfighter has seen listed, so a type that later drops out of the catalog keeps its GPU shape.
 const brevSeenPath=()=>join(dataDir,'brev-types.json');
@@ -1688,7 +1708,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(spec.testing&&testingFollowUp&&testingFollowUp.head===selected?.headRefOid)run.testingFollowUp=testingFollowUp;
  const continuationMessage=data.continuationMessage||(run.advisorStrategy?advisorStrategyDirection(run.advisorStrategy.attempts[0][0]):'');
 
- const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&worker.agent==='cursor'?join(dataDir,'reads',run.id):'';
+ const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'',readDir=!scratch&&spec.readOnly&&['cursor','claude'].includes(worker.agent)?join(dataDir,'reads',run.id):'';
  if(!waited&&!spec.readOnly&&spec.prs.length){const started=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)&&p.headRefOid);run.prHeads=Object.fromEntries(started.map(p=>[p.id,p.headRefOid]));run.prSize=Object.fromEntries(started.map(p=>[p.id,{additions:p.additions||0,deletions:p.deletions||0}]));run.prTrouble=Object.fromEntries(started.map(p=>[p.id,journeyTrouble(p)]));}
  addProgress(run,waited?'checks':'prepare',waited?waited.resumeNote||'Starfighter restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');if(waited)delete run.resumeNote;
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
@@ -1861,7 +1881,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    fetched.push(...(await refreshPreparation()).bases);
    prompt+=fetchedPrompt(fetched);
    const cursorHome=cursorWorkspace([...dirs,...saved,...homes,...outs],dirs.length===1?dirs[0]:root,homedir());
-   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,readDir:w.agent==='cursor'?readDir:''});
+   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,readDir:['cursor','claude'].includes(w.agent)?readDir:''});
    const cmd=command(prompt);
    await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[`${r.retryKeys.join(',')}|${r.at}`,{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at,by:r.by}])).values()];}
@@ -2242,7 +2262,7 @@ async function prepareLaunch(run,spec,checkout,placed){
    }
    if(!branch)throw new Error(`${path} is not on a branch.`);
    out.push({issue:url,number:n,path,branch,base,checkout,prFile:prFileFor(path)});
-   addProgress(run,'prepare',`Starfighter made branch ${branch} in ${path} for #${n}: Cursor's sandbox cannot add worktrees or push, so Starfighter pushes and opens the PR.`);
+   addProgress(run,'prepare',`Starfighter made branch ${branch} in ${path} for #${n}: Grok Build's sandbox cannot add worktrees or push, so Starfighter pushes and opens the PR.`);
   }catch(e){addProgress(run,'prepare',`Starfighter could not prepare a worktree for #${n}: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
  }
  run.handoff=out;store.save();broadcast();
@@ -3408,7 +3428,9 @@ server.on('request',async(req,res)=>{
       if(data.cursorModels!==undefined)store.state.settings.cursorModels=updateCursorModels(store.state.settings,data.cursorModels);
       if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code or Grok Build.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.claudeModels!==undefined)store.state.settings.claudeModels=updateClaudeModels(store.state.settings,data.claudeModels);
+      if(data.provider!==undefined)await useProvider(data.provider);
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
@@ -3842,7 +3864,7 @@ server.on('request',async(req,res)=>{
       const data=await body(req),profile=validProfile(data);
       if(profile.checkouts&&!await stat(profile.checkouts).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${profile.checkouts} does not exist. Create it first, or pick another.`);
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex or Cursor.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code or Grok Build.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){

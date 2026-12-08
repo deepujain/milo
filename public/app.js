@@ -1213,18 +1213,18 @@ function setupDialog(){
  let body='';
  if(!data)body=error?`<p class="error-text" role="alert">${esc(error)}</p>`:loadingBlock('Checking your tools…');
  else if(step===0){
-  const cx=conn?.codex,cu=conn?.cursor,anyAgent=cx?.connected||cu?.connected;
+  const cx=conn?.codex,cu=conn?.cursor,cl=conn?.claude,anyAgent=cx?.connected||cu?.connected||cl?.connected;
   body=`<p class="hint">Starfighter runs on your machine with your own sign-ins. Nothing here is sent anywhere.</p><ul class="setup-list">
    ${setupRow(data.node.ok,`Node.js ${data.node.version}`,data.node.ok?'Version 22 or later.':'Starfighter needs Node.js 22 or later.','brew install node')}
    ${setupRow(data.git.installed,'Git',data.git.installed?data.git.version:'Not found.','xcode-select --install')}
    ${setupRow(data.gh.installed&&!!data.gh.login,'GitHub CLI',!data.gh.installed?'Not found.':data.gh.login?`Signed in as ${data.gh.login}.`:'Not signed in.',!data.gh.installed?'brew install gh && gh auth login':'gh auth login')}
-   ${setupRow(anyAgent,'Coding agent',[cx?.connected&&'Codex is ready',cu?.connected&&'Cursor is ready'].filter(Boolean).join(' · ')||'Neither Codex nor Cursor is signed in.','npm install -g @openai/codex && codex login')}
+   ${setupRow(anyAgent,'Coding agent',[cx?.connected&&'Codex is ready',cl?.connected&&'Claude Code is ready',cu?.connected&&'Grok Build is ready'].filter(Boolean).join(' · ')||'No coding agent is signed in.','npm install -g @openai/codex && codex login')}
   </ul><p class="hint">Fix anything marked, then press Check again. You can continue and fix it later.</p>`;
  }else if(step===1){
   const card=(id,label,c)=>`<label class="setup-choice"><input type="radio" name="agent" value="${id}" ${a.agent===id?'checked':''}><span><strong>${label}</strong><small>${c?.connected?'Connected':esc(c?.message||'Not set up')}</small></span></label>`;
   body=`<p class="hint">The agent Starfighter starts for reviews, fixes and commands. You can switch any time in Settings.</p>
-   <div class="setup-choices">${card('codex','Codex',conn?.codex)}${card('cursor','Cursor',conn?.cursor)}</div>
-   <label class="field-label" for="setup-model">Cursor model <small>optional · leave empty for Cursor's default</small></label>
+   <div class="setup-choices">${card('codex','Codex',conn?.codex)}${card('claude','Claude Code',conn?.claude)}${card('cursor','Grok Build',conn?.cursor)}</div>
+   <label class="field-label" for="setup-model">Grok Build model <small>optional · leave empty for Grok Build's default</small></label>
    <input class="field" id="setup-model" name="model" value="${esc(a.model||'')}" placeholder="for example claude-opus-5-5">`;
  }else if(step===2){
   const signed=data.profile.signingKey?`Commits are signed with ${data.profile.signingFormat==='ssh'?'the SSH key':'the key'} ${data.profile.signingKey}.`:'Commit signing is not set up. Some projects require signed commits.';
@@ -2092,7 +2092,7 @@ function journeyStrip(run,{logs:withLogs=true}={}){
 /* The coding agent a run used, at the top of its log. Runs from before Starfighter recorded it show what they saved. */
 function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
- const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Cursor\'s default':'');
+ const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Grok Build\'s default':'');
  const rows=[['Agent',[i.name,i.version].filter(Boolean).join(' · ')],['Signed in',i.signIn],['Model',[model,i.effort&&`${i.effort} reasoning`].filter(Boolean).join(' · ')],['Spent',run.spendMeter?'':run.spendText],['Access',i.access||(run.readOnly?'Read only':run.permissions?run.permissions.fullAccess?'Full access was asked for':'Sandboxed: edits in the run\'s folders':'')]].filter(([,v])=>v);
  return `<dl class="agent-header">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
@@ -7552,8 +7552,15 @@ if(window.webkit?.messageHandlers?.starfighter){
 /* ───────────────────────── Settings ───────────────────────── */
 
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
-const AGENT_NAMES={codex:'Codex',cursor:'Cursor'};
-const selectedAgent=()=>state.settings?.agent==='cursor'?'cursor':'codex';
+const AGENT_NAMES={codex:'Codex',claude:'Claude Code',cursor:'Grok Build'};
+// Settings picks a provider; each runs its own agent. Grok Build runs Google's Gemini models.
+const PROVIDERS=[['openai','OpenAI','codex'],['anthropic','Anthropic','claude'],['grok','Grok','cursor']];
+const selectedAgent=()=>Object.hasOwn(AGENT_NAMES,state.settings?.agent)?state.settings.agent:'codex';
+const EFFORT_NAMES={low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'};
+function claudeLabel(id){
+ const m=/^(.+)-(low|medium|high|xhigh|max)$/.exec(id||''),model=connections.claude?.models?.find(x=>x.id===(m?m[1]:id));
+ return m?`${model?.label||m[1]} ${EFFORT_NAMES[m[2]]}`:model?.label||id||'';
+}
 function cursorModels(){
  const model=state.settings?.model||'',list=[...(connections.cursor?.models||[])];
  if(model&&!list.some(m=>m.id===model))list.unshift({id:model,label:model});
@@ -7562,18 +7569,20 @@ function cursorModels(){
 const modelLabel=id=>{if(!id)return '';const m=cursorModels().find(x=>x.id===id);if(!m)return id;const r=modelRow(m);return r.effort?`${r.name} ${r.effort}`:r.name;};
 function agentSummary(){
  const model=state.settings?.model||'';
- return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:`Codex · ${codexSelectedModel('default')} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
+ if(selectedAgent()==='claude')return `Claude Code · ${claudeLabel(claudeSelectedModel('repair'))} for repairs`;
+ return selectedAgent()==='cursor'?`Grok Build · ${model&&model!=='auto'?modelLabel(model):'Grok Build default model'}`:`Codex · ${codexSelectedModel('default')} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
 }
 function runModelName(run){
  const id=run.model||'';
  if(run.agent==='codex')return connections.codex?.models?.find(m=>m.id===id)?.label||id;
+ if(run.agent==='claude')return claudeLabel(run.effort?`${id}-${run.effort}`:id);
  return id?modelLabel(id):run.agentModel||'';
 }
 function modelChip(run){
  const name=runModelName(run);
  return name?`<span class="run-model" title="${esc(`${AGENT_NAMES[run.agent]||run.agent||'Agent'} · ${name}`)}">${icon('sparkles')}${esc(name)}</span>`:'';
 }
-function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
+function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||runModelName(run)].filter(Boolean).join(' · '):'';}
 function modelPick(){
  const sel=state.settings?.model&&state.settings.model!=='auto'?state.settings.model:'',q=ui.modelQuery||'',open=pickOpen==='agent-model';
  const {featured,rest}=modelRows(cursorModels()),top=new Set(featured.map(r=>r.id));
@@ -7582,10 +7591,10 @@ function modelPick(){
  const row=r=>`<button type="button" role="option" class="pick-option" data-pick-value="${esc(r.id)}" data-search="${esc(r.search)}"${top.has(r.id)?' data-featured':''} aria-selected="${r.id===sel}"${modelShown(r,{query:q,featured:top.has(r.id),selected:r.id===sel})?'':' hidden'}><span class="pick-name">${text(r)}</span>${icon('check','pick-check')}</button>`;
  const auto={search:'auto cursor default'};
  return `<div class="select-pill tpick wide model-pick${open?' is-open':''}" data-tpick="agent-model"><input type="hidden" id="agent-model" data-change="agentModel" value="${esc(sel)}">
-  <button type="button" class="pick-button" id="agent-model-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Cursor model: ${esc(cur?`${cur.name} ${cur.effort}`:sel||'Auto')}"><span class="pick-label">${cur?text(cur):sel?esc(sel):'<span>Auto</span> <span class="pick-effort">Cursor default</span>'}</span>${icon('down','select-caret')}</button>
-  <div class="pick-menu" role="listbox" aria-label="Cursor model"${open?'':' hidden'}>
+  <button type="button" class="pick-button" id="agent-model-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Grok Build model: ${esc(cur?`${cur.name} ${cur.effort}`:sel||'Auto')}"><span class="pick-label">${cur?text(cur):sel?esc(sel):'<span>Auto</span> <span class="pick-effort">Grok Build default</span>'}</span>${icon('down','select-caret')}</button>
+  <div class="pick-menu" role="listbox" aria-label="Grok Build model"${open?'':' hidden'}>
    <label class="pick-search">${icon('search')}<input id="model-search" type="search" placeholder="Search models" value="${esc(q)}" autocomplete="off" aria-label="Search models"></label>
-   <button type="button" role="option" class="pick-option" data-pick-value="" data-search="${auto.search}" data-featured aria-selected="${!sel}"${modelShown(auto,{query:q,featured:true})?'':' hidden'}><span class="pick-name"><span>Auto</span> <span class="pick-effort">Cursor default</span></span>${icon('check','pick-check')}</button>
+   <button type="button" role="option" class="pick-option" data-pick-value="" data-search="${auto.search}" data-featured aria-selected="${!sel}"${modelShown(auto,{query:q,featured:true})?'':' hidden'}><span class="pick-name"><span>Auto</span> <span class="pick-effort">Grok Build default</span></span>${icon('check','pick-check')}</button>
    <hr class="pick-sep">
    ${featured.map(row).join('')}${rest.map(row).join('')}
    <p class="pick-empty"${q&&![...featured,...rest].some(r=>modelShown(r,{query:q}))&&!modelShown(auto,{query:q})?'':' hidden'}>No models match.</p>
@@ -7601,25 +7610,26 @@ document.addEventListener('input',e=>{if(e.target.id!=='model-search')return;ui.
 function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
  const copyRow=cmd=>`<div class="command-row"><code>${esc(cmd)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cmd)}" aria-label="Copy command">${icon('copy')}</button></div>`;
+ if(id==='claude'){const cmd=c.state==='missing'?c.installCommand:c.loginCommand;return `<ol class="steps-list"><li>${c.state==='missing'?'Install Claude Code in Terminal':'Sign in to Claude Code with your work account in Terminal'}:${cmd?copyRow(cmd):''}</li><li>Choose <strong>Check again</strong>.</li></ol>`;}
  if(id==='codex')return `<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${c.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:${copyRow(c.loginCommand)}</li>`:'<li>Install or reopen the Codex app so Starfighter can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`;
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
- return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Cursor CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Cursor in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
+ return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Grok Build CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Grok Build in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
-async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();toast(data.agent?`Starfighter now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':`Cursor now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Starfighter now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Starfighter now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 /* The agent, its default model, and the model each stage starts on, every stage chosen the same way. Testing runs the
-   product, so it goes to Codex while Cursor cannot have full access; repairs stay on Cursor and Starfighter pushes them.
-   Codex keeps its own stage choices, separate from Cursor's. */
+   product, so it goes to Codex while Grok Build cannot have full access; repairs stay on Grok Build and Starfighter pushes them.
+   Codex keeps its own stage choices, separate from Grok Build's. */
 function agentRows(){
  const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
- const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Cursor default';
+ const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Grok Build default';
  const row=(t,h,c)=>`<div class="setting-row"><span><strong>${t}</strong><small>${h}</small></span>${c}</div>`;
- const choice=id=>{const on=selectedAgent()===id;
-  return `<button type="button" data-do="agentChoice" data-value="${id}" aria-pressed="${on}">${AGENT_NAMES[id]}</button>`;};
- const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'];
- const head=[row('Agent','Runs reviews, repairs and commands. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Agent Starfighter runs with">${choice('codex')}${choice('cursor')}</div>`),
-  cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
+ const choice=([id,name,agent])=>`<button type="button" data-do="providerChoice" data-value="${id}" aria-pressed="${selectedAgent()===agent}" title="${esc(`${name} runs through ${AGENT_NAMES[agent]}`)}">${name}</button>`;
+ const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'],agent=selectedAgent();
+ const head=[row('Provider','OpenAI runs Codex, Anthropic runs Claude Code, and Grok runs Grok Build with Google\'s Gemini models. Choosing one puts every stage on its recommended model, Build and Repair at extra high. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Provider Starfighter runs">${PROVIDERS.map(choice).join('')}</div>`),
+  agent==='claude'?'':cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
    :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
+ if(agent==='claude')return claudeAgentRows(head);
  if(!cursor)return codexAgentRows(head);
  // Triage, Build and Repair keep their model in the shared factory file; the other stages keep theirs in Settings.
  const routed=['triage','build','repair'],chosen=stage=>routed.includes(stage)?routing[stage]?.cursorModel||'':state.settings?.cursorModels?.[stage]||'';
@@ -7628,14 +7638,26 @@ function agentRows(){
   return themedPick({id:`stage-model-${stage}`,change:routed.includes(stage)?'stageModel':'cursorStageModel',label:`${stage} model`,value:v,options:opts});};
  const codexModels=connections.codex?.models||[],codexPick=stage=>themedPick({id:`codex-model-${stage}`,change:'codexStageModel',label:`Codex ${stage} model`,value:codexSelectedModel(stage),options:codexModels.map(m=>({value:m.id,label:`Codex · ${m.label}`}))});
  const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',pick('research')],
-  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair',`Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.${blocked?' Starfighter pushes its commits, since Cursor\'s sandbox cannot.':''}`,pick('repair')],
+  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair',`Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.${blocked?' Starfighter pushes its commits, since Grok Build\'s sandbox cannot.':''}`,pick('repair')],
   ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',pick('shepherd')],['Learn and Memory','Improves Starfighter\'s guidance from finished runs.',pick('learn')],
-  ['Testing',blocked?'Runs the product on this machine for before-and-after pictures and evidence. Full access is off for Cursor on your team, so testing runs on Codex.':'Runs the product on this machine for before-and-after pictures and evidence.',blocked?codexPick('testing'):pick('testing')]];
+  ['Testing',blocked?'Runs the product on this machine for before-and-after pictures and evidence. Full access is off for Grok Build on your team, so testing runs on Codex.':'Runs the product on this machine for before-and-after pictures and evidence.',blocked?codexPick('testing'):pick('testing')]];
  return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
 }
 function codexSelectedModel(stage){
  const saved=state.settings?.codexModels||{},recommended=connections.codex?.recommended||{};
  return saved[stage]||saved.default||recommended[stage]||recommended.default||'gpt-6.2-sol';
+}
+function claudeSelectedModel(stage){
+ const recommended=connections.claude?.recommended||{};
+ return state.settings?.claudeModels?.[stage]||recommended[stage]||recommended.default||'';
+}
+function claudeAgentRows(head){
+ const models=connections.claude?.models||[],efforts=connections.claude?.efforts||[],recommended=connections.claude?.recommended||{};
+ const ids=models.flatMap(m=>efforts.map(e=>`${m.id}-${e}`));
+ const pick=stage=>themedPick({id:`claude-model-${stage}`,change:'claudeStageModel',label:`Claude ${stage} model`,value:claudeSelectedModel(stage),options:ids.map(id=>({value:id,label:claudeLabel(id)+(recommended[stage]===id?' · recommended':''),group:models.find(m=>id.startsWith(`${m.id}-`))?.label}))});
+ const row=(title,help,control)=>`<div class="setting-row"><span><strong>${title}</strong><small>${help}</small></span>${control}</div>`;
+ const stages=[['triage','Triage','Screens issues for ones worth a PR.'],['research','Research','Checks one issue before Build.'],['build','Build','Writes the change and its tests.'],['repair','Repair','Fixes comments, conflicts and CI, including agents Shepherd starts.'],['review','Review','Reviews code and checks evidence.'],['shepherd','Shepherd','Reads stalled PRs and directs repair agents.'],['learn','Learn and Memory','Improves guidance from completed work.'],['testing','Testing','Runs the product on this machine for before-and-after pictures and evidence.']];
+ return head+row('Default model','Used by commands without a stage of their own.',pick('default'))+`<div class="setting-group">${stages.map(([key,title,help])=>row(title,help,pick(key))).join('')}</div>`;
 }
 function codexAgentRows(head){
  const models=connections.codex?.models||[],recommended=connections.codex?.recommended||{};
@@ -7658,7 +7680,7 @@ function quotaSettingsPanel(){
   <label class="setting-row switch-setting"><span><strong>Protect priority capacity</strong><small>Automatically hold other projects when remaining allowance is low or quota is exhausted.</small></span><input type="checkbox" role="switch" data-change="quotaEnabled" ${q.enabled?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   <div class="setting-row"><span><strong>Low allowance threshold</strong><small>Use the provider’s reported allowance. Token totals and estimated spending do not determine this percentage.</small></span><label class="quota-threshold"><input class="field narrow" type="number" min="1" max="99" step="1" data-change="quotaThreshold" value="${q.threshold}" aria-label="Low allowance threshold">%</label></div>
   <label class="setting-row switch-setting"><span><strong>Manual priority-only mode</strong><small>Use this when the provider cannot report remaining allowance. Holds last until the first day of next month.</small></span><input type="checkbox" role="switch" data-change="quotaConserve" ${manual?'checked':''}><span class="switch" aria-hidden="true"></span></label>
-  <p class="hint pad settings-foot">Quota is tracked separately for Codex and Cursor. In-progress turns finish safely; held work resumes after reset. Priority does not bypass a provider’s hard limit.</p>
+  <p class="hint pad settings-foot">Quota is tracked separately for Codex and Grok Build. In-progress turns finish safely; held work resumes after reset. Priority does not bypass a provider’s hard limit.</p>
  </section>`;
 }
 let storageAsked=false,storageTimer;
@@ -7697,7 +7719,7 @@ function projectPriorityPanel(){
  <p class="hint pad settings-foot">Verified moves free internal space automatically. Existing backups stay untouched.</p></section>`;
 }
 function settingsPage(){
- const gh=connections.github,cx=connections.codex,cu=connections.cursor,theme=document.documentElement.dataset.theme;
+ const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
  const tab=ui.settingsTab||'projects';
@@ -7720,9 +7742,9 @@ function settingsPage(){
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    <div class="settings-connections-grid">
     ${conn('github','GitHub',gh?.connected,!gh?'Checking sign-in…':gh.connected?gh.login:'Run gh auth login in your terminal',!gh?'Checking…':gh.connected?'Connected':'Not connected')}
-    ${[['codex','sparkles',cx],['cursor','terminal',cu]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id==='cursor'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed')).join('')}
+    ${[['codex','sparkles',cx],['claude','sparkles',cl],['cursor','terminal',cu]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id!=='codex'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed')).join('')}
    </div>
-   ${[['codex',cx],['cursor',cu]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
+   ${[['codex',cx],['claude',cl],['cursor',cu]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
    <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Checks sign-in only. No agents are started.</p>
   </section>
   <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
@@ -8395,6 +8417,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  styleChoice:t=>setStyle(t.dataset.value),
  music:()=>{if(music.waiting)music.gesture();else music.toggle();},
  agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
+ providerChoice:t=>saveAgent({provider:t.dataset.value}),
  useCodex:async()=>{
   const f=document.getElementById('action-form');if(!f)return;
   const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||'',standing:f.elements.standing?.value};
@@ -8511,6 +8534,7 @@ const changes={
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),
+ claudeStageModel:t=>saveAgent({claudeModels:{[t.id.replace('claude-model-','')]:t.value}}),
  cursorStageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
   try{state.settings=await api('/api/settings',{cursorModels:{[stage]:t.value}});toast(`${name} now starts on ${t.value?modelLabel(t.value):'the default model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  stageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);

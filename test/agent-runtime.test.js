@@ -52,7 +52,7 @@ test('with Run Everything off, Cursor write runs drop --force and stay in its sa
  const ro=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',prompt:'p'}).args;assert.ok(ro.includes('--mode')&&!ro.includes('--force'));
  const box=agentCommand({agent:'cursor',readOnly:true,cwd:'/w',prompt:'p',readDir:'/d/reads/1'}).args;
  assert.ok(!box.includes('--mode')&&!box.includes('--force')&&box[box.indexOf('--workspace')+1]==='/d/reads/1','commands run, but the sandbox writes only to the empty folder');
- assert.match(agentAccess('cursor',box,true),/^Read only: Cursor sandbox writes only to an empty scratch folder/);
+ assert.match(agentAccess('cursor',box,true),/^Read only: Grok Build sandbox writes only to an empty scratch folder/);
  assert.ok(agentCommand({agent:'codex',readOnly:true,cwd:'/w',prompt:'p',readDir:'/d'}).args.includes('-C'),'Codex keeps its own read-only sandbox');
  assert.ok(agentCommand({agent:'codex',readOnly:false,cwd:'/w',prompt:'p'}).args.includes('exec'),'Codex is unaffected');
  configureCursor({runEverything:()=>true});
@@ -278,7 +278,7 @@ test('the log header names the access each agent was really started with',()=>{
  assert.match(access('codex',{readOnly:false,fullAccess:true}),/^Full access/);
  assert.match(access('codex',{readOnly:true,fullAccess:true}),/^Read only/,'full access never reaches a read-only run');
  assert.match(access('cursor',{readOnly:true}),/^Read only/);
- assert.match(access('cursor',{readOnly:false}),/^Cursor sandbox: edits/);
+ assert.match(access('cursor',{readOnly:false}),/^Grok Build sandbox: edits/);
  configureCursor({runEverything:()=>false});
  try{assert.match(access('cursor',{readOnly:false,fullAccess:true}),/Run Everything is off/);}finally{configureCursor({runEverything:()=>true});}
  const info=agentInfo({agent:'codex',label:'Codex',args:[],version:'codex-cli 1.2.3',signIn:'ChatGPT account',model:'gpt-5.5',effort:'xhigh'});
@@ -296,4 +296,40 @@ test('the GitHub check retries a dropped connection with backoff and gives up at
  calls=0;
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;return {stdout:''};},{sleep:async()=>{throw Error('no wait when signed out');}}),/gh is not signed in/);
  assert.equal(calls,1);
+});
+
+test('Claude Code runs in print mode within NVIDIA managed rules: read-only is sandboxed with no edit tools, writes accept edits and Bash',async()=>{
+ const {claudeConnection,claudeEnv,PROVIDER_AGENTS}=await import('../lib/agent-runtime.js');
+ const {turnUsage}=await import('../lib/budget.js');
+ const dir='/var',read=agentCommand({agent:'claude',readOnly:true,cwd:dir,dirs:[dir],readDir:'/tmp',model:'claude-sonnet-5-5',effort:'medium',prompt:'P'});
+ assert.equal(read.input,'P');assert.equal(read.cwd,'/private/tmp');
+ for(const a of ['-p','--verbose','--model','claude-sonnet-5-5','--effort','medium','dontAsk','Edit','Write'])assert.ok(read.args.includes(a),a);
+ assert.equal(read.args[read.args.indexOf('--output-format')+1],'stream-json');
+ assert.equal(JSON.parse(read.args[read.args.indexOf('--settings')+1]).sandbox.enabled,true);
+ assert.ok(!read.args.includes('bypassPermissions')&&!read.args.includes('--dangerously-skip-permissions'));
+ assert.equal(read.args[read.args.indexOf('--append-system-prompt')+1],NO_SLACK_MESSAGES);
+ const write=agentCommand({agent:'claude',readOnly:false,cwd:dir,dirs:[dir],model:'claude-opus-5-5',effort:'xhigh',prompt:'W'});
+ assert.equal(write.args[write.args.indexOf('--permission-mode')+1],'acceptEdits');
+ assert.equal(write.args[write.args.indexOf('--allowedTools')+1],'Bash');
+ assert.equal(write.args[write.args.indexOf('--effort')+1],'xhigh');
+ assert.ok(!write.args.includes('--settings'));
+ const resumed=agentResumeCommand({agent:'claude',threadId:'sess',cwd:dir,model:'claude-opus-5-5',effort:'xhigh',prompt:'R'});
+ assert.deepEqual(resumed.args.slice(-2),['--resume','sess']);assert.equal(resumed.input,'R');
+ assert.match(agentAccess('claude',read.args,true),/^Read only/);assert.match(agentAccess('claude',write.args),/NVIDIA's managed rules/);
+ assert.equal(agentLabels.claude,'Claude Code');assert.equal(agentLabels.cursor,'Grok Build');assert.equal(PROVIDER_AGENTS.anthropic,'claude');
+ assert.deepEqual(agentEvent('claude',{type:'system',subtype:'init',session_id:'s',model:'claude-opus-5-5'}),{kind:'start',threadId:'s',model:'claude-opus-5-5'});
+ assert.deepEqual(agentEvent('claude',{type:'assistant',message:{content:[{type:'text',text:'Hi'}]}}),{kind:'message',text:'Hi'});
+ assert.deepEqual(agentEvent('claude',{type:'assistant',message:{content:[{type:'tool_use',name:'Bash',input:{command:'git status'}}]}}),{kind:'command',text:'git status'});
+ assert.deepEqual(agentEvent('claude',{type:'user',message:{content:[{type:'tool_result',is_error:true,content:'denied'}]}}),{kind:'command',text:'Failed: denied'});
+ assert.deepEqual(agentEvent('claude',{type:'result',subtype:'success',result:'Done'}),{kind:'final',text:'Done'});
+ assert.equal(agentEvent('claude',{type:'result',subtype:'error_max_turns',is_error:true,result:'x'}).kind,'error');
+ assert.deepEqual(turnUsage('claude',{type:'result',usage:{input_tokens:2,cache_read_input_tokens:10,cache_creation_input_tokens:5,output_tokens:4}}),{input:17,cached:10,output:4});
+ assert.equal(turnUsage('claude',{type:'assistant',message:{usage:{input_tokens:2}}}),null);
+ assert.deepEqual(Object.keys(claudeEnv({PATH:'/bin',HOME:'/h',OPENAI_API_KEY:'k',CURSOR_API_KEY:'c'})).sort(),['HOME','PATH']);
+ const runtime=async()=>({binary:'/bin/claude',env:{PATH:'/bin'}});
+ const ok=await claudeConnection(async()=>({stdout:JSON.stringify({loggedIn:true,authMethod:'claude.ai',email:'me@example.com',orgName:'Org'})}),runtime);
+ assert.equal(ok.connected,true);assert.equal(ok.account,'me@example.com');assert.equal(ok.method,'Org');
+ const out=await claudeConnection(async()=>{throw Object.assign(new Error('x'),{stdout:JSON.stringify({loggedIn:false})});},runtime);
+ assert.equal(out.state,'signed-out');assert.match(out.loginCommand,/auth login$/);
+ assert.equal((await claudeConnection(async()=>({stdout:''}),async()=>{throw new Error('none');})).state,'missing');
 });
