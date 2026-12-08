@@ -3,6 +3,7 @@ import {updateRepairCampaign} from './public/pr-status.js';
 import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
+import {parsePs,parseVmStat,parseSwap,PRESSURE,cpuBusy,resourceReport} from './lib/resources.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
@@ -122,7 +123,7 @@ import {sweepDisk} from './lib/disk-sweep.js';
 import {adoptStrays,writeShellProfiles} from './lib/stray-copies.js';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { homedir, tmpdir } from 'node:os';
+import os, { homedir, tmpdir } from 'node:os';
 import { scanChatTouches } from './lib/chat-touches.js';
 import { parsePR, summarizePR, canCelebrate, safePath, mergePR } from './lib/domain.js';
 import { createStore } from './lib/store.js';
@@ -1391,6 +1392,19 @@ function manifestEnv(run,env){
   ...(m.pr?{STARFIGHTER_PR:m.pr}:{}),...(m.externalRoot?{STARFIGHTER_EXTERNAL_ROOT:m.externalRoot}:{}),TMPDIR:m.index.scratch,TMP:m.index.scratch,TEMP:m.index.scratch};
 }
 // Agents run in their own process group, so whatever they leave running in the background ends with the run.
+// Read only while the Resources page is open; several open tabs share one read a few seconds old.
+let resourcesRead=null;
+function resources(){
+ if(resourcesRead&&Date.now()-resourcesRead.at<3000)return resourcesRead.p;
+ const out=(cmd,args)=>exec(cmd,args,{maxBuffer:8*1024*1024}).then(r=>r.stdout,()=>'');
+ const p=Promise.all([out('ps',['-A','-o','pid=,pgid=,%cpu=,rss=,comm=']),out('vm_stat',[]),out('sysctl',['-n','vm.swapusage']),out('sysctl',['-n','kern.memorystatus_vm_pressure_level'])]).then(([ps,vm,swap,level])=>{
+  const procs=parsePs(ps),cores=os.cpus().length,self=procs.find(x=>x.pid===process.pid)?.pgid||process.pid;
+  const groups=[...processes].filter(([,c])=>c?.pid).map(([runId,c])=>({runId,pgid:c.pid}));
+  return resourceReport({procs,groups,self,cores,cpu:cpuBusy(),load:os.loadavg().map(v=>Math.round(v*10)/10),
+   memory:{total:os.totalmem(),used:parseVmStat(vm)||os.totalmem()-os.freemem(),swap:parseSwap(swap),pressure:PRESSURE[String(level).trim()]||''}});
+ });
+ resourcesRead={at:Date.now(),p};return p;
+}
 function trackGroup(run,child){
  const m=runManifests.get(run.id);if(!m||!child?.pid)return;
  void exec('ps',['-o','lstart=','-p',String(child.pid)]).then(r=>r.stdout.trim(),()=>'').then(started=>recordEntry(m.index.file,{kind:'pgroup',pgid:child.pid,started})).catch(()=>{});
@@ -3450,6 +3464,7 @@ server.on('request',async(req,res)=>{
       store.save();broadcast();return json(res,200,store.state.settings);
     }
     if(url.pathname==='/api/disk-health'&&req.method==='GET')return json(res,200,await diskHealth());
+    if(url.pathname==='/api/resources'&&req.method==='GET')return json(res,200,await resources());
     if(url.pathname==='/api/disk-sweep'&&req.method==='POST'){void sweepNow('manual');return json(res,202,{sweeping:true});}
     const prClean=req.method==='POST'&&/^\/api\/prs\/([\w-]+)\/cleanup$/.exec(url.pathname);
     if(prClean){const pr=store.state.prs.find(p=>p.id===prClean[1]);if(!pr)throw new Error('PR not found.');return json(res,200,await cleanupPR(pr));}
@@ -4170,7 +4185,7 @@ function archive(run){
  if(store.state.prQueue?.items?.some(i=>i.runId===run.id))void noteQueueReport().catch(()=>{});
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
   if(await rememberRun(run).catch(()=>false))store.save();
-  if(run.agentStartedAt&&run.spend?.v!==2){const rec=await spendRecord(run);run.spend=rec.measured||!run.spend?.tokens?rec:{...run.spend,v:2,measured:true,live:true};await refreshSpendMeter(run);store.save();broadcast();}
+  if(run.agentStartedAt&&run.spend?.v!==2){run.spend=keptSpend(run,await spendRecord(run));await refreshSpendMeter(run);store.save();broadcast();}
   if(run.judgeAsked&&!run.judged){const j=parseJudge(runReportText(run)||run.output);run.judged=j?j.rounds.length:0;
    if(j)for(const r of store.state.runs){const mine=j.rounds.filter(x=>x.run===r.id&&(r.prIds||[]).some(id=>run.prIds?.includes(id)));if(mine.length)r.judge={by:run.id,summary:j.summary,rounds:mine};}
    store.save();}
@@ -4185,12 +4200,14 @@ function archive(run){
 /* Each finished run's spend is read once from its session log and kept on the run. Older runs are measured on demand,
    a few per request and one at a time, so opening the Factory page never reads every session log at once. */
 const SPEND_BATCH=25;
+// Only Codex keeps a session log; Grok Build and Claude Code report tokens as they run, and those counts are the measure.
+const keptSpend=(run,rec)=>rec.measured||!run.spend?.tokens?rec:{...run.spend,v:2,measured:true,live:true};
 async function backfillSpend(prs,days){
  const from=Date.now()-days*864e5,ids=new Set(prs.map(p=>p.id));let n=0;
  for(const run of store.state.runs){
   if(n>=SPEND_BATCH)break;
   if(run.spend?.v===2||run.status==='running'||!run.agentStartedAt||Date.parse(run.startedAt)<from||!(run.prIds||[]).some(id=>ids.has(id)))continue;
-  run.spend=await spendRecord(run);await refreshSpendMeter(run);n++;
+  run.spend=keptSpend(run,await spendRecord(run));await refreshSpendMeter(run);n++;
  }
  if(n)store.save();
 }

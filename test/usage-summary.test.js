@@ -5,6 +5,18 @@ import {usageSummary,modelName} from '../lib/cost.js';
 const prices={'m1':{input:1,cachedInput:0.1,output:10},'*':{input:2,cachedInput:0.2,output:20}};
 const run=(id,at,model,tokens,extra={})=>({id,status:'completed',finishedAt:at,prIds:['p1'],spend:{measured:true,model,tokens},...extra});
 
+test('Grok Build and Claude Code token counts survive the finish and the backfill, so Gemini and Claude runs are costed',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const kept=new Function(`${/const keptSpend=[^\n]+/.exec(server)[0]};return keptSpend;`)();
+ const live={tokens:{input:400,cached:300,output:7},turns:1,model:'gemini-4-hydrogen-medium'},none={v:2,measured:false};
+ assert.deepEqual(kept({spend:live},none),{...live,v:2,measured:true,live:true});
+ assert.equal(kept({},none),none);
+ assert.equal((server.match(/run\.spend=keptSpend\(run,await spendRecord\(run\)\)/g)||[]).length,2);
+ const s=usageSummary({runs:[run('g',new Date(5e8).toISOString(),'gemini-4-neon-high',{input:1e6,cached:0,output:0})],from:0,to:1e9,prices});
+ assert.equal(s.models[0].model,'gemini-4-neon-high');assert.equal(s.usd,2);assert.equal(s.models[0].defaultPrice,true);
+});
+
 test('Tokenomics sums input, output, cost, unit cost and the top model over the window, by day',()=>{
  const from=Date.parse('2026-11-01T00:00:00Z'),to=Date.parse('2026-11-04T00:00:00Z');
  const runs=[run('a','2026-11-01T05:00:00Z','m1',{input:2e6,cached:1e6,output:1e5}),run('b','2026-11-03T05:00:00Z','m2',{input:1e6,cached:0,output:0}),
