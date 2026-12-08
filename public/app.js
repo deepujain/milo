@@ -94,6 +94,7 @@ const ICONS={
  sparkles:'<path d="M9.94 14.5A2 2 0 0 0 8.5 13.06L2.36 11.48a.5.5 0 0 1 0-.96L8.5 8.94A2 2 0 0 0 9.94 7.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 7.5A2 2 0 0 0 15.5 8.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 13.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
  terminal:'<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
  shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+ cpu:'<rect width="14" height="14" x="5" y="5" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
  layers:'<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
  user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
  inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
@@ -401,6 +402,31 @@ const diskWhen=d=>`${d.at?`measured ${relative(d.at)}`:'Not yet measured'}${d.bu
 /* Disk health: internal free space against the 50 GB floor and the 20 GB stop line, Colima's disk, an idle second
    Docker runtime, the last cleanup sweep and each run's Cleanup line, with leftovers flagged. */
 let diskHealthAsked=0;
+/* CPU and memory on this Mac, and each running agent's share, read every five seconds only while the page is open. */
+let resourcesTimer=0;
+function askResources(){resourcesTimer=0;api('/api/resources').then(r=>{ui.resources=r;renderSoon();},e=>{ui.resources={error:e.message};renderSoon();});}
+function resourcesPage(){
+ if(!resourcesTimer)resourcesTimer=setTimeout(()=>{if(ui.page==='resources')askResources();else resourcesTimer=0;},ui.resources?5000:0);
+ const head=pageHeader('Resources','CPU and memory on this Mac, and how much of it Starfighter\'s agents use. Refreshes every five seconds while open.');
+ const r=ui.resources;if(!r)return head+loadingBlock('Reading this Mac…');
+ if(r.error)return head+`<p class="hint">Resources could not be read: ${esc(r.error)}</p>`;
+ const pct=v=>`${Math.round(v)}%`,tone=v=>v>=85?'hot':v>=60?'warm':'';
+ const bar=(v,label)=>`<span class="res-bar ${tone(v)}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(v)}" aria-label="${esc(label)}"><i style="width:${Math.min(100,Math.max(0,v))}%"></i></span>`;
+ const mem=r.memory,memPct=mem.total?mem.used/mem.total*100:0,agentMem=mem.total?r.agents.rss/mem.total*100:0;
+ const pressure={normal:'Normal',warning:'Warning: macOS is compressing and swapping memory',critical:'Critical: apps are slowed while macOS frees memory'}[mem.pressure]||'';
+ const card=(title,big,sub,meter)=>`<section class="res-card"><small>${title}</small><strong>${big}</strong>${meter}<p>${sub}</p></section>`;
+ const cards=`<div class="res-cards">
+  ${card('CPU',pct(r.cpu),`Load ${r.load.join(' · ')} on ${r.cores} cores`,bar(r.cpu,'CPU busy'))}
+  ${card('Memory',`${sizeText(mem.used)} <span>of ${sizeText(mem.total)}</span>`,`${pressure?`Pressure ${esc(pressure)}. `:''}${mem.swap?.used?`Swap ${sizeText(mem.swap.used)} in use.`:'No swap in use.'}`,bar(memPct,'Memory used'))}
+  ${card('Starfighter agents',`${pct(r.agents.cpu)} <span>CPU</span>`,`${plural(r.agents.runs,'running agent')} using ${sizeText(r.agents.rss)} memory (${pct(agentMem)} of this Mac). The Starfighter server uses ${pct(r.starfighter.cpu)} CPU and ${sizeText(r.starfighter.rss)}.`,bar(r.agents.cpu,'Agents CPU'))}
+ </div>`;
+ const runRow=x=>{const run=state.runs.find(y=>y.id===x.runId),p=run&&state.projects.find(q=>(run.projectIds||[]).includes(q.id)),prs=run?(run.prIds||[]).map(id=>state.prs.find(q=>q.id===id)).filter(Boolean):[];
+  return `<tr><td><strong>${esc(run?runTitle(run):x.runId.slice(0,8))}</strong><small>${esc([p?.name,prs.map(q=>'#'+q.number).join(', '),run&&runAgentLabel(run)].filter(Boolean).join(' · '))}</small></td><td>${pct(x.cpu)}</td><td>${sizeText(x.rss)}</td><td>${x.procs}</td><td>${esc(x.top)}</td><td>${run?.status==='running'?`<button class="link-button" data-do="stopRun" data-id="${esc(run.id)}">Stop</button>`:''}</td></tr>`;};
+ const runs=r.runs.length?`<table class="res-table"><thead><tr><th>Running agent</th><th>CPU</th><th>Memory</th><th>Processes</th><th>Busiest</th><th></th></tr></thead><tbody>${r.runs.map(runRow).join('')}</tbody></table>`:'<p class="hint">No agent is running on this Mac.</p>';
+ const appRows=list=>list.map(a=>`<tr><td>${esc(a.name)}${a.procs>1?` <small>${a.procs} processes</small>`:''}</td><td>${pct(a.cpu)}</td><td>${sizeText(a.rss)}</td></tr>`).join('');
+ const apps=`<div class="res-split"><section><h2>Most CPU</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byCpu)}</tbody></table></section><section><h2>Most memory</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byMemory)}</tbody></table></section></div>`;
+ return `${head}${cards}<section class="res-section"><h2>Agents</h2>${runs}</section>${apps}<p class="hint">Read ${relative(r.at)}. CPU is the share of the whole Mac; an agent counts every tool it started.</p>`;
+}
 function askDiskHealth(){diskHealthAsked=Date.now();api('/api/disk-health').then(r=>{ui.diskHealth=r;renderSoon();},e=>{ui.diskHealth={error:e.message};renderSoon();});}
 function diskHealthCard(){
  if(Date.now()-diskHealthAsked>60000)setTimeout(askDiskHealth);
@@ -639,7 +665,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 /* ───────────────────────── Routing ───────────────────────── */
 
 const PR_FILTERS=['open','you','stalled','waiting','closed'];
-const PAGES=['projects','workspace','prs','activity','nudge','factory','improve','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
 const WORKSPACE_SCOPE_KEY='starfighter-workspace-scope';
 const allWorkspaceTab=tab=>tab==='triage'?'issues':['assigned','issues','prs','live','receipt'].includes(tab)?tab:'prs';
 function readRoute({startup=false}={}){
@@ -792,7 +818,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -847,6 +873,7 @@ function pageBody(){
   case 'activity':return activityPage();
   case 'nudge':return pageHeader('Shepherd','Shepherds every open PR until it lands.',projectSelect('nudge-project')+shepherdPause())+monitorWorkspace();
   case 'factory':return factoryPage();
+  case 'resources':return resourcesPage();
   case 'improve':return improvePage();
   case 'skills':return skillsPage();
   case 'guide':return guidePage();

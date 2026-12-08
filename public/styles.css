@@ -3738,5 +3738,12 @@ a.nudge-item{text-decoration:none}
  .project-tokenomics-head .toolbar { width:100%; }
 }
 
+.res-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:22px}
+.res-card{border:1px solid var(--line,rgba(127,127,127,.2));border-radius:12px;padding:16px;display:grid;gap:8px}.res-card small{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.res-card strong{font-size:28px;font-variant-numeric:tabular-nums}.res-card strong span{font-size:14px;color:var(--muted);font-weight:400}.res-card p{margin:0;color:var(--muted);font-size:13px}
+.res-bar{display:block;height:6px;border-radius:3px;background:rgba(127,127,127,.18);overflow:hidden}.res-bar i{display:block;height:100%;background:#4f8df7;transition:width .4s}.res-bar.warm i{background:#e0a030}.res-bar.hot i{background:#e0533d}
+.res-section{margin-bottom:22px}.res-section h2,.res-split h2{font-size:15px;margin:0 0 10px}.res-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-bottom:14px}
+.res-table{width:100%;border-collapse:collapse;font-size:13px}.res-table th{text-align:left;color:var(--muted);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
+.res-table td{padding:8px;border-bottom:1px solid var(--line,rgba(127,127,127,.12));font-variant-numeric:tabular-nums;vertical-align:top}.res-table td small{display:block;color:var(--muted);font-size:12px}
 .project-providers>summary{cursor:pointer;padding:14px 16px;font-weight:600;font-size:13px}.project-providers>summary span{margin-left:10px;color:var(--muted);font-weight:400}
 .disk-idle-projects{margin-top:16px}.disk-idle-projects summary{cursor:pointer;color:var(--muted);font-size:13px}.disk-idle-projects summary span{margin-left:10px;font-variant-numeric:tabular-nums}.disk-kept{color:var(--muted);font-size:11px}.disk-idle-row{display:flex;align-items:center;gap:12px;padding:13px 14px}.disk-idle-row>b{flex-shrink:0;font-size:13px;font-variant-numeric:tabular-nums}
