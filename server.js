@@ -976,10 +976,9 @@ const runningIn=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace=
 const onePR=repo=>Boolean(store.state.settings.onePR?.[String(repo).toLowerCase()]);
 const soloWaiting=new Set();
 const projectBusy=(repo,self)=>store.state.runs.some(r=>r.id!==self&&processes.has(r.id)&&!r.readOnly&&!soloWaiting.has(r.id)&&r.goal?.state!=='waiting'&&(r.scope||[]).some(s=>s.toLowerCase()===repo));
-const repairRun=r=>!r.readOnly&&!r.issueTask&&(runPRIds(r).length>0||['goal','repair'].includes(r.action));
-function stopRepairs(project){
+function stopProjectRuns(project){
  let n=0;
- for(const r of store.state.runs)if(processes.has(r.id)&&r.status==='running'&&repairRun(r)&&(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&sameLine(r,project)){r.status='stopped';processes.get(r.id)?.kill('SIGTERM');n++;}
+ for(const r of store.state.runs)if(processes.has(r.id)&&r.status==='running'&&(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&sameLine(r,project)){r.status='stopped';processes.get(r.id)?.kill('SIGTERM');n++;}
  return n;
 }
 const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
@@ -3412,31 +3411,32 @@ server.on('request',async(req,res)=>{
       event('project',`${project.name}: ${mode==='paused'?'contributions paused':mode==='repair'?'repair only':`contributing, ${n} open PR slot${n===1?'':'s'}`}.`);
       return json(res,200,store.state.projects.find(p=>p.id===project.id)||{});
     }
-    /* Pause or resume contributions and repairs on several projects. Contributions pause through the project's mode;
-       repairs pause through Shepherd, and pausing them stops the repairs running there now. */
-    if(url.pathname==='/api/projects/pause'&&req.method==='POST'){
-      const {projectIds,contributions,repairs}=await body(req),chosen=store.state.projects.filter(p=>(projectIds||[]).includes(p.id));
+    /* One instruction for several projects. Stop holds Shepherd and launches there and stops the agents running there now;
+       Start lets them go again, repairing or also contributing as each project's mode says; repair and contribute switch
+       the mode. Stop leaves the mode alone, so Start returns each project to what it did before. */
+    if(url.pathname==='/api/projects/group'&&req.method==='POST'){
+      const {projectIds,act}=await body(req),chosen=store.state.projects.filter(p=>(projectIds||[]).includes(p.id));
       if(!chosen.length)return json(res,400,{error:'Choose projects first.'});
-      if(typeof contributions!=='boolean'&&typeof repairs!=='boolean')return json(res,400,{error:'Choose contributions, repairs or both.'});
+      if(!['stop','start','repair','contribute'].includes(act))return json(res,400,{error:'Choose Stop, Start, Repair only or Contribute.'});
       const m=monitorState(),held=new Set(m.pausedProjects||[]),file=join(root,'library','references','project-contribution-limits.md');
-      let text=await readFile(file,'utf8'),changed=false,stopped=0;const skipped=[];
+      let text=null,stopped=0;const skipped=[];
       for(const p of chosen){
+        if(act==='stop'){held.add(p.id);stopped+=stopProjectRuns(p);continue;}
         const mode=p.contributionPaused?'paused':p.repairOnly?'repair':'contribute';
-        const offC=contributions??mode!=='contribute',offR=repairs??(mode==='paused'||held.has(p.id));
-        if(offR)held.add(p.id);else held.delete(p.id);
-        if(repairs===true)stopped+=stopRepairs(p);
-        const next=offC?offR?'paused':'repair':'contribute';
+        if(act==='start')held.delete(p.id);
+        const next=act==='start'?mode==='paused'?'repair':mode:act;
         if(next===mode)continue;
-        const out=p.branchOf?null:setProjectMode(text,p.repo,{mode:next,cap:Math.min(p.upstreamCap||20,p.contributionLimit||5)});
+        const out=p.branchOf?null:setProjectMode(text??=await readFile(file,'utf8'),p.repo,{mode:next,cap:Math.min(p.upstreamCap||20,p.contributionLimit||5)});
         if(out===null){skipped.push(p.name);continue;}
-        text=out;changed=true;
+        text=out;
       }
       m.pausedProjects=[...held];
-      if(changed){await writeFile(file,text);await discover();}
+      if(text!==null){await writeFile(file,text);await discover();}
       const names=chosen.map(p=>p.name).join(', ');
-      event('project',`${names}: ${[typeof contributions==='boolean'&&`contributions ${contributions?'paused':'resumed'}`,typeof repairs==='boolean'&&`repairs ${repairs?'paused':'resumed'}`].filter(Boolean).join(', ')}${stopped?`; ${stopped} running repair${stopped===1?'':'s'} stopped`:''}.`);
-      if(typeof repairs==='boolean')monitorLog(m,`Shepherd ${repairs?'paused':'resumed'} for ${names}.`);
+      event('project',`${names}: ${{stop:'stopped',start:'started',repair:'repair only',contribute:'contributing'}[act]}${stopped?`; ${stopped} running agent${stopped===1?'':'s'} stopped`:''}.`);
+      if(['stop','start'].includes(act))monitorLog(m,`Shepherd ${act==='stop'?'paused':'resumed'} for ${names}.`);
       store.save();broadcast();
+      if(act==='start')void monitorTick({retry:true}).catch(err=>console.error('Shepherd:',err.message));
       return json(res,200,{stopped,skipped});
     }
     const onePRMatch=/^\/api\/projects\/([\w.-]+)\/one-pr$/.exec(url.pathname);

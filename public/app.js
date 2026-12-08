@@ -312,7 +312,7 @@ let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrati
 let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
- projectSort:(v=>['merged','active','paused','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
+ projectSort:(v=>['merged','active','paused','repair','contribute','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
  nudgePeriod:localStorage.getItem('starfighter-nudge-period')||'week',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('starfighter-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('starfighter-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
@@ -918,7 +918,7 @@ let pickOpen=null;
 function themedPick({id,name='',change='',label,value,options,small=false,wide=false,prefix='',disabled=''}){
  const cur=options.find(o=>String(o.value)===String(value))||options[0],open=!disabled&&pickOpen===id;let group=null;
  const count=o=>o?.count!=null&&o.count!==''?`<span class="count">${esc(o.count)}</span>`:'';
- const items=options.map(o=>{const head=o.group&&o.group!==group?`<div class="pick-group" role="presentation">${esc(o.group)}</div>`:'';group=o.group;
+ const items=options.map(o=>{if(o.hidden)return '';const head=o.group&&o.group!==group?`<div class="pick-group" role="presentation">${esc(o.group)}</div>`:'';group=o.group;
   return `${head}<button type="button" role="option" class="pick-option" data-pick-value="${esc(o.value)}" aria-selected="${o===cur}"${o.disabled?' disabled':''}${o.title?` title="${esc(o.title)}"`:''}>${icon('check','pick-check')}<span class="pick-name">${esc(o.label)}</span>${count(o)}</button>`;}).join('');
  return `<div class="select-pill tpick${small?' small':''}${wide?' wide':''}${open?' is-open':''}${disabled?' is-disabled':''}" data-tpick="${esc(id)}"${disabled?` title="${esc(disabled)}"`:''}><input type="hidden" id="${esc(id)}"${name?` name="${esc(name)}"`:''}${change?` data-change="${esc(change)}"`:''} value="${esc(cur?.value??'')}"><button type="button" class="pick-button" id="${esc(id)}-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="${esc(label)}: ${esc(cur?.label||'')}${cur?.count!=null&&cur.count!==''?`, ${esc(cur.count)}`:''}"${disabled?' disabled':''}>${prefix?`<span class="pick-prefix">${esc(prefix)}</span>`:''}<span class="pick-label">${esc(cur?.label||'')}</span>${count(cur)}${icon('down','select-caret')}</button><div class="pick-menu" role="listbox" aria-label="${esc(label)}"${open?'':' hidden'}>${items}</div></div>`;
 }
@@ -1003,8 +1003,8 @@ function projectsPage(){
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
  const initials=userInitials();
  const hidden=state.projects.filter(dashboardHidden).length;
- const shown=state.projects.filter(p=>!dashboardHidden(p)),paused=p=>projectMode(p)==='paused';
- const list=state.projects.filter(dashboardVisible).filter(ui.projectSort==='active'?projectHasOpenPRs:ui.projectSort==='paused'?paused:()=>true);
+ const shown=state.projects.filter(p=>!dashboardHidden(p));
+ const list=state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));
  list.sort((a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
@@ -1016,14 +1016,18 @@ function projectsPage(){
  </section>
  ${prFlow()}
  <div class="toolbar">
-  ${segmented('projectSort',[['merged','Most merged'],['lanes','Lanes'],['active','Active',shown.filter(projectHasOpenPRs).length],['paused','Paused',shown.filter(paused).length],...(hidden||ui.projectSort==='hidden'?[['hidden','Hidden',hidden]]:[])],ui.projectSort)}
+  ${themedPick({id:'home-view',change:'projectSort',label:'View',prefix:'View',value:ui.projectSort,options:[
+   {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'lanes',label:'Lanes'},
+   ...['active','paused','repair','contribute'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
+   ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
+  ${homeActions()}
   <span class="toolbar-spacer"></span>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   ${(r=>r?`<button class="button primary is-busy" data-do="onboardingOpen" title="See how adding ${esc(runScopeName(r))} is going">${icon('clock')}Adding ${esc(runScopeName(r))}…</button>`:`<button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>`)(activeRuns().find(r=>r.action==='bootstrap'))}
  </div>
  ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(ui.projectSort==='active'?emptyState('search','No active projects','No project has an open PR right now.'):ui.projectSort==='paused'?emptyState('search','No paused projects','Pause a project from its settings to stop new work there.'):ui.projectSort==='hidden'?emptyState('search','No hidden projects','Hide projects without open PRs by selecting them and choosing Hide.'):state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
- ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`<button class="dock-action" data-do="pauseProjects" title="Pause or resume contributions and repairs on the selected projects">${icon('pause')}<span>Pause</span></button>${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
+ ${batchDock(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)),HOME_BATCH,'repair')}`;
 }
 const HOME_BATCH=['repair','learn','topup'];
 /* Lanes: one swim lane per project, so it shows at a glance where the agents have room to open PRs, which lane is
@@ -1212,7 +1216,7 @@ function projectCard(p){
  const count=p.observedAt?(p.openCount??open.length):null;
  const running=state.runs.some(r=>r.status==='running'&&runInProject(r,p));
  const health=projectHealth(p,state.prs);
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],shepherdPaused(p)&&!p.contributionPaused&&['Stopped','muted','No repairs or new work until Start.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
@@ -3460,23 +3464,40 @@ function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0],extra=''){
   <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===primary?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}${extra}</div>
  </div>`;
 }
-/* Pause or resume contributions and repairs on the selected projects. A switch starts on when every selected project is
-   paused for it, and only a switch you change is sent. */
-const repairsPaused=p=>shepherdPaused(p)||p.contributionPaused;
-const contributionsPaused=p=>projectMode(p)!=='contribute';
-function pauseDialog(){
- const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id));if(!chosen.length)return;
- const c=chosen.every(contributionsPaused),r=chosen.every(repairsPaused);
- const tags=p=>[contributionsPaused(p)&&'Contributions paused',repairsPaused(p)&&'Repairs paused'].filter(Boolean).map(t=>`<span class="tag tone-muted">${t}</span>`).join('');
- openModal(`<form id="pause-form" class="dialog-form" data-contributions="${c}" data-repairs="${r}">
-  <header class="dialog-head"><span class="dialog-icon">${icon('pause')}</span><div><h2 id="dialog-title">Pause</h2><p>Stop new work on ${plural(chosen.length,'project')} until you resume it.</p></div></header>
-  <section class="dialog-section"><ol class="picked-list">${chosen.map(p=>`<li><span class="title">${esc(p.name)}</span>${tags(p)}</li>`).join('')}</ol></section>
-  <section class="dialog-section">
-   ${switchRow('contributions',c,'Pause contributions','No new PRs: no triage launches or top-ups. Open PRs are still repaired.')}
-   ${switchRow('repairs',r,'Pause repairs','Shepherd stops reading, repairing and pinging these PRs. Repairs running now stop.')}
-  </section>
-  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('check')}Save</button></footer>
- </form>`,{label:'dialog-title'});
+/* One instruction for the selected projects. Stop holds Shepherd and launches and stops their running agents; Start lets
+   each project go again as its mode says, repairing only or also contributing. */
+const GROUP_ACTS=[
+ ['stop','stop','Stop','Stop the agents running in the selected projects and start no new work there until Start'],
+ ['start','play','Start','Repair the PRs that need it, and contribute where the project is set to Contribute. One agent per project when it works one PR at a time'],
+ ['repair','wrench','Repair only','Repair open PRs and open no new ones'],
+ ['contribute','plus','Contribute','Repair open PRs and open new ones until the slots are full'],
+];
+const GROUP_DONE={stop:'Stopped',start:'Started',repair:'Repair only on',contribute:'Contributing on'};
+const HOME_SHOW={active:projectHasOpenPRs,paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p)};
+const HOME_SHOW_LABEL={active:'Active',paused:'Stopped',repair:'Repair only',contribute:'Contributing'};
+// The dashboard's one Actions menu: pick projects by what they are doing, then give the picked ones an instruction.
+function homeActions(){
+ const all=state.projects.filter(pickable),chosen=all.filter(p=>ui.batch.ids.has(p.id)),none=chosen.length?'':'Select projects first';
+ const pick=(k,label,xs)=>({group:'Select',value:`sel:${k}`,label,count:xs.length,disabled:!xs.length});
+ return themedPick({id:'home-actions',change:'homeAction',label:'Actions',value:'',options:[
+  {value:'',label:chosen.length?`Actions · ${chosen.length} selected`:'Actions',hidden:true},
+  pick('all','Select all',all),...['paused','repair','contribute'].map(k=>pick(k,`Select ${HOME_SHOW_LABEL[k].toLowerCase()}`,all.filter(HOME_SHOW[k]))),
+  {group:'Select',value:'sel:none',label:'Clear selection',disabled:!chosen.length},
+  ...GROUP_ACTS.map(([act,,label,title])=>({group:chosen.length?`${plural(chosen.length,'selected project')}`:'Selected projects',value:act,label,title:none||title,disabled:!chosen.length})),
+  ...(chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?[{group:`${plural(chosen.length,'selected project')}`,value:'hide',label:'Hide',title:'Hide selected projects without open PRs. Projects with open PRs stay visible.'}]:[]),
+  ...(chosen.some(p=>ui.hiddenProjects.has(p.id))?[{group:`${plural(chosen.length,'selected project')}`,value:'unhide',label:'Unhide'}]:[])]});
+}
+function homeAction(v){
+ if(v.startsWith('sel:')){const k=v.slice(4),all=state.projects.filter(pickable);ui.batch.ids=k==='none'?new Set():new Set((k==='all'?all:all.filter(HOME_SHOW[k])).map(p=>p.id));render();return;}
+ if(v==='hide'||v==='unhide')return actions[v==='hide'?'hideProjects':'unhideProjects']();
+ if(GROUP_ACTS.some(([a])=>a===v))void groupAct(v);
+}
+async function groupAct(act){
+ const ids=[...ui.batch.ids];if(!ids.length)return;
+ try{const r=await api('/api/projects/group',{projectIds:ids,act});ui.batch.ids=new Set();await load();
+  toast(`${GROUP_DONE[act]} ${plural(ids.length,'project')}.${r.stopped?` ${plural(r.stopped,'running agent')} stopped.`:''}${r.skipped?.length?` Not changed: ${r.skipped.join(', ')}.`:''}`,'success');}
+ catch(e){toast(/^(Endpoint )?not found\.?$/i.test(e.message)?'The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.':e.message,'error');}
+ render();
 }
 function batchDialog(action){
  const d=ui.batch;d.command=action;
@@ -8246,8 +8267,7 @@ const actions={
  undoTidy:t=>{const box=document.getElementById('publish-body');box.value=t.dataset.before||box.value;t.hidden=true;t.closest('.tidy-row').querySelector('[data-tidy-note]').textContent='Back to your draft.';},
  toggleOlderIssueRuns:t=>{const id=t.dataset.key||ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
  toggleIssueRun:t=>{const id=t.dataset.id,key=t.dataset.first?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
-batchClear:()=>{ui.batch.ids=new Set();render();},
- hideProjects:()=>{const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id)),ids=chosen.filter(p=>!projectHasOpenPRs(p)).map(p=>p.id);ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(ids.length?`Hid ${plural(ids.length,'project')}.${chosen.length>ids.length?' Projects with open PRs stay visible.':` Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`}`:'Projects with open PRs stay visible.');},
+batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id)),ids=chosen.filter(p=>!projectHasOpenPRs(p)).map(p=>p.id);ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(ids.length?`Hid ${plural(ids.length,'project')}.${chosen.length>ids.length?' Projects with open PRs stay visible.':` Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`}`:'Projects with open PRs stay visible.');},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(ui.projectSort==='hidden'&&!state.projects.some(dashboardHidden))ui.projectSort='merged';render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleCost:()=>{ui.showCost=!ui.showCost;render();},
  resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
@@ -8354,7 +8374,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  projectReviews:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==reviewsOn(p))void saveProjectReviews(p,on);},
  projectMode:t=>{const p=project(),mode=t.dataset.value;if(p&&mode!==projectMode(p))void saveProjectSettings(p,{mode});},
  projectOnePR:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==onePR(p))void saveOnePR(p,on);},
- pauseProjects:()=>pauseDialog(),
+ groupAct:t=>groupAct(t.dataset.act),
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;
   // Choosing a review mode is the user gesture browsers require before asking to notify.
   if(mode!=='off'){
@@ -8606,6 +8626,8 @@ const changes={
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
  projectSlots:t=>{const p=project();if(p)void saveProjectSettings(p,{cap:Number(t.value)});},
+ projectSort:t=>{ui.projectSort=t.value;localStorage.setItem('starfighter-project-sort',ui.projectSort);render();},
+ homeAction:t=>homeAction(t.value),
  overnightRange:t=>{ui.overnightRange=t.value;try{localStorage.setItem('starfighter-overnight-range',t.value);}catch{}render();},
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(pickable).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
@@ -8725,14 +8747,6 @@ const submits={
   const batch=d.command==='topup'?await api('/api/top-up',{projectIds,publish:d.publish}):await api('/api/project-runs',{command:d.command,projectIds,next:d.next,publish:['repair','goal','launch','train'].includes(d.command)&&d.publish,...(d.command==='status'&&d.standing!==undefined?{standing:d.standing}:{})});
   d.ids=new Set();modal.close();
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
- }),
- 'pause-form':form=>submitForm(form,async()=>{
-  const d=new FormData(form),change={};
-  for(const k of ['contributions','repairs'])if(d.has(k)!==(form.dataset[k]==='true'))change[k]=d.has(k);
-  if(!Object.keys(change).length){modal.close();return;}
-  const r=await api('/api/projects/pause',{projectIds:[...ui.batch.ids],...change}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
-  ui.batch.ids=new Set();modal.close();await load();
-  toast(`${Object.entries(change).map(([k,v])=>`${k[0].toUpperCase()+k.slice(1)} ${v?'paused':'resumed'}`).join(', ')}.${r.stopped?` ${plural(r.stopped,'running repair')} stopped.`:''}${r.skipped?.length?` Not changed: ${r.skipped.join(', ')}.`:''}`,'success');
  }),
  'resume-contributions':form=>submitForm(form,async()=>{
   const p=await api(`/api/projects/${encodeURIComponent(form.dataset.id)}/contributions`,{paused:false,cap:Number(form.elements.cap.value)}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
