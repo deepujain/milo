@@ -1019,7 +1019,7 @@ function projectsPage(){
  </section>
  ${prFlow()}
  <div class="toolbar">
-  ${themedPick({id:'home-view',change:'projectSort',label:'View',prefix:'View',value:ui.projectSort,options:[
+  ${themedPick({id:'home-view',change:'projectSort',label:'View',value:ui.projectSort,options:[
    {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'lanes',label:'Lanes'},
    ...['active','paused','repair','contribute'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
    ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
