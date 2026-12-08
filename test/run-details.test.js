@@ -9,6 +9,16 @@ import {createStore} from '../lib/store.js';
 function fixture(t){const dir=mkdtempSync(join(tmpdir(),'ws-run-details-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir;}
 const long='Useful evidence and commands.\n'.repeat(1000);
 
+test('a finished run previews every stage and message but only its last ten commands',async()=>{
+ const {progressPreviews,PREVIEW_COMMANDS}=await import('../lib/run-details.js');
+ const list=[{stage:'repair',text:'Round 1 of 12'},...Array.from({length:30},(_,i)=>({stage:'repair',kind:'command',text:`git status ${i}`})),{stage:'repair',kind:'message',text:'Pushed.'}];
+ const out=progressPreviews(list);
+ assert.equal(out.filter(e=>e.kind==='command').length,PREVIEW_COMMANDS);
+ assert.equal(out.find(e=>e.kind==='command').text,'git status 20');
+ assert.deepEqual([out[0].text,out.at(-1).text],['Round 1 of 12','Pushed.']);
+ assert.equal(progressPreviews(undefined),undefined);
+});
+
 test('historical bodies leave live state without losing full reports, logs or issue results',t=>{
  const dir=fixture(t),run={id:'history',status:'completed',output:long+'FINAL',report:long+'REPORT',issueShortlist:{issues:[{url:'https://github.com/o/r/issues/7',status:'ready'}]},progress:[{kind:'message',stage:'review',at:'2026-11-27',text:long}]};
  writeFileSync(join(dir,'state.json'),JSON.stringify({runs:[run]}));
