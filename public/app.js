@@ -659,8 +659,10 @@ async function fetchState(){
  const rev=Number(r.headers.get('X-State-Rev'));stateRev=stateEpoch&&Number.isInteger(rev)?rev:null;
  return next;
 }
+// The dashboard shows what was read when it opened; updates from working agents wait for Refresh.
+let homeStale=false,actedAt=0;
 async function load(background=false){
- let next;
+ let next;homeStale=false;
  try{next=await fetchState();}
  catch{if(!background)toast('The local Starfighter service is unavailable. Reconnect to resume.','error');return;}
  // A page that fails to draw is a Starfighter bug, not a lost service, and says so.
@@ -739,9 +741,10 @@ function writeRoute(replace=false){
 window.addEventListener('starfighter-theme',()=>{window.starfighterStyle?.paintMeta();render();});
 // Once per device, a theme saved before Auto existed moves to Auto.
 try{if(!localStorage.getItem('starfighter-theme-auto')){localStorage.setItem('starfighter-theme-auto','1');if(document.documentElement.dataset.themeMode!=='auto'){const root=document.documentElement;root.dataset.themeMode='auto';root.dataset.theme=window.starfighterTheme?.byClock()||root.dataset.theme;localStorage.setItem('starfighter-theme','auto');}}}catch{}
-window.addEventListener('popstate',()=>{readRoute();if(modal.open)modal.close();render();if(ui.page==='skills')loadSkills();if(ui.page==='settings')loadConnections();});
+window.addEventListener('popstate',()=>{readRoute();if(modal.open)modal.close();if(homeStale&&ui.page!=='projects')load(true);render();if(ui.page==='skills')loadSkills();if(ui.page==='settings')loadConnections();});
 function go(page,{replace=false}={}){
  ui.page=page;if(page!=='skills')ui.skillDocId='';
+ if(homeStale&&page!=='projects')load(true);
  if(modal.open)modal.close();
  writeRoute(replace);render();window.scrollTo({top:0});
  if(page==='skills')loadSkills();
@@ -1025,6 +1028,7 @@ function projectsPage(){
    ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
   ${homeActions()}
   <span class="toolbar-spacer"></span>
+  <button class="button ghost" data-do="homeRefresh" title="${homeStale?'Agents have made progress since this was read. Load the latest.':'Load the latest from Starfighter'}">${icon('refresh')}Refresh</button>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   ${(r=>r?`<button class="button primary is-busy" data-do="onboardingOpen" title="See how adding ${esc(runScopeName(r))} is going">${icon('clock')}Adding ${esc(runScopeName(r))}…</button>`:`<button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>`)(activeRuns().find(r=>r.action==='bootstrap'))}
@@ -1057,7 +1061,7 @@ function laneState(l,p){
  return ['wait','Idle','muted','','prs'];
 }
 function swimLanes(){
- if(!lanesCache.loading&&Date.now()-lanesCache.at>30000){lanesCache.loading=true;api('/api/lanes').then(d=>{Object.assign(lanesCache,{data:d.lanes,at:Date.now(),loading:false});render();},()=>{lanesCache.loading=false;lanesCache.at=Date.now();});}
+ if(!lanesCache.loading&&!lanesCache.at){lanesCache.loading=true;api('/api/lanes').then(d=>{Object.assign(lanesCache,{data:d.lanes,at:Date.now(),loading:false});render();},()=>{lanesCache.loading=false;lanesCache.at=Date.now();});}
  const all=lanesCache.data;if(!all)return `<div class="swim">${emptyState('layers','Reading the lanes','One moment.')}</div>`;
  const rows=all.map(l=>({l,p:state.projects.find(p=>p.id===l.id)})).filter(x=>x.p&&dashboardVisible(x.p)).map(x=>({...x,st:laneState(x.l,x.p),priority:projectPriority(x.p,state)}));
  const used=x=>Math.max(x.l.open,x.l.shares?.length?x.l.repoOpen:0);
@@ -8602,6 +8606,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  agentSettings:()=>{modal.close();go('settings');},
  herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  settingsTab:t=>{ui.settingsTab=t.dataset.value;render();},
+ homeRefresh:async t=>{t.disabled=true;lanesCache.at=0;try{await load(true);}finally{t.disabled=false;}},
  resourcesTab:t=>{ui.resourcesTab=t.dataset.value;render();},
  openStorage:()=>{ui.resourcesTab='storage';go('resources');},
  storageRefresh:()=>{storageAsked=false;render();},
@@ -8844,7 +8849,10 @@ stream.addEventListener('dev-hello',onDev);stream.addEventListener('dev-reload',
 import('./dev-reload.js').then(m=>{devHandler=m.devReload();devQueue.splice(0).forEach(devHandler);},()=>{});
 // Updates arrive in bursts while an agent works: wait for a quiet moment, but never more than a second behind.
 let burstStart=0;
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-do]'))actedAt=Date.now();},true);
+document.addEventListener('submit',()=>{actedAt=Date.now();},true);
 stream.onmessage=()=>{
+ if(ui.page==='projects'&&Date.now()-actedAt>15000){homeStale=true;return;}
  const now=Date.now();burstStart||=now;clearTimeout(backgroundTimer);
  backgroundTimer=setTimeout(async()=>{burstStart=0;if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},Math.max(0,Math.min(300,burstStart+1000-now)));
 };
