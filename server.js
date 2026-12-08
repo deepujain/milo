@@ -971,6 +971,17 @@ const runPRIds=r=>[r.prId,...(r.prIds||[])].filter(Boolean);
 // A write agent running in the repository, or any running agent whose worktree is this path, holds it.
 // A running agent works in this exact folder.
 const runningIn=path=>store.state.runs.some(r=>processes.has(r.id)&&r.workspace===path);
+/* Project settings › One PR at a time: one agent works in the repository at once and the others wait their turn. A Goal
+   waiting on GitHub, or waiting for its turn, is not working. */
+const onePR=repo=>Boolean(store.state.settings.onePR?.[String(repo).toLowerCase()]);
+const soloWaiting=new Set();
+const projectBusy=(repo,self)=>store.state.runs.some(r=>r.id!==self&&processes.has(r.id)&&!r.readOnly&&!soloWaiting.has(r.id)&&r.goal?.state!=='waiting'&&(r.scope||[]).some(s=>s.toLowerCase()===repo));
+const repairRun=r=>!r.readOnly&&!r.issueTask&&(runPRIds(r).length>0||['goal','repair'].includes(r.action));
+function stopRepairs(project){
+ let n=0;
+ for(const r of store.state.runs)if(processes.has(r.id)&&r.status==='running'&&repairRun(r)&&(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&sameLine(r,project)){r.status='stopped';processes.get(r.id)?.kill('SIGTERM');n++;}
+ return n;
+}
 const writeBusy=(repo,path)=>store.state.runs.some(r=>processes.has(r.id)&&((!r.readOnly&&(r.scope||[]).some(s=>s.toLowerCase()===repo))||(path&&r.workspace===path)));
 // The last disk-cleanup scan; only worktrees it offered can be removed.
 let cleanupScan=null,cleanupScanning=null;
@@ -1071,6 +1082,8 @@ function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
  const want=new Set(repos.map(r=>r.toLowerCase()));
  if([...want].some(r=>cleaningProjects.has(r)))throw busyError('Project storage is being cleaned. Try again when it finishes.');
+ const solo=[...want].find(r=>onePR(r)&&projectBusy(r));
+ if(solo)throw busyError(`${repoProject(solo)?.name||solo} works on one PR at a time, and an agent is working there now. Start this when it finishes.`);
  const clash=store.state.runs.find(r=>processes.has(r.id)&&!r.readOnly&&(r.scope||[]).some(s=>want.has(s.toLowerCase()))&&runHolds(r,prIds,issueUrls,issueTask));
  if(!clash)return;
  const repo=clash.scope.find(s=>want.has(s.toLowerCase())),held=runPRIds(clash);
@@ -2920,14 +2933,17 @@ async function agentSlot(run,stopped,kind='rounds'){
  quotaAssertRun(run);
  let said=false;
  const pool=slotPools[kind]||slotPools.rounds,slots=pool===slotPools.checks?1:await agentSlots(),ticket={};
+ const repo=pool===slotPools.rounds?String(run.scope?.[0]||'').toLowerCase():'',solo=Boolean(repo&&onePR(repo));
+ ticket.held=()=>solo&&projectBusy(repo,run.id);
  // First come, first served: a Goal that just released a slot and asks again goes behind the rounds already waiting.
- pool.queue.push(ticket);
+ // A round held by its project's one PR at a time lets the rounds behind it go.
+ pool.queue.push(ticket);if(solo)soloWaiting.add(run.id);
  try{
-  while((pool.busy>=slots||pool.queue[0]!==ticket)&&!stopped()){
-   if(!said){said=true;run.phase=pool===slotPools.checks?'Waiting for the pre-push check slot':'Waiting for a free agent slot';addProgress(run,'checks',pool===slotPools.checks?'Another commit is being checked before its push, so this one waits for it to finish.':`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
+  while((pool.busy>=slots||ticket.held()||pool.queue.find(t=>!t.held?.())!==ticket)&&!stopped()){
+   if(!said){said=true;const own=ticket.held();run.phase=pool===slotPools.checks?'Waiting for the pre-push check slot':own?'Waiting for its turn in the project':'Waiting for a free agent slot';addProgress(run,'checks',pool===slotPools.checks?'Another commit is being checked before its push, so this one waits for it to finish.':own?`${repoProject(repo)?.name||repo} works on one PR at a time and another agent is working there, so this round waits for it to finish.`:`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
    await new Promise(r=>setTimeout(r,pool.busy<slots?250:5000));
   }
- }finally{pool.queue.splice(pool.queue.indexOf(ticket),1);}
+ }finally{pool.queue.splice(pool.queue.indexOf(ticket),1);soloWaiting.delete(run.id);}
  if(stopped())return null;
  quotaAssertRun(run);
  pool.busy++;let done=false;return ()=>{if(!done){done=true;pool.busy--;}};
@@ -3395,6 +3411,43 @@ server.on('request',async(req,res)=>{
       await writeFile(file,next);await discover();
       event('project',`${project.name}: ${mode==='paused'?'contributions paused':mode==='repair'?'repair only':`contributing, ${n} open PR slot${n===1?'':'s'}`}.`);
       return json(res,200,store.state.projects.find(p=>p.id===project.id)||{});
+    }
+    /* Pause or resume contributions and repairs on several projects. Contributions pause through the project's mode;
+       repairs pause through Shepherd, and pausing them stops the repairs running there now. */
+    if(url.pathname==='/api/projects/pause'&&req.method==='POST'){
+      const {projectIds,contributions,repairs}=await body(req),chosen=store.state.projects.filter(p=>(projectIds||[]).includes(p.id));
+      if(!chosen.length)return json(res,400,{error:'Choose projects first.'});
+      if(typeof contributions!=='boolean'&&typeof repairs!=='boolean')return json(res,400,{error:'Choose contributions, repairs or both.'});
+      const m=monitorState(),held=new Set(m.pausedProjects||[]),file=join(root,'library','references','project-contribution-limits.md');
+      let text=await readFile(file,'utf8'),changed=false,stopped=0;const skipped=[];
+      for(const p of chosen){
+        const mode=p.contributionPaused?'paused':p.repairOnly?'repair':'contribute';
+        const offC=contributions??mode!=='contribute',offR=repairs??(mode==='paused'||held.has(p.id));
+        if(offR)held.add(p.id);else held.delete(p.id);
+        if(repairs===true)stopped+=stopRepairs(p);
+        const next=offC?offR?'paused':'repair':'contribute';
+        if(next===mode)continue;
+        const out=p.branchOf?null:setProjectMode(text,p.repo,{mode:next,cap:Math.min(p.upstreamCap||20,p.contributionLimit||5)});
+        if(out===null){skipped.push(p.name);continue;}
+        text=out;changed=true;
+      }
+      m.pausedProjects=[...held];
+      if(changed){await writeFile(file,text);await discover();}
+      const names=chosen.map(p=>p.name).join(', ');
+      event('project',`${names}: ${[typeof contributions==='boolean'&&`contributions ${contributions?'paused':'resumed'}`,typeof repairs==='boolean'&&`repairs ${repairs?'paused':'resumed'}`].filter(Boolean).join(', ')}${stopped?`; ${stopped} running repair${stopped===1?'':'s'} stopped`:''}.`);
+      if(typeof repairs==='boolean')monitorLog(m,`Shepherd ${repairs?'paused':'resumed'} for ${names}.`);
+      store.save();broadcast();
+      return json(res,200,{stopped,skipped});
+    }
+    const onePRMatch=/^\/api\/projects\/([\w.-]+)\/one-pr$/.exec(url.pathname);
+    if(onePRMatch && req.method==='POST'){
+      const {on}=await body(req),project=store.state.projects.find(p=>p.id===onePRMatch[1]);
+      if(!project)return json(res,404,{error:'Project not found.'});
+      if(typeof on!=='boolean')return json(res,400,{error:'Choose On or Off.'});
+      const next={...(store.state.settings.onePR||{})},repo=project.repo.toLowerCase();if(on)next[repo]=true;else delete next[repo];
+      store.state.settings.onePR=next;store.save();broadcast();
+      event('project',`${project.name}: ${on?'one PR at a time':'PRs in parallel'}.`);
+      return json(res,200,{on});
     }
     const reviewsMatch=/^\/api\/projects\/([\w.-]+)\/reviews$/.exec(url.pathname);
     if(reviewsMatch && req.method==='POST'){

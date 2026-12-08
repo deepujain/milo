@@ -968,8 +968,14 @@ function projectSettings(p){
  return `<section class="panel project-settings">
   <div class="ps-row"><div><strong>Mode</strong><small>${esc(why)}</small></div>${segmented('projectMode',[['contribute','Contribute'],['repair','Repair only'],['paused','Paused']],mode)}</div>
   <div class="ps-row"><div><strong>Reviews</strong><small>${reviewsOn(p)?'Shows the Review tab for PRs that ask you to review them.':'Hidden. You do not review other people\'s PRs here.'}</small></div>${segmented('projectReviews',[['on','On'],['off','Off']],reviewsOn(p)?'on':'off')}</div>
+  <div class="ps-row"><div><strong>One PR at a time</strong><small>${onePR(p)?'One agent works here at once; the other PRs wait their turn. Goals waiting on GitHub do not count.':'Agents work on several PRs here at once, up to the agent limit.'}</small></div>${segmented('projectOnePR',[['on','On'],['off','Off']],onePR(p)?'on':'off')}</div>
   <div class="ps-row${mode==='paused'?' is-off':''}"><div><strong>Open PR slots</strong><small>${p.upstreamCap?`Up to ${p.upstreamCap}, the most ${esc(p.name)} allows one author.`:`${esc(p.name)} sets no limit per author; up to 20.`}</small></div>${themedPick({id:'project-slots',change:'projectSlots',label:'Open PR slots',value:cap,options:Array.from({length:max},(_,i)=>({value:i+1,label:String(i+1)})),small:true})}</div>
  </section>`;
+}
+const onePR=p=>Boolean(state.settings?.onePR?.[p.repo.toLowerCase()]);
+async function saveOnePR(p,on){
+ try{await api(`/api/projects/${encodeURIComponent(p.id)}/one-pr`,{on});await load();toast(on?'One PR at a time.':'PRs in parallel.','success');}
+ catch(e){toast(/^(Endpoint )?not found\.?$/i.test(e.message)?'The server has not loaded this yet. It restarts on its own once running agents finish; try again then.':e.message,'error');}
 }
 async function saveProjectReviews(p,on){
  try{await api(`/api/projects/${encodeURIComponent(p.id)}/reviews`,{on});await load();toast(on?'Review tab on.':'Review tab off.','success');}
@@ -1017,7 +1023,7 @@ function projectsPage(){
   ${(r=>r?`<button class="button primary is-busy" data-do="onboardingOpen" title="See how adding ${esc(runScopeName(r))} is going">${icon('clock')}Adding ${esc(runScopeName(r))}…</button>`:`<button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>`)(activeRuns().find(r=>r.action==='bootstrap'))}
  </div>
  ${ui.projectSort==='lanes'?swimLanes():`<div class="project-grid${ui.batch.ids.size?' is-picking':''}">${list.map(projectCard).join('')||(ui.projectSort==='active'?emptyState('search','No active projects','No project has an open PR right now.'):ui.projectSort==='paused'?emptyState('search','No paused projects','Pause a project from its settings to stop new work there.'):ui.projectSort==='hidden'?emptyState('search','No hidden projects','Hide projects without open PRs by selecting them and choosing Hide.'):state.projects.length?emptyState('search','No matching projects','Try another name, or add a new project.'):emptyState('layers','No projects yet','Pick some in setup, find active ones with Discover, or add any GitHub repository with Add project.'))}</div>`}
- ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
+ ${(chosen=>batchDock(chosen,HOME_BATCH,'repair',`<button class="dock-action" data-do="pauseProjects" title="Pause or resume contributions and repairs on the selected projects">${icon('pause')}<span>Pause</span></button>${chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="hideProjects" title="Hide selected projects without open PRs. Projects with open PRs stay visible.">${icon('minus')}<span>Hide</span></button>`:''}${chosen.some(p=>ui.hiddenProjects.has(p.id))?`<button class="dock-action" data-do="unhideProjects">${icon('eye')}<span>Unhide</span></button>`:''}`))(state.projects.filter(p=>p.queueTracked!==false&&ui.batch.ids.has(p.id)))}`;
 }
 const HOME_BATCH=['repair','learn','topup'];
 /* Lanes: one swim lane per project, so it shows at a glance where the agents have room to open PRs, which lane is
@@ -3453,6 +3459,24 @@ function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0],extra=''){
   <div class="dock-count"><strong>${chosen.length}</strong><span>${chosen.length===1?'project':'projects'}</span><button class="link-button" data-do="batchClear">Clear</button></div>
   <div class="dock-actions">${actions.map(a=>{const runnable=chosen.filter(p=>!batchSkip(p,a)).length,why=busy?'An agent is running':!runnable?`Every selected project is skipped for ${ACTIONS[a].label}`:'';return `<button class="dock-action ${a===primary?'primary':''}" data-do="batchAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${ACTIONS[a].label}</span></button>`;}).join('')}${extra}</div>
  </div>`;
+}
+/* Pause or resume contributions and repairs on the selected projects. A switch starts on when every selected project is
+   paused for it, and only a switch you change is sent. */
+const repairsPaused=p=>shepherdPaused(p)||p.contributionPaused;
+const contributionsPaused=p=>projectMode(p)!=='contribute';
+function pauseDialog(){
+ const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id));if(!chosen.length)return;
+ const c=chosen.every(contributionsPaused),r=chosen.every(repairsPaused);
+ const tags=p=>[contributionsPaused(p)&&'Contributions paused',repairsPaused(p)&&'Repairs paused'].filter(Boolean).map(t=>`<span class="tag tone-muted">${t}</span>`).join('');
+ openModal(`<form id="pause-form" class="dialog-form" data-contributions="${c}" data-repairs="${r}">
+  <header class="dialog-head"><span class="dialog-icon">${icon('pause')}</span><div><h2 id="dialog-title">Pause</h2><p>Stop new work on ${plural(chosen.length,'project')} until you resume it.</p></div></header>
+  <section class="dialog-section"><ol class="picked-list">${chosen.map(p=>`<li><span class="title">${esc(p.name)}</span>${tags(p)}</li>`).join('')}</ol></section>
+  <section class="dialog-section">
+   ${switchRow('contributions',c,'Pause contributions','No new PRs: no triage launches or top-ups. Open PRs are still repaired.')}
+   ${switchRow('repairs',r,'Pause repairs','Shepherd stops reading, repairing and pinging these PRs. Repairs running now stop.')}
+  </section>
+  <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('check')}Save</button></footer>
+ </form>`,{label:'dialog-title'});
 }
 function batchDialog(action){
  const d=ui.batch;d.command=action;
@@ -8329,6 +8353,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();},
  reviewRequested:async t=>{const p=project();if(!p||!t.dataset.url)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:t.dataset.url,postReviews:!t.dataset.manual&&reviewMode(p)==='autopilot'},!t.dataset.manual&&reviewMode(p)==='autopilot'?'Review started. Autopilot posts the review on GitHub.':'Review started. The draft appears below when the agent finishes.');}catch(e){toast(e.message,'error');t.disabled=false;}},
  projectReviews:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==reviewsOn(p))void saveProjectReviews(p,on);},
  projectMode:t=>{const p=project(),mode=t.dataset.value;if(p&&mode!==projectMode(p))void saveProjectSettings(p,{mode});},
+ projectOnePR:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==onePR(p))void saveOnePR(p,on);},
+ pauseProjects:()=>pauseDialog(),
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;
   // Choosing a review mode is the user gesture browsers require before asking to notify.
   if(mode!=='off'){
@@ -8699,6 +8725,14 @@ const submits={
   const batch=d.command==='topup'?await api('/api/top-up',{projectIds,publish:d.publish}):await api('/api/project-runs',{command:d.command,projectIds,next:d.next,publish:['repair','goal','launch','train'].includes(d.command)&&d.publish,...(d.command==='status'&&d.standing!==undefined?{standing:d.standing}:{})});
   d.ids=new Set();modal.close();
   toast(`${ACTIONS[batch.command].label} started across ${plural(batch.projects.filter(x=>x.status!=='skipped').length,'project')}.`);await load();
+ }),
+ 'pause-form':form=>submitForm(form,async()=>{
+  const d=new FormData(form),change={};
+  for(const k of ['contributions','repairs'])if(d.has(k)!==(form.dataset[k]==='true'))change[k]=d.has(k);
+  if(!Object.keys(change).length){modal.close();return;}
+  const r=await api('/api/projects/pause',{projectIds:[...ui.batch.ids],...change}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
+  ui.batch.ids=new Set();modal.close();await load();
+  toast(`${Object.entries(change).map(([k,v])=>`${k[0].toUpperCase()+k.slice(1)} ${v?'paused':'resumed'}`).join(', ')}.${r.stopped?` ${plural(r.stopped,'running repair')} stopped.`:''}${r.skipped?.length?` Not changed: ${r.skipped.join(', ')}.`:''}`,'success');
  }),
  'resume-contributions':form=>submitForm(form,async()=>{
   const p=await api(`/api/projects/${encodeURIComponent(form.dataset.id)}/contributions`,{paused:false,cap:Number(form.elements.cap.value)}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
