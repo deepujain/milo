@@ -9,7 +9,9 @@ const logo=new Function('projectArtwork','esc','hue',`${/const ownerAvatar=[^\n]
 test('every GitHub project shows a logo: its artwork with the owner avatar behind it, or the owner avatar alone',()=>{
  const rea=logo({repo:'morluto/rea',name:'REA'});
  assert.match(rea,/src="https:\/\/avatars\.githubusercontent\.com\/morluto\?size=96"/);assert.match(rea,/logo-fallback"[^>]*hidden/);
- for(const [repo,owner] of [['storytold/photocraft','storytold'],['openclaw/clawhub','openclaw'],['BerriAI/litellm','BerriAI'],['NVIDIA-NeMo/Speech','NVIDIA-NeMo']])
+ assert.match(logo({repo:'BerriAI/litellm',name:'LiteLLM'}),/BerriAI\/litellm\/main\/litellm\/proxy\/swagger\/favicon\.png/);
+ assert.match(logo({repo:'NVIDIA-NeMo/Speech',name:'NeMo Speech'}),/avatars\.githubusercontent\.com\/u\/1728152/);
+ for(const [repo,owner] of [['storytold/photocraft','storytold'],['openclaw/clawhub','openclaw']])
   assert.match(logo({repo,name:repo}),new RegExp(`src="https://avatars\\.githubusercontent\\.com/${owner}\\?size=96"`));
  const k8s=logo({repo:'kubernetes/kubernetes',name:'Kubernetes'});
  assert.match(k8s,/kubernetes\/master\/logo\/logo\.svg/);assert.match(k8s,/data-fallback="https:\/\/avatars\.githubusercontent\.com\/kubernetes\?size=96"/);

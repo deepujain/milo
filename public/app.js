@@ -279,6 +279,8 @@ const projectArtwork={
  'leaflet/leaflet':'https://avatars.githubusercontent.com/u/2854298?v=4',
  'nvidia/skillevaluator':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'nvidia-nemo/switchyard':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'nvidia-nemo/speech':'https://avatars.githubusercontent.com/u/1728152?v=4',
+ 'berriai/litellm':'https://raw.githubusercontent.com/BerriAI/litellm/main/litellm/proxy/swagger/favicon.png',
  'schedmd/slurm':'https://raw.githubusercontent.com/SchedMD/slurm/HEAD/doc/html/slurm_logo.png',
  'meridianlabs-ai/ts-mono':'https://avatars.githubusercontent.com/u/196480008?v=4',
  'meridianlabs-ai/inspect_petri':'https://raw.githubusercontent.com/meridianlabs-ai/inspect_petri/main/docs/images/petri.svg',
