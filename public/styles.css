@@ -440,6 +440,9 @@ dialog.onboarding-dialog .modal-body{padding:0}
 .tabs [role="tab"][aria-selected="true"]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#a78bfa,var(--amethyst))}
 .tabs [role="tab"][aria-selected="true"] .icon{color:var(--amethyst)}
 .tabs .live-ws-tab .jl-live-dot{margin:0 2px 0 1px}
+.tab-orb{--tone:var(--amethyst);display:inline-block;flex:none;width:8px;height:8px;margin-left:2px;border-radius:50%;background:radial-gradient(circle at 38% 34%,#fff 0 22%,var(--tone) 60%,color-mix(in srgb,var(--tone) 50%,transparent));box-shadow:0 0 8px 2px color-mix(in srgb,var(--tone) 60%,transparent)}
+@media(prefers-reduced-motion:no-preference){.tab-orb{animation:tab-orb 1.6s ease-in-out infinite}}
+@keyframes tab-orb{50%{box-shadow:0 0 12px 4px color-mix(in srgb,var(--tone) 75%,transparent);transform:scale(1.15)}}
 .tabs .launch-ws-tab.is-running{color:var(--emerald)}
 .tabs .launch-ws-tab.is-running .count{background:var(--emerald-soft);color:var(--emerald)}
 .rocket-fly{position:relative;display:inline-grid;place-items:center}

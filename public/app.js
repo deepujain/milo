@@ -1412,24 +1412,25 @@ function workspaceTabs(prCount,p=null){
  const merged=mergedWeekCount(p);
  const active=activeRuns(),running=p?issueRuns(p,active):[];
  const triaging=running.some(r=>r.issueTask==='discover'),launchable=p&&!triaging?goodToLaunch(p).good.length:0;
- const triageNow=triaging?'triaging':launchable?`${launchable} to launch`:'';
+ const triageNow=!triaging&&launchable?`${launchable} to launch`:'';
  // A Launch whose PR is out is Goal fixing it in Live, so Research is no longer launching it.
  const launchRun=running.find(r=>r.issueTask!=='discover'&&!(r.issueTask==='implement'&&r.prIds?.length)),launchNow=launchRun?(launchRun.issueTask==='assess'?'researching':'launching'):'';
  const reviewing=p&&reviewRuns(p,active).length;
  const asked=p?reviewRequestsFor(p).length:0;
  if(!p||p.provider==='github')loadAssigned(receiptScope(p));
  const mine=assigned.get(receiptScope(p))?.data;
- const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow]]:[],p?['issues','book','Research',launchNow]:['issues','rocket','Launch',launchNow]];
+ // The fifth field is what an agent is doing there now; it shows as a glowing orb, never as words on the tab.
+ const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow,triaging&&'triaging']]:[],p?['issues','book','Research','',launchNow]:['issues','rocket','Launch','',launchNow]];
  const liveNote=[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ');
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Journey',shown.length||'']);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
- if(p&&reviewsOn(p))tabs.push(['review','eye','Review',reviewing?'reviewing':asked||'']);
+ if(p&&reviewsOn(p))tabs.push(['review','eye','Review',reviewing?'':asked||'',reviewing&&'reviewing']);
  if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
  tabs.push(['receipt','receipt','Receipts',merged||'']);
  if(p&&!p.branchOf)tabs.push(['settings','settings','Settings',p.contributionPaused?'paused':p.repairOnly?'repair only':'']);
  const apart=p?(reviewsOn(p)?'review':'schedules'):'receipt';
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:key==='issues'&&launchNow?`title="An agent is ${launchNow}" aria-label="Launch, ${launchNow} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${key==='settings'?'':label}${count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count,work])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:work?`title="An agent is ${work}" aria-label="${label}, ${work} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':key==='issues'&&launchNow?`<span class="rocket-fly" aria-hidden="true">${icon(ic)}<i class="rocket-flame"></i></span>`:icon(ic)}${key==='settings'?'':label}${work?'<i class="tab-orb" aria-hidden="true"></i>':count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 /* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Starfighter already
    tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
