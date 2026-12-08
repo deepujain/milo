@@ -61,7 +61,10 @@ test('the status is pinned under the agent header and shown on the run and PR li
  assert.match(statusPin({...run,goal:{round:12,max:12}}),/>last round<\/span>/);
  assert.doesNotMatch(statusPin({...run,goal:undefined}),/metro-rounds/,'no Goal, no rounds');
  const mini=statusPin(run,{compact:true});
- assert.match(mini,/^<span class="metro-mini" title="Done: Pushed 1a2b3c4\nNext: Wait for &lt;CI>"><small>Next: Wait for &lt;CI><\/small><\/span>$/);
+ assert.match(mini,/^<span class="metro-mini" title="Done: Pushed 1a2b3c4\nNext: Wait for &lt;CI>"><small><b>Next<\/b> Wait for &lt;CI><\/small><\/span>$/);
+ const wait={...run,prNext:{7:{outcome:'upstream',owner:'maintainer'}},agentStatus:{...run.agentStatus,blocked:'Four workflows on 301e47a wait for a maintainer to approve them, so CI has not run yet.'}};
+ assert.match(statusPin(wait,{compact:true}),/^<span class="metro-mini" title="[^"]*"><small><b>Waiting on maintainer<\/b> Four workflows on 301e47a wait for a maintainer to approve them<\/small><\/span>$/,'a maintainer wait is not a block, and the row keeps one short clause');
+ assert.doesNotMatch(statusPin(wait),/is-blocked/);
  assert.match(app,/const cards=`\$\{spendGauge\(run\)\}\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}\$\{evidenceCard\(run\)\}`;/,'spend, status, done and evidence together');assert.match(app,/aria-label=\"Agent terminal\">\$\{runInstruments\(run\)\}<div class=\"row-between\">/,'above the log, not inside it');assert.match(app,/\$\{live\?runInstruments\(live\):''\}/,'in the PR panel while it runs');assert.match(app,/<\/dl>`;/);
  assert.match(app,/Watch live log<\/button>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the PR row');
  assert.match(app,/\$\{contextButton\(run\)\}<\/p>\$\{statusPin\(run,\{compact:true\}\)\}/,'on the live run line');

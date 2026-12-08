@@ -2145,13 +2145,17 @@ function spendGauge(run){
    left are Starfighter's count for the Goal, not the agent's estimate. */
 function statusPin(run,{compact=false}={}){
  const s=run.agentStatus;if(!s)return '';
+ const briefNote=t=>{const x=String(t||'').split(/(?<=[.;:])\s|,\s(?=and |so |but |because )/)[0].replace(/[.;:]$/,'');return x.length>72?`${x.slice(0,70).trimEnd()}…`:x;};
  // A paused agent's last note ages while Starfighter polls GitHub; the wait it polls is the current word.
  if(compact&&run.goal?.state==='waiting'&&run.goal.waitingFor)return `<span class="metro-mini" title="${esc([s.done&&`Agent's last note: ${s.done}`,s.blocked&&`Blocked then: ${s.blocked}`].filter(Boolean).join('\n'))}"><small>${esc(`Waiting: ${run.goal.waitingFor}`)}</small></span>`;
- if(compact)return `<span class="metro-mini${s.blocked?' is-blocked':''}" title="${esc([s.done&&`Done: ${s.done}`,s.next&&`Next: ${s.next}`,s.blocked&&`Blocked: ${s.blocked}`].filter(Boolean).join('\n'))}"><small>${esc(s.blocked?`Blocked: ${s.blocked}`:s.next?`Next: ${s.next}`:`Done: ${s.done}`)}</small></span>`;
+ // A hand-off to a maintainer is a wait, not a block; the row carries one short clause and the detail panel the rest.
+ const waiting=run.goal?.end?.owner==='maintainer'||Object.values(run.prNext||{}).some(e=>e?.owner==='maintainer'),stuck=s.blocked&&!waiting;
+ const word=s.blocked?(waiting?'Waiting on maintainer':'Blocked'):s.next?'Next':'Done';
+ if(compact)return `<span class="metro-mini${stuck?' is-blocked':''}" title="${esc([s.done&&`Done: ${s.done}`,s.next&&`Next: ${s.next}`,s.blocked&&`${word}: ${s.blocked}`].filter(Boolean).join('\n'))}"><small><b>${word}</b> ${esc(briefNote(s.blocked||s.next||s.done))}</small></span>`;
  const g=run.goal,n=g?.max&&g.round?Math.max(0,g.max-g.round):null;
  const left=n==null?'':`<span class="metro-rounds" title="Round ${g.round} of ${g.max}">${n?`${plural(n,'round')} left`:'last round'}</span>`;
- return `<div class="metro${s.blocked?' is-blocked':''}" role="status" aria-label="${esc(`${s.blocked?'Blocked':'Latest status'}. ${s.next?`Next: ${s.next}`:''}`)}"><header><strong>${s.blocked?'Blocked':`Latest from ${esc(AGENT_NAMES[run.agent]||'the agent')}`}</strong>${left}<small>${esc(run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`)}</small></header>
-  <div class="metro-notes">${s.done?`<p class="metro-done"><b>Done</b>${esc(s.done)}</p>`:''}${s.blocked?`<p class="metro-block"><b>Blocked</b>${esc(s.blocked)}</p>`:s.next?`<p class="metro-next"><b>Next</b>${esc(s.next)}</p>`:''}</div></div>`;
+ return `<div class="metro${stuck?' is-blocked':''}" role="status" aria-label="${esc(`${s.blocked?word:'Latest status'}. ${s.next?`Next: ${s.next}`:''}`)}"><header><strong>${s.blocked?word:`Latest from ${esc(AGENT_NAMES[run.agent]||'the agent')}`}</strong>${left}<small>${esc(run.status==='running'?`updated ${relative(s.at)}`:`last update ${relative(s.at)}`)}</small></header>
+  <div class="metro-notes">${s.done?`<p class="metro-done"><b>Done</b>${esc(s.done)}</p>`:''}${s.blocked?`<p class="metro-block"><b>${word}</b>${esc(s.blocked)}</p>`:s.next?`<p class="metro-next"><b>Next</b>${esc(s.next)}</p>`:''}</div></div>`;
 }
 /* The definition of done as a meter: a ring with one segment per criterion, the criteria as chips, and the tries used.
    The grader runs only when the agent says the PR is ready, so the marks change then, not every round. */

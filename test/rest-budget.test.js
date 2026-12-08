@@ -135,3 +135,10 @@ test('before pushing, Starfighter lists the base\'s review-gate rule files itsel
   assert.match(server,/if\(rules&&needsValidation&&Array\.isArray\(ruleFiles\)&&!ruleFiles\.length&&!receipts\.review\)\{\s*pack\.review=receipts\.review=\{ran:false,noRules:true/);
   assert.match(server,/const reviewed=Boolean\(receipts\.review\?\.ran\|\|receipts\.review\?\.limit\|\|receipts\.review\?\.noRules\);/);
 });
+
+test('a Goal that stopped on what this machine could not run is carried on once per head, since CI decides now', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.match(server,/const toolingStop = r => r\?\.goal\?\.end\?\.kind === 'blocked' && r\.prNext\?\.\[pr\.number\]\?\.outcome === 'tooling';/);
+  assert.match(server,/const atTooling = toolingStop\(last\) && last\.permissions\?\.publish && last\.goal\.end\.head === pr\.headRefOid/);
+  assert.match(server,/atSandbox \|\| atTooling \|\| atReview/);
+});

@@ -296,8 +296,9 @@ test('a hand-back given while the head is still evaluated waits for the results,
  const wsl=goalDecision({entry:runners,pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor});
  assert.equal(wsl.resume,true,'a 403 on an admin-only read over valid findings is not a reason to stop');
  assert.match(wsl.message,/commit-lint/);assert.match(wsl.message,/runs-on labels.*runner_name/s);assert.match(wsl.message,/Rerun a cancelled or infrastructure-failed job once/);
- assert.equal(goalDecision({entry:{...runners,outcome:'tooling'},pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor}).stop,'blocked','a broken environment still stops');
- assert.equal(goalDecision({entry:{...handed,outcome:'tooling'},pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now}).stop,'blocked','a broken environment is not waited out');
+ assert.notEqual(goalDecision({entry:{...runners,outcome:'tooling'},pr:pr([run('commit-lint','CANCELLED')]),round:4,now,gates:failedAdvisor}).stop,'blocked','what this machine cannot run does not stop the Goal; CI decides');
+ assert.equal(goalDecision({entry:{...handed,outcome:'tooling'},pr:pr([run('unit','SUCCESS'),run('images',null,'IN_PROGRESS')]),round:2,now}).wait,true,'with CI still running, the Goal waits for it instead of stopping');
+ assert.equal(goalDecision({entry:{...handed,outcome:'tooling',next:'none'},pr:pr([run('unit','SUCCESS')]),round:2,now}).stop,'rfr','with CI green, a local tooling gap goes on to ready');
  assert.equal(GOAL_MAX_ROUNDS,12);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/settled:Boolean\(run\.goal\.settled\),pushed:/);assert.match(server,/if\(d\.verdict\)run\.goal\.settled=true;/);

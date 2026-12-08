@@ -78,7 +78,7 @@ test('cause and input identity retain exhausted audit retries across unrelated h
  assert.equal(exhausted.stop,'blocked');assert.match(exhausted.reason,/inputs are unchanged/);assert.equal(exhausted.rerun,undefined);
  const tooling={outcome:'tooling',next:'retry-repair',reason:'The host needs a missing receipt commit before signing.'};
  const held=goalDecision({pr:next,entry:tooling,round:2,rounds,shared:{checks:{selector:[8,9]}}});
- assert.equal(held.stop,'blocked');assert.equal(held.reason,tooling.reason);assert.equal(held.rerun,undefined);
+ assert.equal(held.stop,'blocked');assert.match(held.reason,/inputs are unchanged/,'a tooling hand-back defers to CI, whose exhausted retry is the real stop');assert.equal(held.rerun,undefined);
  const changed=pr();await refreshFailures(changed,fixture({blobs:[['package-lock.json','new-lock'],['src/app.js','code']]}).gh);
  assert.equal(goalDecision({pr:changed,entry:ready,round:2,rounds}).rerun.length,1);
  const different=pr();await refreshFailures(different,fixture({log:'##[error] npm audit failed GHSA-dddd-eeee-ffff'}).gh);

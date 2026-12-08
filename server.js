@@ -4943,6 +4943,9 @@ async function carryOnGoals({only=null}={}) {
        means nothing changed, so it waits for the person instead of retrying. */
     const sandboxBlocked = r => r?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(r.goal.end.reason || ''));
     const atSandbox = sandboxBlocked(last) && !(last.carriedFrom && (p => sandboxBlocked(p) && p.goal.end.head === last.goal.end.head)(store.state.runs.find(r => r.id === last.carriedFrom)));
+    // A Goal that stopped because this machine could not run something goes on once per head: CI on GitHub decides now.
+    const toolingStop = r => r?.goal?.end?.kind === 'blocked' && r.prNext?.[pr.number]?.outcome === 'tooling';
+    const atTooling = toolingStop(last) && last.permissions?.publish && last.goal.end.head === pr.headRefOid && !candidate && !publicationEnd && !(last.carriedFrom && (p => toolingStop(p) && p.goal.end.head === last.goal.end.head)(store.state.runs.find(r => r.id === last.carriedFrom)));
     // A saved dependency continues only after its repair is verified on the selected base.
     const shepherdEntry=store.state.monitor?.prs?.[pr.id];
     const monitored=shepherdEntry?.state==='waiting'&&shepherdEntry.owner==='upstream'&&last?.status!=='stopped'?shepherdDependency(pr,shepherdEntry,store.state.prs):null;
@@ -4962,7 +4965,7 @@ async function carryOnGoals({only=null}={}) {
     const atRabbit = last?.goal?.end?.kind === 'blocked' && /^CodeRabbit has no terminal review/.test(String(last.goal.end.reason || '')) && last.goal.end.head === pr.headRefOid && Boolean(codeRabbitReceipt(pr)?.ok) && last.permissions?.publish;
     // Shepherd owns Advisor follow-ups. Explicitly recover saved work, a new incomplete attempt, or a verified prerequisite.
     if(advisorContext&&!atSaved&&!atHost&&!atGate&&!atDependency&&advisorStrategyPlan({pr,runs:mine,entry:shepherdEntry}))continue;
-    if (!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atReview || atRabbit) || last.carriedOn || last.resumeGoal || !atBudget && !atRabbit && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
+    if (!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && (!last || !(last.status === 'failed' || atDraft || atCap || atBudget || atSandbox || atTooling || atReview || atRabbit) || last.carriedOn || last.resumeGoal || !atBudget && !atRabbit && now - Date.parse(last.finishedAt || 0) > CARRY_DAY)) continue;
     if (!atSaved && !atHost && !atPaths && !atPreparation && !atGate && mine.filter(r => r.carriedFrom && now - Date.parse(r.startedAt || 0) < CARRY_DAY).length >= CARRY_MAX) continue;
     const markReady = last.action === 'launch' || atDraft ? exits : last.permissions?.markReady;
     // Mark the continuation consumed only after startCommand accepted the same selected scope and authority.
