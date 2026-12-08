@@ -1205,12 +1205,12 @@ const MODEL_MARKS={
 function modelMark(p,working=false){
  const own=state.settings?.projectProviders?.[p.id],id=own||PROVIDERS.find(x=>x[2]===selectedAgent())?.[0],m=MODEL_MARKS[id];if(!m)return '';
  const agent=PROVIDERS.find(x=>x[0]===id)[2];
- return `<span class="model-mark mark-${id}${working?' is-working':''}" title="${esc(`${m[0]} through ${AGENT_NAMES[agent]}${own?', set for this project':''}${working?'. An agent is working here now.':''}`)}" aria-label="${esc(`${m[0]}${working?', working':''}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
+ return `<span class="model-mark mark-${id}${working?' is-working':''}" title="${esc(`Agents use ${m[0]} through ${AGENT_NAMES[agent]}.${working?' One is working now.':''}`)}" aria-label="${esc(`${m[0]}${working?', working':''}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
 }
 // A run's mark follows the model it ran, since Grok Build can run Claude or GPT models as well as Gemini.
 function runMark(run){
  const m=String(run.agentModel||run.model||''),id=/claude|opus|sonnet|haiku/i.test(m)?'anthropic':/gemini/i.test(m)?'grok':/gpt|codex/i.test(m)?'openai':PROVIDERS.find(x=>x[2]===run.agent)?.[0],mark=MODEL_MARKS[id];
- return mark?`<span class="model-mark mark-${id}" title="${esc(`${mark[0]} through ${AGENT_NAMES[run.agent]||run.agent}`)}" aria-label="${esc(mark[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${mark[1]}</svg></span>`:'';
+ return mark?`<span class="model-mark mark-${id}" title="${esc(`This agent uses ${mark[0]} through ${AGENT_NAMES[run.agent]||run.agent}.`)}" aria-label="${esc(mark[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${mark[1]}</svg></span>`:'';
 }
 function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
