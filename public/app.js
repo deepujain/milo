@@ -2016,12 +2016,17 @@ function actionDialog(action,prefs={}){
   </section>
   <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Starfighter finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
-  ${agentLine()}
+  ${agentLine([p],{repair:'repair',goal:'repair',autopilot:'repair',chain:'repair',review:'review',testing:'testing',evidence:'testing',learn:'learn'}[action]||'default')}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${why||isBusy(undefined,selected.map(pr=>pr.id))?'disabled':''}>${icon('play')}${isBusy(undefined,selected.map(pr=>pr.id))?'Agent busy on this work':`Run ${meta.label}`}</button></footer>
  </form>`,{kind:'wide',label:'dialog-title'});
 }
-function agentLine(){return `<p class="agent-line">${icon(selectedAgent()==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(agentSummary())}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;}
+// The agent a run in these projects starts on: each project's own provider, else the one in Settings.
+function agentLine(projects=[],stage='repair'){
+ const agents=[...new Set(projects.filter(Boolean).map(projectAgentOf))];if(!agents.length)agents.push(selectedAgent());
+ const text=agents.length===1?agentSummary(agents[0],stage):`each project's own agent: ${agents.map(a=>AGENT_NAMES[a]).join(', ')}`;
+ return `<p class="agent-line">${icon(agents[0]==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(text)}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;
+}
 // One choice for a launch: stop with a brief to read, or carry the issue through to a PR that is ready for review.
 const KEEP_GOING='Starfighter implements the issue, pushes it and opens the PR, then carries it through CI and reviews and pauses when it is ready for review.';
 function pauseRow(research,{fixed=''}={}){
@@ -3519,7 +3524,7 @@ function batchDialog(action){
     ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
    </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
-  ${agentLine()}
+  ${agentLine(runnable,{launch:'build',topup:'build',train:'build',repair:'repair',goal:'repair',learn:'learn'}[action]||'default')}
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
  </form>`,{kind:'wide',label:'dialog-title'});
 }
@@ -7674,10 +7679,16 @@ function cursorModels(){
  return list;
 }
 const modelLabel=id=>{if(!id)return '';const m=cursorModels().find(x=>x.id===id);if(!m)return id;const r=modelRow(m);return r.effort?`${r.name} ${r.effort}`:r.name;};
-function agentSummary(){
- const model=state.settings?.model||'';
- if(selectedAgent()==='claude')return `Claude Code · ${claudeLabel(claudeSelectedModel('repair'))} for repairs`;
- return selectedAgent()==='cursor'?`Grok Build · ${model&&model!=='auto'?modelLabel(model):'Grok Build default model'}`:`Codex · ${codexSelectedModel('default')} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
+const projectAgentOf=p=>PROVIDERS.find(x=>x[0]===state.settings?.projectProviders?.[p?.id])?.[2]||selectedAgent();
+const STAGE_FOR={triage:'triage',research:'research',build:'builds',repair:'repairs',review:'reviews',testing:'testing',learn:'learning'};
+function agentSummary(agent=selectedAgent(),stage='repair'){
+ const fr=STAGE_FOR[stage]?` for ${STAGE_FOR[stage]}`:'';
+ if(agent==='claude')return `Claude Code · ${claudeLabel(claudeSelectedModel(stage))}${fr}`;
+ if(agent==='cursor'){const routes=['triage','build','repair'].includes(stage)&&factoryData('/api/factory')?.data?.config?.routing;
+  if(routes===undefined)return `Grok Build${fr}`;
+  const model=(routes?routes[stage]?.cursorModel:state.settings?.cursorModels?.[stage])||(state.settings?.model!=='auto'&&state.settings?.model)||'';
+  return `Grok Build · ${model?modelLabel(model):'Grok Build default model'}${fr}`;}
+ return `Codex · ${codexSelectedModel(stage)} · ${state.settings?.codexEffort||'xhigh'}${fr}`;
 }
 function runModelName(run){
  const id=run.model||'';
@@ -8209,7 +8220,7 @@ const actions={
   try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you once its PR lands.`);}catch(e){pick.error=e.message;}
   pick.assigning=false;render();},
  launchIssues:t=>{const p=project(),plan=t?.dataset?.plan?state.runs.find(r=>r.id===t.dataset.plan):null,planned=plan&&(plan.issueShortlist?.issues||[]).find(i=>i.url===t.dataset.url),picked=!plan&&t?.dataset?.url&&issuePicks.get(p.id)?.issue,one=planned||picked,urls=one?[one.url]:issueSelections.get(p.id)||[],ready=one?[one]:pickableIssues(p),mustResearch=!one&&urls.some(u=>researchableIssues(p).some(i=>i.url===u));
-  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?esc(issueRef(one)):plural(urls.length,p.catalogue?'item':'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Starfighter rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">${esc(i?issueRef(i):'')}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?keepGoing():mustResearch?pauseRow(true,{fixed:'Triage could not confirm every selected issue is ready, so Research rechecks them on current main first.'}):pauseRow(true)}${plan&&one?claimSection(p,one):''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||activeRuns().length>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?esc(issueRef(one)):plural(urls.length,p.catalogue?'item':'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Starfighter rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">${esc(i?issueRef(i):'')}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?keepGoing():mustResearch?pauseRow(true,{fixed:'Triage could not confirm every selected issue is ready, so Research rechecks them on current main first.'}):pauseRow(true)}${plan&&one?claimSection(p,one):''}</section>${agentLine([p],mustResearch?'research':'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||activeRuns().length>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=(run&&runProjects(run)[0])||project();
   const own=authorshipHeld(p?.policy,state.settings,'ai-own-description'),w=run?.savedWork;
@@ -8441,7 +8452,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
  launchGood:t=>{const p=project();if(!p)return;const want=t?.dataset?.urls||'',good=launchPick(goodToLaunch(p).good,want);if(!good.length)return;
   const fresh=good.filter(i=>!i.plan).length;
-  openModal(`<form id="launch-good-form" class="dialog-form" data-urls="${esc(want)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?esc(issueRef(good[0])):plural(good.length,p.catalogue?'item':'issue')}</h2><p>Starfighter reads each ${p.catalogue?'item in the catalogue':'issue on GitHub'} once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">${esc(issueRef(i))}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${fresh?pauseRow(false):keepGoing()}${fresh&&fresh<good.length?`<p class="hint">The ${plural(good.length-fresh,'issue')} already researched keep going either way.</p>`:''}</section>${agentLine()}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="launch-good-form" class="dialog-form" data-urls="${esc(want)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?esc(issueRef(good[0])):plural(good.length,p.catalogue?'item':'issue')}</h2><p>Starfighter reads each ${p.catalogue?'item in the catalogue':'issue on GitHub'} once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">${esc(issueRef(i))}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${fresh?pauseRow(false):keepGoing()}${fresh&&fresh<good.length?`<p class="hint">The ${plural(good.length-fresh,'issue')} already researched keep going either way.</p>`:''}</section>${agentLine([p],'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  ijShowBrief:t=>{const run=state.runs.find(r=>r.id===t.dataset.run),i=(run?.issueShortlist?.issues||[]).find(x=>String(x.number)===String(t.dataset.num));if(!run||!i)return;
   const bare=x=>String(x).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,''),b=i.brief||{},blocked=i.status==='blocked',why=t.dataset.why||'',stop=launchStop(why,i.number);
   openModal(`<div class="dialog-form brief-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('book')}</span><div><h2 id="dialog-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h2><p>Research brief · ${esc(exactTime(run.finishedAt||run.startedAt))}</p></div></header>
