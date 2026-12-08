@@ -149,3 +149,12 @@ test('Kubernetes with stale November 2 triage replenishes toward five using ship
   assert.match(laneNext({...args,free:0}).wait,/kept for repairs/);
  }
 });
+
+test('a triage that failed on the network or a certificate tries again on the usual schedule, other failures wait a day',async()=>{
+ const {laneNext,LANE_DEFAULT}=await import('../lib/lane.js');
+ const now=Date.parse('2026-12-08T17:00:00Z'),startedAt='2026-12-08T13:00:00Z',project={repo:'o/r',contributionLimit:5};
+ const run=error=>({issueTask:'discover',status:'failed',startedAt,scope:['o/r'],error});
+ const next=error=>laneNext({project,lane:'own',cfg:LANE_DEFAULT.own,runs:[run(error)],prs:[],now,since:0,free:5});
+ assert.deepEqual(next("gh failed with 'tls: failed to verify certificate: x509: OSStatus -26276'"),{triage:true});
+ assert.match(next('The tracker refused the agent').wait,/tries again within 24 hours/);
+});
