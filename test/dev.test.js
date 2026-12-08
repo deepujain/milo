@@ -49,7 +49,7 @@ test('a reload waits only for runs a restart would lose, and lets resumable Goal
  assert.equal(resumes({action:'launch',prIds:[]},{}),false,'a launch with no PR yet would be lost');
  assert.equal(resumes({action:'triage'},{}),false);
  assert.match(source,/function devBusy\(\) \{ const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => \{ const run = store\.state\.runs\.find\(r => r\.id === id\); return !resumesAfterRestart\(run, child\); \}\)/);
- assert.match(source,/const accepted=fromQueue\|\|Boolean\(batchId&&activeBatch\?\.id===batchId\)\|\|\(data\.command==='goal'\|\|data\.intent==='testing'&&!data\.brev&&!data\.gpu\)&&\(data\.prIds\|\|\[\]\)\.length===1;/);
+ assert.match(source,/const accepted=fromQueue\|\|data\.origin==='page'\|\|Boolean\(batchId&&activeBatch\?\.id===batchId\)\|\|\(data\.command==='goal'\|\|data\.intent==='testing'&&!data\.brev&&!data\.gpu\)&&\(data\.prIds\|\|\[\]\)\.length===1;/);
 });
 
 test('only a user-started file copy holds a reload; cleanup scans never do',()=>{
@@ -87,6 +87,17 @@ test('the server drain route keeps real run admission open during storage, then 
  assert.throws(()=>context.admit(),e=>e.devReload===true,'accepted work drains after storage is safe');
  assert.doesNotThrow(()=>context.admit(true),'already accepted work can finish');
  status.storageBusy=true;context.request();assert.doesNotThrow(()=>context.admit(),'a storage operation also releases an existing drain');
+});
+
+test('a pending reload never refuses work started on the page; only background starts hold off',()=>{
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(source,/const accepted=fromQueue\|\|data\.origin==='page'\|\|/);
+ const startRun=source.slice(source.indexOf('async function startRun(pr, action) {'),source.indexOf('\n}\n',source.indexOf('async function startRun(pr, action) {')));
+ assert.doesNotMatch(startRun,/assertRunStartAllowed\(\)/,'PR actions are only started from the page');
+ for(const p of ['/api/pr-queue','/api/project-runs','/api/top-up']){
+  const i=source.indexOf(`url.pathname==='${p}'&&req.method==='POST'`),route=source.slice(i,source.indexOf('return json(',i));
+  assert.match(route,/assertRunStartAllowed\(fromPage\(req\)\)/,p);assert.doesNotMatch(route,/assertRunStartAllowed\(\)/,p);
+ }
 });
 
 test('supervisor waits for storage without misreporting a nonexistent agent',async()=>{
@@ -254,12 +265,14 @@ test('reload requests drain the dev server without turning its busy status read 
   assert.equal((await post('/api/commands')).status,400,'the invalid command reaches ordinary validation after a status read');
   assert.deepEqual(await checkReloadBusy(s.port),{busy:false,runs:0,reloading:false,batch:null});
   assert.equal((await (await fetch(base+'/api/dev/busy')).json()).reloading,true);
+  const background=path=>new Promise((resolve,reject)=>{const r=http.request(base+path,{method:'POST',headers:{'Content-Type':'application/json'}},res=>{let text='';res.on('data',c=>text+=c);res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(text)}));});r.on('error',reject);r.end('{}');});
   for(const path of ['/api/commands','/api/project-runs','/api/top-up']){
-   const response=await post(path);
-   assert.equal(response.status,503);
-   const error=await response.json();assert.equal(error.reloading,true);
-   assert.match(error.error,/active runs to finish before reloading/);
+   const response=await background(path);
+   assert.equal(response.status,503,path);
+   assert.equal(response.body.reloading,true);
+   assert.match(response.body.error,/active runs to finish before reloading/);
   }
+  assert.equal((await post('/api/commands')).status,400,'work started on the page is not refused by the pending reload');
   assert.equal((await fetch(base+'/api/state')).status,200);
   s.child.kill('SIGUSR2');
   assert.equal(await new Promise(resolve=>s.child.once('exit',resolve)),0);

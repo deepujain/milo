@@ -1060,7 +1060,7 @@ function agentFailure(worker,readOnly,message){
  store.state.settings.cursorWriteBlocked=new Date().toISOString();return CURSOR_WRITE_BLOCKED;
 }
 async function startRun(pr, action) {
- assertRunStartAllowed();
+ assertRunStartAllowed(true);
  quotaAssert([prProject(pr)||{repo:pr.repo}]);
  {const b=batchHolding({repo:pr.repo});if(b)throw new Error(batchHeldMessage(b));}
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
@@ -1071,14 +1071,14 @@ async function startRun(pr, action) {
   {const over=await spendingLimit(null,pr.repo);if(over)throw new Error(`${over.text} Starfighter starts no more runs on this project today.`);}
   const latest = await fetchPR(pr);
   if (latest.state !== 'OPEN') throw new Error('This PR is no longer open.');
-  assertRunStartAllowed();
+  assertRunStartAllowed(true);
   updatePR(pr,latest);
   assertAgentSlot([pr.repo],[pr.id]);
   const worker=runAgent(undefined,action==='fix'?'repair':'review');
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   await diskAdmission.reserve(run.id,diskSpec({command:action,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));
   setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
-  try{assertRunStartAllowed();assertAgentSlot([pr.repo],[pr.id]);}catch(e){diskAdmission.release(run.id);throw e;}
+  try{assertRunStartAllowed(true);assertAgentSlot([pr.repo],[pr.id]);}catch(e){diskAdmission.release(run.id);throw e;}
   // Reserve the worker while preparation is asynchronous.
   processes.set(run.id, null);run.agentExecuting=false; store.state.runs.unshift(run); store.save();
   event('agent', `${action === 'deep' ? 'Deep review' : action === 'fix' ? 'Local fix' : 'Review'} started for #${pr.number} at ${run.head.slice(0,7)}.`,pr.id);
@@ -1581,8 +1581,8 @@ async function closedProject(repo){
 }
 const startCommand=createContinuationStarts(startCommandRun);
 async function startCommandRun(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
- // A one-PR Goal or a local test carries on after a reload, so a pending reload does not hold it back.
- const accepted=fromQueue||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
+ // A one-PR Goal or a local test carries on after a reload, and a pending reload never refuses what someone started on the page; the reload waits instead.
+ const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
@@ -3765,7 +3765,7 @@ server.on('request',async(req,res)=>{
     }
     if(url.pathname==='/api/pr-queue'&&req.method==='POST'){
      const data=await body(req),items=queuePlan(data,{prs:store.state.prs,projects:store.state.projects,runs:store.state.runs});
-     assertRunStartAllowed();
+     assertRunStartAllowed(fromPage(req));
      store.state.prQueue=enqueue(store.state.prQueue,items,{serial:data.serial===true});store.save();broadcast();
      drainPRQueue();
      return json(res,202,store.state.prQueue);
@@ -3779,10 +3779,10 @@ server.on('request',async(req,res)=>{
      res.writeHead(200,{'content-type':'text/plain; charset=utf-8','content-disposition':`attachment; filename="starfighter-batch-${String(r.startedAt||'').slice(0,10)||'report'}.txt"`});return res.end(fanoutText(r));
     }
     if(url.pathname==='/api/project-runs'&&req.method==='POST'){
-     assertRunStartAllowed();
+     assertRunStartAllowed(fromPage(req));
      if(activeBatch||processes.size)throw new Error('Another run is active.');
      const plan=batchPlan(await body(req),store.state.projects,await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8'),store.state.prs);
-     assertRunStartAllowed();
+     assertRunStartAllowed(fromPage(req));
      if(activeBatch||processes.size)throw new Error('Another run is active.');
      const batch={...plan,id:crypto.randomUUID(),status:'running',startedAt:new Date().toISOString(),origin:fromPage(req)?'page':'auto'};
      activeBatch=batch;store.state.batches||=[];store.state.batches.unshift(batch);store.save();broadcast();
@@ -3791,7 +3791,7 @@ server.on('request',async(req,res)=>{
     }
     if(url.pathname==='/api/top-up'&&req.method==='POST'){
      const data=await body(req);
-     assertRunStartAllowed();
+     assertRunStartAllowed(fromPage(req));
      if(activeBatch||processes.size)throw new Error('Another run is active.');
      const ids=Array.isArray(data.projectIds)?data.projectIds:[];
      const chosen=ids.map(id=>store.state.projects.find(p=>p.id===id&&p.queueTracked!==false));
