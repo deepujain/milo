@@ -128,3 +128,10 @@ test('while Cursor cannot write, Starfighter validates and pushes a saved commit
   assert.match(server,/if\(verifiedBase&&!hostPush&&await readBase\(\)!==verifiedBase\)/);
   assert.match(server,/if\(finalBase!==verifiedBase&&!hostPush\)return verify\(d,head\);/);
 });
+
+test('before pushing, Starfighter lists the base\'s review-gate rule files itself and skips the review when there are none', ()=>{
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  assert.ok(server.includes(`/[*?]/.test(rules)?await git(work,['ls-tree','-r','--name-only',verifiedBase||`));
+  assert.match(server,/if\(rules&&needsValidation&&Array\.isArray\(ruleFiles\)&&!ruleFiles\.length&&!receipts\.review\)\{\s*pack\.review=receipts\.review=\{ran:false,noRules:true/);
+  assert.match(server,/const reviewed=Boolean\(receipts\.review\?\.ran\|\|receipts\.review\?\.limit\|\|receipts\.review\?\.noRules\);/);
+});

@@ -72,6 +72,7 @@ test('a coverage-only local receipt returns to repair before the production push
   calls.push(args);
   if(args.includes('rev-parse'))return {stdout:head};
   if(args.includes('log'))return {stdout:'G'};
+  if(args.includes('ls-tree'))return {stdout:'specialists/delivery.md'};
   if(args.includes('ls-remote'))return {stdout:remote+' refs/heads/feature'};
   if(args.at(-1)==='remote')return {stdout:'upstream'};
   if(args.includes('get-url'))return {stdout:'git@github.com:o/r.git'};

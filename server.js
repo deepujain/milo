@@ -2589,7 +2589,12 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       return {tests:{command,output},commit:head,pass:passes+1};}
      addProgress(run,'checks',output?`The local test run on ${head.slice(0,7)} did not produce a test result, so CI decides: ${output.trim().split('\n').slice(-2).join(' ').slice(0,200)}`:`The tests CI failed pass on ${head.slice(0,7)}.`);
     }
-    if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation){
+    // The reviewer's sandbox may refuse git, so Starfighter lists the base's rule files itself; with none there is nothing to review against.
+    const ruleFiles=rules&&needsValidation&&/^[\w./-]+$/.test(rules.replace(/[*?]/g,''))&&/[*?]/.test(rules)?await git(work,['ls-tree','-r','--name-only',verifiedBase||`refs/remotes/${baseRemoteName}/${baseBranch}`,'--',rules.replace(/[^/]*[*?[].*$/,'')||'.']).then(o=>o.split('\n').filter(Boolean),()=>null):null;
+    if(rules&&needsValidation&&Array.isArray(ruleFiles)&&!ruleFiles.length&&!receipts.review){
+     pack.review=receipts.review={ran:false,noRules:true,findings:0,specialists:0};
+     addProgress(run,'review',`${baseBranch} has no review-gate rule files matching ${rules}, so there is nothing to review ${head.slice(0,7)} against before pushing it.`);store.save();broadcast();
+    }else if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation){
      run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Starfighter is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
      const release=await agentSlot(run,stopped,'checks');if(!release)return;
@@ -2604,7 +2609,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      pack.review=receipts.review={ran:false,limit:true,findings:0,specialists:0};
      addProgress(run,'review',`${head.slice(0,7)} follows ${LOCAL_PASSES} local reviews of ${pr.headRefOid.slice(0,7)}, so Starfighter pushes it and the review gates on GitHub decide.`);store.save();broadcast();
     }
-    const reviewed=Boolean(receipts.review?.ran||receipts.review?.limit);
+    const reviewed=Boolean(receipts.review?.ran||receipts.review?.limit||receipts.review?.noRules);
     if(verifiedBase&&!hostPush&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
     if(await git(work,['rev-parse','HEAD']).catch(()=>'')!==head)return {publication:{commit:head,code:'worktree-head',blocked:'The validated worktree changed. The saved commit was not pushed.'}};
     if(inputs){
