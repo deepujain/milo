@@ -897,6 +897,8 @@ div.timeline-head:hover{background:none}
 .timeline-title{display:grid;flex:1;min-width:0}
 .timeline-title strong{font-size:14px;font-weight:640}
 .timeline-title small{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run-model{display:inline-flex;align-items:center;gap:4px;margin-right:8px;padding:1px 8px 1px 6px;border-radius:999px;background:color-mix(in srgb,var(--amethyst) 12%,transparent);color:var(--amethyst);font-weight:600;font-size:11.5px;vertical-align:1px}
+.run-model svg{width:12px;height:12px;flex:none}
 .timeline-body{padding:4px 16px 16px}
 .batch-results{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .batch-results li{border:1px solid var(--line);border-radius:12px;background:var(--surface-2);padding:10px 12px}

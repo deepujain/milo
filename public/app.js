@@ -4280,7 +4280,7 @@ function entryHead(id,ic,title,sub,status,tone,label=runStatus(status)[0],stop='
 }
 function runEntry(run){
  const [label,tone]=runState(run),expanded=expandedRuns.has(run.id)||run.status==='running';
- const sub=`${new Date(run.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${run.status==='running'?`running ${duration(run.startedAt)}`:duration(run.startedAt,run.finishedAt)} · ${esc(runSummary(run)).slice(0,180)}`;
+ const sub=`${modelChip(run)}${new Date(run.startedAt).toLocaleTimeString(undefined,{timeStyle:'short'})} · ${run.status==='running'?`running ${duration(run.startedAt)}`:duration(run.startedAt,run.finishedAt)} · ${esc(runSummary(run)).slice(0,180)}`;
  return `<article class="timeline-item tone-${tone}">${entryHead(run.id,ACTIONS[runAction(run)]?.icon||'sparkles',runTitle(run),sub,run.status,tone,label,`<button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`)}${expanded?`<div class="timeline-body">${runBody(run)}${run.issueShortlist?`<p class="issue-result-summary">${esc(run.issueShortlist.summary)}</p>`:''}</div>`:''}</article>`;
 }
 function batchEntry(b){
@@ -7557,6 +7557,15 @@ const modelLabel=id=>{if(!id)return '';const m=cursorModels().find(x=>x.id===id)
 function agentSummary(){
  const model=state.settings?.model||'';
  return selectedAgent()==='cursor'?`Cursor · ${model&&model!=='auto'?modelLabel(model):'Cursor default model'}`:`Codex · ${codexSelectedModel('default')} · ${state.settings?.codexEffort||'xhigh'} for repairs`;
+}
+function runModelName(run){
+ const id=run.model||'';
+ if(run.agent==='codex')return connections.codex?.models?.find(m=>m.id===id)?.label||id;
+ return id?modelLabel(id):run.agentModel||'';
+}
+function modelChip(run){
+ const name=runModelName(run);
+ return name?`<span class="run-model" title="${esc(`${AGENT_NAMES[run.agent]||run.agent||'Agent'} · ${name}`)}">${icon('sparkles')}${esc(name)}</span>`:'';
 }
 function runAgentLabel(run){return run.agent?[AGENT_NAMES[run.agent]||run.agent,run.agentModel||(run.model&&modelLabel(run.model))].filter(Boolean).join(' · '):'';}
 function modelPick(){
