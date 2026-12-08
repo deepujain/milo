@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {issuePool,poolPrompt,withBlank,BLANK_REASON,invitedLabels,labelQueries,mergeIssues} from '../lib/issue-pool.js';
+import {issuePool,poolPrompt,withBlank,BLANK_REASON,invitedLabels,labelQueries,mergeIssues,trendEpics} from '../lib/issue-pool.js';
 import {commandPrompt} from '../lib/commands.js';
 
 test('triage skips issues assigned to others and screens the rest, keeping linked PRs as overlap hints',()=>{
@@ -146,4 +146,18 @@ test('a dropped issue stays out even when the PR that blocked it has closed', ()
   const issue={number:14163,title:'x',body:'A real description of the problem.',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-10T00:00:00Z',assignees:[],labels:[]};
   const pool=issuePool([issue],'me','o/r',[{number:14163,at:'2026-11-16T21:30:00Z',waitsOn:[14253]},14163],[]);
   assert.deepEqual(pool.candidates,[]);
+});
+
+test('sub-issues of epics the line merged PRs into lately are screened first, and again once the epic moves on',()=>{
+  const merged=[{mergedAt:'2026-12-06T00:00:00Z',closingIssuesReferences:[{number:5}]},{mergedAt:'2026-12-07T00:00:00Z',closingIssuesReferences:[{number:6},{number:7}]}];
+  const epics=trendEpics(merged,{5:{number:100},6:{number:100},7:null});
+  assert.deepEqual(epics,[{number:100,merged:2,at:Date.parse('2026-12-07T00:00:00Z')}]);
+  const trend=new Map([[8,{epic:100,merged:2,at:epics[0].at}]]),at=d=>`2026-12-0${d}T00:00:00Z`;
+  const list=[{number:9,createdAt:at(5),updatedAt:at(5),assignees:[]},{number:8,createdAt:at(1),updatedAt:at(1),assignees:[]}];
+  const pool=issuePool(list,'me','o/r',[{number:8,at:at(2)}],[],trend);
+  assert.deepEqual(pool.candidates.map(c=>c.number),[8,9],'the epic merged after the verdict, so #8 is screened again, and first');
+  assert.deepEqual(pool.candidates[0].trend,{epic:100,merged:2});
+  assert.match(poolPrompt(pool),/#8 \(epic #100 merged 2 PRs in the last 14 days\)/);
+  assert.match(poolPrompt(pool),/first the 1 sub-issues of epics this line merged PRs into/);
+  assert.deepEqual(issuePool(list,'me','o/r',[{number:8,at:at(8)}],[],trend).candidates.map(c=>c.number),[9],'a verdict after the last merge stands');
 });

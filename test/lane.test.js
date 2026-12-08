@@ -125,7 +125,7 @@ test('a line whose siblings also found nothing re-screens earlier verdicts once 
  const {readFileSync}=await import('node:fs');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const earlier=!prior&&spec\.issueTask==='discover'&&!spec\.rescreen\?/);
- assert.match(server,/sibs\.every\(q=>\/found no ready issue\/\.test\(lane\[q\.id\]\?\.wait\|\|''\)\)&&Date\.now\(\)-\(Date\.parse\(rescreenAt\)\|\|0\)>864e5/);
+ assert.match(server,/const rescreen=Boolean\(next\.triage&&wasIdle&&Date\.now\(\)-\(Date\.parse\(rescreenAt\)\|\|0\)>864e5\);/,'a line that found nothing re-screens daily whatever its siblings found');
  const {commandSpec}=await import('../lib/commands.js');
  assert.equal(typeof commandSpec,'function');
 });
