@@ -4,7 +4,6 @@
   "apache/spark": "https://apache.org/logos/res/spark/spark.png",
   "apache/superset": "https://apache.org/logos/res/superset/default.png",
   "pytorch/pytorch": "https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg",
-  "openclaw/clawhub": "https://raw.githubusercontent.com/openclaw/clawhub/main/public/og-logo.png",
   "openclaw/openclaw": "https://raw.githubusercontent.com/openclaw/openclaw/main/ui/public/favicon.svg",
   "nousresearch/hermes-agent": "https://raw.githubusercontent.com/NousResearch/hermes-agent/main/website/static/img/logo.png",
   "ukgovernmentbeis/inspect_ai": "https://raw.githubusercontent.com/UKGovernmentBEIS/inspect_ai/main/docs/images/aisi-logo.svg",
@@ -21,5 +20,6 @@
   "nvidia/nemoclaw": "https://avatars.githubusercontent.com/u/1728152?v=4",
   "nvidia/skillspector": "https://avatars.githubusercontent.com/u/1728152?v=4",
   "ai-cli/ai-pim-utils": "https://raw.githubusercontent.com/NVIDIA/NeMo-Agent-Toolkit/HEAD/docs/source/_static/main_nv_logo_square.png",
-  "kubernetes-sigs/gateway-api": "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg"
+  "kubernetes-sigs/gateway-api": "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg",
+  "kubernetes/kubernetes": "https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.svg"
 }

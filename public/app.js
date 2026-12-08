@@ -265,13 +265,13 @@ const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
 const runState=run=>{if(run.quotaHold)return ['Budget paused','topaz'];const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
 
 const projectArtwork={
+ 'kubernetes/kubernetes':'https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.svg',
  'kubernetes-sigs/gateway-api':'https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/main/site/static/images/logo/logo.svg',
  'apache/airflow':'https://apache.org/logos/res/airflow/default.png',
  'apache/hadoop':'https://apache.org/logos/res/hadoop/hadoop.png',
  'apache/spark':'https://apache.org/logos/res/spark/spark.png',
  'apache/superset':'https://apache.org/logos/res/superset/default.png',
  'pytorch/pytorch':'https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg',
- 'openclaw/clawhub':'https://raw.githubusercontent.com/openclaw/clawhub/main/public/og-logo.png',
  'openclaw/openclaw':'https://raw.githubusercontent.com/openclaw/openclaw/main/ui/public/favicon.svg',
  'nousresearch/hermes-agent':'https://raw.githubusercontent.com/NousResearch/hermes-agent/main/website/static/img/logo.png',
  'ukgovernmentbeis/inspect_ai':'https://raw.githubusercontent.com/UKGovernmentBEIS/inspect_ai/main/docs/images/aisi-logo.svg',
@@ -290,12 +290,17 @@ const projectArtwork={
  'ai-cli/ai-pim-utils':'https://avatars.githubusercontent.com/u/1728152?v=4'
 };
 function hue(text){let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h;}
+/* Every project gets a logo: its own artwork when listed, else its GitHub owner's avatar, which always exists. Artwork
+   lives in other repositories and moves, so a listed image that fails falls back to the avatar before the letter. */
+const ownerAvatar=repo=>`https://github.com/${encodeURIComponent(String(repo).split('/')[0])}.png?size=96`;
 function projectLogo(p,size='md'){
- const src=projectArtwork[p.repo.toLowerCase()];
+ const own=projectArtwork[p.repo.toLowerCase()],src=own||(p.provider==='gitlab'?'':ownerAvatar(p.repo));
  const fallback=`<span class="logo-fallback" style="--hue:${hue(p.repo)}" ${src?'hidden':''}>${esc(p.name.slice(0,1).toUpperCase())}</span>`;
- return `<span class="logo logo-${size}">${src?`<img class="project-logo" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}${fallback}</span>`;
+ return `<span class="logo logo-${size}">${src?`<img class="project-logo" src="${esc(src)}"${own&&p.provider!=='gitlab'?` data-fallback="${esc(ownerAvatar(p.repo))}"`:''} alt="" loading="lazy" referrerpolicy="no-referrer">`:''}${fallback}</span>`;
 }
-document.addEventListener('error',e=>{if(e.target.matches?.('.project-logo')){e.target.hidden=true;e.target.nextElementSibling.hidden=false;}},true);
+document.addEventListener('error',e=>{if(!e.target.matches?.('.project-logo'))return;const next=e.target.dataset.fallback;
+ if(next){delete e.target.dataset.fallback;e.target.src=next;return;}
+ e.target.hidden=true;e.target.nextElementSibling.hidden=false;},true);
 
 /* ───────────────────────── State ───────────────────────── */
 
