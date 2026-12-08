@@ -305,7 +305,8 @@ test('Claude Code runs in print mode within NVIDIA managed rules: read-only is s
  assert.equal(read.input,'P');assert.equal(read.cwd,'/private/tmp');
  for(const a of ['-p','--verbose','--model','claude-sonnet-5-5','--effort','medium','dontAsk','Edit','Write'])assert.ok(read.args.includes(a),a);
  assert.equal(read.args[read.args.indexOf('--output-format')+1],'stream-json');
- assert.equal(JSON.parse(read.args[read.args.indexOf('--settings')+1]).sandbox.enabled,true);
+ const box=JSON.parse(read.args[read.args.indexOf('--settings')+1]).sandbox;
+ assert.equal(box.enabled,true);assert.equal(box.enableWeakerNetworkIsolation,true,'gh verifies TLS through trustd');
  assert.ok(!read.args.includes('bypassPermissions')&&!read.args.includes('--dangerously-skip-permissions'));
  assert.equal(read.args[read.args.indexOf('--append-system-prompt')+1],NO_SLACK_MESSAGES);
  const write=agentCommand({agent:'claude',readOnly:false,cwd:dir,dirs:[dir],model:'claude-opus-5-5',effort:'xhigh',prompt:'W'});
