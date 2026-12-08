@@ -443,15 +443,6 @@ dialog.onboarding-dialog .modal-body{padding:0}
 .tabs .tab-orb{margin:0 1px 0 4px}
 .tabs .launch-ws-tab.is-running{color:var(--emerald)}
 .tabs .launch-ws-tab.is-running .count{background:var(--emerald-soft);color:var(--emerald)}
-.rocket-fly{position:relative;display:inline-grid;place-items:center}
-.rocket-fly .icon{color:var(--emerald);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--emerald) 60%,transparent))}
-.rocket-flame{position:absolute;left:-3px;bottom:-3px;width:7px;height:7px;border-radius:50% 0 50% 50%;background:radial-gradient(circle at 70% 30%,#fef08a,#fb923c 55%,#ef444400 75%);transform:rotate(-45deg);transform-origin:100% 0;pointer-events:none}
-@media (prefers-reduced-motion:no-preference){
- .rocket-fly .icon{animation:rocket-rumble .35s ease-in-out infinite alternate}
- .rocket-flame{animation:rocket-flame .18s ease-in-out infinite alternate}
-}
-@keyframes rocket-rumble{from{transform:translate(0,0)}to{transform:translate(.6px,-.8px)}}
-@keyframes rocket-flame{from{transform:rotate(-45deg) scale(.75);opacity:.75}to{transform:rotate(-45deg) scale(1.2);opacity:1}}
 .list-toolbar{position:sticky;top:62px;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);border-radius:var(--radius-lg) var(--radius-lg) 0 0;flex-wrap:wrap}
 .check-all,.row-check{display:grid;place-items:center;width:28px}
 input[type="checkbox"]:not([role="switch"]){appearance:none;width:18px;height:18px;margin:0;border-radius:6px;border:1.5px solid var(--line-strong);background:var(--surface);display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s}
