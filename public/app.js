@@ -416,7 +416,7 @@ let resourcesTimer=0;
 function askResources(){resourcesTimer=0;api('/api/resources').then(r=>{ui.resources=r;renderSoon();},e=>{ui.resources={error:e.message};renderSoon();});}
 function resourcesPage(){
  const tab=ui.resourcesTab==='storage'?'storage':'usage';
- const tabs=`<nav class="settings-tabs" aria-label="Resources sections">${[['usage','CPU and memory'],['storage','Storage']].map(([id,label])=>`<button type="button" data-do="resourcesTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>`;
+ const tabs=`<nav class="settings-tabs" aria-label="Resources sections">${[['usage','CPU and Memory'],['storage','Storage']].map(([id,label])=>`<button type="button" data-do="resourcesTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>`;
  if(tab==='storage')return `${pageHeader('Resources','Disk space on this Mac and its drives, and the folders Starfighter keeps for each project.')}${tabs}<div class="settings-stack">${storagePanels()}</div>`;
  if(!resourcesTimer)resourcesTimer=setTimeout(()=>{if(ui.page==='resources'&&ui.resourcesTab!=='storage')askResources();else resourcesTimer=0;},ui.resources?5000:0);
  const head=pageHeader('Resources','CPU and memory on this Mac, and how much of it Starfighter\'s agents use. Refreshes every five seconds while open.')+tabs;
