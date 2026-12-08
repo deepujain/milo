@@ -697,6 +697,8 @@ async function syncProject(project) {
   try {
     const login=await githubIdentity(),role=await maintainerRole(project.repo);
     dropAdopted(project.repo,login);
+    // The avatar link by owner name can return GitHub's placeholder; the account's own avatar link is the real one.
+    if(!project.ownerAvatar){const u=String(await gh(['api',`users/${project.repo.split('/')[0]}`,'--jq','.avatar_url']).catch(()=>'')).trim();if(/^https:\/\/avatars\.githubusercontent\.com\/u\/\d+/.test(u))project.ownerAvatar=u;}
     const rows=JSON.parse(await gh(['pr','list','-R',project.repo,'--author',login,'--state','open','--limit','1000','--json',fields.split(',').filter(f=>!['reviews','body'].includes(f)).join(',')]));
     if(!Array.isArray(rows))throw new Error('Invalid GitHub response.');
     // --author goes through GitHub search, whose index can miss a new PR for hours; the plain list reads it directly.
