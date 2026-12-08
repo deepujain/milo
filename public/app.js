@@ -7643,6 +7643,14 @@ function agentRows(){
   ['Testing',blocked?'Runs the product on this machine for before-and-after pictures and evidence. Full access is off for Grok Build on your team, so testing runs on Codex.':'Runs the product on this machine for before-and-after pictures and evidence.',blocked?codexPick('testing'):pick('testing')]];
  return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
 }
+// A project can run on its own provider, with that provider's model choices; the rest follow the provider above.
+function projectProviderRows(){
+ const set=state.settings?.projectProviders||{},n=Object.keys(set).length;
+ const projects=[...(state.projects||[])].sort((a,b)=>(set[b.id]?1:0)-(set[a.id]?1:0)||String(a.name).localeCompare(String(b.name)));
+ const opts=[{value:'',label:'Same as above'},...PROVIDERS.map(([id,name,agent])=>({value:id,label:`${name} · ${AGENT_NAMES[agent]}`}))];
+ const row=p=>`<div class="setting-row"><span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}${p.baseBranch||p.branch?` · ${esc(p.baseBranch||p.branch)}`:''}</small></span>${themedPick({id:`project-provider-${p.id}`,change:'projectProvider',label:`${p.name} provider`,value:set[p.id]||'',options:opts})}</div>`;
+ return `<details class="setting-group project-providers" data-key="project-providers" ${isOpen('project-providers')?'open':''}><summary>Project overrides<span>${n?`${plural(n,'project')} on ${[...new Set(Object.values(set))].map(v=>PROVIDERS.find(p=>p[0]===v)?.[1]||v).join(', ')}`:'None'}</span></summary>${projects.map(row).join('')}</details>`;
+}
 function codexSelectedModel(stage){
  const saved=state.settings?.codexModels||{},recommended=connections.codex?.recommended||{};
  return saved[stage]||saved.default||recommended[stage]||recommended.default||'gpt-6.2-sol';
@@ -7749,6 +7757,7 @@ function settingsPage(){
   </section>
   <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
    ${agentRows()}
+   ${projectProviderRows()}
    ${connections[selectedAgent()]&&!connections[selectedAgent()].connected?`<p class="error-text agent-warning">${AGENT_NAMES[selectedAgent()]} is not ready. Runs will fail until it is connected.</p>`:''}
    ${row('Agents at once','Up to 50. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
    ${herdrRow()}
@@ -8535,6 +8544,8 @@ const changes={
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),
  claudeStageModel:t=>saveAgent({claudeModels:{[t.id.replace('claude-model-','')]:t.value}}),
+ projectProvider:async t=>{const project=t.id.replace('project-provider-',''),name=state.projects.find(p=>p.id===project)?.name||project,p=PROVIDERS.find(x=>x[0]===t.value);
+  try{state.settings=await api('/api/settings',{projectProvider:{project,provider:t.value}});render();toast(p?`${name} now runs ${p[1]} through ${AGENT_NAMES[p[2]]}. New runs use it.`:`${name} follows the provider above again.`);}catch(e){toast(e.message,'error');}},
  cursorStageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
   try{state.settings=await api('/api/settings',{cursorModels:{[stage]:t.value}});toast(`${name} now starts on ${t.value?modelLabel(t.value):'the default model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  stageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);

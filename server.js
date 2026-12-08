@@ -849,10 +849,12 @@ async function tidyText(text){
 const worktreeBase=()=>store.state.settings.worktreeRoot||(process.env.STARFIGHTER_DATA_DIR?join(dataDir,'worktrees'):dirname(root));
 // Settings shows the one folder every project's worktrees and fresh clones live under, so it is saved from the start.
 store.state.settings.worktreeRoot||=worktreeBase();
-function runAgent(chosen,stage='default'){
- const agent=Object.hasOwn(agentLabels,chosen)?chosen:selectedAgent(store.state.settings);
+// A project set to its own provider runs that provider's agent; every other project follows Settings.
+const projectAgent=projectId=>PROVIDER_AGENTS[store.state.settings.projectProviders?.[projectId]]||selectedAgent(store.state.settings);
+function runAgent(chosen,stage='default',projectId=''){
+ const agent=Object.hasOwn(agentLabels,chosen)?chosen:projectAgent(projectId);
  if(agent==='claude'){const c=claudeChoice(store.state.settings,stage);return {agent,label:agentLabels[agent],model:c.model,effort:c.effort};}
- return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage):codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
+ return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage)||GROK_RECOMMENDED[stage]||GROK_DEFAULT:codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
 }
 function quotaProjects(scopes=[]){return scopes.map(p=>typeof p==='string'?store.state.projects.find(q=>q.id===p)||store.state.projects.find(q=>q.repo?.toLowerCase()===p.toLowerCase()&&!q.branchOf)||{repo:p}:p);}
 function quotaRunProjects(run){
@@ -945,7 +947,7 @@ configureAuthorship(()=>authorshipAuthority(store.state.settings));
 // Before and after tests and gathered evidence run the product on this machine (Docker, ps, kill, local ports), which
 // Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
 // Repairs and launches stay on Cursor: its sandbox commits, and Starfighter pushes with every hook outside it.
-const hostRun=spec=>Boolean((spec.testing||spec.evidence)&&spec.fullAccess&&store.state.settings.cursorWriteBlocked&&selectedAgent(store.state.settings)==='cursor');
+const hostRun=spec=>Boolean((spec.testing||spec.evidence)&&spec.fullAccess&&store.state.settings.cursorWriteBlocked&&projectAgent(spec.scope?.[0]?.id)==='cursor');
 const hostPushes=(spec,worker)=>Boolean(worker.agent==='cursor'&&spec.publish&&!spec.readOnly&&spec.prs?.length&&store.state.settings.cursorWriteBlocked);
 // Only a run that asked for full access is told it did not get it.
 const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOnly&&fullAccess&&store.state.settings.cursorWriteBlocked?'Full access is off for Grok Build on your team, so this run uses Grok Build\'s sandbox.':'';
@@ -1094,7 +1096,7 @@ async function startRun(pr, action) {
   assertRunStartAllowed(true);
   updatePR(pr,latest);
   assertAgentSlot([pr.repo],[pr.id]);
-  const worker=runAgent(undefined,action==='fix'?'repair':'review');
+  const worker=runAgent(undefined,action==='fix'?'repair':'review',prProject(pr)?.id);
   const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   await diskAdmission.reserve(run.id,diskSpec({command:action,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));
   setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
@@ -1674,7 +1676,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  // A client flag must never turn a fresh issue launch into a continuation.
  spec.continuation=Boolean(previous&&data.origin==='page');
  priorityAssert(spec);await storageAssert(spec);
- if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,hostRun(spec)?'codex':data.agent||selectedAgent(store.state.settings));
+ if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,hostRun(spec)?'codex':data.agent||projectAgent(spec.scope[0]?.id));
  // Triage N more: continue an earlier triage of the same repository, leaving out every issue it and its predecessors checked.
  const prior=data.continueRunId&&spec.issueTask==='discover'?store.state.runs.find(r=>r.id===data.continueRunId&&r.issueTask==='discover'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo&&sameLine(r,spec.scope[0])):null;
  if(data.continueRunId&&!prior)throw new Error('That triage run can no longer be continued. Start a new triage.');
@@ -1687,7 +1689,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
  if(spec.command==='bootstrap'){const repo=String(spec.repository||'').replace('https://github.com/','').replace(/\/$/,''),closed=await closedProject(repo);if(closed)throw new Error(`${repo} is not accepting contributions, so Starfighter does not add it. Its contributing guide says: "${closed}"`);}
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Starfighter starts no more runs on ${p.repo} today.`);}
- const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent,spec.testing?'testing':spec.reviewTask?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default');
+ const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent,spec.testing?'testing':spec.reviewTask?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default',spec.scope[0]?.id);
  const improvementBase=improvementKeys.length?(await exec('git',['-C',root,'rev-parse','HEAD'],{timeout:15000})).stdout.trim():'';
  // Reserve disk before preparation, and claim the worker again after asynchronous resource checks.
  const diskRunId=waited?.id||crypto.randomUUID();
@@ -3431,6 +3433,13 @@ server.on('request',async(req,res)=>{
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code or Grok Build.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.claudeModels!==undefined)store.state.settings.claudeModels=updateClaudeModels(store.state.settings,data.claudeModels);
       if(data.provider!==undefined)await useProvider(data.provider);
+      if(data.projectProvider!==undefined){
+       const {project,provider}=data.projectProvider||{};
+       if(!store.state.projects.some(p=>p.id===project))throw new Error('Choose a project.');
+       if(provider&&!PROVIDER_AGENTS[provider])throw new Error('Choose OpenAI, Anthropic or Grok.');
+       const next={...(store.state.settings.projectProviders||{})};if(provider)next[project]=provider;else delete next[project];
+       store.state.settings.projectProviders=next;
+      }
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
@@ -5352,7 +5361,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const advisorNudge=strategy?.evidence||last?.advisorNudge||last?.advisorStrategy;
       e.diagnosing=true;store.save();broadcast();
       let d=null,weak='';
-      const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Starfighter nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent().agent,phase:'Reading the checks, job logs and reviews',progress:[]};
+      const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Starfighter nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(undefined,'shepherd',prProject(pr)?.id).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
       look.runId=diag.id;store.state.runs.unshift(diag);store.save();broadcast();
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
@@ -5464,7 +5473,7 @@ async function monitorAskReview(m,pr,e,cls,now){
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const role=await maintainerRole(pr.repo).catch(()=>'');
-  const worker=runAgent(undefined,'shepherd'),dir=join(dataDir,'monitor');
+  const worker=runAgent(undefined,'shepherd',prProject(pr)?.id),dir=join(dataDir,'monitor');
   await mkdir(dir,{recursive:true});
   const repo=pr.repo.toLowerCase(),checkout=store.state.settings.workspaces?.[repo];
   const storage={location:store.state.settings.projectStorage?.[repo]?.location==='external'?'external drive':'configured project volume',checkout:checkout?await realpath(checkout).catch(()=>'unavailable'):''};

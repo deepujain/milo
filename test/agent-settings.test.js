@@ -35,3 +35,13 @@ test('each provider runs its own agent and puts every stage on its recommended m
  assert.match(server,/if\(agent==='codex'\)\{s\.codexModels=\{\.\.\.CODEX_RECOMMENDED\};s\.codexEffort=CODEX_WRITE_EFFORT;\}/);
  assert.match(server,/cursorModel:GROK_RECOMMENDED\[k\]/);
 });
+
+test('a project override runs that project on its own provider, for every run that knows its project',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const projectAgent=/const projectAgent=[^\n]+/.exec(server)[0];
+ const store={state:{settings:{agent:'claude',projectProviders:{'nvidia--nemoclaw':'grok','nvidia--nemoclaw--v1':'grok'}}}};
+ const pick=new Function('store','PROVIDER_AGENTS','selectedAgent',`${projectAgent};return projectAgent;`)(store,{openai:'codex',anthropic:'claude',grok:'cursor'},s=>s.agent);
+ assert.equal(pick('nvidia--nemoclaw'),'cursor');assert.equal(pick('nvidia--nemoclaw--v1'),'cursor');assert.equal(pick('pytorch--pytorch'),'claude');assert.equal(pick(''),'claude');
+ for(const call of [/'learn':'default',spec\.scope\[0\]\?\.id\);/,/runAgent\(undefined,action==='fix'\?'repair':'review',prProject\(pr\)\?\.id\)/,/runAgent\(undefined,'shepherd',prProject\(pr\)\?\.id\),dir=/,/projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'/])assert.match(server,call);
+ assert.match(server,/store\.state\.settings\.projectProviders=next;/);
+});
