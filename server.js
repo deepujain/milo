@@ -683,7 +683,7 @@ function splitCounts(main){
   for(const b of branches){
     const mine=store.state.prs.filter(pr=>inProject(pr,b));
     b.openCount=mine.filter(pr=>pr.state==='OPEN').length;b.mergedCount=mine.filter(done).length;
-    Object.assign(b,{observedAt:main.observedAt,author:main.author,error:main.error,mergedError:main.mergedError,mergedObservedAt:main.mergedObservedAt});
+    Object.assign(b,{observedAt:main.observedAt,author:main.author,maintainer:main.maintainer,error:main.error,mergedError:main.mergedError,mergedObservedAt:main.mergedObservedAt});
     merged+=b.mergedCount;
   }
   main.openCount=store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,main)).length;
