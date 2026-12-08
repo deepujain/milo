@@ -415,8 +415,11 @@ let diskHealthAsked=0;
 let resourcesTimer=0;
 function askResources(){resourcesTimer=0;api('/api/resources').then(r=>{ui.resources=r;renderSoon();},e=>{ui.resources={error:e.message};renderSoon();});}
 function resourcesPage(){
- if(!resourcesTimer)resourcesTimer=setTimeout(()=>{if(ui.page==='resources')askResources();else resourcesTimer=0;},ui.resources?5000:0);
- const head=pageHeader('Resources','CPU and memory on this Mac, and how much of it Starfighter\'s agents use. Refreshes every five seconds while open.');
+ const tab=ui.resourcesTab==='storage'?'storage':'usage';
+ const tabs=`<nav class="settings-tabs" aria-label="Resources sections">${[['usage','CPU and memory'],['storage','Storage']].map(([id,label])=>`<button type="button" data-do="resourcesTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>`;
+ if(tab==='storage')return `${pageHeader('Resources','Disk space on this Mac and its drives, and the folders Starfighter keeps for each project.')}${tabs}<div class="settings-stack">${storagePanels()}</div>`;
+ if(!resourcesTimer)resourcesTimer=setTimeout(()=>{if(ui.page==='resources'&&ui.resourcesTab!=='storage')askResources();else resourcesTimer=0;},ui.resources?5000:0);
+ const head=pageHeader('Resources','CPU and memory on this Mac, and how much of it Starfighter\'s agents use. Refreshes every five seconds while open.')+tabs;
  const r=ui.resources;if(!r)return head+loadingBlock('Reading this Mac…');
  if(r.error)return head+`<p class="hint">Resources could not be read: ${esc(r.error)}</p>`;
  const pct=v=>`${Math.round(v)}%`,tone=v=>v>=85?'hot':v>=60?'warm':'';
@@ -858,7 +861,7 @@ function shell(){
 function storageBanner(){
  if(state.storageWarning)return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Starfighter cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
  if(!state.diskPressure?.blocked)return '';
- return `<div class="callout topaz" role="status">${icon('alert')}<div><strong>${state.diskPressure.deferred?.length?'Work deferred for disk space':'Limited disk capacity for additional work'}</strong><p>${esc(state.diskPressure.message)}</p><button class="button small" data-do="nav" data-page="settings">Manage storage</button></div></div>`;
+ return `<div class="callout topaz" role="status">${icon('alert')}<div><strong>${state.diskPressure.deferred?.length?'Work deferred for disk space':'Limited disk capacity for additional work'}</strong><p>${esc(state.diskPressure.message)}</p><button class="button small" data-do="openStorage">Manage storage</button></div></div>`;
 }
 function quotaBanner(){
  const h=quotaProtection(state,selectedAgent());if(!h.active)return '';
@@ -7800,7 +7803,7 @@ function loadProjectStorage(){
  api('/api/storage').then(data=>{
   ui.projectStorage=data;renderSoon();clearTimeout(storageTimer);
   const active=data.moving||Object.values(data.moves||{}).some(m=>!['completed','cancelled'].includes(m.phase));
-  if(active||externalStorageEnabled({externalStorage:data.external?.configured?data.external:null}))storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings')render();},active?3000:15000);
+  if(active||externalStorageEnabled({externalStorage:data.external?.configured?data.external:null}))storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings'||ui.page==='resources')render();},active?3000:15000);
  },e=>{ui.projectStorage={error:e.message};renderSoon();});
 }
 function projectPriorityPanel(){
@@ -7818,13 +7821,28 @@ function projectPriorityPanel(){
   const openPRs=state.prs.filter(x=>x.state==='OPEN'&&x.repo.toLowerCase()===p.repo.toLowerCase()&&(p.branch?x.baseRefName===p.branch:!lines.includes(x.baseRefName))).length;
   return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openPRs} open PR${openPRs===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?moveStatus.label:out?(external.connected?'External drive':'Drive disconnected'):'Internal disk'}</span></li>`;
  };
- const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
- const chart=(label,free,total)=>`<div class="storage-volume"><span><strong>${esc(label)}</strong><small>${storageSize(free)} free</small></span>${breakdownStrip({rows:[{label:'Used',value:Math.max(0,total-free),color:'var(--sapphire)'},{label:'Free',value:free,color:'var(--line)'}],format:storageSize})}</div>`;
  return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?repairFocusLabel(state.settings):'Ranked scheduling','purple')}</header>
  <div class="setting-row"><span><strong>Repair focus</strong><small>Repair existing PRs. Core projects first.</small></span>${themedPick({id:'repair-focus',label:'Repair focus',change:'repairFocus',value:state.settings.priorityRepairOnly?(state.settings.priorityRepairScope==='all'?'all':state.settings.priorityRepairScope==='hot'?'hot':'home'):'off',options:[{value:'all',label:'All PR repairs'},{value:'hot',label:'Core + Active'},{value:'home',label:'Core only'},{value:'off',label:'All eligible work'}]})}</div>
  <div class="setting-row"><span><strong>Your own words</strong><small>Where a project asks you to write the PR description, comments, replies or commit messages yourself, or to review AI work, Starfighter writes them and keeps going. You review everything.</small></span>${themedPick({id:'authorship-authority',label:'Your own words',change:'authorshipAuthority',value:authorshipAuthority(state.settings)?'on':'off',options:[{value:'on',label:'Starfighter writes them'},{value:'off',label:'I write them'}]})}</div>
  <div class="setting-row project-activity-setting"><label for="project-activity-days"><strong>Activity window</strong><small>Recent maintainer activity keeps a project Active.</small></label><div class="project-activity-range"><input id="project-activity-days" type="range" min="${PROJECT_ACTIVITY_DAYS.min}" max="${PROJECT_ACTIVITY_DAYS.max}" step="1" value="${days}" aria-valuetext="${days} days" data-change="projectActivityDays"><output for="project-activity-days" id="project-activity-value">${days} days</output></div></div>
- ${[['home','Core'],['hot','Active'],['cold','Quiet']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>
+ ${[['home','Core'],['hot','Active'],['cold','Quiet']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>`;
+}
+// Resources › Storage: the drives, each project's folders and where new worktrees go.
+function storagePanels(){
+ loadProjectStorage();
+ const storage=ui.projectStorage||{},external=storage.external||{},placements=storage.placements||{};
+ const storageSize=n=>n>=2**40?`${(n/2**40).toFixed(1)} TB`:sizeText(n);
+ const chart=(label,free,total)=>`<div class="storage-volume"><span><strong>${esc(label)}</strong><small>${storageSize(free)} free</small></span>${breakdownStrip({rows:[{label:'Used',value:Math.max(0,total-free),color:'var(--sapphire)'},{label:'Free',value:free,color:'var(--line)'}],format:storageSize})}</div>`;
+ return `<section class="panel" id="settings-code"><header class="panel-head"><h3>Storage</h3></header>
+   ${projectFolders()}
+   <details class="priority-details" data-key="worktree-location" ${isOpen('worktree-location')?'open':''}><summary>Worktree folder</summary>
+   <form id="settings-form" class="settings-form">
+    <label class="field-label" for="settings-worktrees">Worktree folder</label>
+    <div class="field-with-button"><input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees"><button class="button primary" type="submit">Save</button></div>
+    <p class="hint">Each project gets its own folder here, named after its owner and repository. Its clone lives in checkout, and every run gets a folder beside it named after its PR or issue.</p>
+    <p class="error-text" role="alert" data-form-error></p>
+   </form></details>
+ </section>
  <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
  ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for Active and Quiet projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
  <p class="hint pad settings-foot">Verified moves free internal space automatically. Existing backups stay untouched.</p></section>`;
@@ -7834,21 +7852,11 @@ function settingsPage(){
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
  const tab=ui.settingsTab||'projects';
- const tabs=[['projects','Projects and storage'],['agents','Agents and allowance'],['general','Personal']];
- return `${pageHeader('Settings','Priorities, storage, agents and appearance.')}
+ const tabs=[['projects','Projects'],['agents','Agents'],['general','Personal']];
+ return `${pageHeader('Settings','Priorities, agents and appearance.')}
  <nav class="settings-tabs" aria-label="Settings sections">${tabs.map(([id,label])=>`<button type="button" data-do="settingsTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <div class="settings-stack">
  ${tab==='projects'?`${projectPriorityPanel()}
-  <section class="panel" id="settings-code"><header class="panel-head"><h3>Storage</h3></header>
-   ${projectFolders()}
-   <details class="priority-details" data-key="worktree-location" ${isOpen('worktree-location')?'open':''}><summary>Worktree folder</summary>
-   <form id="settings-form" class="settings-form">
-    <label class="field-label" for="settings-worktrees">Worktree folder</label>
-    <div class="field-with-button"><input class="field" id="settings-worktrees" name="worktreeRoot" value="${esc(state.settings.worktreeRoot||'')}" placeholder="/Users/you/oss/worktrees"><button class="button primary" type="submit">Save</button></div>
-    <p class="hint">Each project gets its own folder here, named after its owner and repository. Its clone lives in checkout, and every run gets a folder beside it named after its PR or issue.</p>
-    <p class="error-text" role="alert" data-form-error></p>
-   </form></details>
-  </section>
 `:tab==='agents'?`
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    <div class="settings-connections-grid">
@@ -8581,6 +8589,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  agentSettings:()=>{modal.close();go('settings');},
  herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  settingsTab:t=>{ui.settingsTab=t.dataset.value;render();},
+ resourcesTab:t=>{ui.resourcesTab=t.dataset.value;render();},
+ openStorage:()=>{ui.resourcesTab='storage';go('resources');},
  storageRefresh:()=>{storageAsked=false;render();},
  storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},

@@ -99,17 +99,15 @@ export const PAGE_SCRIPTS={
   {heading:'Guide',say:'So the Guide is the map. Every action here can also be run from chat.'}
  ]},
  settings:{title:'Starfighter Settings',steps:[
-  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'This is Settings, grouped into projects and storage, agents and allowance, and personal choices.'},
+  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'This is Settings, grouped into projects, agents and personal choices. Storage lives on the Resources page.'},
   {heading:'Project priorities',say:'Core projects come first, followed by Active and Quiet. The slider controls the activity window.'},
-  {heading:'External storage',say:'Active and Quiet projects build and repair on the external drive. Starfighter moves them automatically, verifies saved work, and frees their internal space. Core projects stay on this Mac.'},
-  {heading:'Storage',say:'Internal and External show project usage on each drive with Orbit charts. Cleanup covers both drives. Advanced folder locations stay tucked away until you need them.'},
   {heading:'Connections',press:'[data-do="settingsTab"][data-value="agents"]',restore:false,say:'Connections checks that GitHub and both agents are signed in.'},
   {heading:'AI agent',say:'AI agent picks which agent Starfighter starts for reviews, repairs and research, with its model and effort.'},
   {heading:'Provider allowance',say:'Provider allowance protects your Core projects when the account reports low quota. Disk recovery focus is separate and stays on until you turn it off.'},
   {heading:'You',press:'[data-do="settingsTab"][data-value="general"]',restore:false,say:'You is who the agents commit, sign off and filter PRs as.'},
   {heading:'Appearance',say:'Appearance sets light or dark and the page style. Record films the page in whichever style is on.'},
   {heading:'Skill library',say:'Skill library is where the shared skills and the project guidance live.'},
-  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'Settings keeps priorities, storage and agent choices in one place, with the same engine serving the web and Mac app.'}
+  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'Settings keeps priorities and agent choices in one place, with the same engine serving the web and Mac app.'}
  ]}
 };
 
