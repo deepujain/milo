@@ -420,7 +420,7 @@ function diskHealthCard(){
    ${h.unusedRuntime?`<li class="disk-idle-row has-leftovers"><span class="disk-cleanup-info"><strong>Unused runtime: ${esc(h.unusedRuntime.name)}</strong><small class="has-changes">${esc(h.unusedRuntime.text)}</small></span><b>${esc(sizeText(h.unusedRuntime.bytes))}</b></li>`:''}
   </ul>
   <div class="disk-cleanup-heading"><div class="disk-cleanup-state"><strong>${h.leftovers?`${plural(h.leftovers,'run')} left files behind`:'Runs clean up after themselves'}</strong><small>${esc(sweep)}</small></div><div class="row-actions disk-actions"><button type="button" class="link-button" data-do="diskSweep" ${h.sweeping?'disabled':''}>${h.sweeping?'Sweeping…':'Sweep now'}</button></div></div>
-  ${h.runs?.length?`<details class="disk-idle-projects" data-key="disk-runs" ${isOpen('disk-runs')||h.leftovers?'open':''}><summary>Run footprints<span>${plural(h.runs.length,'recent run')}</span></summary><ul class="disk-cleanup-list">${h.runs.map(runRow).join('')}</ul></details>`:''}`});
+  ${h.runs?.length?`<details class="disk-idle-projects" data-key="disk-runs" ${isOpen('disk-runs')?'open':''}><summary>Run footprints<span>${plural(h.runs.length,'recent run')}</span></summary><ul class="disk-cleanup-list">${h.runs.map(runRow).join('')}</ul></details>`:''}`});
 }
 /* One map of everything: a box per project, sized by what it takes, with a tile inside for each of its folders,
    colored by whether it is in use or old. Old ones are selected by clicking them, then deleted one at a time. */
