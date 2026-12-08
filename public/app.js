@@ -291,8 +291,9 @@ const projectArtwork={
 };
 function hue(text){let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h;}
 /* Every project gets a logo: its own artwork when listed, else its GitHub owner's avatar, which always exists. Artwork
-   lives in other repositories and moves, so a listed image that fails falls back to the avatar before the letter. */
-const ownerAvatar=repo=>`https://github.com/${encodeURIComponent(String(repo).split('/')[0])}.png?size=96`;
+   lives in other repositories and moves, so a listed image that fails falls back to the avatar before the letter.
+   Every logo must come from a host the page's img-src allows. */
+const ownerAvatar=repo=>`https://avatars.githubusercontent.com/${encodeURIComponent(String(repo).split('/')[0])}?size=96`;
 function projectLogo(p,size='md'){
  const own=projectArtwork[p.repo.toLowerCase()],src=own||(p.provider==='gitlab'?'':ownerAvatar(p.repo));
  const fallback=`<span class="logo-fallback" style="--hue:${hue(p.repo)}" ${src?'hidden':''}>${esc(p.name.slice(0,1).toUpperCase())}</span>`;
