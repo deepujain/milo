@@ -12,7 +12,7 @@ export const PAGE_SCRIPTS={
   {target:'.hero',say:'This is Projects, the home page. It greets you and says how many pull requests are waiting on you.'},
   {target:'.hero-gems',say:'These four numbers count the PRs merged, the PRs open, the PRs that need you, and the agents running right now.'},
   {target:'.project-grid',say:'Each card is one repository you contribute to: its open PRs against the project\'s limit, how many merged, and how many need you.'},
-  {target:'.project-grid',say:'Tags like On fire, Stale or Repair only say how a project is doing and what Starfighter may do there. Open a card to work in that project.'},
+  {target:'.project-grid',say:'Tags like Maintainer, Stale or Repair only say how a project is doing and what Starfighter may do there, and the last mark shows which models its runs use. Open a card to work in that project.'},
   {target:'#main .toolbar',say:'Sort by most merged, needs you, or name. Share saves a picture of the whole dashboard, Discover finds new projects, and Add project brings one in.'},
   {target:'.hero',say:'So Projects is where you pick what to work on.'}
  ]},

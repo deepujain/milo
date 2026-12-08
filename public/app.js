@@ -1143,12 +1143,22 @@ const projectHasOpenPRs=p=>p.openCount>0||openPRs(p).length>0;
 const dashboardHidden=p=>ui.hiddenProjects.has(p.id)&&!projectHasOpenPRs(p);
 const dashboardVisible=p=>ui.projectSort==='hidden'?dashboardHidden(p):!dashboardHidden(p);
 const pickable=p=>p.queueTracked!==false&&dashboardVisible(p);
+const MODEL_MARKS={
+ openai:['OpenAI models','<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'],
+ anthropic:['Claude models','<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></g>'],
+ grok:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>']};
+// Which model family a project's runs use: its own override, or the provider chosen in Settings.
+function modelMark(p){
+ const own=state.settings?.projectProviders?.[p.id],id=own||PROVIDERS.find(x=>x[2]===selectedAgent())?.[0],m=MODEL_MARKS[id];if(!m)return '';
+ const agent=PROVIDERS.find(x=>x[0]===id)[2];
+ return `<span class="model-mark mark-${id}" title="${esc(`${m[0]} through ${AGENT_NAMES[agent]}${own?', set for this project':''}`)}" aria-label="${esc(m[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
+}
 function projectCard(p){
- const open=openPRs(p),needs=open.filter(needsYou).length,limit=p.contributionLimit;
+ const open=openPRs(p),limit=p.contributionLimit;
  const count=p.observedAt?(p.openCount??open.length):null;
  const running=state.runs.some(r=>r.status==='running'&&runInProject(r,p));
  const health=projectHealth(p,state.prs);
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health&&[health.label,health.kind==='fire'?'topaz':'muted',health.detail,health.kind==='fire'&&'flame'],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
@@ -1157,10 +1167,9 @@ function projectCard(p){
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
    <span><b class="merged">${p.mergedCount??'-'}</b><small>merged</small></span>
-   <span><b class="${needs?'needs':''}">${p.observedAt?needs:'-'}</b><small>need you</small></span>
   </span>
   ${limit&&used!=null?`<span class="capacity ${used>=limit?'full':''}" title="${p.observedAt?esc(slotText(p)):''}"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
-  ${tags.length?`<span class="tags">${tags.map(([t,tone,tip,ic])=>`<span class="tag tone-${tone}"${tip?` title="${esc(tip)}"`:''}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}</span>`:''}
+  <span class="tags">${tags.map(([t,tone,tip,ic])=>`<span class="tag tone-${tone}"${tip?` title="${esc(tip)}"`:''}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}${modelMark(p)}</span>
  </button></div>`;
 }
 const compact=n=>n>=1e3?`${(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')}k`:String(n);
