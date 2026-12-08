@@ -1201,10 +1201,11 @@ const MODEL_MARKS={
  anthropic:['Claude models','<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></g>'],
  grok:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>']};
 // Which model family a project's runs use: its own override, or the provider chosen in Settings.
-function modelMark(p){
+// It moves while an agent is working in the project.
+function modelMark(p,working=false){
  const own=state.settings?.projectProviders?.[p.id],id=own||PROVIDERS.find(x=>x[2]===selectedAgent())?.[0],m=MODEL_MARKS[id];if(!m)return '';
  const agent=PROVIDERS.find(x=>x[0]===id)[2];
- return `<span class="model-mark mark-${id}" title="${esc(`${m[0]} through ${AGENT_NAMES[agent]}${own?', set for this project':''}`)}" aria-label="${esc(m[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
+ return `<span class="model-mark mark-${id}${working?' is-working':''}" title="${esc(`${m[0]} through ${AGENT_NAMES[agent]}${own?', set for this project':''}${working?'. An agent is working here now.':''}`)}" aria-label="${esc(`${m[0]}${working?', working':''}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
 }
 // A run's mark follows the model it ran, since Grok Build can run Claude or GPT models as well as Gemini.
 function runMark(run){
@@ -1214,20 +1215,20 @@ function runMark(run){
 function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
  const count=p.observedAt?(p.openCount??open.length):null;
- const running=state.runs.some(r=>r.status==='running'&&runInProject(r,p));
+ const working=state.runs.some(r=>agentExecuting(r)&&runInProject(r,p));
  const health=projectHealth(p,state.prs);
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['Repair only','sapphire'],p.contributionPaused&&['Paused','muted'],shepherdPaused(p)&&!p.contributionPaused&&['Stopped','muted','No repairs or new work until Start.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],p.maintainer&&['Maintainer','amethyst',`You have ${p.maintainer} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','Repair only: repairs open PRs and opens no new ones.','wrench'],p.contributionPaused&&['Paused','muted'],shepherdPaused(p)&&!p.contributionPaused&&['Stopped','muted','No repairs or new work until Start.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
- return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card ${running?'is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
-  <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span>${running?`<span class="running-chip">${gemDot('amethyst','pulse')}Running</span>`:''}</span>
+ return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+  <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
    <span><b class="merged">${p.mergedCount??'-'}</b><small>merged</small></span>
   </span>
   ${limit&&used!=null?`<span class="capacity ${used>=limit?'full':''}" title="${p.observedAt?esc(slotText(p)):''}"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
-  <span class="tags">${tags.map(([t,tone,tip,ic])=>`<span class="tag tone-${tone}"${tip?` title="${esc(tip)}"`:''}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}${modelMark(p)}</span>
+  <span class="tags">${tags.map(([t,tone,tip,ic])=>`<span class="tag tone-${tone}${t?'':' tag-icon'}"${tip?` title="${esc(tip)}"`:''}${t?'':` aria-label="${esc(tip)}"`}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}${modelMark(p,working)}</span>
  </button></div>`;
 }
 const compact=n=>n>=1e3?`${(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')}k`:String(n);

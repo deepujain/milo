@@ -1653,6 +1653,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
+ // A stopped project starts nothing on its own: not Shepherd, a Goal woken by GitHub or one carried on after a restart.
+ if(data.origin!=='page'){const held=new Set(store.state.monitor?.pausedProjects||[]);
+  if([data.target,...(data.prIds||[]).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean).map(pr=>prProject(pr)?.id)].some(id=>id&&held.has(id)))throw busyError('This project is stopped. Start it on the dashboard to let Starfighter work there again.');}
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
  for(const id of data.prIds||[]){
   const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>r.kind!=='nudge'&&processes.has(r.id)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
