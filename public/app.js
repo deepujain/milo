@@ -285,7 +285,7 @@ const projectArtwork={
  'nvidia-ai-blueprints/aiq':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'nvidia/nemo-agent-toolkit':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'nvidia/megatron-lm':'https://avatars.githubusercontent.com/u/1728152?v=4',
- 'nvidia/nemoclaw':'https://raw.githubusercontent.com/NVIDIA/NemoClaw/main/fern/assets/NVIDIA_symbol.svg',
+ 'nvidia/nemoclaw':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'nvidia/skillspector':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'ai-cli/ai-pim-utils':'https://avatars.githubusercontent.com/u/1728152?v=4'
 };
@@ -2176,7 +2176,7 @@ function jlDoneBadge(pr,run){
  return d?`<span class="jl-dod" style="left:${stationX(JS.queue)};top:${JL_Y}px">${d}</span>`:'';
 }
 function jlInstruments(pr,run){
- const i=prInstruments(pr,run),cards=[i.meter&&spendGauge(i.meter),i.status&&statusPin(i.status)].filter(Boolean);
+ const i=prInstruments(pr,run),cards=[i.meter&&spendGauge(i.meter)].filter(Boolean);
  return cards.length?`<div class="jl-instruments n-${cards.length}">${cards.join('')}</div>`:'';
 }
 function spendGauge(run){
