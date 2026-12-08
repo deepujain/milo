@@ -1397,7 +1397,7 @@ let resourcesRead=null;
 function resources(){
  if(resourcesRead&&Date.now()-resourcesRead.at<3000)return resourcesRead.p;
  const out=(cmd,args)=>exec(cmd,args,{maxBuffer:8*1024*1024}).then(r=>r.stdout,()=>'');
- const p=Promise.all([out('ps',['-A','-o','pid=,pgid=,%cpu=,rss=,comm=']),out('vm_stat',[]),out('sysctl',['-n','vm.swapusage']),out('sysctl',['-n','kern.memorystatus_vm_pressure_level'])]).then(([ps,vm,swap,level])=>{
+ const p=Promise.all([out('ps',['-A','-o','pid=,ppid=,pgid=,%cpu=,rss=,comm=']),out('vm_stat',[]),out('sysctl',['-n','vm.swapusage']),out('sysctl',['-n','kern.memorystatus_vm_pressure_level'])]).then(([ps,vm,swap,level])=>{
   const procs=parsePs(ps),cores=os.cpus().length,self=procs.find(x=>x.pid===process.pid)?.pgid||process.pid;
   const groups=[...processes].filter(([,c])=>c?.pid).map(([runId,c])=>({runId,pgid:c.pid}));
   return resourceReport({procs,groups,self,cores,cpu:cpuBusy(),load:os.loadavg().map(v=>Math.round(v*10)/10),
