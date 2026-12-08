@@ -1225,7 +1225,7 @@ function projectCard(p){
  const working=state.runs.some(r=>agentExecuting(r)&&runInProject(r,p));
  const health=projectHealth(p,state.prs);
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','Repair only: repairs open PRs and opens no new ones.','wrench'],p.contributionPaused&&['Paused','muted'],shepherdPaused(p)&&!p.contributionPaused&&['Stopped','muted','No repairs or new work until Start.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','Contributions paused: repairs open PRs and opens no new ones.','wrench'],(p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
@@ -3482,14 +3482,14 @@ function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0],extra=''){
 /* One instruction for the selected projects. Stop holds Shepherd and launches and stops their running agents; Start lets
    each project go again as its mode says, repairing only or also contributing. */
 const GROUP_ACTS=[
- ['stop','stop','Stop','Stop the agents running in the selected projects and start no new work there until Start'],
- ['start','play','Start','Repair the PRs that need it, and contribute where the project is set to Contribute. One agent per project when it works one PR at a time'],
- ['repair','wrench','Repair only','Repair open PRs and open no new ones'],
- ['contribute','plus','Contribute','Repair open PRs and open new ones until the slots are full'],
+ ['stop','pause','Pause','Pause repairs and contributions: the agents running in the selected projects stop, and nothing new starts there until Resume'],
+ ['start','play','Resume','Resume repairs on the PRs that need them, and contributions where they are on. One agent per project when it works one PR at a time'],
+ ['repair','wrench','Pause contributions','Keep repairing open PRs, and open no new ones'],
+ ['contribute','plus','Resume contributions','Repair open PRs and open new ones until the slots are full'],
 ];
-const GROUP_DONE={stop:'Stopped',start:'Started',repair:'Repair only on',contribute:'Contributing on'};
+const GROUP_DONE={stop:'Paused',start:'Resumed',repair:'Paused contributions on',contribute:'Resumed contributions on'};
 const HOME_SHOW={active:projectHasOpenPRs,paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p)};
-const HOME_SHOW_LABEL={active:'Active',paused:'Stopped',repair:'Repair only',contribute:'Contributing'};
+const HOME_SHOW_LABEL={active:'Active',paused:'Paused',repair:'Contributions paused',contribute:'Contributing'};
 // The dashboard's one Actions menu: pick projects by what they are doing, then give the picked ones an instruction.
 function homeActions(){
  const all=state.projects.filter(pickable),chosen=all.filter(p=>ui.batch.ids.has(p.id)),none=chosen.length?'':'Select projects first';

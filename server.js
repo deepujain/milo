@@ -1664,7 +1664,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  // A stopped project starts nothing on its own: not Shepherd, a Goal woken by GitHub or one carried on after a restart.
  if(data.origin!=='page'){const held=new Set(store.state.monitor?.pausedProjects||[]);
-  if([data.target,...(data.prIds||[]).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean).map(pr=>prProject(pr)?.id)].some(id=>id&&held.has(id)))throw busyError('This project is stopped. Start it on the dashboard to let Starfighter work there again.');}
+  if([data.target,...(data.prIds||[]).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean).map(pr=>prProject(pr)?.id)].some(id=>id&&held.has(id)))throw busyError('This project is paused. Resume it on the dashboard to let Starfighter work there again.');}
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
  for(const id of data.prIds||[]){
   const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>r.kind!=='nudge'&&processes.has(r.id)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
@@ -3447,7 +3447,7 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/projects/group'&&req.method==='POST'){
       const {projectIds,act}=await body(req),chosen=store.state.projects.filter(p=>(projectIds||[]).includes(p.id));
       if(!chosen.length)return json(res,400,{error:'Choose projects first.'});
-      if(!['stop','start','repair','contribute'].includes(act))return json(res,400,{error:'Choose Stop, Start, Repair only or Contribute.'});
+      if(!['stop','start','repair','contribute'].includes(act))return json(res,400,{error:'Choose Pause, Resume, Pause contributions or Resume contributions.'});
       const m=monitorState(),held=new Set(m.pausedProjects||[]),file=join(root,'library','references','project-contribution-limits.md');
       let text=null,stopped=0;const skipped=[];
       for(const p of chosen){
@@ -3463,7 +3463,7 @@ server.on('request',async(req,res)=>{
       m.pausedProjects=[...held];
       if(text!==null){await writeFile(file,text);await discover();}
       const names=chosen.map(p=>p.name).join(', ');
-      event('project',`${names}: ${{stop:'stopped',start:'started',repair:'repair only',contribute:'contributing'}[act]}${stopped?`; ${stopped} running agent${stopped===1?'':'s'} stopped`:''}.`);
+      event('project',`${names}: ${{stop:'paused',start:'resumed',repair:'contributions paused',contribute:'contributions resumed'}[act]}${stopped?`; ${stopped} running agent${stopped===1?'':'s'} stopped`:''}.`);
       if(['stop','start'].includes(act))monitorLog(m,`Shepherd ${act==='stop'?'paused':'resumed'} for ${names}.`);
       store.save();broadcast();
       if(act==='start')void monitorTick({retry:true}).catch(err=>console.error('Shepherd:',err.message));
