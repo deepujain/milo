@@ -1603,6 +1603,8 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .agent-line .icon{width:16px;height:16px;color:var(--amethyst-ink);flex:none}
 .agent-line span{flex:1;min-width:0;overflow-wrap:anywhere}
 .agent-line .link-button{flex:none}
+.agent-line label{flex:none}
+.agent-line .agent-pick{flex:1;min-width:0;width:auto;padding:6px 10px;font-size:13px}
 .switch-row>span:last-child{min-width:0;overflow-wrap:anywhere}
 .settings-form{padding:4px 20px 20px}
 .settings-form .row-actions{margin-top:14px}

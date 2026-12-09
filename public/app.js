@@ -2027,11 +2027,15 @@ function actionDialog(action,prefs={}){
  </form>`,{kind:'wide',label:'dialog-title'});
 }
 // The agent a run in these projects starts on: each project's own provider, else the one in Settings.
-function agentLine(projects=[],stage='repair'){
+// With pick, the line is a choice for this run only; Settings and the project's own provider stay as they are.
+function agentLine(projects=[],stage='repair',pick=true){
  const agents=[...new Set(projects.filter(Boolean).map(projectAgentOf))];if(!agents.length)agents.push(selectedAgent());
  const text=agents.length===1?agentSummary(agents[0],stage):`each project's own agent: ${agents.map(a=>AGENT_NAMES[a]).join(', ')}`;
- return `<p class="agent-line">${icon(agents[0]==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(text)}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;
+ if(!pick)return `<p class="agent-line">${icon(agents[0]==='cursor'?'terminal':'sparkles')}<span>Runs with <strong>${esc(text)}</strong></span><button type="button" class="link-button" data-do="agentSettings">Change</button></p>`;
+ const options=[`<option value="">Default · ${esc(text)}</option>`,...PROVIDERS.map(([,,agent])=>`<option value="${agent}">${esc(agentSummary(agent,stage))}</option>`)].join('');
+ return `<p class="agent-line">${icon(agents[0]==='cursor'?'terminal':'sparkles')}<label for="run-agent">Runs with</label><select id="run-agent" class="field agent-pick" name="runAgent">${options}</select></p>`;
 }
+const runAgentPick=()=>document.getElementById('run-agent')?.value||'';
 // One choice for a launch: stop with a brief to read, or carry the issue through to a PR that is ready for review.
 const KEEP_GOING='Starfighter implements the issue, pushes it and opens the PR, then carries it through CI and reviews and pauses when it is ready for review.';
 function pauseRow(research,{fixed=''}={}){
@@ -3529,7 +3533,7 @@ function batchDialog(action){
     ${action==='launch'?`<fieldset class="dialog-section"><legend class="field-label">New PRs per project</legend><label class="radio-row"><input type="radio" name="next" value="true" ${d.next?'checked':''}> At most one</label><label class="radio-row"><input type="radio" name="next" value="false" ${d.next?'':'checked'}> Fill available slots</label></fieldset>`:''}
    </section>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
-  ${agentLine(runnable,{launch:'build',topup:'build',train:'build',repair:'repair',goal:'repair',learn:'learn'}[action]||'default')}
+  ${agentLine(runnable,{launch:'build',topup:'build',train:'build',repair:'repair',goal:'repair',learn:'learn'}[action]||'default',false)}
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${isBusy()||!runnable.length?'disabled':''}>${icon('play')}Run ${meta.label} on ${plural(runnable.length,'project')}</button></footer>
  </form>`,{kind:'wide',label:'dialog-title'});
 }
@@ -8017,7 +8021,8 @@ async function syncProject(p,quiet=false){
  catch(e){toast(e.message,'error');}
 }
 async function startCommand(data,success){
- const run=await api('/api/commands',data);
+ const agent=!data.agent&&runAgentPick();
+ const run=await api('/api/commands',agent?{...data,agent}:data);
  state.runs=[run,...state.runs];
  toast(success||`${runTitle(run)} started.`);
  await load();
@@ -8729,6 +8734,7 @@ const submits={
    :action==='evidence'?{command:'repair',intent:'evidence',target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:data.has('publish'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||''}:{command:action,target:p.id,prIds:ui.selectedPRs,prUrls:'',publish:loop||data.has('publish'),merge:data.has('merge'),markReady:data.has('markReady'),fullAccess:data.has('fullAccess'),workspace:data.get('workspace')||'',next:true};
   const direction=String(data.get('direction')||'').trim();if(direction)payload.direction=direction;
   if(data.has('standing'))payload.standing=data.get('standing');
+  if(data.get('runAgent'))payload.agent=data.get('runAgent');
   if(loop&&ui.selectedPRs.length>1){
    const started=[],failed=[];
    for(const id of ui.selectedPRs){const n=state.prs.find(p=>p.id===id)?.number;try{const run=await api('/api/commands',{...payload,prIds:[id]});state.runs=[run,...state.runs];started.push(n);}catch(e){failed.push(`#${n}: ${e.message}`);}}
