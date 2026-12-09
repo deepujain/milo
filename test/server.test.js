@@ -47,7 +47,7 @@ if(name==='gh') {
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');
  const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
- await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
+ await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
  const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),STARFIGHTER_SETUP:'off',STARFIGHTER_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;

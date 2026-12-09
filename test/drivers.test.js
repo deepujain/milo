@@ -1,61 +1,97 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drivenElsewhere,checkedIn,checkIn,applyElsewhere,placeName,DRIVERS_FILE,DRIVER_FRESH_MS} from '../lib/drivers.js';
+import {runsOn,unreadRunsOn,checkedIn,checkIn,assign,applyRunsOn,placeName,mergeAssignments,DRIVERS_FILE,DRIVER_FRESH_MS} from '../lib/drivers.js';
 import {watchReport} from '../public/pr-status.js';
 
-const now=Date.parse('2026-12-09T03:00:00Z'),ago=m=>new Date(now-m*60000).toISOString();
+const now=Date.parse('2026-12-09T03:00:00Z'),ago=m=>new Date(now-m*60000).toISOString(),iso=t=>new Date(t).toISOString();
+const v1={driver:'cloud',tester:'local',at:ago(10),by:'cloud'};
+// A gist the fake GitHub CLI reads and writes; each call waits a tick, so two check-ins at once interleave.
+const fakeGist=(record={})=>{
+ const g={content:JSON.stringify(record),calls:[]};
+ g.gh=async args=>{g.calls.push(args);await new Promise(r=>setImmediate(r));
+  if(args[1]==='-X'){if(g.fail)throw new Error('HTTP 404');g.content=args.at(-1).split('=').slice(1).join('=');return '{}';}
+  if(g.fail)throw new Error('HTTP 404');
+  return args[1]==='gists?per_page=100'?JSON.stringify([{id:'g1',files:{[DRIVERS_FILE]:{}}}]):JSON.stringify({files:{[DRIVERS_FILE]:{content:g.content}}});};
+ g.record=()=>JSON.parse(g.content);return g;
+};
 
-test('the cloud names itself Perplexity Cloud and a Mac names itself Mac',()=>{
- assert.equal(placeName({provider:'perplexity',platform:'linux'}),'Perplexity Cloud');
- assert.equal(placeName({provider:'cursor',platform:'darwin'}),'Mac');
- assert.equal(placeName({provider:'codex',platform:'linux',host:'brev-box'}),'brev-box');
+test('the cloud names itself cloud and every other machine names itself local',()=>{
+ assert.equal(placeName({provider:'perplexity',platform:'linux'}),'cloud');
+ assert.equal(placeName({provider:'cursor',platform:'darwin'}),'local');
+ assert.equal(placeName({provider:'perplexity',platform:'darwin'}),'local');
 });
 
-test('a project another machine checked in for recently runs there, and the first claim keeps it',()=>{
- const record={machines:{cloud:{place:'Perplexity Cloud',at:ago(4),projects:{v1:ago(60)}},old:{place:'Mac',at:ago(45),projects:{main:ago(90)}}}};
- assert.deepEqual(drivenElsewhere(record,'mac',now),{v1:'Perplexity Cloud'},'a machine silent for 30 minutes drives nothing');
- const {record:next,elsewhere}=checkedIn(record,'mac',{place:'Mac',active:['v1','main'],now});
- assert.deepEqual(elsewhere,{v1:'Perplexity Cloud'});
- assert.deepEqual(next.machines.mac,{place:'Mac',at:new Date(now).toISOString(),projects:{main:new Date(now).toISOString()}},'the Mac claims only what nobody else drives');
- assert.deepEqual(drivenElsewhere(next,'cloud',now+60000),{main:'Mac'});
- assert.deepEqual(checkedIn(next,'cloud',{place:'Perplexity Cloud',active:['v1','main'],now:now+60000}).record.machines.cloud.projects,{v1:ago(60)},'an earlier claim keeps its time');
+test('an unassigned project goes to the first claim, and a machine silent for 30 minutes gives it up',()=>{
+ const record={machines:{cloud:{place:'cloud',at:ago(4),projects:{v1:ago(60)}},old:{place:'local',at:ago(45),projects:{main:ago(90)}}}};
+ assert.deepEqual(runsOn(record,'mac',now,'local'),{v1:'cloud'});
+ const {record:next,runsOn:away}=checkedIn(record,'mac',{place:'local',active:['v1','main'],now});
+ assert.deepEqual(away,{v1:'cloud'});
+ assert.deepEqual(next.machines.mac.projects,{main:iso(now)},'local claims only what nobody else runs');
+ assert.deepEqual(checkedIn(next,'cloud',{place:'cloud',active:['v1','main'],now:now+60000}).record.machines.cloud.projects,{v1:ago(60)},'an earlier claim keeps its time');
 });
 
-test('a check-in creates the private gist once, then updates it',async()=>{
- const calls=[];let gists=[];
- const gh=async args=>{calls.push(args);const path=args.find(a=>/^gists/.test(a));
-  if(args[1]==='-X'&&args[2]==='POST'){gists=[{id:'g1',files:{[DRIVERS_FILE]:{}}}];return '{}';}
-  if(args[1]==='-X')return '{}';
-  return path==='gists?per_page=100'?JSON.stringify(gists):JSON.stringify({files:{[DRIVERS_FILE]:{content:'{"machines":{}}'}}});};
- assert.deepEqual(await checkIn(gh,'cloud',{place:'Perplexity Cloud',active:['v1'],now}),{elsewhere:{},tests:[],testedBy:{}});
- const made=calls.find(a=>a[2]==='POST');
- assert.ok(made.includes('public=false'),'the gist is private');
- assert.deepEqual(JSON.parse(made.at(-1).split('=').slice(1).join('=')).machines.cloud.projects,{v1:new Date(now).toISOString()});
- await checkIn(gh,'cloud',{place:'Perplexity Cloud',active:['v1'],now});
- assert.equal(calls.filter(a=>a[2]==='POST').length,1);
- assert.ok(calls.some(a=>a[2]==='PATCH'&&a[3]==='gists/g1'));
+test('local with an assigned project resumed and the cloud checking in only watches it and tests it',()=>{
+ const record={machines:{cloud:{place:'cloud',at:ago(2),projects:{v1:ago(60)},handsOff:true}},assignments:{v1}};
+ const mac=checkedIn(record,'mac',{place:'local',active:['v1','main'],now});
+ assert.deepEqual(mac.runsOn,{v1:'cloud'});
+ assert.deepEqual(mac.record.machines.mac.projects,{main:iso(now)},'local never claims v1');
+ assert.deepEqual(mac.tests,['v1']);
 });
 
-test('a cloud driver hands its before and after tests to the Mac watching it',()=>{
- let record={};
- record=checkedIn(record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now}).record;
- const mac=checkedIn(record,'mac',{place:'Mac',active:['v1','main'],now:now+60000});
- assert.deepEqual([mac.elsewhere,mac.tests],[{v1:'Perplexity Cloud'},['v1']],'the Mac tests the project it only watches');
- assert.deepEqual(mac.record.machines.mac.tests,['v1']);
- assert.deepEqual(checkedIn(record,'mac',{place:'Mac',active:['main'],now:now+60000}).tests,[],'a project paused on the Mac is not one it tests');
- const cloud=checkedIn(mac.record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now:now+120000});
- assert.deepEqual(cloud.testedBy,{v1:'Mac'},'the cloud leaves those tests to the Mac');
- const keep=checkedIn(checkedIn({},'brev',{place:'brev-box',active:['v1'],now}).record,'mac',{place:'Mac',active:[],now});
- assert.deepEqual(keep.tests,[],'a driver with the tools tests its own project');
- assert.deepEqual(checkedIn(mac.record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now:now+60000+DRIVER_FRESH_MS}).testedBy,{},'a silent Mac tests nothing');
+test('local still runs nothing on an assigned project when the cloud has been silent for 2 hours',()=>{
+ const record={machines:{cloud:{place:'cloud',at:ago(120),projects:{v1:ago(600)},handsOff:true}},assignments:{v1}};
+ const mac=checkedIn(record,'mac',{place:'local',active:['v1'],now});
+ assert.deepEqual([mac.runsOn,mac.record.machines.mac.projects,mac.tests],[{v1:'cloud'},{},['v1']]);
+ assert.deepEqual(mac.offline,{v1:ago(120)},'it shows the cloud offline since its last check-in');
+ assert.deepEqual(checkedIn({machines:{},assignments:{v1}},'mac',{place:'local',active:['v1'],now}).offline,{v1:''});
 });
 
-test('the PRs of a project driven elsewhere are watched, naming the place, until it comes back',()=>{
- const prs=[{id:'a',p:'v1'},{id:'b',p:'main'},{id:'c',p:'main',watch:{since:'x'}}],of=pr=>({id:pr.p});
- assert.equal(applyElsewhere(prs,of,{v1:'Perplexity Cloud'},'t'),true);
- assert.deepEqual(prs.map(p=>p.watch||null),[{since:'t',elsewhere:'Perplexity Cloud'},null,{since:'x'}]);
- assert.equal(applyElsewhere(prs,of,{v1:'Perplexity Cloud'},'t'),false);
- assert.match(watchReport({...prs[0],state:'OPEN',headRefOid:'h',statusCheckRollup:[]}).detail,/Runs on Perplexity Cloud\. Starfighter there drives it/);
- applyElsewhere(prs,of,{});
- assert.deepEqual(prs.map(p=>p.watch||null),[null,null,{since:'x'}],'a watch you set yourself stays');
+test('a gist that cannot be read fails the check-in, and the last known assignment keeps holding',async()=>{
+ const g=fakeGist();g.fail=true;
+ await assert.rejects(checkIn(g.gh,'mac',{place:'local',active:['v1'],now}),/404/);
+ assert.deepEqual(unreadRunsOn({},['v1','main'],'local'),{v1:'unknown',main:'unknown'},'with no cache nothing runs here');
+ assert.deepEqual(unreadRunsOn({assignments:{v1},runsOn:{}},['v1','main'],'local'),{v1:'cloud'},'a cached assignment still holds');
+ const fresh=fakeGist({machines:{}});
+ const out=await checkIn(fresh.gh,'mac',{place:'local',active:['v1'],assignments:{v1},now});
+ assert.deepEqual(out.runsOn,{v1:'cloud'},'a gist that lost the assignment does not undo the cached one');
+ assert.deepEqual(fresh.record().assignments,{v1},'and the check-in writes it back');
+});
+
+test('local tests an assigned project while paused there, and with Tests here off the cloud reports no tester',()=>{
+ let record={assignments:{v1}};
+ record=checkedIn(record,'cloud',{place:'cloud',active:['v1'],handsOff:true,now}).record;
+ const on=checkedIn(record,'mac',{place:'local',active:[],now:now+1000});
+ assert.deepEqual(on.tests,['v1'],'paused on local, it still tests v1');
+ assert.deepEqual(checkedIn(on.record,'cloud',{place:'cloud',active:['v1'],handsOff:true,now:now+2000}).testedBy,{v1:'local'});
+ const off=checkedIn(record,'mac',{place:'local',active:['v1'],testing:{v1:false},now:now+1000});
+ assert.deepEqual(off.tests,[]);
+ const cloud=checkedIn(off.record,'cloud',{place:'cloud',active:['v1'],handsOff:true,now:now+2000});
+ assert.deepEqual([cloud.testedBy,cloud.noTester],[{},{v1:'No tester available: Tests here is off on local.'}]);
+ assert.match(checkedIn(on.record,'cloud',{place:'cloud',active:['v1'],handsOff:true,now:now+1000+DRIVER_FRESH_MS}).noTester.v1,/local is offline since/);
+});
+
+test('two machines checking in at once keep both entries and the assignments',async()=>{
+ const g=fakeGist({});
+ await Promise.all([assign(g.gh,'cloud',{place:'cloud',active:['v1'],handsOff:true,now},{project:'v1',driver:'cloud',tester:'local',by:'cloud'}),
+  checkIn(g.gh,'mac',{place:'local',active:['main'],now})]);
+ const r=g.record();
+ assert.deepEqual(Object.keys(r.machines).sort(),['cloud','mac']);
+ assert.equal(r.assignments.v1.driver,'cloud');
+ assert.ok(g.calls.filter(a=>a[2]==='PATCH').length>=3,'the machine that lost its write retried once');
+});
+
+test('the newest assignment wins, so a stale copy never undoes a later choice',()=>{
+ const older={driver:'local',at:ago(30)},newer={driver:'cloud',at:ago(5)};
+ assert.deepEqual(mergeAssignments({v1:newer},{v1:older}),{v1:newer});
+ assert.deepEqual(mergeAssignments({v1:older},{v1:newer}),{v1:newer});
+});
+
+test('the PRs of a project run at another place are watched, naming it, until it comes back',()=>{
+ const prs=[{id:'a',p:'v1'},{id:'b',p:'main'},{id:'c',p:'main',watch:{since:'x'}},{id:'d',p:'v1',watch:{since:'y',elsewhere:'Perplexity Cloud'}}],of=pr=>({id:pr.p});
+ assert.equal(applyRunsOn(prs,of,{v1:'cloud'},'t'),true);
+ assert.deepEqual(prs.map(p=>p.watch||null),[{since:'t',runsOn:'cloud'},null,{since:'x'},{since:'y',runsOn:'cloud'}]);
+ assert.equal(applyRunsOn(prs,of,{v1:'cloud'},'t'),false);
+ assert.match(watchReport({...prs[0],state:'OPEN',headRefOid:'h',statusCheckRollup:[]}).detail,/Runs on cloud\. Starfighter there runs its agents/);
+ applyRunsOn(prs,of,{});
+ assert.deepEqual(prs.map(p=>p.watch||null),[null,null,{since:'x'},null],'a watch you set yourself stays');
 });

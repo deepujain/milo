@@ -532,7 +532,7 @@ export function watchReport(pr){
  const earlier=(evidence?.dispatched||[]).filter(w=>w.earlier),lastOld=Math.max(0,...earlier.map(w=>Date.parse(w.startedAt)||0));
  const fresh=new Set(runs.map(w=>w.label||w.name)),old=[...new Set(earlier.filter(w=>(Date.parse(w.startedAt)||0)>=lastOld-864e5&&!fresh.has(w.label||w.name)).map(w=>w.label||w.name))].map(name=>({name}));
  const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,old.length&&`Not rerun on this head: ${list(old)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
-  pr.watch?.elsewhere?`Runs on ${pr.watch.elsewhere}. Starfighter there drives it; this one only watches.`:'Another agent owns this PR. Starfighter only watches it.'].filter(Boolean).join(' ');
+  pr.watch?.runsOn?`Runs on ${pr.watch.runsOn==='cloud'||pr.watch.runsOn==='local'?pr.watch.runsOn:'another machine'}. Starfighter there runs its agents; this one only watches.`:'Another agent owns this PR. Starfighter only watches it.'].filter(Boolean).join(' ');
  // Live's caption only adds what the ticket's label does not say: the label already counts failing and running checks.
  const rows=pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
  const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',old.length&&!running.length&&`${old.length} selected E2E not rerun`,!failing.length&&!running.length&&ci.total&&unknown&&'activity unknown'].filter(Boolean);
