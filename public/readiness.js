@@ -409,7 +409,7 @@ export function readiness(pr,facts={}){
  const draftGate=gating('draft'),afterGate=gating('after');
  // Skipped CI checks satisfy branch rules; a skipped review or promotion workflow is not a completed result.
  // An advisory row is advice the author may leave open, so nothing waits on it.
- const done=r=>r.state==='passed'||r.state==='advisory'||r.kind==='checks'&&r.state==='skipped';
+ const done=r=>r.state==='passed'||r.state==='advisory'||['checks','promotion'].includes(r.kind)&&r.state==='skipped';
  const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
  // Promotion is Starfighter's own step, so a promotable draft is described by what decides it afterwards.
  const later=pr.isDraft?afterGate.find(r=>BAD.includes(r.state)):null;

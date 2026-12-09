@@ -385,3 +385,10 @@ test('a Prow PR waiting for /ok-to-test reads as not started, not as CI running'
  assert.equal(prSignals(tested).ci.label,'Running');
  assert.ok(!readiness(tested,{}).rows.some(x=>x.id==='ok-to-test'));
 });
+
+test('a promotion workflow whose jobs all skip on a PR finished, so the PR does not wait on it',()=>{
+ const f=facts({readyWorkflows:[{name:'Publish GitHub Release',file:'release.yml',pushes:true,target:false}]});
+ const x=readiness(basePR({isDraft:false,evidence:{head:H,linked:[],workflows:[{name:'Publish GitHub Release',status:'completed',conclusion:'skipped'}]}}),f);
+ assert.equal(row(x,'promotion').state,'skipped');assert.equal(x.summary.state,'handoff');
+ assert.equal(readiness(basePR({isDraft:false}),f).summary.state,'review-running','one that never started still waits');
+});
