@@ -44,7 +44,7 @@ test('a job filed by the Perplexity agent streams the worker events and result b
   await finishJob(job.id,{text:'Done.'},env);
   assert.equal(await new Promise(r=>child.on('close',r)),0);
   const events=out.trim().split('\n').map(l=>agentEvent('perplexity',JSON.parse(l)));
-  assert.deepEqual(events,[{kind:'start',threadId:job.id,model:'claude-opus-5-5'},{kind:'message',text:'Reading the code.'},{kind:'command',text:'npm test'},{kind:'final',text:'Done.'}]);
+  assert.deepEqual(events,[{kind:'start',threadId:job.id,model:'claude-opus-5-5'},{kind:'message',text:'Reading the code.'},{kind:'command',text:'npm test'},{kind:'message',text:'Done.'},{kind:'final',text:'Done.'}]);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
