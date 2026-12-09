@@ -973,6 +973,7 @@ function reviewsOn(p){
 // Cloud is a Perplexity Cloud sandbox and local is your own machine; each project's agents run at one of them.
 const isPlace=x=>/^(cloud|local)(-[a-z0-9]+)*$/.test(String(x||'')),placeText=x=>isPlace(x)?x.replace(/-/g,' '):'another machine',placeTitle=x=>isPlace(x)?placeText(x).replace(/^./,c=>c.toUpperCase()):x||'Another machine';
 const runsThere=p=>p&&state.runsOn?.[p.id]||'',herePlace=()=>state.drivers?.place||'';
+const costShown=()=>ui.showCost??/^cloud(-|$)/.test(herePlace());
 const testsHereOn=p=>state.testsSwitch?.[p.id]!==false;
 function runsOnText(p){
  const a=state.assignments?.[p.id],there=runsThere(p),off=state.driverOffline?.[p.id];
@@ -1189,8 +1190,9 @@ function prFlow(){
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
  const costModels=(spent?.models||[]).filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,4),costTop=costModels[0]?.usd||1;
- // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is.
- const shown=ui.showCost,hide=v=>shown?v:'•••';
+ // Spend stays hidden until the eye beside it shows it, so the dashboard can be shared or screenshotted as is. On a
+ // cloud place the spend shows from the start; the eye still hides it.
+ const shown=costShown(),hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
  const tiles=[range==='now'?['open','sapphire','pr','Open',open,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
   ['ready','violet','check','Ready for review',repaired,'',null],
@@ -8353,7 +8355,7 @@ const actions={
  toggleIssueRun:t=>{const id=t.dataset.id,key=t.dataset.first?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
 batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id)),ids=chosen.filter(p=>!projectHasOpenPRs(p)).map(p=>p.id);ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(ids.length?`Hid ${plural(ids.length,'project')}.${chosen.length>ids.length?' Projects with open PRs stay visible.':` Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`}`:'Projects with open PRs stay visible.');},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(ui.projectSort==='hidden'&&!state.projects.some(dashboardHidden))ui.projectSort='merged';render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
- toggleCost:()=>{ui.showCost=!ui.showCost;render();},
+ toggleCost:()=>{ui.showCost=!costShown();render();},
  resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
   openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Starfighter can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
    <label class="field-label" for="resume-cap">Most open PRs at once</label><input id="resume-cap" class="field cap-field" name="cap" type="number" min="1" max="20" value="${p.contributionLimit||5}" required>

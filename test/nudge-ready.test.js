@@ -72,10 +72,11 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  const pins=Function('projectOf',`${/const FLOW_PINS=\d+;\nfunction flowPins[\s\S]*?\n\}/.exec(app)[0]};return flowPins;`)(p=>({id:p.repo}));
  const prs=[...Array.from({length:12},(_,i)=>({repo:'a',number:i})),{repo:'b',number:100},{repo:'c',number:200}];
  assert.deepEqual(pins(prs).map(p=>`${p.repo}${p.number}`),['a0','b100','c200','a1','a2','a3','a4','a5','a6','a7'],'a tile pins at most 10 PRs, every project first');
- assert.match(f,/const shown=ui\.showCost,hide=v=>shown\?v:'•••';/,'spend is hidden until shown');
+ assert.match(f,/const shown=costShown\(\),hide=v=>shown\?v:'•••';/,'spend is hidden until shown');
+ assert.match(app,/const costShown=\(\)=>ui\.showCost\?\?\/\^cloud\(-\|\$\)\/\.test\(herePlace\(\)\);/,'a cloud place shows the spend from the start');
  assert.match(f,/data-do="toggleCost"/,'the eye in the cost box shows it');
  assert.match(f,/spent\?hide\(usd\(spent\.usd\?\?0\)\):'…'/);
- assert.match(app,/toggleCost:\(\)=>\{ui\.showCost=!ui\.showCost;render\(\);\},/);
+ assert.match(app,/toggleCost:\(\)=>\{ui\.showCost=!costShown\(\);render\(\);\},/);
  assert.match(f,/factoryData\(`\/api\/usage\?from=\$\{Math\.floor\(from\/6e5\)\*6e5\}`\)/,'priced on the server, cached per ten minutes');
  assert.match(app,/<div class="on-chips">\$\{flowPins\(prs\)\.map\(p=>flowChip\(p,w\)\)/,'each tile shows its PRs');
  assert.match(app,/const flowChip=\(p,w\)=>\{const q=projectOf\(p\);return `<button type="button" class="on-chip" data-do="workOnPR" data-id="\$\{esc\(p\.id\)\}"/,'a PR opens in its project\'s PR tab');
