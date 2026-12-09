@@ -5455,6 +5455,8 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
     // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
     const held=pr=>projectAutomationHeld(prProject(pr)||{repo:pr.repo});
     for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done)).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank||(Date.parse(m.prs[a.id]?.checkedAt)||0)-(Date.parse(m.prs[b.id]?.checkedAt)||0))){
+      // A tick still working through PRs is not stuck, and a PR another tick is diagnosing is not diagnosed twice.
+      monitorBusyAt=Date.now();if(m.prs[pr.id]?.diagnosing)continue;
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>processes.has(r.id));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
       const quiet=manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');

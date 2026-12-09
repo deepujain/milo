@@ -134,3 +134,9 @@ test('dashboard partitions consume the canonical workflow once for every eligibl
  stop=true;assert.equal(statuses().get('paused'),'paused');
  state.prs[1].watch=true;assert.equal(statuses().has('other'),false,'outside ownership is not a duplicate repair slot');
 });
+
+test('a Shepherd tick skips a PR another tick is diagnosing and keeps itself fresh while it works', () => {
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const tick=src.slice(src.indexOf('async function monitorTick('),src.indexOf('let cls=monitorClassify('));
+ assert.match(tick,/for\(const pr of store\.state\.prs[\s\S]*monitorBusyAt=Date\.now\(\);if\(m\.prs\[pr\.id\]\?\.diagnosing\)continue;/);
+});
