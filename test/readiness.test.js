@@ -72,11 +72,11 @@ test('draft exit can pass while post-promotion work stays pending',()=>{
  assert.equal(row(readiness(basePR(),facts({readyWorkflows:[{name:'Assign',file:'a.yml',pushes:false}]})),'promotion').state,'pending','a draft still waits for it');
 });
 
-test('a promotion run GitHub could not start is held by the repository unless the PR changes workflows',()=>{
+test('a promotion run GitHub could not start is the repository\'s to fix and does not hold the PR, unless the PR changes workflows',()=>{
  const f=facts({readyWorkflows:[{name:'PR readiness',file:'.github/workflows/pr-readiness.yml'}]});
  const pr=files=>basePR({isDraft:false,files,changedFiles:files.length,evidence:{head:H,linked:[],workflows:[{name:'PR readiness',status:'completed',conclusion:'startup_failure'}]}});
  const held=row(readiness(pr(['src/a.ts']),f),'promotion');
- assert.equal(held.state,'blocked');assert.match(held.reason,/GitHub could not start PR readiness, and this PR does not change its workflows/);
+ assert.equal(held.state,'n/a','branch protection, not this station, holds the merge if the workflow is required');assert.match(held.reason,/GitHub could not start PR readiness, and this PR does not change its workflows/);
  assert.equal(row(readiness(pr(['.github/workflows/pr-readiness.yml']),f),'promotion').state,'failed','a PR that edits the workflow broke it');
  assert.equal(row(readiness(basePR({isDraft:false,evidence:{head:H,linked:[],workflows:[{name:'PR readiness',status:'completed',conclusion:'failure'}]}}),f),'promotion').state,'failed','a run that started and failed is a failure');
 });

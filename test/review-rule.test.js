@@ -67,7 +67,7 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  const src=['reviewNote','reviewLaunch','reviewTick'].map(f=>new RegExp(`(?:async )?function ${f}\\([\\s\\S]*?\\n}\\n`).exec(server)[0]).join('');
  const make=state=>{const calls=[],started=[];
   const fns=new Function('store','gh','event','startCommand','topUpSkip','nextIssue','reviewSteps','reviewGate','recommendFor','markFired','scheduleData','inFlight','waitText','projectAutomationHeld','liveTriage','processes','launchTurns',src+';return {reviewTick,reviewLaunch};')(
-   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,...d,projectIds:[d.target]};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,()=>'',async(pr,list)=>reviewersFor({reviewers:list},pr),markFired,scheduleData,inFlight,waitText,()=>false,liveTriage,new Set(),launchTurns);
+   {state},async a=>{calls.push(a.join(' '));return '';},()=>{},async d=>{const r={id:`run${started.length}`,status:'running',...d,projectIds:[d.target]};started.push(d);state.runs.push(r);return r;},topUpSkip,async p=>launchCandidates(p.id,{runs:state.runs.map(r=>({kind:'command',...r})),prs:state.prs})[0]?.url||'',reviewSteps,()=>'',async(pr,list)=>reviewersFor({reviewers:list},pr),markFired,scheduleData,inFlight,waitText,()=>false,liveTriage,new Set(),launchTurns);
   return {...fns,calls,started};};
  const p={id:'NVIDIA--NemoClaw',repo,contributionLimit:5};
  const a=pr(1),state={projects:[p],prs:[a],runs:[rfr(a)]};
@@ -77,6 +77,9 @@ test('the server asks the reviewers, then starts the next issue or a triage, and
  assert.deepEqual(m.started[0],{command:'status',target:p.id,issueTask:'discover',issueUrls:[]},'no fresh triage, so it triages first');
  assert.deepEqual(rule.fired,[1]);assert.equal(rule.pending.pr,1);
  await m.reviewTick(rule);assert.equal(m.started.length,1,'it waits for its triage');
+ const stuck={...rule,pending:{...rule.pending},history:[]};state.runs.find(r=>r.id==='run0').status='interrupted';
+ await m.reviewTick(stuck);assert.equal(stuck.pending,null,'an interrupted triage, which never gets a finish time, releases the rule');
+ assert.equal(stuck.history.at(-1).error,'Triage interrupted.');state.runs.find(r=>r.id==='run0').status='running';
  const t=state.runs.find(r=>r.id==='run0');Object.assign(t,{status:'completed',finishedAt:new Date().toISOString(),startedAt:new Date().toISOString(),projectIds:[p.id],issueShortlist:{issues:[{url:'https://github.com/NVIDIA/NemoClaw/issues/8',status:'ready'}]}});
  await m.reviewTick(rule);
  assert.deepEqual(m.started[1],{command:'launch',issueTask:'implement',publish:true,merge:false,target:p.id,issueUrls:['https://github.com/NVIDIA/NemoClaw/issues/8']});

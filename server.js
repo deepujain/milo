@@ -4857,7 +4857,8 @@ async function reviewTick(rule){
  const project=store.state.projects.find(p=>p.id===rule.projectId);if(!project||projectAutomationHeld(project))return;
  if(rule.pending){
   const t=store.state.runs.find(r=>r.id===rule.pending.triageRunId);
-  if(t&&!t.finishedAt)return;
+  // An interrupted or failed triage never gets a finish time; only one still running holds the rule.
+  if(t?.status==='running')return;
   const line=store.state.projects.find(p=>p.id===rule.pending.line)||project;
   const pr=rule.pending.pr,url=t?.status==='completed'?await nextIssue(line):'';rule.pending=null;
   if(!url){reviewNote(rule,{pr,error:t?.status==='completed'?'Triage found no ready issue.':`Triage ${t?.status||'is gone'}.`});return;}

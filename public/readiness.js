@@ -233,16 +233,19 @@ function promotionRow(pr,facts){
  const began=runs.map(r=>Date.parse(r.startedAt||'')).filter(Number.isFinite),seen=Date.parse(pr.evidence?.observedAt||'');
  const settled=began.length&&Number.isFinite(seen)&&seen-Math.min(...began)>=START_GRACE_MS;
  const unstarted=settled?wf.filter(w=>w.target===false&&!once.includes(w)&&!offPath.includes(w)&&!runs.some(x=>x.name===w.name)):[];
- wf=wf.filter(w=>!once.includes(w)&&!offPath.includes(w)&&!unstarted.includes(w));
- const skipped=[offPath.length?`Path filters skip these files: ${offPath.map(w=>w.name).join(', ')}.`:'',unstarted.length?`GitHub did not start these on this head: ${unstarted.map(w=>w.name).join(', ')}.`:''].filter(Boolean).join(' ');
+ // GitHub could not start a run whose workflow this PR does not touch: the repository's setup holds it, not the PR, so it
+ // does not hold the PR's readiness. If that workflow is required, branch protection still holds the merge.
+ const ownWorkflows=files.some(f=>/^\.github\/workflows\//.test(f)),held=r=>r?.conclusion==='startup_failure'&&allFiles&&!ownWorkflows;
+ const repoHeld=wf.filter(w=>!once.includes(w)&&held(runs.find(x=>x.name===w.name)));
+ wf=wf.filter(w=>!once.includes(w)&&!offPath.includes(w)&&!unstarted.includes(w)&&!repoHeld.includes(w));
+ const skipped=[offPath.length?`Path filters skip these files: ${offPath.map(w=>w.name).join(', ')}.`:'',unstarted.length?`GitHub did not start these on this head: ${unstarted.map(w=>w.name).join(', ')}.`:'',repoHeld.length?`GitHub could not start ${repoHeld.map(w=>w.name).join(', ')}, and this PR does not change its workflows, so the repository has to fix it.`:''].filter(Boolean).join(' ');
  if(!wf.length)return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'n/a',state:'n/a',reason:[once.length?`Runs only when the PR leaves draft, not on new pushes: ${once.map(w=>w.name).join(', ')}.`:'',skipped].filter(Boolean).join(' ')};
- // GitHub could not start a run whose workflow this PR does not touch: the repository's setup holds it, not the PR.
- const ownWorkflows=files.some(f=>/^\.github\/workflows\//.test(f)),held=r=>r?.conclusion==='startup_failure'&&allFiles&&!ownWorkflows,asks=r=>r?.conclusion==='action_required';
- const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:held(r)?'blocked':r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
+ const asks=r=>r?.conclusion==='action_required';
+ const members=wf.map(w=>{const r=runs.find(x=>x.name===w.name);return {name:w.name,workflow:w.file,state:r?checkState({status:String(r.status).toUpperCase(),conclusion:String(r.conclusion||'').toUpperCase()}):'pending',url:r?.url||'',at:r?.updatedAt||'',history:[]};});
  const state=rollUp(members),missing=members.filter(m=>m.state==='pending').map(m=>m.name);
  const tally={passed:members.filter(m=>m.state==='passed').length,failed:members.filter(m=>m.state==='failed').length,total:members.length,waiting:missing.length};
  return {id:'promotion',name:'Runs on ready for review',kind:'promotion',applicability:'required',draft:'none',after:'required',state,members,tally,owner:state==='failed'?'You':null,
-  reason:`${state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:state==='blocked'?[(a=>a.length?`Waiting for a maintainer to approve ${a.join(', ')} on this head.`:'')(wf.filter(w=>asks(runs.find(x=>x.name===w.name))).map(w=>w.name)),(s=>s.length?`GitHub could not start ${s.join(', ')}, and this PR does not change its workflows, so the repository has to fix it.`:'')(wf.filter(w=>held(runs.find(x=>x.name===w.name))).map(w=>w.name))].filter(Boolean).join(' '):missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'}${skipped?` ${skipped}`:''}`};
+  reason:`${state==='failed'?`${members.filter(m=>m.state==='failed').map(m=>m.name).join(', ')} failed.`:state==='blocked'?(a=>a.length?`Waiting for a maintainer to approve ${a.join(', ')} on this head.`:'')(wf.filter(w=>asks(runs.find(x=>x.name===w.name))).map(w=>w.name)):missing.length?`Not started yet: ${missing.join(', ')}.`:state==='running'?'Running.':state==='passed'?`${members.length===1?'Passed':`All ${members.length} passed`}: ${members.map(m=>m.name).join(', ')}.`:'Finished.'}${skipped?` ${skipped}`:''}`};
 }
 
 /* Live qualification dispatched for this PR, such as selected E2E on a cloud machine. It runs from the default branch,
