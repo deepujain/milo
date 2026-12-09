@@ -604,6 +604,7 @@ async function repoPermissions(repo){
 async function maintainerRole(repo){const p=await repoPermissions(repo);return p.admin?'admin':p.maintain?'maintain':'';}
 const repoProject=repo=>projectLines.repoProject(repo,store.state.projects);
 const prProject=pr=>projectLines.projectOf(pr,store.state.projects,store.state.prs);
+const onTrackedLine=pr=>store.state.projects.some(p=>projectLines.inProject(pr,p,store.state.projects,store.state.prs));
 // Every open CodeRabbit thread fails a push, a minor one too, where the project settles every finding or the base requires every conversation resolved.
 const settleAll=pr=>Boolean(prProject(pr)?.rabbitSettle||pr.readinessFacts?.threadsRequired);
 const inProject=(pr,project)=>projectLines.inProject(pr,project,store.state.projects,store.state.prs);
@@ -746,7 +747,7 @@ async function syncProject(project) {
       if(commentsStale(existing||pr,row))talked.push(existing||pr);
     }
     // A new PR of a project whose agents run at another place is watched from the start.
-    applyRunsOn(store.state.prs,prProject,store.state.runsOn||{});
+    applyRunsOn(store.state.prs,prProject,store.state.runsOn||{},undefined,onTrackedLine);
     // The list leaves out comments, so a PR GitHub updated since its comments were read rereads only those.
     for(const pr of talked.slice(0,COMMENT_READS_PER_SYNC)){try{const c=JSON.parse(await gh(['pr','view',String(pr.number),'-R',project.repo,'--json','comments']));if(Array.isArray(c.comments)){pr.comments=c.comments;pr.commentsAt=pr.updatedAt;}}catch{}}
     try{
@@ -4724,7 +4725,7 @@ const checkInOptions=()=>{const held=new Set(store.state.monitor?.pausedProjects
 function checkedInHere(out,place){
  const {runsOn,tests,testedBy,noTester,offline,assignments,machines}=out,was=JSON.stringify([store.state.runsOn,store.state.testsHere,store.state.testedBy,store.state.noTester,store.state.assignments]);
  Object.assign(store.state,{runsOn,testsHere:tests,testedBy,noTester,driverOffline:offline,assignments,drivers:{place,at:new Date().toISOString(),machines,error:null}});
- if(applyRunsOn(store.state.prs,prProject,runsOn)||was!==JSON.stringify([runsOn,tests,testedBy,noTester,assignments]))broadcast();
+ if(applyRunsOn(store.state.prs,prProject,runsOn,undefined,onTrackedLine)||was!==JSON.stringify([runsOn,tests,testedBy,noTester,assignments]))broadcast();
  store.save();
 }
 // Each machine checks in the projects it runs; a project whose agents run at another place is only watched here.
@@ -4735,7 +4736,7 @@ async function driverTick(){
   const message=String(e.message).split('\n')[0];console.error(`Starfighter could not check in which place runs each project: ${message}`);
   const runsOn=unreadRunsOn(store.state,store.state.projects.map(p=>p.id),options.place);
   store.state.drivers={...store.state.drivers,place:options.place,error:{message,at:new Date().toISOString()}};store.state.runsOn=runsOn;
-  applyRunsOn(store.state.prs,prProject,runsOn);store.save();broadcast();
+  applyRunsOn(store.state.prs,prProject,runsOn,undefined,onTrackedLine);store.save();broadcast();
  }
 }
 setTimeout(()=>{void driverTick();},5000).unref();setInterval(driverTick,5*60000).unref();

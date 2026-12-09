@@ -106,3 +106,13 @@ test('the PRs of a project run at another place are watched, naming it, until it
  applyRunsOn(prs,of,{});
  assert.deepEqual(prs.map(p=>p.watch||null),[null,null,{since:'x'},null],'a watch you set yourself stays');
 });
+
+test('an open PR into a branch no onboarded project tracks is only watched, until a project tracks it',()=>{
+ const prs=[{id:'a',base:'v1',state:'OPEN'},{id:'b',base:'v0',state:'OPEN'},{id:'c',base:'main',state:'MERGED'}],of=()=>({id:'classic'});
+ let lines=['v0'];const on=pr=>lines.includes(pr.base);
+ assert.equal(applyRunsOn(prs,of,{},'t',on),true);
+ assert.deepEqual(prs.map(p=>p.watch||null),[{since:'t',offLine:true},null,null]);
+ assert.equal(applyRunsOn(prs,of,{},'t',on),false);
+ lines=['v0','v1'];applyRunsOn(prs,of,{},'t',on);
+ assert.deepEqual(prs.map(p=>p.watch||null),[null,null,null]);
+});
