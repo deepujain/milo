@@ -465,9 +465,10 @@ function noticeOpenedPR(run,text){
 /* Nothing works on a stopped or paused project, so only a refresh of that one project reads it. Shepherd needs fresh
    checks and reviews on open PRs; a project with none only has its merged count to update, so the background reads it hourly. */
 const SYNC_IDLE_MS=60*60000;
+// Paused here and not tested here for another place: nothing on this machine reads or acts on its PRs.
+const idleHere=p=>Boolean(p)&&((store.state.monitor?.pausedProjects||[]).includes(p.id)||p.contributionPaused)&&!(store.state.testsHere||[]).includes(p.id);
 function syncDue(main,background){
-  const held=new Set(store.state.monitor?.pausedProjects||[]);
-  if([main,...store.state.projects.filter(b=>b.branchOf===main.id)].every(p=>held.has(p.id)||p.contributionPaused))return false;
+  if([main,...store.state.projects.filter(b=>b.branchOf===main.id)].every(idleHere))return false;
   if(!background)return true;
   return store.state.prs.some(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===main.repo.toLowerCase())||Date.now()-Date.parse(main.observedAt||0)>=SYNC_IDLE_MS-60000;
 }
@@ -4547,7 +4548,8 @@ async function sweepReadiness(){
     /* Never-checked and changed heads go first, then heads waiting on a station that is still running, then the stalest,
        so neither a new PR nor one about to be ready waits behind the two-hourly safety reads of settled ones. */
     const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:['draft-running','review-running'].includes(pr.readiness.state)?2:3;
-    const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
+    // Reads go to PRs something here acts on; paused projects' in-progress PRs would otherwise starve the rest.
+    const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&!idleHere(prProject(p))&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
     for(const pr of queue.slice(0,backgroundReads(store.state.rateLimit))){
       if(!unsignedStale(pr)&&store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
       try{await liveReadiness(pr,false);}catch{}
