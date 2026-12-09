@@ -54,3 +54,11 @@ test('the folders searched for clones are generic or a setup answer',()=>{
   assert.throws(()=>validProfile({searchRoots:'relative/path'}),/full path/);
   assert.throws(()=>validProfile({searchRoots:Array.from({length:11},(_,i)=>`/r${i}`)}),/at most 10/);
 });
+
+test('picking only a branch project keeps its repository project, paused, so the branch PRs load',async()=>{
+ const {setupPicks}=await import('../lib/profile.js');
+ const found=[{id:'o--r'},{id:'o--r--v1',branchOf:'o--r'},{id:'x--y'}];
+ assert.deepEqual(setupPicks(found,['o--r--v1']),{skip:['x--y'],paused:['o--r']});
+ assert.deepEqual(setupPicks(found,['o--r','o--r--v1']),{skip:['x--y'],paused:[]});
+ assert.deepEqual(setupPicks(found,['x--y','gone']),{skip:['o--r','o--r--v1'],paused:[]});
+});

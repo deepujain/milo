@@ -86,7 +86,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairC
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
-import {resolveProfile,profileNote,validProfile,fillProfile} from './lib/profile.js';
+import {resolveProfile,profileNote,validProfile,fillProfile,setupPicks} from './lib/profile.js';
 import {commandSpec, commandPrompt, explainSkillPath, clipped} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
@@ -3982,8 +3982,8 @@ server.on('request',async(req,res)=>{
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
-        const all=(await discoverProjects(join(root,'library'))).map(p=>p.id),picked=new Set(data.projects.filter(id=>all.includes(id)));
-        saved.skip=all.filter(id=>!picked.has(id));
+        const picks=setupPicks(await discoverProjects(join(root,'library')),data.projects);saved.skip=picks.skip;
+        if(picks.paused.length){const m=monitorState();m.pausedProjects=[...new Set([...(m.pausedProjects||[]),...picks.paused])];}
       }
       store.state.profile=saved;store.state.setup={needed:false,at:new Date().toISOString()};
       store.save();await refreshYou();await discover();
