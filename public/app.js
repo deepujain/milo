@@ -986,9 +986,9 @@ function runsOnText(p){
 // Each place that checks in, when it last did, and what it does per project; a failed check-in shows here, not only in a log.
 function machinesPanel(){
  const d=state.drivers;if(!d)return '';
- const role=(m,id)=>m.projects?.[id]?'Drives':m.tests?.includes(id)?'Tests':Object.values(d.machines||{}).some(o=>o!==m&&o.projects?.[id])?'Watches':'';
- const rows=Object.values(d.machines||{}).sort((a,b)=>a.place.localeCompare(b.place)).map(m=>{const roles=state.projects.filter(p=>!p.branchOf||1).map(p=>[p,role(m,p.id)]).filter(([,r])=>r);
-  return `<div class="ps-row"><div><strong>${esc(placeTitle(m.place))}${m.place===d.place?' (this one)':''}</strong><small>Checked in ${esc(relative(m.at))}. ${roles.length?roles.map(([p,r])=>`${r} ${esc(p.name)}`).join(', '):'Runs no project.'}</small></div></div>`;}).join('');
+ const role=(m,id)=>m.projects?.[id]?'Drives':m.tests?.includes(id)?'Tests':m.watches?.includes(id)?'Watches':'';
+ const rows=Object.values(d.machines||{}).sort((a,b)=>a.place.localeCompare(b.place)).map(m=>{const roles=state.projects.filter(p=>!p.branchOf||1).map(p=>[p,role(m,p.id)]).filter(([,r])=>r),away=Object.keys(m.projects||{}).filter(id=>!state.projects.some(p=>p.id===id)).length;
+  return `<div class="ps-row"><div><strong>${esc(placeTitle(m.place))}${m.place===d.place?' (this one)':''}</strong><small>Checked in ${esc(relative(m.at))}. ${roles.length?roles.map(([p,r])=>`${r} ${esc(p.name)}`).join(', '):away?`Drives ${away} project${away>1?'s':''} not onboarded here.`:'Runs no project.'}</small></div></div>`;}).join('');
  return `<section class="panel" id="settings-machines"><header class="panel-head"><h3>Cloud and local</h3></header><div class="project-settings">${d.error?`<div class="ps-row"><div><strong>Last check-in failed</strong><small>${esc(relative(d.error.at))}: ${esc(d.error.message)}</small></div><span class="tag tone-ruby">Check-in failed</span></div>`:''}${rows||'<div class="ps-row"><div><small>No check-in yet.</small></div></div>'}</div></section>`;
 }
 // Where a project's agents run and whether this machine tests it; a branch line has only these.

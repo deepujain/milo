@@ -116,3 +116,11 @@ test('an open PR into a branch no onboarded project tracks is only watched, unti
  lines=['v0','v1'];applyRunsOn(prs,of,{},'t',on);
  assert.deepEqual(prs.map(p=>p.watch||null),[null,null,null]);
 });
+
+test('a machine records only the projects it has onboarded and watches, so other machines never seem to watch them',()=>{
+ const record={machines:{cloud:{place:'cloud',at:ago(2),projects:{v1:ago(60)},handsOff:true},other:{place:'cloud-x',at:ago(3),projects:{x:ago(60)},handsOff:true}},assignments:{v1}};
+ const mac=checkedIn(record,'mac',{place:'local',active:['v1'],testing:{v1:false},now});
+ assert.deepEqual(mac.watches,['v1']);assert.deepEqual(mac.record.machines.mac.watches,['v1']);
+ assert.equal(mac.record.machines.other.watches,undefined,'a machine that never onboarded v1 does not watch it');
+ assert.equal(checkedIn(record,'mac',{place:'local',active:['v1'],now}).record.machines.mac.watches,undefined,'a tester tests, it does not only watch');
+});
