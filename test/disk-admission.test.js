@@ -95,3 +95,9 @@ test('capacity uses writable available blocks, checks every volume and handles a
  }});
  assert.equal(bytes,5*GiB);assert.deepEqual(calls,['/new/work','/new','/other']);
 });
+
+test('a machine sets its own disk floor in GB, and a missing or bad value keeps the default',async()=>{
+ const {diskLine}=await import('../lib/disk-admission.js');
+ assert.equal(diskLine('6',50*GiB),6*GiB);assert.equal(diskLine('0.5',50*GiB),GiB/2);
+ for(const v of [undefined,'','0','-3','lots'])assert.equal(diskLine(v,50*GiB),50*GiB);
+});
