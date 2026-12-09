@@ -3763,8 +3763,9 @@ async function loadHistory(force=false){
  if(ui.historyLoading)return;
  // A week's read sets historyObservedAt too, so a project short of the merges GitHub counts reads its full history again
  // once per merged count; a project that matches is not reread.
- const short=q=>state.prs.filter(x=>inProject(x,q)&&landed(x)).length<(q.mergedCount||0)&&(Date.parse(q.historyObservedAt||0)||0)<(Date.parse(q.mergedObservedAt||0)||0);
- const p=project(),targets=(p?[p]:state.projects.filter(q=>q.provider==='github'&&q.observedAt&&!q.branchOf)).filter(q=>force||!q.historyObservedAt||short(q));
+ // A carrier project stays out of view but still reads the history its branch lines count.
+ const all=served||state,short=q=>all.prs.filter(x=>inProject(x,q)&&landed(x)).length<(q.mergedCount||0)&&(Date.parse(q.historyObservedAt||0)||0)<(Date.parse(q.mergedObservedAt||0)||0);
+ const p=project(),targets=(p?[p]:all.projects.filter(q=>q.provider==='github'&&q.observedAt&&!q.branchOf)).filter(q=>force||!q.historyObservedAt||short(q));
  if(!targets.length)return;
  ui.historyLoading=true;ui.historyError='';render();
  try{const errs=[];for(const t of targets){if(t.provider!=='github'){errs.push('GitLab history is not connected.');continue;}try{await api(`/api/projects/${t.id}/history`,{});}catch(e){errs.push(`${t.name}: ${e.message}`);}}await load();if(errs.length)ui.historyError=errs.join(' ');}
