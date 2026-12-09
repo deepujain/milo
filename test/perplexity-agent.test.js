@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_RECOMMENDED,perplexityChoice,perplexityModelId,updatePerplexityModels} from '../lib/agent-models.js';
+import {agentCommand,agentResumeCommand,agentEvent,agentAccess,agentLabels,PROVIDER_AGENTS} from '../lib/agent-runtime.js';
+import {listJobs,claimJob,appendEvent,finishJob,textEvent,commandEvent,beat,perplexityConnection} from '../lib/perplexity-bridge.js';
+const script=fileURLToPath(new URL('../scripts/perplexity-agent.mjs',import.meta.url));
+const until=async f=>{for(let i=0;i<200;i++){const v=await f();if(v)return v;await new Promise(r=>setTimeout(r,25));}throw Error('timed out');};
+
+test('Perplexity is a fourth provider whose stages default to the Gemini models Grok Build uses',()=>{
+ for(const [stage,id] of Object.entries(PERPLEXITY_RECOMMENDED))assert.equal(id,/neon/.test(GROK_RECOMMENDED[stage]??GROK_DEFAULT)?'gemini-neon':'gemini-4-carbon',stage);
+ assert.equal(PROVIDER_AGENTS.perplexity,'perplexity');assert.equal(agentLabels.perplexity,'Perplexity');
+ assert.equal(perplexityChoice({},'build'),PERPLEXITY_RECOMMENDED.build);
+ assert.equal(perplexityChoice({perplexityModels:{default:'grok-4-7'}},'nope'),'grok-4-7');
+ assert.equal(perplexityChoice({perplexityModels:{build:'gone'}},'build'),PERPLEXITY_RECOMMENDED.build);
+ assert.equal(perplexityModelId('gpt-6-2-sol'),'gpt_6_2_sol');
+ assert.deepEqual(updatePerplexityModels({perplexityModels:{build:'grok-4-7'}},{build:'',review:'gemini-neon'}),{review:'gemini-neon'});
+ assert.throws(()=>updatePerplexityModels({},{build:'gpt-4'}),/supported Perplexity model/);
+ assert.throws(()=>updatePerplexityModels({},{nope:'grok-4-7'}),/supported Perplexity model/);
+});
+
+test('Perplexity runs pass their folders and access as flags, and resume the same job',()=>{
+ const ro=agentCommand({agent:'perplexity',readOnly:true,cwd:'/w',dirs:['/d'],model:'gemini-neon',prompt:'p'});
+ assert.deepEqual(ro.args,['-p','--model','gemini-neon','--cwd','/w','--add-dir','/d','--read-only']);
+ assert.match(ro.input,/USER COMMUNICATION RESTRICTION[\s\S]*\n\np$/);
+ assert.match(agentAccess('perplexity',ro.args,true),/^Read only/);
+ const w=agentCommand({agent:'perplexity',readOnly:false,fullAccess:true,cwd:'/w',gitDirs:['/g'],prompt:'p'});
+ assert.deepEqual(w.args,['-p','--cwd','/w','--add-dir','/g','--full-access']);
+ assert.deepEqual(agentResumeCommand({agent:'perplexity',threadId:'job-1',cwd:'/w',prompt:'p'}).args.slice(-2),['--resume','job-1']);
+});
+
+test('a job filed by the Perplexity agent streams the worker events and result back to Starfighter',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,STARFIGHTER_PERPLEXITY_DIR:dir,STARFIGHTER_PERPLEXITY_POLL_MS:'20'};
+ try{
+  const child=spawn(process.execPath,[script,'-p','--model','claude-opus-5-5','--cwd','/w'],{env});let out='';child.stdout.on('data',c=>out+=c);child.stdin.end('fix it');
+  const [job]=await until(()=>listJobs(env).then(j=>j.length&&j));
+  assert.equal(job.prompt,'fix it');assert.equal(job.model,'claude-opus-5-5');assert.equal(job.cwd,'/w');
+  await claimJob(job.id,'worker',env);await assert.rejects(claimJob(job.id,'other',env),/working/);
+  await appendEvent(job.id,textEvent('Reading the code.'),env);await appendEvent(job.id,commandEvent('npm test'),env);
+  await finishJob(job.id,{text:'Done.'},env);
+  assert.equal(await new Promise(r=>child.on('close',r)),0);
+  const events=out.trim().split('\n').map(l=>agentEvent('perplexity',JSON.parse(l)));
+  assert.deepEqual(events,[{kind:'start',threadId:job.id,model:'claude-opus-5-5'},{kind:'message',text:'Reading the code.'},{kind:'command',text:'npm test'},{kind:'final',text:'Done.'}]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('Perplexity counts as connected only while a worker has checked in within ten minutes',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={STARFIGHTER_PERPLEXITY_DIR:dir};
+ try{
+  assert.equal((await perplexityConnection(env)).connected,false);
+  await beat('computer',env);
+  assert.deepEqual([(await perplexityConnection(env)).connected,(await perplexityConnection(env)).account],[true,'computer']);
+  assert.equal((await perplexityConnection(env,Date.now()+11*60000)).connected,false);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

@@ -1206,7 +1206,8 @@ const pickable=p=>p.queueTracked!==false&&dashboardVisible(p);
 const MODEL_MARKS={
  openai:['OpenAI models','<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'],
  anthropic:['Claude models','<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></g>'],
- grok:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>']};
+ grok:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>'],
+ perplexity:['Perplexity models','<path d="M12 2v20M5 6l7 6 7-6M5 18l7-6 7 6M5 6v12M19 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>']};
 // Which model family a project's runs use: its own override, or the provider chosen in Settings.
 // It moves while an agent is working in the project.
 function modelMark(p,working=false){
@@ -1216,7 +1217,7 @@ function modelMark(p,working=false){
 }
 // A run's mark follows the model it ran, since Grok Build can run Claude or GPT models as well as Gemini.
 function runMark(run){
- const m=String(run.agentModel||run.model||''),id=/claude|opus|sonnet|haiku/i.test(m)?'anthropic':/gemini/i.test(m)?'grok':/gpt|codex/i.test(m)?'openai':PROVIDERS.find(x=>x[2]===run.agent)?.[0],mark=MODEL_MARKS[id];
+ const m=String(run.agentModel||run.model||''),id=run.agent==='perplexity'?'perplexity':/claude|opus|sonnet|haiku/i.test(m)?'anthropic':/gemini/i.test(m)?'grok':/gpt|codex/i.test(m)?'openai':PROVIDERS.find(x=>x[2]===run.agent)?.[0],mark=MODEL_MARKS[id];
  return mark?`<span class="model-mark mark-${id}" title="${esc(`This agent uses ${mark[0]} through ${AGENT_NAMES[run.agent]||run.agent}.`)}" aria-label="${esc(mark[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${mark[1]}</svg></span>`:'';
 }
 function projectCard(p){
@@ -7673,9 +7674,9 @@ if(window.webkit?.messageHandlers?.starfighter){
 /* ───────────────────────── Settings ───────────────────────── */
 
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
-const AGENT_NAMES={codex:'Codex',claude:'Claude Code',cursor:'Grok Build'};
+const AGENT_NAMES={codex:'Codex',claude:'Claude Code',cursor:'Grok Build',perplexity:'Perplexity'};
 // Settings picks a provider; each runs its own agent. Grok Build runs Google's Gemini models.
-const PROVIDERS=[['openai','OpenAI','codex'],['anthropic','Anthropic','claude'],['grok','Grok','cursor']];
+const PROVIDERS=[['openai','OpenAI','codex'],['anthropic','Anthropic','claude'],['grok','Grok','cursor'],['perplexity','Perplexity','perplexity']];
 const selectedAgent=()=>Object.hasOwn(AGENT_NAMES,state.settings?.agent)?state.settings.agent:'codex';
 const EFFORT_NAMES={low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'};
 function claudeLabel(id){
@@ -7693,6 +7694,7 @@ const STAGE_FOR={triage:'triage',research:'research',build:'builds',repair:'repa
 function agentSummary(agent=selectedAgent(),stage='repair'){
  const fr=STAGE_FOR[stage]?` for ${STAGE_FOR[stage]}`:'';
  if(agent==='claude')return `Claude Code · ${claudeLabel(claudeSelectedModel(stage))}${fr}`;
+ if(agent==='perplexity')return `Perplexity · ${perplexityLabel(perplexitySelectedModel(stage))}${fr}`;
  if(agent==='cursor'){const routes=['triage','build','repair'].includes(stage)&&factoryData('/api/factory')?.data?.config?.routing;
   if(routes===undefined)return `Grok Build${fr}`;
   const model=(routes?routes[stage]?.cursorModel:state.settings?.cursorModels?.[stage])||(state.settings?.model!=='auto'&&state.settings?.model)||'';
@@ -7703,6 +7705,7 @@ function runModelName(run){
  const id=run.model||'';
  if(run.agent==='codex')return connections.codex?.models?.find(m=>m.id===id)?.label||id;
  if(run.agent==='claude')return claudeLabel(run.effort?`${id}-${run.effort}`:id);
+ if(run.agent==='perplexity')return perplexityLabel(id);
  return id?modelLabel(id):run.agentModel||'';
 }
 function modelChip(run){
@@ -7738,11 +7741,12 @@ function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
  const copyRow=cmd=>`<div class="command-row"><code>${esc(cmd)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cmd)}" aria-label="Copy command">${icon('copy')}</button></div>`;
  if(id==='claude'){const cmd=c.state==='missing'?c.installCommand:c.loginCommand;return `<ol class="steps-list"><li>${c.state==='missing'?'Install Claude Code in Terminal':'Sign in to Claude Code with your work account in Terminal'}:${cmd?copyRow(cmd):''}</li><li>Choose <strong>Check again</strong>.</li></ol>`;}
+ if(id==='perplexity')return `<ol class="steps-list"><li>Open the Starfighter task in Perplexity Computer and ask it to watch for Starfighter runs.</li><li>Choose <strong>Check again</strong>.</li></ol>`;
  if(id==='codex')return `<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${c.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:${copyRow(c.loginCommand)}</li>`:'<li>Install or reopen the Codex app so Starfighter can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`;
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
  return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Grok Build CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Grok Build in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
-async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Starfighter now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Starfighter now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Starfighter now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Starfighter now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':data.perplexityModels?'Perplexity stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 /* The agent, its default model, and the model each stage starts on, every stage chosen the same way. Testing runs the
    product, so it goes to Codex while Grok Build cannot have full access; repairs stay on Grok Build and Starfighter pushes them.
@@ -7753,10 +7757,11 @@ function agentRows(){
  const row=(t,h,c)=>`<div class="setting-row"><span><strong>${t}</strong><small>${h}</small></span>${c}</div>`;
  const choice=([id,name,agent])=>`<button type="button" data-do="providerChoice" data-value="${id}" aria-pressed="${selectedAgent()===agent}" title="${esc(`${name} runs through ${AGENT_NAMES[agent]}`)}">${name}</button>`;
  const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'],agent=selectedAgent();
- const head=[row('Provider','OpenAI runs Codex, Anthropic runs Claude Code, and Grok runs Grok Build with Google\'s Gemini models. Choosing one puts every stage on its recommended model, Build and Repair at extra high. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Provider Starfighter runs">${PROVIDERS.map(choice).join('')}</div>`),
-  agent==='claude'?'':cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
+ const head=[row('Provider','OpenAI runs Codex, Anthropic runs Claude Code, Grok runs Grok Build with Google\'s Gemini models, and Perplexity runs Claude, GPT, Gemini and Grok models through a Perplexity Computer session. Choosing one puts every stage on its recommended model, Build and Repair at extra high. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Provider Starfighter runs">${PROVIDERS.map(choice).join('')}</div>`),
+  agent==='claude'||agent==='perplexity'?'':cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
    :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
  if(agent==='claude')return claudeAgentRows(head);
+ if(agent==='perplexity')return perplexityAgentRows(head);
  if(!cursor)return codexAgentRows(head);
  // Triage, Build and Repair keep their model in the shared factory file; the other stages keep theirs in Settings.
  const routed=['triage','build','repair'],chosen=stage=>routed.includes(stage)?routing[stage]?.cursorModel||'':state.settings?.cursorModels?.[stage]||'';
@@ -7793,6 +7798,15 @@ function claudeAgentRows(head){
  const row=(title,help,control)=>`<div class="setting-row"><span><strong>${title}</strong><small>${help}</small></span>${control}</div>`;
  const stages=[['triage','Triage','Screens issues for ones worth a PR.'],['research','Research','Checks one issue before Build.'],['build','Build','Writes the change and its tests.'],['repair','Repair','Fixes comments, conflicts and CI, including agents Shepherd starts.'],['review','Review','Reviews code and checks evidence.'],['shepherd','Shepherd','Reads stalled PRs and directs repair agents.'],['learn','Learn and Memory','Improves guidance from completed work.'],['testing','Testing','Runs the product on this machine for before-and-after pictures and evidence.']];
  return head+row('Default model','Used by commands without a stage of their own.',pick('default'))+`<div class="setting-group">${stages.map(([key,title,help])=>row(title,help,pick(key))).join('')}</div>`;
+}
+const perplexityLabel=id=>connections.perplexity?.models?.find(m=>m.id===id)?.label||id||'';
+const perplexitySelectedModel=stage=>state.settings?.perplexityModels?.[stage]||state.settings?.perplexityModels?.default||connections.perplexity?.recommended?.[stage]||connections.perplexity?.recommended?.default||'';
+function perplexityAgentRows(head){
+ const models=connections.perplexity?.models||[],recommended=connections.perplexity?.recommended||{};
+ const pick=stage=>themedPick({id:`perplexity-model-${stage}`,change:'perplexityStageModel',label:`Perplexity ${stage} model`,value:perplexitySelectedModel(stage),options:models.map(m=>({value:m.id,label:m.label+(recommended[stage]===m.id?' (recommended)':'')}))});
+ const row=(title,help,control)=>`<div class="setting-row"><span><strong>${title}</strong><small>${help}</small></span>${control}</div>`;
+ const stages=[['triage','Triage','Screens issues for ones worth a PR.'],['research','Research','Checks one issue before Build.'],['build','Build','Writes the change and its tests.'],['repair','Repair','Fixes comments, conflicts and CI, including agents Shepherd starts.'],['review','Review','Reviews code and checks evidence.'],['shepherd','Shepherd','Reads stalled PRs and directs repair agents.'],['learn','Learn and Memory','Improves guidance from completed work.'],['testing','Testing','Runs the product for before-and-after pictures and evidence.']];
+ return head+row('Default model','Used by commands without a stage of their own. Runs move only while the Perplexity task is watching.',pick('default'))+`<div class="setting-group">${stages.map(([key,title,help])=>row(title,help,pick(key))).join('')}</div>`;
 }
 function codexAgentRows(head){
  const models=connections.codex?.models||[],recommended=connections.codex?.recommended||{};
@@ -7869,7 +7883,7 @@ function storagePanels(){
  <p class="hint pad settings-foot">Verified moves free internal space automatically. Existing backups stay untouched.</p></section>`;
 }
 function settingsPage(){
- const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,theme=document.documentElement.dataset.theme;
+ const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,px=connections.perplexity,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
  const tab=ui.settingsTab||'projects';
@@ -7882,9 +7896,9 @@ function settingsPage(){
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    <div class="settings-connections-grid">
     ${conn('github','GitHub',gh?.connected,!gh?'Checking sign-in…':gh.connected?gh.login:'Run gh auth login in your terminal',!gh?'Checking…':gh.connected?'Connected':'Not connected')}
-    ${[['codex','sparkles',cx],['claude','sparkles',cl],['cursor','terminal',cu]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id!=='codex'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?'Sign-in needed':'Check needed')).join('')}
+    ${[['codex','sparkles',cx],['claude','sparkles',cl],['cursor','terminal',cu],['perplexity','sparkles',px]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id!=='codex'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?(id==='perplexity'?'Worker needed':'Sign-in needed'):'Check needed')).join('')}
    </div>
-   ${[['codex',cx],['claude',cl],['cursor',cu]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
+   ${[['codex',cx],['claude',cl],['cursor',cu],['perplexity',px]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
    <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Checks sign-in only. No agents are started.</p>
   </section>
   <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
@@ -8683,6 +8697,7 @@ const changes={
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),
  claudeStageModel:t=>saveAgent({claudeModels:{[t.id.replace('claude-model-','')]:t.value}}),
+ perplexityStageModel:t=>saveAgent({perplexityModels:{[t.id.replace('perplexity-model-','')]:t.value}}),
  projectProvider:async t=>{const project=t.id.replace('project-provider-',''),name=state.projects.find(p=>p.id===project)?.name||project,p=PROVIDERS.find(x=>x[0]===t.value);
   try{state.settings=await api('/api/settings',{projectProvider:{project,provider:t.value}});render();toast(p?`${name} now runs ${p[1]} through ${AGENT_NAMES[p[2]]}. New runs use it.`:`${name} follows the provider above again.`);}catch(e){toast(e.message,'error');}},
  cursorStageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);

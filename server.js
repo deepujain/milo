@@ -13,7 +13,8 @@ import {draftExitFailure} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
 import {authorshipHolds} from './public/authorship.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
-import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT} from './lib/agent-models.js';
+import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
+import {perplexityConnection} from './lib/perplexity-bridge.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,currentName} from './lib/state-dir.js';
 import {migrateOldInstall} from './lib/old-install.js';
@@ -787,11 +788,12 @@ async function syncProject(project) {
 async function connections() {
   let github = { connected: false }, codex = { connected: false };
   try { const user=await connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))); github = { connected: true, verifiedAt: new Date().toISOString(), login: user.login, name: user.name||'' }; } catch { github.message = 'Run gh auth login in your terminal.'; }
-  const [codexState, cursor, claudeState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec)]);
+  const [codexState, cursor, claudeState, perplexityState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec), perplexityConnection()]);
+  const perplexity = { ...perplexityState, models: PERPLEXITY_MODELS, recommended: PERPLEXITY_RECOMMENDED };
   const claude = { ...claudeState, efforts: CLAUDE_EFFORTS, models: CLAUDE_MODELS, recommended: CLAUDE_RECOMMENDED };
   codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS, models: CODEX_MODELS, recommended: CODEX_RECOMMENDED };
-  for (const [agent, c] of [['codex', codex], ['cursor', cursor], ['claude', claude]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.verifiedAt;
-  return { github, codex, cursor, claude };
+  for (const [agent, c] of [['codex', codex], ['cursor', cursor], ['claude', claude], ['perplexity', perplexity]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.verifiedAt;
+  return { github, codex, cursor, claude, perplexity };
 }
 const signIns={};let signInCheckAt=0;
 const providerHealth=agent=>agentHealth(store.state.runs,agent,Date.now(),{verifiedAt:signIns[agent]});
@@ -809,8 +811,8 @@ const identities=new Map();
 async function agentIdentity(agent,runtime){
   const hit=identities.get(agent);if(hit&&Date.now()-hit.at<600000)return hit;
   const ask=args=>exec(runtime.binary,args,{env:runtime.env,timeout:10000}).then(r=>`${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g,''),()=>'');
-  const [v,status]=await Promise.all([ask(['--version']),ask(agent==='cursor'?['status']:agent==='claude'?['auth','status']:['login','status'])]);
-  const signIn=agent==='claude'?(/"email":\s*"([^"]+)"/.exec(status)?.[1]||''):agent==='cursor'?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
+  const [v,status]=await Promise.all([ask(['--version']),ask(['cursor','perplexity'].includes(agent)?['status']:agent==='claude'?['auth','status']:['login','status'])]);
+  const signIn=agent==='claude'?(/"email":\s*"([^"]+)"/.exec(status)?.[1]||''):['cursor','perplexity'].includes(agent)?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
   const id={at:Date.now(),version:v.trim().split('\n')[0].slice(0,60),signIn};identities.set(agent,id);return id;
 }
 async function noteAgent(run,worker,runtime,args,readOnly){
@@ -884,6 +886,7 @@ const projectAgent=projectId=>PROVIDER_AGENTS[store.state.settings.projectProvid
 function runAgent(chosen,stage='default',projectId=''){
  const agent=Object.hasOwn(agentLabels,chosen)?chosen:projectAgent(projectId);
  if(agent==='claude'){const c=claudeChoice(store.state.settings,stage);return {agent,label:agentLabels[agent],model:c.model,effort:c.effort};}
+ if(agent==='perplexity')return {agent,label:agentLabels[agent],model:perplexityChoice(store.state.settings,stage),effort:''};
  return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage)||GROK_RECOMMENDED[stage]||GROK_DEFAULT:codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
 }
 function quotaProjects(scopes=[]){return scopes.map(p=>typeof p==='string'?store.state.projects.find(q=>q.id===p)||store.state.projects.find(q=>q.repo?.toLowerCase()===p.toLowerCase()&&!q.branchOf)||{repo:p}:p);}
@@ -919,10 +922,11 @@ function quotaSnapshot(){
 /* One provider for every stage: its agent, and each stage on that provider's recommended model, extra high for Build and
    Repair. Grok Build keeps Triage, Build and Repair in the shared factory file. */
 async function useProvider(provider){
- const agent=PROVIDER_AGENTS[provider];if(!agent)throw new Error('Choose OpenAI, Anthropic or Grok.');
+ const agent=PROVIDER_AGENTS[provider];if(!agent)throw new Error('Choose OpenAI, Anthropic, Grok or Perplexity.');
  const s=store.state.settings;s.agent=agent;if(store.state.monitor)delete store.state.monitor.error;
  if(agent==='codex'){s.codexModels={...CODEX_RECOMMENDED};s.codexEffort=CODEX_WRITE_EFFORT;}
  if(agent==='claude')s.claudeModels={...CLAUDE_RECOMMENDED};
+ if(agent==='perplexity')s.perplexityModels={...PERPLEXITY_RECOMMENDED};
  if(agent==='cursor'){
   s.model=GROK_DEFAULT;s.cursorModels=Object.fromEntries(['research','shepherd','learn','testing'].map(k=>[k,GROK_RECOMMENDED[k]]));
   const file=join(root,'factory','default.json'),data=JSON.parse(await readFile(file,'utf8'));
@@ -3529,13 +3533,14 @@ server.on('request',async(req,res)=>{
       if(data.cursorModels!==undefined)store.state.settings.cursorModels=updateCursorModels(store.state.settings,data.cursorModels);
       if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code or Grok Build.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build or Perplexity.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.claudeModels!==undefined)store.state.settings.claudeModels=updateClaudeModels(store.state.settings,data.claudeModels);
+      if(data.perplexityModels!==undefined)store.state.settings.perplexityModels=updatePerplexityModels(store.state.settings,data.perplexityModels);
       if(data.provider!==undefined)await useProvider(data.provider);
       if(data.projectProvider!==undefined){
        const {project,provider}=data.projectProvider||{};
        if(!store.state.projects.some(p=>p.id===project))throw new Error('Choose a project.');
-       if(provider&&!PROVIDER_AGENTS[provider])throw new Error('Choose OpenAI, Anthropic or Grok.');
+       if(provider&&!PROVIDER_AGENTS[provider])throw new Error('Choose OpenAI, Anthropic, Grok or Perplexity.');
        const next={...(store.state.settings.projectProviders||{})};if(provider)next[project]=provider;else delete next[project];
        store.state.settings.projectProviders=next;
       }
@@ -3973,7 +3978,7 @@ server.on('request',async(req,res)=>{
       const data=await body(req),profile=validProfile(data);
       if(profile.checkouts&&!await stat(profile.checkouts).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${profile.checkouts} does not exist. Create it first, or pick another.`);
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code or Grok Build.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build or Perplexity.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
