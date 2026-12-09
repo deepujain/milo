@@ -1257,7 +1257,7 @@ function projectCard(p){
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
  const place=state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()||'local',cloud=/^cloud\b/.test(place);
  const where=['','sapphire',`Agents run on ${placeText(place)}${cloud?' (Perplexity)':/^local\b/.test(place)?' (your computer)':''}${place===herePlace()?', this machine':''}.`,cloud?'cloud':'laptop'];
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','Contributions paused: repairs open PRs and opens no new ones.','wrench'],(p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','Contributions paused: repairs open PRs and opens no new ones.','wrench'],(place!==(herePlace()||'local')||p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
@@ -2226,10 +2226,10 @@ function spendChip(run){
  const f=m.limit?Math.min(1,spendShare(m,m.limit)):0,stopped=run.goal?.end?.kind==='spend';
  return `<span class="spend-chip tone-${stopped?'ruby':m.limit?spendTone(f):'sapphire'}" title="${esc(`${tokText(m.tokens)} tokens over ${plural(m.turns,'turn')}`)}">${usdText(m.usd)}${m.limit?.usd?` of ${usdText(m.limit.usd)}`:''}${stopped?' · stopped':''}</span>`;
 }
-// Under a running PR's title: the agent's next step, the run's spend and its definition of done, without opening it.
+// Under a running PR's title: the agent's next step and the run's spend, without opening it.
 function prPulse(pr){
  const i=prInstruments(pr);
- const bits=`${i.status?statusPin(i.status,{compact:true}):''}${i.meter?spendChip(i.meter):''}${i.done?doneCard(i.done,{compact:true}):''}`;
+ const bits=`${i.status?statusPin(i.status,{compact:true}):''}${i.meter?spendChip(i.meter):''}`;
  return bits?`<div class="pr-pulse">${bits}</div>`:'';
 }
 /* The runs each card reads: a running run alone, so nothing stale mixes in; with nothing running, the PR's latest spend
