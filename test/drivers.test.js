@@ -19,6 +19,8 @@ test('the cloud names itself cloud and every other machine names itself local',(
  assert.equal(placeName({provider:'perplexity',platform:'linux'}),'cloud');
  assert.equal(placeName({provider:'cursor',platform:'darwin'}),'local');
  assert.equal(placeName({provider:'perplexity',platform:'darwin'}),'local');
+ assert.equal(placeName({provider:'perplexity',platform:'linux',place:'cloud-classic'}),'cloud-classic','a second cloud takes its own name');
+ assert.equal(placeName({provider:'perplexity',platform:'linux',place:'Somewhere'}),'cloud','a name that is not a place is ignored');
 });
 
 test('an unassigned project goes to the first claim, and a machine silent for 30 minutes gives it up',()=>{
@@ -68,6 +70,15 @@ test('local tests an assigned project while paused there, and with Tests here of
  const cloud=checkedIn(off.record,'cloud',{place:'cloud',active:['v1'],handsOff:true,now:now+2000});
  assert.deepEqual([cloud.testedBy,cloud.noTester],[{},{v1:'No tester available: Tests here is off on local.'}]);
  assert.match(checkedIn(on.record,'cloud',{place:'cloud',active:['v1'],handsOff:true,now:now+1000+DRIVER_FRESH_MS}).noTester.v1,/local is offline since/);
+});
+
+test('two clouds with their own names each run only the project assigned to them',()=>{
+ const record={machines:{a:{place:'cloud',at:ago(1),projects:{v1:ago(60)}}},assignments:{v1,main:{driver:'cloud-classic',tester:'local',at:ago(5),by:'cloud-classic'}}};
+ const b=checkedIn(record,'b',{place:'cloud-classic',active:['v1','main'],handsOff:true,now});
+ assert.deepEqual([b.runsOn,Object.keys(b.record.machines.b.projects)],[{v1:'cloud'},['main']]);
+ const a=checkedIn(b.record,'a',{place:'cloud',active:['v1','main'],handsOff:true,now});
+ assert.deepEqual([a.runsOn,Object.keys(a.record.machines.a.projects)],[{main:'cloud-classic'},['v1']]);
+ assert.deepEqual(checkedIn(a.record,'mac',{place:'local',active:[],now}).tests,['main','v1'],'local tests for both clouds');
 });
 
 test('two machines checking in at once keep both entries and the assignments',async()=>{

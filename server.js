@@ -58,7 +58,7 @@ import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTi
 import {diskUsage} from './lib/disk-usage.js';
 import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
-import {checkIn,assign,applyRunsOn,unreadRunsOn,placeName,placeLabel,handsOffTesting,PLACES} from './lib/drivers.js';
+import {checkIn,assign,applyRunsOn,unreadRunsOn,placeName,placeLabel,handsOffTesting,isPlace} from './lib/drivers.js';
 import {createDiskAdmission,diskRequest,setDiskHold,DISK_RESERVE_BYTES,DISK_STOP_BYTES} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees,prWorktree,prNamedCheckout} from './lib/local-activity.js';
@@ -3503,8 +3503,8 @@ server.on('request',async(req,res)=>{
         store.state.testsSwitch={...store.state.testsSwitch,[project.id]:data.on};store.save();
         event('project',`${project.name}: tests here ${data.on?'on':'off'}.`);void driverTick();return json(res,200,{on:data.on});
       }
-      const pick=v=>v===''||PLACES.includes(v);
-      if(!pick(data.driver??'')||!pick(data.tester??''))return json(res,400,{error:'Choose cloud, local or unassigned.'});
+      const pick=v=>v===''||isPlace(v);
+      if(!pick(data.driver??'')||!pick(data.tester??''))return json(res,400,{error:'Choose cloud, local, another named place or unassigned.'});
       const options=checkInOptions();
       try{checkedInHere(await assign(gh,store.state.machineId,options,{project:project.id,driver:data.driver||'',tester:data.tester||'',by:options.place}),options.place);}
       catch(e){return json(res,502,{error:`The assignment could not be saved to GitHub, so nothing changed: ${String(e.message).split('\n')[0]}`});}
