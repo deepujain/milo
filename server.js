@@ -5470,7 +5470,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
         d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role,quiet});
         if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role,quiet});}
-        const fall=groundedFallback(d,{cls,pr,quiet,entry:e,weak});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role,quiet});}
+        const fall=groundedFallback(d,{cls,pr,quiet,entry:e,weak,retried:Boolean(weak)});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role,quiet});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
       if(!diag.error&&cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Shepherd looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};

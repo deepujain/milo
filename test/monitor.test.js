@@ -172,6 +172,11 @@ test('Shepherd starts an agent only on a direction grounded in the failing check
   assert.match(p,/AssertionError: expected 3 sandboxes[\s\S]*test\/cli\/list\.test\.ts/);
   assert.match(p,/--log-failed[\s\S]*flaky or infrastructure[\s\S]*how to reproduce or verify it locally/);
   assert.match(p,/Your last answer was not usable: the direction was too short/);
+  const cls={state:'stalled',reason:'Its last Goal stopped blocked.',key:'k'},weak=weakDirection(vague,{pr:failing,failures});
+  assert.equal(groundedFallback(vague,{cls,pr:failing,weak}),null,'a first ungrounded answer is sent back before any fallback');
+  const fall=groundedFallback(vague,{cls,pr:failing,weak,retried:true});
+  assert.equal(fall.action,'goal','still ungrounded after being sent back, the stalled PR gets the general direction in the same check');
+  assert.equal(weakDirection(fall,{pr:failing,failures}),'','the general direction names the failing checks, so it grounds');
 });
 
 test('a Goal that stopped while checks still run is read once they finish, not nudged blind', ()=>{
