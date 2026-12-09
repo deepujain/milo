@@ -80,9 +80,10 @@ test('a run from before per-issue handovers still offers its one handover',()=>{
  assert.ok(!own({runs:[run]})({...run,savedWork:{commit:'abc'}},u(1)),'once committed, the run is saved work');
 });
 
-test('the dashboard lists every issue with its own state and button',()=>{
- const list=/function issueLine[\s\S]*?\n}\n/.exec(app)[0],board=/function launchBoard[\s\S]*?\n}\n/.exec(app)[0];
- assert.match(list,/data-do="issueCommit" data-id="\$\{esc\(run\.id\)\}" data-issue="\$\{esc\(u\)\}" aria-label="\$\{last\?'Review your commit message again':'Write commit message'\} for #\$\{esc\(n\)\}"/);
+test('the dashboard lists every issue with its own state, and its action in the action bar',()=>{
+ const list=/function issueLine[\s\S]*?\n}\n/.exec(app)[0],board=/function launchBoard[\s\S]*?\n}\n/.exec(app)[0],dock=/function launchDock[\s\S]*?\n}\n/.exec(app)[0];
+ assert.match(list,/act:\{kind:'commit',retry:Boolean\(last\),off\}/);
+ assert.match(dock,/data-do="issueCommit" data-id="\$\{esc\(c\.run\.id\)\}" data-issue="\$\{esc\(c\.url\)\}" aria-label="\$\{c\.s\.act\.retry\?'Review your commit message again':'Write commit message'\} for #\$\{esc\(cn\)\}"/);
  assert.match(list,/Not committed: \$\{last\.why\} Your message is kept\./,'a stopped commit says why and keeps the message');
  const sheet=app.slice(app.indexOf(' issueCommit:t=>{'),app.indexOf(' diffAll:t=>'));
  assert.match(sheet,/<details class="commit-more"><summary>/,'the long context starts folded');
@@ -91,8 +92,9 @@ test('the dashboard lists every issue with its own state and button',()=>{
  assert.match(app,/placeholder="Subject line&#10;&#10;What changed and why\.">\$\{last\?esc\(last\.run\.userCommitMessage\):''\}<\/textarea>/,'the retry starts from the message the user wrote');
  assert.match(list,/Starfighter is committing \$\{busy\.commitIssueUrl\?'#'\+busy\.commitIssueUrl\.split\('\/'\)\.pop\(\):'another issue'\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
  assert.ok(list.indexOf('if(pr)return')<list.indexOf('if(commitHandover(run,u))'),'a published issue shows its PR while the others still wait');
- assert.match(board,/const line=\(r,u,s\)=>[\s\S]*?<div class="li-act">\$\{s\.action\|\|''\}/,'each issue line carries its own action');
- assert.match(board,/lines=urls\.map\(u=>issueLine\(r,u,p\)\)/);
+ assert.doesNotMatch(board,/class="button|row-menu|data-command-stop/,'rows carry no action buttons');
+ assert.match(board,/const toggle=s\.running\?'':/,'a running row has nothing to click');
+ assert.match(app,/\$\{launchDock\(work,p\)\|\|issueDock\(p\)\}/,'ticked rows raise the action bar');
  assert.match(board,/<span class="li-title" title="\$\{esc\(title\)\}">/,'a clamped title keeps the full text on hover');
  assert.doesNotMatch(board,/Not recorded/,'an empty value stays quiet');
  assert.doesNotMatch(app,/data-do="issueCommit" data-id="\$\{esc\(r\.id\)\}"/,'no single button for the whole launch');

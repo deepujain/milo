@@ -144,8 +144,9 @@ test('triage keeps screening until enough are ready, never stopping at a number 
 test('a finished Research run can be ticked and retried on the same issues',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/canRetry=r=>r\.issueTask==='assess'&&r\.status!=='running'&&r\.issueUrls\?\.length/);
- assert.match(app,/data-change="pickRetry"/);assert.match(app,/data-do="retryResearch" data-ids="\$\{esc\(r\.id\)\}" \$\{retryOff\}>\$\{icon\('refresh'\)\}Retry research<\/button>/);
- assert.match(app,/retryResearch:async t=>\{[^]*?new Set\([^]*?flatMap\(r=>r\.issueUrls\|\|\[\]\)[^]*?startCommand\(\{command:'status',target:p\.id,issueTask:'assess',issueUrls:urls\}/);
+ assert.match(app,/data-change="pickRetry"/);assert.match(app,/data-do="retryResearch" data-urls="\$\{ids\(retry,'retry'\)\}" \$\{off\}>\$\{icon\('refresh'\)\}<span>Retry research/,'the action bar retries the ticked issues');
+ assert.match(app,/retry:canRetry\(r\)&&u/,'a run shared with other rows retries only the ticked issue');
+ assert.match(app,/retryResearch:async t=>\{[^]*?urls=t\.dataset\.urls\?[^]*?new Set\([^]*?flatMap\(r=>r\.issueUrls\|\|\[\]\)[^]*?startCommand\(\{command:'status',target:p\.id,issueTask:'assess',issueUrls:urls\}/);
 });
 test('a launch that judged its issue blocked says Blocked with the reason, and offers a retry only when it is worth one',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

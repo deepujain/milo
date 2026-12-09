@@ -2967,55 +2967,42 @@ dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px s
 .testing-comment h3{margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .testing-comment pre{flex:1 1 auto;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 
-/* Research board: each run as a group and each issue as one aligned line. */
-.li-line.open .li-note{display:none}
-.li-line.open{background:var(--surface-2)}
-.launch-board .lb-all{display:inline-flex;gap:6px;align-items:center;margin-left:4px;font-size:12.5px;color:var(--muted);cursor:pointer}
+/* Research board: one table row per issue; actions live in the action bar. */
 .launch-board input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--amethyst);cursor:pointer}
-.launch-group{padding:16px 20px 10px}
-.launch-group+.launch-group{border-top:1px solid var(--line)}
-.launch-group.selected{background:color-mix(in srgb,var(--amethyst) 5%,transparent)}
-.lg-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:30px}
-.lg-tick{display:inline-flex;width:16px;flex:none}
-.lg-meta{display:inline-flex;flex-wrap:wrap;gap:0 8px;color:var(--muted);font-size:12.5px}
-.lg-meta>*+*::before{content:'·';margin-right:8px}
-.lg-head .run-recover{margin:0}
-.lg-news{display:flex;gap:6px;align-items:center;margin:6px 0 0 26px;font-size:12.5px;color:var(--sapphire-ink)}
-.lg-news .icon{width:14px;height:14px}
-.lg-lines{list-style:none;margin:8px 0 0;padding:0 0 0 26px}
-.li-line{display:grid;grid-template-columns:minmax(0,1fr) 84px minmax(180px,300px) 200px;grid-template-areas:"issue checks state act";gap:6px 20px;align-items:center;padding:11px 12px;margin:0 -12px;border-radius:12px;transition:background .15s}
-.li-line:hover{background:var(--surface-2)}
-.li-line+.li-line{box-shadow:0 -1px 0 color-mix(in srgb,var(--line) 75%,transparent)}
-.li-line:hover,.li-line:hover+.li-line{box-shadow:none}
-.li-issue{grid-area:issue;display:grid;gap:2px;min-width:0}
-.li-ref{display:inline-flex;gap:8px;align-items:center}
+.launch-board input[type=checkbox]:disabled{cursor:default;opacity:.35}
+.launch-table td{vertical-align:top}
+.launch-table .lt-tick{width:36px;padding-right:0}
+.launch-table td.lt-tick{padding-top:15px}
+.launch-table .lt-num{white-space:nowrap}
+.launch-table .lt-num .qa-tag{margin-left:6px}
+.launch-table .lt-title{min-width:220px}
+.launch-table .lt-state{width:300px}
+.launch-table .lt-state .badge{min-height:22px}
+.launch-table .lt-state>p{margin-top:4px}
+.launch-table .lt-when{white-space:nowrap;color:var(--muted)}
+.launch-table .lt-when small{display:block;margin-top:2px;font-size:11.5px}
+.launch-table .lt-toggle{width:44px;text-align:right}
+.launch-table .lt-row:hover>td{background:var(--surface-2)}
+.launch-table .lt-row.selected>td{background:color-mix(in srgb,var(--amethyst) 6%,transparent)}
+.launch-table .lt-row.open>td{border-bottom:0}
+.launch-table .lt-detail>td{padding:0 16px 16px 52px;background:var(--surface-2)}
+.lt-row.open .li-note{display:none}
+.lt-news{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:12px;line-height:1.4;color:var(--sapphire-ink)}
+.lt-news .icon{flex:none;width:14px;height:14px;margin-top:1px}
 .li-num{font-weight:650;font-size:13.5px;color:var(--amethyst-ink);font-variant-numeric:tabular-nums;text-decoration:none}
 .li-num:hover{text-decoration:underline}
 .li-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;line-height:1.45;color:var(--ink)}
-.li-checks{grid-area:checks}
-.li-checks:empty{display:block}
 .gate-sum{display:inline-flex;gap:10px;font-size:12px;font-weight:600}
 .gate-sum b{display:inline-flex;gap:3px;align-items:center;color:var(--tone-ink);font-variant-numeric:tabular-nums}
 .gate-sum i{font-style:normal}
-.li-state{grid-area:state;display:grid;gap:4px;justify-items:start;min-width:0}
-.li-state .badge,.lg-head .badge{min-height:22px}
 .li-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
-.li-act{grid-area:act;display:flex;justify-content:flex-end;align-items:center;gap:6px}
-.li-act .button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .li-toggle{flex:none;color:var(--muted)}
 .li-toggle:hover{background:var(--surface-3);color:var(--ink)}
-.li-more{grid-column:1/-1;display:grid;gap:8px;padding:4px 0 4px;font-size:13px;line-height:1.55;color:var(--ink-2);max-width:92ch}
+.li-more{display:grid;gap:8px;padding:12px 0 4px;font-size:13px;line-height:1.55;color:var(--ink-2);max-width:92ch}
 .li-more h5{margin:4px 0 0;font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .li-more ol,.li-more ul{margin:0;padding-left:20px;display:grid;gap:3px}
-.lg-detail{margin:6px 0 8px 26px;padding:14px 16px;border-radius:12px;background:var(--surface-2)}
 .launch-board a:focus-visible,.launch-board button:focus-visible,.launch-board summary:focus-visible,.launch-board input:focus-visible{outline:0;box-shadow:var(--focus);border-radius:8px}
-@media (max-width:1100px){.li-line{grid-template-columns:minmax(0,1fr) 72px minmax(160px,240px) auto}}
-@media (max-width:900px){
- .launch-group{padding:14px 16px 8px}
- .lg-lines{padding-left:0}
- .li-line{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"issue issue" "state act" "checks checks";gap:8px 12px}
- .li-checks:empty{display:none}
-}
+@media (max-width:900px){.launch-table .lt-detail>td{padding-left:16px}}
 
 /* Commit message sheet: the change on the left, the user's own words on the right. */
 dialog.commit-dialog{width:min(1100px,94vw);height:fit-content;max-height:88vh}

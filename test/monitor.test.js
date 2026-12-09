@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentStateKey} from '../public/pr-status.js';
-import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,correctedNudgeOutcome} from '../lib/monitor.js';
+import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,lookHold,correctedNudgeOutcome} from '../lib/monitor.js';
 import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
@@ -63,6 +63,23 @@ test('interrupted Shepherd diagnoses do not consume the read cap after restart, 
  const runs=[{id:'legacy',kind:'nudge',startedAt:'2026-11-26T10:00:05Z',status:'interrupted'},{id:'done',kind:'nudge',startedAt:'2026-11-26T11:00:05Z',status:'completed'},{id:'cut',kind:'nudge',startedAt:'2026-11-26T12:00:05Z',status:'interrupted'}];
  assert.deepEqual(reconcileMonitorLooks({looks},runs),[looks[1],looks[3]]);
  assert.deepEqual(reconcileMonitorLooks({looks},[]),looks,'missing history does not disable the cap');
+});
+
+test('a diagnosis whose Repair was refused a busy agent slot does not consume the read cap',()=>{
+ const head='abc',looks=['a','b','c','d'].map((id,i)=>({at:`2026-12-08T19:2${i}:00Z`,head,runId:id}));
+ const busy='Why Shepherd looked: a review\n\n**Could not start the agent:** Airflow works on one PR at a time, and an agent is working there now. Start this when it finishes.';
+ const runs=[{id:'a',kind:'nudge',status:'failed',output:busy},{id:'b',kind:'nudge',status:'failed',refused:true},{id:'c',kind:'nudge',status:'failed',output:'**Could not start the agent:** An agent is already working on #1 in apache/airflow.'},{id:'d',kind:'nudge',status:'failed',output:'**Could not start the agent:** GitHub returned 502.'}];
+ const kept=reconcileMonitorLooks({looks},runs);
+ assert.deepEqual(kept,[looks[3]],'only a start that failed for another reason keeps its charge');
+ assert.equal(lookHold({looks:kept},head,Date.parse('2026-12-08T20:00:00Z')),null);
+ assert.ok(lookHold({looks},head,Date.parse('2026-12-08T20:00:00Z')),'the same four looks held the PR before');
+});
+
+test('Shepherd does not diagnose a PR while its one-PR project is busy, and a refused start keeps no look',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const skip=server.indexOf('if(onePR(pr.repo)&&projectBusy(pr.repo.toLowerCase()))'),diagnose=server.indexOf("const look={at:new Date(now).toISOString(),head:pr.headRefOid");
+ assert.ok(skip>0&&skip<diagnose,'the busy check comes before the look and the paid diagnosis');
+ assert.match(server,/if\(err\.busy\)\{e\.looks=e\.looks\.filter\(l=>l!==look\);diag\.refused=true;\}/);
 });
 
 test('a current saved repair belongs to publication recovery instead of another Shepherd diagnosis',()=>{

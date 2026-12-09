@@ -5508,6 +5508,8 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||processes.size>=maxAgents()||!backgroundReads(store.state.rateLimit))continue;
       if(devDraining())break;
+      // The project's one agent slot is taken: a diagnosis now could not start its Repair, so the PR keeps its turn.
+      if(onePR(pr.repo)&&projectBusy(pr.repo.toLowerCase())){e.hold=`${project?.name||pr.repo} works on one PR at a time and an agent is working there now, so Shepherd starts this when it finishes.`;delete e.error;continue;}
       if(strategy?.act==='strategy'){
        const last=cls.last,target=last.projectIds?.[0]||project?.id,permissions=last.permissions||{};
        try{
@@ -5579,7 +5581,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
         closeDiag([`**Started a Repair agent** with this direction:`,d.direction,`Why: ${d.why||cls.reason}`]);
         e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason,direction:String(d.direction||'').slice(0,600)}].slice(-20);e.state='working';e.reason=`Restarted: ${d.why||cls.reason}`;
         monitorLog(m,`Restarted #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`Shepherd restarted #${pr.number}: ${d.why||cls.reason}`,pr.id);
-      }catch(err){if(err.diskHold){e.looks=e.looks.filter(l=>l!==look);setDiskHold(pr,e,err);closeDiag([`**Deferred for disk space.** ${err.message}`]);continue;}if(err.devReload){e.looks=e.looks.filter(l=>l!==look);closeDiag(['Repair start deferred until after the development reload.']);break;}e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
+      }catch(err){if(err.diskHold){e.looks=e.looks.filter(l=>l!==look);setDiskHold(pr,e,err);closeDiag([`**Deferred for disk space.** ${err.message}`]);continue;}if(err.devReload){e.looks=e.looks.filter(l=>l!==look);closeDiag(['Repair start deferred until after the development reload.']);break;}if(err.busy){e.looks=e.looks.filter(l=>l!==look);diag.refused=true;}e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
       store.save();broadcast();
     }
   }catch(err){m.error=cleanDiagnostic(err.message);monitorLog(m,`Shepherd check failed: ${m.error}`);}

@@ -114,13 +114,14 @@ test('a project with no open PR loses all its code and its next clone lands on t
  const root=await realpath(await mkdtemp(join(tmpdir(),'ws-prune-')));t.after(()=>rm(root,{recursive:true,force:true}));
  const base=join(root,'worktrees'),ext=join(root,'ext');
  const exec=(c,a,o={})=>promisify(execFile)(c,a,o);
- for(const d of ['idle/a/checkout/.git','idle/a/issue-1','open/b/checkout','busy/c/checkout','core/d/checkout','gone/e/x'])await mkdir(join(base,d),{recursive:true});
+ for(const d of ['idle/a/checkout/.git','idle/a/issue-1','open/b/checkout','busy/c/checkout','core/d/checkout','gone/e/x','live/i/checkout'])await mkdir(join(base,d),{recursive:true});
  await mkdir(join(ext,'far','f','checkout'),{recursive:true});await mkdir(join(base,'far'),{recursive:true});await symlink(join(ext,'far','f'),join(base,'far','f'),'dir');
+ await mkdir(join(ext,'bare','j'),{recursive:true});await mkdir(join(base,'bare'),{recursive:true});await symlink(join(ext,'bare','j'),join(base,'bare','j'),'dir');
  await mkdir(join(base,'legacy-g'),{recursive:true});await writeFile(join(base,'legacy-g','x'),'x');
  await mkdir(join(root,'mine'),{recursive:true});
  const asked=[];
  const r=await pruneIdleProjects({base,exec,self:join(root,'starfighter'),
-  projects:['idle/a','open/b','busy/c','core/d','gone/e','far/f','lost/g','user/h'].map(repo=>({repo})),
+  projects:[...['idle/a','open/b','busy/c','core/d','gone/e','far/f','lost/g','user/h','bare/j'].map(repo=>({repo,repairOnly:true})),{repo:'live/i'}],
   prs:[{repo:'open/b',state:'OPEN'},{repo:'idle/a',state:'CLOSED'}],
   workspaces:{'lost/g':join(base,'legacy-g'),'user/h':join(root,'mine'),'idle/a':join(base,'idle','a','checkout')},
   external:{connected:true,root:ext},core:repo=>repo==='core/d',busy:repo=>repo==='busy/c',
@@ -138,11 +139,14 @@ test('a project with no open PR loses all its code and its next clone lands on t
  assert.equal(existsSync(join(root,'mine')),true,'a checkout outside the managed folder is never touched');
  assert.equal(existsSync(join(base,'open','b','checkout'))&&existsSync(join(base,'busy','c','checkout'))&&existsSync(join(base,'gone','e','x')),true,'open PRs, a working agent or an unverified GitHub answer keep the code');
  assert.equal(asked.includes('open/b')||asked.includes('busy/c'),false,'GitHub is asked only when nothing local keeps the project');
+ assert.equal(existsSync(join(base,'live','i','checkout')),true,'a project that opens new PRs keeps its code for the next launch');
+ assert.equal(r.kept.find(x=>x.repo==='live/i')?.reason,'Opens new PRs');
+ assert.equal(asked.includes('bare/j'),false,'an already empty project folder on the drive is not deleted again');
 });
 
 test('Starfighter source is never pruned',async t=>{
  const root=await realpath(await mkdtemp(join(tmpdir(),'ws-prune-self-')));t.after(()=>rm(root,{recursive:true,force:true}));
  const base=join(root,'worktrees');await mkdir(join(base,'o','sf','src'),{recursive:true});
- const r=await pruneIdleProjects({base,exec:(c,a,o={})=>promisify(execFile)(c,a,o),self:join(base,'o','sf','src'),projects:[{repo:'o/sf'}],openOnGitHub:async()=>0});
+ const r=await pruneIdleProjects({base,exec:(c,a,o={})=>promisify(execFile)(c,a,o),self:join(base,'o','sf','src'),projects:[{repo:'o/sf',repairOnly:true}],openOnGitHub:async()=>0});
  assert.equal(r.removed.length,0);assert.equal(existsSync(join(base,'o','sf','src')),true);
 });

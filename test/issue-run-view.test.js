@@ -7,13 +7,30 @@ const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 test('issue runs use one result status, an agent report and a collapsed agent log',()=>{
  assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Harness<\/th><th><span class="sr-only">Actions<\/span><\/th>/);
  assert.doesNotMatch(source,/<th>Outcome<\/th>/);
- assert.match(source,/<div class="li-checks">\$\{gateSum\(i\)\}<\/div><div class="li-state">\$\{chip\}/,'a launch line shows its checks, then its state');
+ assert.match(source,/\$\{gated\?`<td class="lt-checks">\$\{gateSum\(i\)\}<\/td>`:''\}<td class="lt-state">\$\{chip\}/,'a launch row shows its checks, when any row has them, then its state');
  assert.match(source,/run\.status==='running'\)return \{label:run\.issueTask==='assess'\?'Researching':run\.userCommitMessage\?'Committing':'Launching',running:true/);
  assert.doesNotMatch(source,/<\/i>Implementing<\/span>/);
  assert.match(source,/run-status-running[^>]*[\s\S]*In progress/);
  assert.match(source,/<h4>Agent report<\/h4>/);
  assert.match(source,/<details class="report issue-agent-log"[^>]*><summary>Agent log<\/summary><pre class="issue-live-log">/);
  assert.doesNotMatch(source,/<summary>Technical log<\/summary>/);
+});
+
+test('the research board lists each issue once, from its latest run, and folds commit runs into their launch',()=>{
+ const src=source.slice(source.indexOf('const commitOf='),source.indexOf('function launchBoard('));
+ const u=n=>`https://github.com/o/r/issues/${n}`;
+ const runs=[
+  {id:'c',issueTask:'implement',userCommitMessage:'m',resumeRunId:'l',status:'running',startedAt:'2026-12-09T03:00:00Z',issueUrls:[u(1)]},
+  {id:'l',issueTask:'implement',status:'completed',startedAt:'2026-12-09T02:00:00Z',issueUrls:[u(1),u(2)]},
+  {id:'a',issueTask:'assess',status:'completed',startedAt:'2026-12-09T01:00:00Z',issueUrls:[u(1),u(3)]}];
+ const launchRows=new Function('issueLine','launchPRs','launchBlocked','launchNews','issueBlocker','issueLaunchBlock','state',`${src};return launchRows;`)(
+  r=>({label:r.status,running:r.status==='running'}),()=>[],()=>false,new Map(),()=>'',()=>'',{runs});
+ const {rows}=launchRows(runs,{repo:'o/r'});
+ assert.deepEqual(rows.map(x=>[x.url.split('/').pop(),x.run.id]),[['1','l'],['2','l'],['3','a']],'one row per issue, the commit run never takes its own');
+ assert.deepEqual(rows[0].earlier.map(r=>r.id),['a'],'the older research folds into the issue');
+ assert.equal(rows[0].can.stop,'c','the running commit is what Stop stops');
+ assert.equal(rows[2].can.retry,u(3),'retry research names only the ticked issue');
+ assert.deepEqual(rows.map(x=>x.first),[true,false,true]);
 });
 
 test('issue discovery has no duplicate progress banner or footer',()=>{
