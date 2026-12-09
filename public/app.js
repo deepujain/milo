@@ -975,6 +975,8 @@ const isPlace=x=>/^(cloud|local)(-[a-z0-9]+)*$/.test(String(x||'')),placeText=x=
 const runsThere=p=>p&&state.runsOn?.[p.id]||'',herePlace=()=>state.drivers?.place||'';
 const costShown=()=>ui.showCost??/^cloud(-|$)/.test(herePlace());
 const testsHereOn=p=>state.testsSwitch?.[p.id]!==false;
+// A watched PR whose project this machine tests for another place: its before and after test may start here.
+const testedHere=pr=>Boolean(pr?.watch)&&(state.testsHere||[]).includes(projectOf(pr)?.id)&&testsHereOn(projectOf(pr));
 function runsOnText(p){
  const a=state.assignments?.[p.id],there=runsThere(p),off=state.driverOffline?.[p.id];
  const who=a?.driver?`Assigned: agents run on ${placeText(a.driver)}, testing on ${a.tester?placeText(a.tester):'nobody'}. Set ${exactTime(a.at)} on ${placeText(a.by)}.`:'Unassigned: the first place that checks in runs its agents.';
@@ -1876,14 +1878,13 @@ function workspaceRow(pr,{cols=null,bulk=false,quiet=false}={}){
  // In the Quiet view a tick closes the PR, so anything an agent is on or is queued for cannot be ticked.
  const step=bulk&&(quiet?(pr.watch||next.running||queued?null:{kind:'close'}):bulkStep(pr,next));
  const chosen=bulk?Boolean(step&&ui.bulkPRs.includes(pr.id)):ui.selectedPRs.includes(pr.id),home=bulk&&!cols&&projectOf(pr);
- const issues=linkedIssues(pr).map(i=>`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(i.title||(i.fromBody?'Named in the PR description':'Linked issue'))}">${i.kind==='closes'?'fixes':'advances'} #${esc(i.number)}</a>${qaTag(pr.repo,i.number)}`).join(' ');
  const mine=next.owner==='You',round=cols?.html||'';
  const tick=bulk&&!step?quiet?'An agent is on it or it is queued for one':`Nothing to start here: ${next.label}`:bulk&&step?{close:quiet?'Close this PR':'Close with the comment the last run drafted',ask:'Post the suggested comment asking for review',fix:'Repair this PR'}[step.kind]:'';
  return `<div class="pr-row ${cols?'motion-row':''} ${cols?.wide?'with-project':''} ${chosen?'selected':''}" role="listitem" data-row-detail="${esc(pr.id)}">
   <label class="row-check"${tick?` title="${esc(tick)}"`:''}><input type="checkbox" data-change="${bulk?'bulkPR':'selectPR'}" value="${esc(pr.id)}" ${chosen?'checked':''} ${bulk&&!step?'disabled':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${queued?`<span class="tag tone-sapphire">${icon('cycle')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${issues?`<span>${issues}</span>`:''}${epicTag(pr.epic)}${cols?'':`<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>`}${pr.state!=='OPEN'?`<span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span>`:cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Starfighter shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}</div>
+   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${queued?`<span class="tag tone-sapphire">${icon('cycle')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${epicTag(pr.epic)}${cols?'':`<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>`}${pr.state!=='OPEN'?`<span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span>`:cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Starfighter shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}</div>
    ${pr.state==='OPEN'?prPulse(pr):''}
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
@@ -2566,6 +2567,7 @@ function liveAct(entry){
  if(entry.halted)return {kind:'resumeLaunch',run:entry.run.id,resume:canResumeLaunch(entry.run),why:f.caption,head:'stopped before opening a PR'};
  if(entry.issue)return null;
  // Another agent owns a watched PR, so Starfighter offers only the read-only explanation.
+ if(testedHere(pr))return prReady(pr)&&state.capabilities?.beforeAfter&&!testingSettled(pr)?{kind:'testing',why:f.caption,head:'is ready for review'}:null;
  if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
  // A launch or Repair still on the PR can push again, so nothing is yours until it finishes.
  if(agentOnPR(pr))return null;
@@ -7042,7 +7044,7 @@ const testPosted=pr=>{const who=String(pr.author?.login||'').toLowerCase();
 const postedMark=c=>{if(!c)return '';const half=!c.pictures,say=half?`Test comment posted on the PR ${relative(c.createdAt)}: add the before and after picture to it`:`Before and after posted on the PR ${relative(c.createdAt)}`;
  return `<a class="mc-posted${half?' half':''}" href="${esc(c.url||'')}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
 function testCell(pr){
- if(pr.issue||pr.state!=='OPEN'||pr.watch||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
+ if(pr.issue||pr.state!=='OPEN'||pr.watch&&!testedHere(pr)||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
  if(evidenceRun(pr))return {rank:3,html:`<span class="mc-test run" role="status" title="Before and after test running">${icon('camera')}<span>Testing</span><i class="mc-dots" aria-hidden="true"><b></b><b></b><b></b></i></span>`};
  const t=testingFor(pr),n=t?.images?.length||0,posted=testPosted(pr);
  if(posted&&!n&&!t?.comment)return {rank:2.5,html:postedMark(posted)};
