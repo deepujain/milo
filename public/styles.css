@@ -349,7 +349,8 @@ p{margin:0}
 }
 @keyframes mark-spin{to{transform:rotate(360deg)}}
 @keyframes mark-twinkle{0%,100%{transform:scale(.78) rotate(0)}50%{transform:scale(1.12) rotate(45deg)}}
-.tag.tag-icon{padding-inline:6px;gap:0}
+.tag.tag-icon{padding-inline:6px;gap:0;justify-content:center}
+.tag.tag-icon .icon{margin:0}
 .tag .icon{width:12px;height:12px;margin-right:4px}
 .logo{position:relative;display:grid;place-items:center;flex:none;border-radius:12px;background:#fff;border:1px solid var(--line);overflow:hidden}
 .logo img{width:78%;height:78%;object-fit:contain}
