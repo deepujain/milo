@@ -42,6 +42,7 @@ test('a cloud driver hands its before and after tests to the Mac watching it',()
  const mac=checkedIn(record,'mac',{place:'Mac',active:['v1','main'],now:now+60000});
  assert.deepEqual([mac.elsewhere,mac.tests],[{v1:'Perplexity Cloud'},['v1']],'the Mac tests the project it only watches');
  assert.deepEqual(mac.record.machines.mac.tests,['v1']);
+ assert.deepEqual(checkedIn(record,'mac',{place:'Mac',active:['main'],now:now+60000}).tests,[],'a project paused on the Mac is not one it tests');
  const cloud=checkedIn(mac.record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now:now+120000});
  assert.deepEqual(cloud.testedBy,{v1:'Mac'},'the cloud leaves those tests to the Mac');
  const keep=checkedIn(checkedIn({},'brev',{place:'brev-box',active:['v1'],now}).record,'mac',{place:'Mac',active:[],now});

@@ -4705,7 +4705,8 @@ async function driverTick(){
  try{const {elsewhere,tests,testedBy}=await checkIn(gh,store.state.machineId,{place:placeName({provider}),active,handsOff:handsOffTesting(provider)});
   const was=JSON.stringify([store.state.drivenElsewhere,store.state.testsHere,store.state.testedElsewhere]);
   Object.assign(store.state,{drivenElsewhere:elsewhere,testsHere:tests,testedElsewhere:testedBy});
-  if(applyElsewhere(store.state.prs,prProject,elsewhere)||was!==JSON.stringify([elsewhere,tests,testedBy])){store.save();broadcast();}}catch{}
+  if(applyElsewhere(store.state.prs,prProject,elsewhere)||was!==JSON.stringify([elsewhere,tests,testedBy])){store.save();broadcast();}}
+ catch(e){console.error(`Starfighter could not check in which projects this machine drives: ${String(e.message).split('\n')[0]}`);}
 }
 setTimeout(()=>{void driverTick();},5000).unref();setInterval(driverTick,5*60000).unref();
 const TEST_RESUME='Starfighter restarted while you ran this before and after test, which stopped your last command. Your worktrees, build trees, logs and anything you saved are where you left them. First check what already finished (the build logs and their last step, the scenario output each side saved, the result folder) and continue from there: rerun an interrupted build in its same tree so it picks up where it stopped, and never redo a side that finished. Then complete the test exactly as the original task asked, ending with the same report and starfighter-prs block.';
