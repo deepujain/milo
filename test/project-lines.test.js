@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectOf,inProject,offLine,lineOf,rootBase,repoProject,indexProjectLines} from '../public/project-lines.js';
+import {projectOf,inProject,offLine,lineOf,rootBase,repoProject,indexProjectLines,onboardedView} from '../public/project-lines.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 import {batchPlan} from '../lib/project-batches.js';
 
@@ -80,4 +80,15 @@ test('Add project accepts a branch URL and asks for a branch project adapter',()
  assert.match(prompt,/Target branch: `next`/);assert.match(prompt,/Starfighter discovery: branch project/);
  assert.equal(commandSpec({command:'bootstrap',target:'',repository:'https://github.com/acme/widget'},projects).branch,undefined);
  assert.throws(()=>commandSpec({command:'bootstrap',target:'',repository:'https://github.com/acme/widget/pull/3'},projects),/GitHub repository URL/);
+});
+
+test('onboardedView hides a carrier project and its PRs but keeps them for slot counts', () => {
+ const projects=[{id:'r',repo:'o/r',carrier:true},{id:'r--v1',repo:'o/r',branch:'v1',branchOf:'r'}];
+ const prs=[{id:'a',repo:'o/r',baseRefName:'v1'},{id:'b',repo:'o/r',baseRefName:'v0'},{id:'c',repo:'o/r',baseRefName:'main'}];
+ const shown=onboardedView({projects,prs});
+ assert.deepEqual(shown.projects.map(p=>p.id),['r--v1']);
+ assert.deepEqual(shown.prs.map(p=>p.id),['a']);
+ assert.equal(shown.repoPRs,prs);
+ const all={projects:projects.map(p=>({...p,carrier:undefined})),prs};
+ assert.equal(onboardedView(all),all);
 });

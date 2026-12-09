@@ -355,7 +355,7 @@ function runsForPR(pr){
  return runCoverageIndex.read(pr);
 }
 // Projects on one repository share its contribution limit, so slots count every open PR in the repository.
-const slotsUsed=p=>state.prs.filter(r=>r.state==='OPEN'&&projectLines.sameRepo(r.repo,p.repo)).length;
+const slotsUsed=p=>(state.repoPRs||state.prs).filter(r=>r.state==='OPEN'&&projectLines.sameRepo(r.repo,p.repo)).length;
 const slotPeers=p=>state.projects.filter(o=>o.id!==p.id&&projectLines.sameRepo(o.repo,p.repo)).map(o=>o.name);
 const slotText=p=>`${slotsUsed(p)} of ${p.contributionLimit} slots used${slotPeers(p).length?`, shared with ${nameList(slotPeers(p))}`:''}`;
 const projectNameByRepo=repo=>projectByRepo(repo)?.name||String(repo||'').split('/').pop();
@@ -649,14 +649,14 @@ function notifyErrors(next){
 /* After the first load the page asks only for what changed since the revision it holds; unchanged runs and PRs keep
    their objects, so the work cached against them stays. A server restart, or a change that cannot be merged, takes the
    full state again. */
-let stateTag='',stateRev=null,stateEpoch='';
+let stateTag='',stateRev=null,stateEpoch='',served=null;
 async function fetchState(){
  const since=loaded&&stateEpoch&&stateRev!==null?`?since=${stateRev}&epoch=${encodeURIComponent(stateEpoch)}`:'';
  const r=await fetch(`/api/state${since}`,{cache:'no-store',headers:!since&&stateTag&&loaded?{'If-None-Match':stateTag}:{}});
  if(r.status===304)return null;
  if(!r.ok)throw new Error('Something went wrong.');
  const next=await r.json();
- if(r.headers.get('X-State-Delta')){const merged=mergeState(state,next);if(merged){stateRev=next.rev;return merged;}stateRev=null;stateTag='';return fetchState();}
+ if(r.headers.get('X-State-Delta')){const merged=mergeState(served||state,next);if(merged){stateRev=next.rev;return merged;}stateRev=null;stateTag='';return fetchState();}
  stateTag=r.headers.get('ETag')||'';stateEpoch=r.headers.get('X-State-Epoch')||'';
  const rev=Number(r.headers.get('X-State-Rev'));stateRev=stateEpoch&&Number.isInteger(rev)?rev:null;
  return next;
@@ -672,7 +672,7 @@ async function load(background=false){
   if(!next){if(!background)render();return;}
   next.batches||=[];
   notifyErrors(next);
-  const firstLoad=!loaded;state=next;loaded=true;if(firstLoad)resumeQueue.wake();
+  const firstLoad=!loaded;served=next;state=projectLines.onboardedView(next);loaded=true;if(firstLoad)resumeQueue.wake();
   if(state.projects?.some(p=>p.e2e||p.images===false))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
   else render();

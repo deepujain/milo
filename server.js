@@ -664,7 +664,8 @@ async function discover() {
   try {
     const skip=new Set(store.state.profile?.skip||[]);
     const found = store.state.setup?.needed?[]:(await discoverProjects(starfighterRoot)).filter(p=>!skip.has(p.id));
-    store.state.projects = found.map(project=>({...store.state.projects.find(p=>p.id===project.id),...project}));
+    const carriers=new Set(store.state.profile?.carriers||[]);
+    store.state.projects = found.map(project=>({...store.state.projects.find(p=>p.id===project.id),...project,carrier:carriers.has(project.id)||undefined}));
     for(const p of store.state.projects)if(!p.branchOf&&p.observedAt)splitCounts(p);
     // Project policy is known only from here on, so finished launches are checked for a commit-message handover now.
     for(const r of store.state.runs)if(r.status==='completed'&&!r.abandonedAt)await noteHandover(r);
@@ -3995,7 +3996,7 @@ server.on('request',async(req,res)=>{
       const [git,gh_]=await Promise.all([tool('git',['--version']),tool('gh',['--version'])]);
       await refreshYou();
       const available=(await discoverProjects(join(root,'library')).catch(()=>[])).map(p=>({id:p.id,name:p.name,repo:p.repo}));
-      const skip=new Set(store.state.profile?.skip||[]),shown=new Set(store.state.projects.map(p=>p.id));
+      const skip=new Set([...store.state.profile?.skip||[],...store.state.profile?.carriers||[]]),shown=new Set(store.state.projects.map(p=>p.id));
       const folder=await stat(you.checkouts).then(s=>s.isDirectory(),()=>false);
       return json(res,200,{needed:Boolean(store.state.setup?.needed),node:{version:process.version,ok:Number(process.versions.node.split('.')[0])>=22},git,gh:{...gh_,login:you.github},
         profile:{name:you.name,email:you.email,github:you.github,checkouts:you.checkouts,checkoutsExists:folder,searchRoots:you.searchRoots.filter(r=>r!==you.checkouts),signingKey:you.signingKey,signingFormat:you.signingFormat},
@@ -4010,7 +4011,7 @@ server.on('request',async(req,res)=>{
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
-        const picks=setupPicks(await discoverProjects(join(root,'library')),data.projects);saved.skip=picks.skip;
+        const picks=setupPicks(await discoverProjects(join(root,'library')),data.projects);saved.skip=picks.skip;saved.carriers=picks.paused;
         if(picks.paused.length){const m=monitorState();m.pausedProjects=[...new Set([...(m.pausedProjects||[]),...picks.paused])];}
       }
       store.state.profile=saved;store.state.setup={needed:false,at:new Date().toISOString()};

@@ -63,3 +63,10 @@ export function indexProjectLines(projects,prs){
   }
  };
 }
+/* A repository project kept only so its onboarded branch line syncs stays out of view with the PRs that are not on that
+   line. Slots still count every open PR in the repository. */
+export function onboardedView(state){
+ const carriers=new Set((state.projects||[]).filter(p=>p.carrier).map(p=>p.id));if(!carriers.size)return state;
+ const read=indexProjectLines(state.projects,state.prs||[]);
+ return {...state,projects:state.projects.filter(p=>!carriers.has(p.id)),prs:(state.prs||[]).filter(pr=>!carriers.has(read.projectOf(pr)?.id)),repoPRs:state.prs};
+}
