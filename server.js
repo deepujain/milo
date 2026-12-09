@@ -58,6 +58,7 @@ import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTi
 import {diskUsage} from './lib/disk-usage.js';
 import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
+import {checkIn,applyElsewhere,placeName} from './lib/drivers.js';
 import {createDiskAdmission,diskRequest,setDiskHold,DISK_RESERVE_BYTES,DISK_STOP_BYTES} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees,prWorktree,prNamedCheckout} from './lib/local-activity.js';
@@ -743,6 +744,8 @@ async function syncProject(project) {
       if(existing)updatePR(existing,pr);else store.state.prs.push(pr);
       if(commentsStale(existing||pr,row))talked.push(existing||pr);
     }
+    // A new PR of a project another machine drives is watched from the start.
+    applyElsewhere(store.state.prs,prProject,store.state.drivenElsewhere||{});
     // The list leaves out comments, so a PR GitHub updated since its comments were read rereads only those.
     for(const pr of talked.slice(0,COMMENT_READS_PER_SYNC)){try{const c=JSON.parse(await gh(['pr','view',String(pr.number),'-R',project.repo,'--json','comments']));if(Array.isArray(c.comments)){pr.comments=c.comments;pr.commentsAt=pr.updatedAt;}}catch{}}
     try{
@@ -1666,6 +1669,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  assertRunStartAllowed(accepted);
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
+ {const place=store.state.drivenElsewhere?.[data.target];if(place)throw busyError(`This project runs on ${place}: Starfighter there drives it, so this one only shows its status.`);}
  // A stopped project starts nothing on its own: not Shepherd, a Goal woken by GitHub or one carried on after a restart.
  if(data.origin!=='page'){const held=new Set(store.state.monitor?.pausedProjects||[]);
   if([data.target,...(data.prIds||[]).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean).map(pr=>prProject(pr)?.id)].some(id=>id&&held.has(id)))throw busyError('This project is paused. Resume it on the dashboard to let Starfighter work there again.');}
@@ -1746,6 +1750,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(data.planRunId&&(!plan||!spec.issueUrls.every(u=>plan.issueUrls?.includes(u))))throw new Error('Choose a finished research run for these issues.');
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
  const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
+ // A PR another machine drives gets no agent here, a read-only one included.
+ const there=store.state.prs.find(p=>p.watch?.elsewhere&&specPRIds.includes(p.id));
+ if(there)throw new Error(`#${there.number} runs on ${there.watch.elsewhere}: Starfighter there drives it, so this one only shows its status.`);
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Starfighter owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Starfighter work on ${watchedPRs.length>1?'them':'it'}.`);
  if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
@@ -4016,6 +4023,7 @@ server.on('request',async(req,res)=>{
     if(watchMatch && req.method==='POST'){
       const pr=store.state.prs.find(p=>p.id===watchMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});
       const data=await body(req);
+      if(pr.watch?.elsewhere)return json(res,409,{error:`This PR runs on ${pr.watch.elsewhere}: Starfighter there drives it, so this one only watches it.`});
       if(data.watch===false)delete pr.watch;
       else{
         if(store.state.runs.some(r=>r.status==='running'&&!r.readOnly&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'A Starfighter agent is working on this PR. Stop it before handing the PR to another agent.'});
@@ -4687,6 +4695,15 @@ async function laneTick(){
 setInterval(()=>{void laneTick().catch(()=>{});},LANE_EVERY_MS).unref();
 setTimeout(()=>{void laneTick().catch(()=>{});},90000).unref();
 setInterval(retryGitHub,3*60000).unref();
+// Each machine checks in the projects it drives; a project another machine drives is only watched here.
+async function driverTick(){
+ const held=new Set(store.state.monitor?.pausedProjects||[]);store.state.machineId||=crypto.randomUUID();
+ const active=store.state.projects.filter(p=>p.provider==='github'&&!held.has(p.id)).map(p=>p.id);
+ try{const elsewhere=await checkIn(gh,store.state.machineId,{place:placeName({provider:selectedAgent(store.state.settings)}),active});
+  const was=JSON.stringify(store.state.drivenElsewhere||{});store.state.drivenElsewhere=elsewhere;
+  if(applyElsewhere(store.state.prs,prProject,elsewhere)||was!==JSON.stringify(elsewhere)){store.save();broadcast();}}catch{}
+}
+setTimeout(()=>{void driverTick();},5000).unref();setInterval(driverTick,5*60000).unref();
 const TEST_RESUME='Starfighter restarted while you ran this before and after test, which stopped your last command. Your worktrees, build trees, logs and anything you saved are where you left them. First check what already finished (the build logs and their last step, the scenario output each side saved, the result folder) and continue from there: rerun an interrupted build in its same tree so it picks up where it stopped, and never redo a side that finished. Then complete the test exactly as the original task asked, ending with the same report and starfighter-prs block.';
 async function resumeTests() {
   for (const run of store.state.runs.filter(r => r.resumeTest && r.intent === 'testing' && r.status !== 'running')) {
