@@ -34,7 +34,7 @@ test('watched PRs get their own group, never Needs you',()=>{
 
 test('the server refuses Starfighter writes on watched PRs and keeps project-wide agents off them',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const watchedPRs=spec\.readOnly\?\[\]:store\.state\.prs\.filter\(p=>p\.watch&&specPRIds\.includes\(p\.id\)\)/);
+ assert.match(server,/const watchedPRs=spec\.readOnly\?\[\]:store\.state\.prs\.filter\(p=>p\.watch&&specPRIds\.includes\(p\.id\)&&!\(spec\.testing&&testsHere\(p\)\)\)/,'only the before and after test of a PR driven elsewhere runs here');
  assert.match(server,/\(\?:ready\|request-review\|rerun-gate\|comment\)\$\/\.exec\(url\.pathname\);\n\s*if\(handsOff&&/);
  assert.match(server,/'\\nHands off: '/);
  assert.match(server,/\.sort\(\(a,b\)=>\(b\.watch\?1:0\)-\(a\.watch\?1:0\)\)/,'watched PRs are refreshed first');

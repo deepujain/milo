@@ -973,7 +973,7 @@ function projectSettings(p){
  const mode=projectMode(p),max=p.upstreamCap||20,cap=Math.min(max,p.contributionLimit||5);
  const why={contribute:'Starfighter repairs open PRs and opens new ones until the slots are full.',repair:'Starfighter repairs open PRs and opens no new ones.',paused:'Starfighter starts no new work here. Triage still reads issues.'}[mode];
  return `<section class="panel project-settings">
-  <div class="ps-row"><div><strong>Runs on</strong><small>${drivenThere(p)?'Another Starfighter drives this project and checks in through your GitHub account. This one only shows its status.':'This machine drives this project. Other machines that run Starfighter only watch it.'}</small></div><span class="tag tone-${drivenThere(p)?'sapphire':'muted'}">${esc(drivenThere(p)||'This machine')}</span></div>
+  <div class="ps-row"><div><strong>Runs on</strong><small>${drivenThere(p)?'Another Starfighter drives this project and checks in through your GitHub account. This one only shows its status.':'This machine drives this project. Other machines that run Starfighter only watch it.'}${(state.testsHere||[]).includes(p.id)?' Its before and after tests run here.':state.testedElsewhere?.[p.id]?` Its before and after tests run on ${esc(state.testedElsewhere[p.id])}.`:''}</small></div><span class="tag tone-${drivenThere(p)?'sapphire':'muted'}">${esc(drivenThere(p)||'This machine')}</span></div>
   <div class="ps-row"><div><strong>Mode</strong><small>${esc(why)}</small></div>${segmented('projectMode',[['contribute','Contribute'],['repair','Repair only'],['paused','Paused']],mode)}</div>
   <div class="ps-row"><div><strong>Reviews</strong><small>${reviewsOn(p)?'Shows the Review tab for PRs that ask you to review them.':'Hidden. You do not review other people\'s PRs here.'}</small></div>${segmented('projectReviews',[['on','On'],['off','Off']],reviewsOn(p)?'on':'off')}</div>
   <div class="ps-row"><div><strong>One PR at a time</strong><small>${onePR(p)?'One agent works here at once; the other PRs wait their turn. Goals waiting on GitHub do not count.':'Agents work on several PRs here at once, up to the agent limit.'}</small></div>${segmented('projectOnePR',[['on','On'],['off','Off']],onePR(p)?'on':'off')}</div>
@@ -1769,7 +1769,7 @@ function projectWorkspace(p){
  const open=openPRs(p);
  const notices=[
   p.contributionPaused&&['topaz','alert','Contributions are paused for this project.','You can still browse PRs and fetch their status.',`<button type="button" class="button small primary" data-do="resumeContributions" data-id="${esc(p.id)}">${icon('play')}Resume contributions</button>`],
-  drivenThere(p)&&['sapphire','eye',`Runs on ${esc(drivenThere(p))}.`,'Starfighter there drives this project. Here you see its PRs on GitHub, and nothing runs.'],
+  drivenThere(p)&&['sapphire','eye',`Runs on ${esc(drivenThere(p))}.`,(state.testsHere||[]).includes(p.id)?'Starfighter there drives this project. Here you see its PRs on GitHub, and only their before and after tests run.':'Starfighter there drives this project. Here you see its PRs on GitHub, and nothing runs.'],
   p.repairOnly&&['sapphire','wrench','Repair only.','Existing PRs can be repaired; new contributions are disabled.'],
   p.provider==='gitlab'&&['muted','alert','GitLab tracking is not connected.','Project skills are available, but live PR tracking is GitHub-only.'],
   p.error&&['ruby','alert','Refresh failed.',esc(p.error)]

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drivenElsewhere,checkedIn,checkIn,applyElsewhere,placeName,DRIVERS_FILE} from '../lib/drivers.js';
+import {drivenElsewhere,checkedIn,checkIn,applyElsewhere,placeName,DRIVERS_FILE,DRIVER_FRESH_MS} from '../lib/drivers.js';
 import {watchReport} from '../public/pr-status.js';
 
 const now=Date.parse('2026-12-09T03:00:00Z'),ago=m=>new Date(now-m*60000).toISOString();
@@ -27,13 +27,26 @@ test('a check-in creates the private gist once, then updates it',async()=>{
   if(args[1]==='-X'&&args[2]==='POST'){gists=[{id:'g1',files:{[DRIVERS_FILE]:{}}}];return '{}';}
   if(args[1]==='-X')return '{}';
   return path==='gists?per_page=100'?JSON.stringify(gists):JSON.stringify({files:{[DRIVERS_FILE]:{content:'{"machines":{}}'}}});};
- assert.deepEqual(await checkIn(gh,'cloud',{place:'Perplexity Cloud',active:['v1'],now}),{});
+ assert.deepEqual(await checkIn(gh,'cloud',{place:'Perplexity Cloud',active:['v1'],now}),{elsewhere:{},tests:[],testedBy:{}});
  const made=calls.find(a=>a[2]==='POST');
  assert.ok(made.includes('public=false'),'the gist is private');
  assert.deepEqual(JSON.parse(made.at(-1).split('=').slice(1).join('=')).machines.cloud.projects,{v1:new Date(now).toISOString()});
  await checkIn(gh,'cloud',{place:'Perplexity Cloud',active:['v1'],now});
  assert.equal(calls.filter(a=>a[2]==='POST').length,1);
  assert.ok(calls.some(a=>a[2]==='PATCH'&&a[3]==='gists/g1'));
+});
+
+test('a cloud driver hands its before and after tests to the Mac watching it',()=>{
+ let record={};
+ record=checkedIn(record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now}).record;
+ const mac=checkedIn(record,'mac',{place:'Mac',active:['v1','main'],now:now+60000});
+ assert.deepEqual([mac.elsewhere,mac.tests],[{v1:'Perplexity Cloud'},['v1']],'the Mac tests the project it only watches');
+ assert.deepEqual(mac.record.machines.mac.tests,['v1']);
+ const cloud=checkedIn(mac.record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now:now+120000});
+ assert.deepEqual(cloud.testedBy,{v1:'Mac'},'the cloud leaves those tests to the Mac');
+ const keep=checkedIn(checkedIn({},'brev',{place:'brev-box',active:['v1'],now}).record,'mac',{place:'Mac',active:[],now});
+ assert.deepEqual(keep.tests,[],'a driver with the tools tests its own project');
+ assert.deepEqual(checkedIn(mac.record,'cloud',{place:'Perplexity Cloud',active:['v1'],handsOff:true,now:now+60000+DRIVER_FRESH_MS}).testedBy,{},'a silent Mac tests nothing');
 });
 
 test('the PRs of a project driven elsewhere are watched, naming the place, until it comes back',()=>{
