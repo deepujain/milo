@@ -207,3 +207,16 @@ test('a passing E2E stands in for Testing only when the check says it reaches th
  const server=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if \(testingCovered\(pr\)\) \{ pr\.autoTest/);
 });
+
+test('a paused project starts no automatic testing or testing explanation',async()=>{
+ const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',readiness:{head,state:'handoff'}},starts=[],explained=[];
+ const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const context={dataDir:'/nowhere',shuttingDown:false,store:{state:{prs:[pr],runs:[],monitor:{pausedProjects:['project']}},save(){}},
+  githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan:async()=>null,e2eCovered:()=>true,testingCovered:()=>false,
+  explainTesting:p=>explained.push(p.id),event(){},startCommand:async(...a)=>{starts.push(a);return {id:'t'};}};
+ vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+'\nglobalThis.invoke=autoTest;',context);
+ await context.invoke();
+ assert.deepEqual([explained,starts],[[],[]]);
+ context.store.state.monitor.pausedProjects=[];await context.invoke();
+ assert.deepEqual(explained,['pr']);
+});

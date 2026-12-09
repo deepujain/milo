@@ -5190,6 +5190,8 @@ async function scheduleAutoTests() {
   for (const pr of store.state.prs) {
     if (running >= AUTO_TESTS_AT_ONCE) return;
     if (pr.state !== 'OPEN' || pr.isDraft || pr.watch || pr.issue || !pr.headRefOid || !prProject(pr)) continue;
+    // A paused project starts no agents, the testing explanation included.
+    if ((store.state.monitor?.pausedProjects || []).includes(prProject(pr).id)) continue;
     if (me && String(pr.author?.login || '').toLowerCase() !== me.toLowerCase()) continue;
     const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
     if (retryAutoTest(pr, runs, now)) delete pr.autoTest;
