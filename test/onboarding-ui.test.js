@@ -23,16 +23,24 @@ test('a finished add fills the bar and marks a skipped skills step as not needed
   assert.match(done.html,/Write skills<\/strong><small>Not needed/);
   assert.match(done.html,/Checkout<\/strong><\/span>/,'a green station needs no "Done"');
   assert.doesNotMatch(done.html,/>Done</);
-  const failed=onboardingStations({status:'failed',error:'GitHub access was denied.',progress:[{stage:'prepare'},{stage:'review'}]});
+  const failed=onboardingStations({status:'failed',error:'GitHub access was denied.',progress:[{stage:'prepare'},{stage:'review'},{stage:'result',text:'GitHub access was denied.'},{stage:'result',text:'Cleanup: removed 1 folder'}]});
   assert.equal(failed.failed,true);
-  assert.deepEqual(states(failed.html),['done','ahead-fail','','','']);
-  assert.match(failed.html,/GitHub access was denied\./);
+  assert.deepEqual(states(failed.html),['done','ahead-fail','','',''],'the failure and cleanup lines do not carry the stations to the end');
+  assert.doesNotMatch(failed.html,/Not needed/,'stations a failed add never reached are not called skipped');
+  assert.equal(failed.html.match(/GitHub access was denied\./g).length,1,'the reason shows once, under the stations');
+  assert.match(failed.html,/<\/ol><p class="error-text ob-error">GitHub access was denied\.<\/p>/);
 });
 
-test('while a project is being added the form steps aside, the log hides until asked for and follows its end', ()=>{
-  assert.match(app,/const busy=run\?\.status==='running',st=run\?onboardingStations\(run\):null;/);
-  assert.match(app,/\$\{busy\?'':`<div class="onboarding-form">/,'no second URL box while one runs');
-  assert.match(app,/\$\{ui\.onboardingLog\?`<pre class="log" data-follow=/,'the agent log shows only on request');
+test('the dialog shows one thing: the add running or started here, else the form; earlier adds and the agent log stay on Activity', ()=>{
+  const dialog=app.slice(app.indexOf('function onboardingDialog('),app.indexOf('/* ───────────────────────── Workspace'));
+  assert.match(dialog,/const run=runs\.find\(r=>r\.status==='running'\)\|\|runs\.find\(r=>r\.id===ui\.onboardingRunId\);\n if\(run\)\{/);
+  assert.equal(dialog.match(/<div class="onboarding-form">/g).length,1);
+  assert.ok(dialog.indexOf('<div class="onboarding-form">')>dialog.indexOf('</section>`;\n }'),'the form renders only when no add is shown');
+  assert.doesNotMatch(app,/onboarding-history|onboardingRun:/,'no picker of earlier adds');
+  assert.match(dialog,/data-do="onboardingAnother"/);
+  assert.match(dialog,/data-do="onboardingRetry" data-url=/,'a failed add can be tried again in place');
+  assert.match(app,/'onboarding-form':form=>submitForm\(form,\(\)=>startOnboarding\(ui\.onboardingRepository\)\)/);
+  assert.doesNotMatch(app,/onboardingLog|Show agent log'/,'no agent log toggle in the dialog');
   assert.match(app,/function followLogs\(root,was=new Map\(\)\)\{for\(const p of root\.querySelectorAll\('pre\[data-follow\]'\)\)\{const at=was\.get\(p\.dataset\.follow\);p\.scrollTop=at==null\?p\.scrollHeight:at;\}\}/);
   assert.match(app,/p\.scrollHeight-p\.scrollTop-p\.clientHeight<24\?null:p\.scrollTop/,'a log scrolled back keeps its place');
   assert.match(app,/Adding \$\{esc\(runScopeName\(r\)\)\}…<\/button>/,'the dashboard button says a project is being added');

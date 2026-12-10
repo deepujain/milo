@@ -27,6 +27,8 @@ test('both agents report usage when a turn ends, counted the same way',()=>{
  assert.deepEqual(run.spend,{tokens:{input:29436,cached:0,output:10},turns:2,model:'gpt-5.6',perTurn:[[14718,0,5],[14718,0,5]]});
  assert.equal(tokensOf(run.spend.tokens),29446);
  assert.equal(usdOf(run.spend,prices),0.04,'priced at the factory rate, cached input at its own rate');
+ const unmeasured={spend:{v:2,measured:false}};addUsage(unmeasured,{input:10,cached:4,output:2},'m');
+ assert.deepEqual(unmeasured.spend,{tokens:{input:10,cached:4,output:2},turns:1,model:'m',perTurn:[[10,4,2]]},'a run marked unmeasured counts its next turn instead of throwing');
 });
 
 test('a project day adds up every run on it since the day started, the running one too',()=>{

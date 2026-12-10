@@ -362,42 +362,33 @@ p{margin:0}
 .logo-fallback[hidden]{display:none}
 .logo-sm .logo-fallback{font-size:12px}
 .logo-lg .logo-fallback,.logo-xl .logo-fallback{font-size:20px}
-.onboarding{display:grid;grid-template-columns:1.1fr 1fr;gap:0;overflow:hidden}
+.onboarding{overflow:hidden}
+dialog.onboarding-dialog{width:min(620px,calc(100vw - 32px))}
 dialog.onboarding-dialog .modal-body{padding:0}
 .project-card-wrap.is-hidden .project-card{opacity:.55}
-.onboarding-progress>.row-between{padding-right:30px}
-.onboarding .log{max-height:min(520px,55vh);overflow:auto}
 .onboarding-form{padding:20px 22px}
 .onboarding-form header{display:flex;gap:14px;align-items:flex-start}
 .onboarding-form header>div{flex:1}
 .onboarding-form h2{font-size:17px}
 .onboarding-form header p{color:var(--muted);margin-top:3px}
 .onboarding-form .hint{margin-top:10px}
-.onboarding-progress{padding:20px 22px;background:var(--surface-2);border-left:1px solid var(--line);display:grid;gap:10px;align-content:start}
-.onboarding-progress.empty{place-items:center;text-align:center;color:var(--muted)}
-.onboarding-progress.empty .icon{width:28px;height:28px;color:var(--amethyst)}
-.onboarding.is-running{grid-template-columns:1fr}
-.onboarding.is-running .onboarding-progress{border-left:0}
-.ob-bar{height:6px;margin-right:30px;border-radius:999px;background:var(--line);overflow:hidden}
-.ob-head{gap:10px;min-width:0}
-.ob-head>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ob-head .pick-menu{left:0;right:auto;max-height:260px;overflow:auto}
-.ob-history{margin-right:30px}
-.ob-history .pick-menu{left:0;right:auto;max-height:240px;overflow:auto}
-.ob-bar span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--amethyst),var(--sapphire,#3b82f6));transition:width .6s ease}
-.ob-bar.is-failed span{background:var(--ruby)}
-.ob-stations{position:relative;display:grid;gap:2px;margin:4px 0 0;--tone:var(--amethyst);--tone-soft:var(--amethyst-soft)}
-.ob-stations::before{content:"";position:absolute;left:17px;top:18px;bottom:18px;width:2px;background:var(--line)}
-.ob-st.jl-station{position:relative;width:auto;height:auto;min-height:38px;display:flex;align-items:center;padding-left:46px}
-.ob-st .jl-gem{left:18px;top:50%;width:24px;height:24px;border-radius:6px;background:var(--surface)}
+.onboarding-run{padding:20px 22px;display:grid;gap:18px}
+.ob-head{display:flex;align-items:center;gap:12px;min-width:0;padding-right:36px}
+.ob-head h2{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onboarding-run .row-actions{justify-content:flex-end}
+.ob-stations{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:4px 0 0;padding:0;list-style:none;--tone:var(--amethyst);--tone-soft:var(--amethyst-soft)}
+.ob-stations::before{content:"";position:absolute;left:10%;right:10%;top:17px;height:2px;background:var(--line)}
+.ob-st.jl-station{position:relative;width:auto;height:auto;display:flex;flex-direction:column;align-items:center;padding-top:44px;min-width:0}
+.ob-st .jl-gem{left:50%;top:18px;width:24px;height:24px;border-radius:6px;background:var(--surface)}
 .ob-st .jl-gem::before{inset:5px}
+.ob-stations .ob-st.active::before{left:50%;top:18px;width:24px;height:24px;border-radius:6px}
 .ob-st .jl-gem .icon{width:12px;height:12px}
-.ob-st .jl-label{position:static;transform:none;text-align:left;justify-items:start;display:grid;gap:1px;width:auto;min-width:0}
+.ob-st .jl-label{position:static;transform:none;text-align:center;justify-items:center;display:grid;gap:2px;width:auto;min-width:0}
 .ob-st .jl-label strong{font-size:13px;color:var(--ink-3)}
-.ob-st .jl-label small{font-size:12px;color:var(--muted);opacity:1;white-space:normal;overflow-wrap:anywhere}
+.ob-st .jl-label small{font-size:12px;color:var(--muted);opacity:1;white-space:normal;overflow-wrap:break-word}
 .ob-st.active .jl-label small{color:var(--amethyst-ink,var(--ink))}
 .ob-st.ahead-fail .jl-label small{color:var(--ruby)}
-.ob-log-toggle{justify-self:start}
+.ob-error{margin:10px 0 0;font-size:13px}
 .button.primary.is-busy .icon{animation:ob-pulse 1.6s ease-in-out infinite}
 @keyframes ob-pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.button.primary.is-busy .icon{animation:none}}
@@ -1724,8 +1715,6 @@ body:has(.action-dock) #toast{bottom:96px}
  .hero h1{font-size:25px}
  .hero-gems{grid-template-columns:repeat(2,1fr)}
  .project-grid{grid-template-columns:1fr}
- .onboarding{grid-template-columns:1fr}
- .onboarding-progress{border-left:0;border-top:1px solid var(--line)}
  .pr-row{grid-template-columns:28px minmax(0,1fr) 36px;grid-template-areas:"check main more" "check signals more" "check next more" "check progress more";gap:8px 12px}
  .pr-signals{flex-direction:row;flex-wrap:wrap}
  .pr-line{grid-template-columns:28px minmax(0,1fr) 18px;grid-template-areas:"logo main chev" "logo signals chev" "logo next chev";gap:6px 12px}

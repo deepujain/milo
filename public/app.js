@@ -994,12 +994,14 @@ function machinesPanel(){
 // Where a project's agents run and whether this machine tests it; a branch line has only these.
 const placeRows=p=>`  <div class="ps-row"><div><strong>Runs on</strong><small>${esc(runsOnText(p))}</small></div><button type="button" class="button ghost small" data-do="changeRunsOn">${esc(placeTitle(state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()))} · Change</button></div>
   ${state.assignments?.[p.id]?.tester===herePlace()&&herePlace()?`<div class="ps-row"><div><strong>Tests here</strong><small>${testsHereOn(p)?`This machine runs the before and after tests of ${esc(p.name)} and posts their result, paused or not.`:`Off. ${placeTitle(state.assignments[p.id].driver)} reports No tester available in the Testing station.`}</small></div>${segmented('projectTestsHere',[['on','On'],['off','Off']],testsHereOn(p)?'on':'off')}</div>`:''}`;
-function projectSettings(p){
- if(p.branchOf)return `<section class="panel project-settings">${placeRows(p)}</section>`;
+// Mode, reviews, one PR at a time and slots belong to the repository, so a branch line shows and changes its main line's.
+const settingsOwner=p=>p?.branchOf?state.projects.find(x=>x.id===p.branchOf)||p:p;
+function projectSettings(line){
+ const p=settingsOwner(line);
  const mode=projectMode(p),max=p.upstreamCap||20,cap=Math.min(max,p.contributionLimit||5);
  const why={contribute:'Starfighter repairs open PRs and opens new ones until the slots are full.',repair:'Starfighter repairs open PRs and opens no new ones.',paused:'Starfighter starts no new work here. Triage still reads issues.'}[mode];
  return `<section class="panel project-settings">
-  ${placeRows(p)}
+  ${placeRows(line)}
   <div class="ps-row"><div><strong>Mode</strong><small>${esc(why)}</small></div>${segmented('projectMode',[['contribute','Contribute'],['repair','Repair only'],['paused','Paused']],mode)}</div>
   <div class="ps-row"><div><strong>Reviews</strong><small>${reviewsOn(p)?'Shows the Review tab for PRs that ask you to review them.':'Hidden. You do not review other people\'s PRs here.'}</small></div>${segmented('projectReviews',[['on','On'],['off','Off']],reviewsOn(p)?'on':'off')}</div>
   <div class="ps-row"><div><strong>One PR at a time</strong><small>${onePR(p)?'One agent works here at once; the other PRs wait their turn. Goals waiting on GitHub do not count.':'Agents work on several PRs here at once, up to the agent limit.'}</small></div>${segmented('projectOnePR',[['on','On'],['off','Off']],onePR(p)?'on':'off')}</div>
@@ -1378,24 +1380,33 @@ const OB_STATIONS=[['prepare','folder','Checkout','Finds or clones the repositor
  ['repair','wrench','Write skills','Project adapter and checks'],['checks','scan','Validate','Checks the project guidance'],['result','gem','Project ready','Report and project card']];
 function onboardingStations(run){
  const seen=new Set((run.progress||[]).map(p=>p.stage)),idx=OB_STATIONS.map(s=>s[0]);
- const cur=Math.max(0,...(run.progress||[]).map(p=>idx.indexOf(p.stage)));
  const live=run.status==='running',failed=['failed','stopped','interrupted'].includes(run.status),done=run.status==='completed';
+ // Starfighter files its failure and cleanup under the result station, so a failed add stops where the agent last was.
+ const cur=Math.max(0,...(run.progress||[]).filter(p=>!failed||p.stage!=='result').map(p=>idx.indexOf(p.stage)));
  const said=stage=>{const p=(run.progress||[]).filter(p=>p.stage===stage&&p.kind!=='command').at(-1);return p?stripStage(String(p.text||'')).replace(/\s+/g,' ').trim().slice(0,120):'';};
  const stations=OB_STATIONS.map(([key,ic,label,what],i)=>{
   const state=done||i<cur?'done':i===cur?(live?'active':failed?'ahead-fail':'done'):'';
   // A green station says it is done; only a skipped one needs words.
-  const sub=state==='active'?said(key)||what:state==='ahead-fail'?(run.error||'Stopped here').slice(0,120):state==='done'?(seen.has(key)?'':'Not needed'):what;
+  const sub=state==='active'?said(key)||what:state==='ahead-fail'?'':state==='done'?(seen.has(key)?'':'Not needed'):what;
   return `<li class="jl-station ob-st ${state}"><span class="jl-gem">${icon(state==='ahead-fail'?'alert':state==='done'?'check':ic)}</span><span class="jl-label"><strong>${esc(label)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</span></li>`;});
  const pct=done?100:Math.min(95,Math.round((cur+(live?.5:1))/OB_STATIONS.length*100));
- return {pct,failed,html:`<ol class="jl-stations ob-stations">${stations.join('')}</ol>`};
+ return {pct,failed,html:`<ol class="jl-stations ob-stations">${stations.join('')}</ol>${failed?`<p class="error-text ob-error">${esc(run.error||'Stopped')}</p>`:''}`};
 }
 function onboardingDialog(){
- const blocked=onboardingBlocker(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap'),run=runs.find(r=>r.id===ui.onboardingRunId)||runs[0];
- const repo=run?runScopeName(run):'',home=String(run?.repository||'').replace('https://github.com/','').replace(/\/$/,''),added=run&&state.projects.find(p=>sameRepo({repo:home},p)&&(run.branch?p.branch===run.branch:!p.branchOf));
- // While a project is being added the form has nothing to offer, so the run takes the whole dialog.
- const busy=run?.status==='running',st=run?onboardingStations(run):null;
- return `<section class="onboarding${busy?' is-running':''}">
-  ${busy?'':`<div class="onboarding-form">
+ const blocked=onboardingBlocker(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap');
+ // One thing at a time: the add that is running or that this dialog started, otherwise the form. Earlier adds live on Activity.
+ const run=runs.find(r=>r.status==='running')||runs.find(r=>r.id===ui.onboardingRunId);
+ if(run){
+  const repo=runScopeName(run),home=String(run.repository||'').replace('https://github.com/','').replace(/\/$/,''),added=state.projects.find(p=>sameRepo({repo:home},p)&&(run.branch?p.branch===run.branch:!p.branchOf));
+  const busy=run.status==='running',st=onboardingStations(run),url=`${String(run.repository||'').replace(/\/$/,'')}${run.branch?`/tree/${run.branch}`:''}`;
+  return `<section class="onboarding onboarding-run">
+   <header class="ob-head"><span class="step-icon">${icon(busy?'clock':added?'check':'plus')}</span><h2 id="onboarding-title">${busy?'Adding ':''}${esc(repo||'Onboarding')}</h2>${badge(runState(run)[0],runState(run)[1])}</header>
+   ${st.html}
+   <div class="row-actions">${busy?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:`<button class="button ghost" data-do="onboardingAnother">${icon('plus')}Add another</button>${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:`<button class="button primary" data-do="onboardingRetry" data-url="${esc(url)}" ${blocked?`disabled title="${esc(blocked)}"`:''}>${icon('refresh')}Try again</button>`}`}</div>
+  </section>`;
+ }
+ return `<section class="onboarding">
+  <div class="onboarding-form">
    <header><span class="step-icon">${icon('plus')}</span><div><h2 id="onboarding-title">Add a project</h2><p>Starfighter reads the repository’s contribution policies and sets up its skills. No contributions start. A branch URL adds that branch as its own project.</p></div></header>
    <form id="onboarding-form">
     <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
@@ -1404,15 +1415,7 @@ function onboardingDialog(){
     <p class="hint">${icon('shield')}Uses your local ${AGENT_NAMES[selectedAgent()]} sign-in. Existing project skills are refreshed, not replaced blindly.</p>
     ${ui.onboardingError?`<p class="error-text" role="alert">${esc(ui.onboardingError)}</p>`:''}
    </form>
-  </div>`}
-  ${run?`<div class="onboarding-progress">
-   <div class="row-between ob-head">${runs.length>1&&!busy?themedPick({id:'onboarding-history',change:'onboardingRun',label:'Recent onboarding',value:run.id,small:true,options:runs.map(r=>({value:r.id,label:runScopeName(r)}))}):`<strong${busy?' id="onboarding-title"':''}>${busy?'Adding ':''}${esc(repo||'Onboarding')}</strong>`}${badge(runState(run)[0],runState(run)[1])}</div>
-   <div class="ob-bar${st.failed?' is-failed':''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.pct}" aria-label="Onboarding progress"><span style="width:${st.pct}%"></span></div>
-   ${st.html}
-   <button type="button" class="button ghost small ob-log-toggle" data-do="onboardingLog" aria-expanded="${Boolean(ui.onboardingLog)}">${icon(ui.onboardingLog?'up':'down')}${ui.onboardingLog?'Hide agent log':'Show agent log'}</button>
-   ${ui.onboardingLog?`<pre class="log" data-follow="onboarding-${esc(run.id)}">${esc(run.output||'Reading repository guidance…')}</pre>`:''}
-   <div class="row-actions">${run.status==='running'?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:''}${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:run.status==='completed'?'<p class="hint">No project was discovered. Read the report for blockers.</p>':''}</div>
-  </div>`:`<div class="onboarding-progress empty">${icon('gem')}<p>The setup report streams here. The project card appears once its skills are discovered.</p></div>`}
+  </div>
  </section>`;
 }
 
@@ -1465,7 +1468,7 @@ function workspaceTabs(prCount,p=null){
  if(p&&reviewsOn(p))tabs.push(['review','eye','Review',reviewing?'':asked||'',reviewing&&'reviewing']);
  if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
  tabs.push(['receipt','receipt','Receipts',merged||'']);
- if(p)tabs.push(['settings','settings','Settings',p.branchOf?'':p.contributionPaused?'paused':p.repairOnly?'repair only':'']);
+ if(p){const o=settingsOwner(p);tabs.push(['settings','settings','Settings',o.contributionPaused?'paused':o.repairOnly?'repair only':'']);}
  const apart=p?(reviewsOn(p)?'review':'schedules'):'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count,work])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:work?`title="An agent is ${work}" aria-label="${label}, ${work} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${key==='settings'?'':label}${work?'<i class="jl-live-dot tab-orb" aria-hidden="true"></i>':count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
@@ -2907,14 +2910,13 @@ function issueRunDetails(run,p){
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues,false)} ${halt}</p>`:run.issueTask==='discover'&&run.issueShortlist&&run.issuePool?`<p class="issue-result-summary">${screeningLine(run.issuePool,own,issues,true)}</p>`:'';
  const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>{const fold=title==='Ruled out',k=`igrp-${run.id}-ruled`,open=!fold||isOpen(k);return `<tr class="issue-group"><th colspan="6">${fold?`<button type="button" class="link-button issue-group-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}">${icon(open?'down':'right')}${esc(title)} · ${list.length}</button>`:`${esc(title)} · ${list.length}`}</th></tr>${open?list.map(row).join(''):''}`;}).join(''):issues.map(row).join('')}</tbody></table></div>`:''}`:'';
  const said=out.split(/\n(?=\[STARFIGHTER_STAGE:)/).filter(t=>/^\[STARFIGHTER_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[STARFIGHTER_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
- // The results lead; the agent report and log stay folded until asked for.
+ // The results lead; the agent report stays folded until asked for, and the agent log lives on Activity.
  const lastSaid=said.at(-1)||'';
  const report=running||!run.issueShortlist?`<details class="report issue-fold" data-key="irep-${esc(run.id)}" ${isOpen('irep-'+run.id)?'open':''}><summary>Agent report${lastSaid?` <span class="muted clamp-1">· ${esc(lastSaid.slice(0,120))}</span>`:''}</summary><section class="issue-report">${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section></details>`:'';
- const log=out||running?`<details class="report issue-agent-log" data-key="ilog-${esc(run.id)}" ${isOpen('ilog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
  const nothingStarted=run.issueShortlist?.issues?.length&&run.issueShortlist.issues.every(i=>i.status==='blocked')&&!run.savedWork;
  // Only a launch that ended without publishing can be resumed; once its PR is open, Live and Repair take it from there.
  const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'&&!nothingStarted&&!launchPRs(run,p).length?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Launched to Live':'Continue this contribution'}</strong><p>${run.savedWork?'Built and checked locally. Publishing continues in Live.':'Starfighter can resume this work and publish a PR once the required checks pass.'}</p>${run.savedWork?`<button class="button ghost small" data-do="followLive" data-id="${esc(`issue:${run.issueUrls?.[0]||''}`)}">${icon('activity')}Follow in Live</button>`:`<button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Publish PR</button>`}</div></div>`:'';
- return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error&&run.error!==run.issueShortlist?.summary?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${report}${log}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
+ return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error&&run.error!==run.issueShortlist?.summary?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${report}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
 
 /* Review: PR links pasted from chat */
@@ -8000,8 +8002,13 @@ function refreshModal(){
  if(back){back.focus();if(from!=null)try{back.setSelectionRange(from,to);}catch{}}
 }
 function followLogs(root,was=new Map()){for(const p of root.querySelectorAll('pre[data-follow]')){const at=was.get(p.dataset.follow);p.scrollTop=at==null?p.scrollHeight:at;}}
+async function startOnboarding(repository){
+ ui.onboardingError='';
+ try{const run=await api('/api/commands',{command:'bootstrap',repository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}
+ catch(e){ui.onboardingRunId='';ui.onboardingError=e.message;refreshModal();}
+}
 function openOnboarding(){
- openModal(onboardingDialog(),{kind:'wide onboarding-dialog',label:'onboarding-title',render:onboardingDialog});
+ openModal(onboardingDialog(),{kind:'onboarding-dialog',label:'onboarding-title',render:onboardingDialog});
  document.getElementById('onboarding-repository')?.focus();
 }
 modal.addEventListener('close',()=>{modalRender=null;runDetailViews.modal.clear();trimRunDetails();});
@@ -8170,8 +8177,9 @@ const actions={
  nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('starfighter-nudge-period',ui.nudgePeriod);render();},
  projectSort:t=>{ui.projectSort=t.dataset.value;localStorage.setItem('starfighter-project-sort',ui.projectSort);render();},
  onboardingOpen:()=>openOnboarding(),
- onboardingLog:()=>{ui.onboardingLog=!ui.onboardingLog;refreshModal();},
  onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
+ onboardingAnother:()=>{ui.onboardingRunId='';ui.onboardingRepository='';ui.onboardingError='';refreshModal();document.getElementById('onboarding-repository')?.focus();},
+ onboardingRetry:t=>{t.disabled=true;ui.onboardingRepository=t.dataset.url;startOnboarding(t.dataset.url);},
  setupOpen:()=>openSetup(),
  setupCheck:()=>{setupCapture();setupState.data=null;refreshModal();loadSetup();},
  setupBack:()=>{setupCapture();setupState.step=Math.max(0,setupState.step-1);setupState.error='';refreshModal();},
@@ -8484,9 +8492,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  reviewRequested:async t=>{const p=project();if(!p||!t.dataset.url)return;t.disabled=true;try{await startCommand({command:'status',target:p.id,reviewTask:'review',prUrls:t.dataset.url,postReviews:!t.dataset.manual&&reviewMode(p)==='autopilot'},!t.dataset.manual&&reviewMode(p)==='autopilot'?'Review started. Autopilot posts the review on GitHub.':'Review started. The draft appears below when the agent finishes.');}catch(e){toast(e.message,'error');t.disabled=false;}},
  projectTestsHere:async t=>{const p=project(),on=t.dataset.value==='on';if(!p||on===testsHereOn(p))return;
   try{await api(`/api/projects/${encodeURIComponent(p.id)}/tests-here`,{on});await load();toast(on?'Tests here on.':'Tests here off.','success');}catch(e){toast(e.message,'error');}},
- projectReviews:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==reviewsOn(p))void saveProjectReviews(p,on);},
- projectMode:t=>{const p=project(),mode=t.dataset.value;if(p&&mode!==projectMode(p))void saveProjectSettings(p,{mode});},
- projectOnePR:t=>{const p=project(),on=t.dataset.value==='on';if(p&&on!==onePR(p))void saveOnePR(p,on);},
+ projectReviews:t=>{const p=settingsOwner(project()),on=t.dataset.value==='on';if(p&&on!==reviewsOn(p))void saveProjectReviews(p,on);},
+ projectMode:t=>{const p=settingsOwner(project()),mode=t.dataset.value;if(p&&mode!==projectMode(p))void saveProjectSettings(p,{mode});},
+ projectOnePR:t=>{const p=settingsOwner(project()),on=t.dataset.value==='on';if(p&&on!==onePR(p))void saveOnePR(p,on);},
  groupAct:t=>groupAct(t.dataset.act),
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;
   // Choosing a review mode is the user gesture browsers require before asking to notify.
@@ -8727,7 +8735,6 @@ const changes={
  // Stuck reads most rounds first and Quiet oldest first; the header shows that order and another click changes it.
  prsAttention:t=>{ui.prAttention=t.value;ui.prLimit=30;ui.bulkPRs=[];if(t.value==='stuck')ui.prsSort={key:'round',dir:-1};else if(t.value==='quiet')ui.prsSort={key:'updated',dir:1};writeRoute(true);render();},
  prsProject:t=>{setProject(t.value);ui.bulkPRs=[];writeRoute(true);render();},
- onboardingRun:t=>{ui.onboardingRunId=t.value;refreshModal();},
  evidencePick:t=>{evidencePick.set(t.id.slice('evidence-'.length),t.value);render();},
  selectAll:t=>{const p=project();if(!p)return;const rows=[...document.querySelectorAll('[data-change="selectPR"]')].map(x=>x.value);ui.selectedPRs=t.checked?[...new Set([...ui.selectedPRs,...rows])]:ui.selectedPRs.filter(id=>!rows.includes(id));render();},
  selfPickAll:t=>{const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;selfPicks.set(run.id,new Set(t.checked?selfFindings(run).filter(f=>f.pickable).map(f=>f.i):[]));refreshModal();},
@@ -8741,7 +8748,7 @@ const changes={
  pickRetryAll:t=>{for(const id of t.dataset.ids.split(' '))t.checked?retryPicks.add(id):retryPicks.delete(id);render();},
  batchCommand:t=>{ui.batch.command=t.value;ui.batch.publish=false;render();},
  batchProject:t=>{const b=ui.batch;t.checked?b.ids.add(t.value):b.ids.delete(t.value);render();},
- projectSlots:t=>{const p=project();if(p)void saveProjectSettings(p,{cap:Number(t.value)});},
+ projectSlots:t=>{const p=settingsOwner(project());if(p)void saveProjectSettings(p,{cap:Number(t.value)});},
  projectSort:t=>{ui.projectSort=t.value;localStorage.setItem('starfighter-project-sort',ui.projectSort);render();},
  homeAction:t=>homeAction(t.value),
  overnightRange:t=>{ui.overnightRange=t.value;try{localStorage.setItem('starfighter-overnight-range',t.value);}catch{}render();},
@@ -8869,7 +8876,7 @@ const submits={
  'resume-contributions':form=>submitForm(form,async()=>{
   const p=await api(`/api/projects/${encodeURIComponent(form.dataset.id)}/contributions`,{paused:false,cap:Number(form.elements.cap.value)}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
   modal.close();await load();toast(`Contributions resumed for ${p.name||'the project'}.`,'success');}),
- 'onboarding-form':form=>submitForm(form,async()=>{ui.onboardingError='';try{const run=await api('/api/commands',{command:'bootstrap',repository:ui.onboardingRepository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}catch(e){ui.onboardingError=e.message;refreshModal();}}),
+ 'onboarding-form':form=>submitForm(form,()=>startOnboarding(ui.onboardingRepository)),
  'review-form':form=>submitForm(form,async()=>{
   const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
   const acknowledged=Boolean(form.querySelector('[name="acknowledged"]')?.checked);

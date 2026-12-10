@@ -67,6 +67,7 @@ import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
 import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
 import {launchBranch,launchBase,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
@@ -2055,7 +2056,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    const freshLaunch=()=>command(`${prompt}\n\n${resumeLaunchPrompt(previous,run.issueUrls)}${run.userCommitMessage?commitMessageBrief(run,spec.publish):''}`);
    const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous?freshLaunch():cmd;
    const lostThread=resumed?.threadId||(data.continueTest&&continued?run.threadId:'');
-   let code=direct||kept?0:await once(continued,`${worker.label} started. Reading project guidance and reviewing the selected work.`);
+   let code=direct||kept?0:await once(continued,'Reading project guidance and reviewing the selected work.');
    if(code!==0&&lostThread&&run.status!=='stopped'&&!shuttingDown&&missingAgentSession(`${run.error||''}\n${run.diagnostics||''}`)){
     run.sessionRecovery={threadId:lostThread,at:new Date().toISOString()};
     delete run.threadId;delete run.stageManifest;delete run.report;run.guidanceStage='review';run.error=undefined;run.diagnostics='';
@@ -2087,14 +2088,21 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(!sent)await noteSavedWork(run);await noteHandover(run);}}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const launched=await launchedGoal(run,spec).catch(error=>launchHandoffFailed(run,error));
-   const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
-   if(!goalRun)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
-   if(spec.reviewTask){store.save();broadcast();return;}
-   if(spec.command==='bootstrap'){await discover();const asked=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();
+   if(spec.command==='bootstrap'){const asked=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();
     // A renamed repository is added under the name GitHub redirects to.
     const renamed=String(await gh(['api',`repos/${asked}`,'--jq','.full_name']).catch(()=>'')).trim().toLowerCase();
     const added=p=>[asked,renamed].includes(p.repo.toLowerCase());
-    if(!store.state.projects.some(p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf)))throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards. The agent log says why.`);}
+    const found=async()=>{await discover();return store.state.projects.some(p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf));};
+    let ok=await found();
+    for(let back=0;!ok&&run.threadId&&back<BOOTSTRAP_BACKS&&run.status!=='stopped'&&!shuttingDown;back++){
+     const c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:bootstrapBackPrompt(renamed||asked,spec.branch)});
+     if(await once(c,`Resumed ${worker.label}: its turn ended before the project adapter was written (${back+1} of ${BOOTSTRAP_BACKS})`)!==0)break;
+     ok=await found();}
+    if(run.status==='stopped')return;
+    if(!ok)throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards.`);}
+   const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
+   if(!goalRun)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
+   if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.decide){
     run.decision=parseDecision(run.output,spec.prs[0].url);
     if(!run.decision)throw new Error('The agent did not return a decision. Open the report for details.');
