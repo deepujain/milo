@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentStateKey} from '../public/pr-status.js';
 import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,lookHold,correctedNudgeOutcome} from '../lib/monitor.js';
-import {CHARTER,askable,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
+import {CHARTER,askable,waitClock,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
@@ -490,4 +490,15 @@ test('a Goal blocked because this machine cannot sign the commit waits on you in
 test('a Shepherd block with an escape JSON does not allow still parses',()=>{
  const d=parseMonitor('```starfighter-monitor\n{"action":"goal","direction":"Document \\`decompose_complex_add\\` in the PR body; keep C:\\\\path and \\"quotes\\".","why":"x"}\n```');
  assert.equal(d.action,'goal');assert.equal(d.direction,'Document `decompose_complex_add` in the PR body; keep C:\\path and "quotes".');
+});
+
+test('a failed or interrupted Shepherd look on the same head keeps how long the PR has waited on reviewers',()=>{
+ const pr={headRefOid:'h1'},wait={state:'waiting',owner:'reviewers',last:{finishedAt:'2026-12-05T10:00:00Z'}},e={};
+ waitClock(e,wait,pr,Date.parse('2026-12-05T12:00:00Z'));
+ assert.deepEqual(e,{rfrSince:'2026-12-05T10:00:00Z',rfrHead:'h1'});
+ waitClock(e,{state:'stalled',last:{finishedAt:'2026-12-11T06:28:53Z'}},pr);
+ waitClock(e,{...wait,last:{finishedAt:'2026-12-11T06:28:53Z'}},pr);
+ assert.equal(e.rfrSince,'2026-12-05T10:00:00Z','the timeout did not restart the two days');
+ waitClock(e,{state:'stalled'},{headRefOid:'h2'});assert.deepEqual(e,{},'a new head stalled restarts it');
+ waitClock(e,wait,pr);waitClock(e,{state:'waiting',owner:'ci'},pr);assert.deepEqual(e,{},'a wait on CI is not a wait on people');
 });

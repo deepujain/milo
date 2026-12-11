@@ -66,7 +66,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
-import {askable,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
@@ -5547,7 +5547,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
        ?advisorStrategyPlan({pr,runs,entry:e}):null;
       if(strategy?.act==='hold'){
        Object.assign(e,{state:'waiting',owner:'reviewer',hold:'The Advisor strategy already ran. Waiting for a new head, base, human response, or Advisor result.'});
-       delete e.retryAt;delete e.rfrSince;delete e.pingDraft;continue;
+       delete e.retryAt;delete e.rfrSince;delete e.rfrHead;delete e.pingDraft;continue;
       }
       if(strategy)cls={...cls,state:'stalled',gateHandoff:false,key:`${cls.key}|advisor:${JSON.stringify(strategy.evidence)}`};
       delete e.done;if(e.escalated&&e.escalated.key!==cls.key)delete e.escalated;
@@ -5555,7 +5555,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(e.waitKey&&cls.state==='stalled'){e.state='waiting';e.reason=e.diagnosis?.why||e.reason;e.owner=e.diagnosis?.owner||'';}
       // A wait Shepherd decided on is a wait on people, and is asked about like any other.
       const askCls=e.waitKey&&cls.state==='stalled'?{...cls,state:'waiting',owner:e.diagnosis?.owner||''}:cls;
-      if(askable(askCls))e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
+      waitClock(e,askCls,pr,now);
       if(e.pingDraft&&(manualGitHubMessages(pr.repo)||!reviewPing({pr,entry:e,cls:askCls,now})))delete e.pingDraft;
       if(!manualGitHubMessages(pr.repo)&&reviewFollowUps()&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
