@@ -58,7 +58,18 @@ test('the folders searched for clones are generic or a setup answer',()=>{
 test('picking only a branch project keeps its repository project, paused, so the branch PRs load',async()=>{
  const {setupPicks}=await import('../lib/profile.js');
  const found=[{id:'o--r'},{id:'o--r--v1',branchOf:'o--r'},{id:'x--y'}];
- assert.deepEqual(setupPicks(found,['o--r--v1']),{skip:['x--y'],paused:['o--r']});
- assert.deepEqual(setupPicks(found,['o--r','o--r--v1']),{skip:['x--y'],paused:[]});
- assert.deepEqual(setupPicks(found,['x--y','gone']),{skip:['o--r','o--r--v1'],paused:[]});
+ assert.deepEqual(setupPicks(found,['o--r--v1']),{skip:['x--y'],paused:['o--r'],known:['o--r','o--r--v1','x--y']});
+ assert.deepEqual(setupPicks(found,['o--r','o--r--v1']),{skip:['x--y'],paused:[],known:['o--r','o--r--v1','x--y']});
+ assert.deepEqual(setupPicks(found,['x--y','gone']),{skip:['o--r','o--r--v1'],paused:[],known:['o--r','o--r--v1','x--y']});
+});
+
+test('a project that reaches the library after setup stays off unless this machine adds it',async()=>{
+ const {libraryArrivals}=await import('../lib/profile.js');
+ const found=[{id:'a',repo:'o/a'},{id:'b',repo:'o/b'},{id:'new',repo:'o/new'}];
+ assert.deepEqual(libraryArrivals(found,{skip:['b'],known:['a','b']}),{skip:['b','new'],known:['a','b','new']});
+ assert.deepEqual(libraryArrivals(found,{skip:['b'],known:['a','b']},p=>p.repo==='o/new'),{skip:['b'],known:['a','b','new']});
+ // A profile saved before the known list keeps everything it shows today and starts the list.
+ assert.deepEqual(libraryArrivals(found,{skip:['b']}),{skip:['b'],known:['a','b','new']});
+ // Once known, a later arrival on that profile stays off too.
+ assert.deepEqual(libraryArrivals([...found,{id:'later'}],{skip:['b'],known:['a','b','new']}).skip,['b','later']);
 });

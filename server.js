@@ -90,7 +90,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairC
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
-import {resolveProfile,profileNote,validProfile,fillProfile,setupPicks} from './lib/profile.js';
+import {resolveProfile,profileNote,validProfile,fillProfile,setupPicks,libraryArrivals} from './lib/profile.js';
 import {commandSpec, commandPrompt, explainSkillPath, clipped} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
@@ -664,11 +664,13 @@ async function codemapPRs(project,{set='open',days=30,id=''}={}){
   if(wrote)await writeFile(disk.file,JSON.stringify(disk.data)).catch(()=>{});
   return {set,days,sha:map.sha,branch:map.branch,commitAt:map.commitAt,total:all.length,prs:out};
 }
-async function discover() {
+async function discover({keep}={}) {
   const starfighterRoot = join(root,'library');
   try {
+    const library=store.state.setup?.needed?[]:await discoverProjects(starfighterRoot);
+    if(library.length){const arrivals=libraryArrivals(library,store.state.profile||{},keep);store.state.profile={...store.state.profile,...arrivals};}
     const skip=new Set(store.state.profile?.skip||[]);
-    const found = store.state.setup?.needed?[]:(await discoverProjects(starfighterRoot)).filter(p=>!skip.has(p.id));
+    const found = library.filter(p=>!skip.has(p.id));
     const carriers=new Set(store.state.profile?.carriers||[]);
     store.state.projects = found.map(project=>({...store.state.projects.find(p=>p.id===project.id),...project,carrier:carriers.has(project.id)||undefined}));
     for(const p of store.state.projects)if(!p.branchOf&&p.observedAt)splitCounts(p);
@@ -2137,7 +2139,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     // A renamed repository is added under the name GitHub redirects to.
     const renamed=String(await gh(['api',`repos/${asked}`,'--jq','.full_name']).catch(()=>'')).trim().toLowerCase();
     const added=p=>[asked,renamed].includes(p.repo.toLowerCase());
-    const found=async()=>{await discover();return store.state.projects.some(p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf));};
+    const found=async()=>{await discover({keep:added});return store.state.projects.some(p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf));};
     let ok=await found();
     for(let back=0;!ok&&run.threadId&&back<BOOTSTRAP_BACKS&&run.status!=='stopped'&&!shuttingDown;back++){
      const c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:bootstrapBackPrompt(renamed||asked,spec.branch)});
@@ -4066,7 +4068,7 @@ server.on('request',async(req,res)=>{
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
-        const picks=setupPicks(await discoverProjects(join(root,'library')),data.projects);saved.skip=picks.skip;saved.carriers=picks.paused;
+        const picks=setupPicks(await discoverProjects(join(root,'library')),data.projects);saved.skip=picks.skip;saved.carriers=picks.paused;saved.known=picks.known;
         if(picks.paused.length){const m=monitorState();m.pausedProjects=[...new Set([...(m.pausedProjects||[]),...picks.paused])];}
       }
       store.state.profile=saved;store.state.setup={needed:false,at:new Date().toISOString()};
