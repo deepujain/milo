@@ -88,6 +88,7 @@ import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
 import {retryAutoTest,testedHead,autoTestIdle,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,parseProofReply,proofNeedsAttempt,proofPublishable,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
+import {LEAN_SLIMS,leanHolds,leanStep,parseLean,recordLean} from './lib/lean.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues,maintainerApprovalRequired} from './public/pr-status.js';
@@ -996,7 +997,7 @@ configureAuthorship(()=>authorshipAuthority(store.state.settings));
 // Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
 // Repairs and launches stay on Cursor: its sandbox commits, and Warp Speed pushes with every hook outside it.
 const hostRun=spec=>Boolean((spec.testing||spec.evidence)&&spec.fullAccess&&store.state.settings.cursorWriteBlocked&&projectAgent(spec.scope?.[0]?.id)==='cursor');
-const agentStage=spec=>spec.testing?'testing':spec.reviewTask?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default';
+const agentStage=spec=>spec.testing?'testing':spec.reviewTask||spec.lean?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default';
 // A signed-in agent with allowance left takes over work another provider's filter refused. A test that needs full access
 // skips Grok Build while its team blocks Run Everything, as hostRun does.
 async function refusalFallback(refused,spec,run){
@@ -1796,7 +1797,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
  try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else{if(processes.size>=maxAgents())throw busyError(agentLimitMessage());const twin=liveTriage(store.state.runs,processes,spec);if(twin)throw busyError(`Triage is already running for ${spec.scope[0]?.name||'this project'}. Start this when it finishes.`);}if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
  catch(e){diskAdmission.release(diskRunId);throw e;}
- const made=waited?null:{id:diskRunId,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:diskRunId,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
  if(improvementBase)run.improvementBase=improvementBase;
  if(previous&&data.resumeRequestId)run.resumeRequestTarget=data.target;
@@ -2160,6 +2161,12 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(!run.decision)throw new Error(stillMissing?finalMissingError(stillMissing,worker.label,finalBacks):'The agent did not return a decision. Open the report for details.');
     run.decisionHead=decidePR?.headRefOid||null;
     store.save();broadcast();return;
+   }
+   if(spec.lean){
+    const pr=store.state.prs.find(p=>p.url===spec.prs[0].url),result=parseLean(run.output);
+    if(!result)throw new Error(stillMissing?finalMissingError(stillMissing,worker.label,finalBacks):'The agent did not return a lean rank. Open the report for details.');
+    run.lean=result;if(pr)recordLean(pr,{head:run.leanHead||result.head||pr.headRefOid,result,runId:run.id});
+    store.save();broadcast();setTimeout(()=>void leanTick(),1000).unref();return;
    }
    if(spec.explain){
     const explained=store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url));
@@ -3189,7 +3196,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(d.dispatchedE2E)run.goal.dispatchedWait=d.dispatchedE2E;
   // A note from the person wakes a waiting Goal, or keeps one from stopping, for a round that acts on it.
   {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!authority&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
-  if(!publication&&!prerequisite&&!qualification&&!metadata&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d={promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
+  if(!publication&&!prerequisite&&!qualification&&!metadata&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d=leanHolds(pr,leanCore(pr))?{stop:'rfr',reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}. The Lean station ranks it before it leaves draft.`}:{promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
   if(d.promote&&prProject(pr)?.draftExitAssigned&&!await assignedToAuthor(pr,gh)){
    const refs=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`).join(', ');
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
@@ -5265,7 +5272,7 @@ async function promoteGreenDrafts() {
   for (const pr of store.state.prs.filter(p => p.draftExitAuto)) {
     if(projectAutomationHeld(prProject(pr)||{repo:pr.repo}))continue;
     if (shuttingDown || !backgroundReads(store.state.rateLimit)) return;
-    if (pendingChecks(pr).length || failedChecks(pr).length) continue;
+    if (pendingChecks(pr).length || failedChecks(pr).length || leanHolds(pr, leanCore(pr))) continue;
     const tried = pr.draftExitTried;
     if (tried?.head === pr.headRefOid && now - Date.parse(tried.at || 0) < DRAFT_RETRY_MS) continue;
     try {
@@ -5343,6 +5350,41 @@ async function scheduleAutoTests() {
   }
 }
 setInterval(() => { void autoTest(); }, 5 * 60000).unref();
+/* The Lean station ranks each head of the user's own PRs once: while the PR waits on people, or in a core project, where
+   nothing waits, once its checks pass and before ready for review. A Bloated head gets a slim-down Goal with the review as input. */
+const LEAN_AT_ONCE=2;
+const leanCore=pr=>projectPriority(prProject(pr)||{repo:pr.repo},store.state).tier==='home';
+let leanBusy=false;
+async function leanTick(){
+  if(shuttingDown||leanBusy)return;
+  leanBusy=true;
+  try{
+    const me=await githubIdentity().catch(()=>''),m=store.state.monitor?.prs||{},paused=store.state.monitor?.pausedProjects||[];
+    let running=store.state.runs.filter(r=>r.intent==='lean'&&r.status==='running').length;
+    for(const pr of store.state.prs){
+      const project=prProject(pr);
+      if(shuttingDown||pr.state!=='OPEN'||pr.watch||pr.issue||!pr.headRefOid||!project||store.state.runsOn?.[project.id]||paused.includes(project.id)||projectAutomationHeld(project))continue;
+      if(me&&String(pr.author?.login||'').toLowerCase()!==me.toLowerCase())continue;
+      const runs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id));
+      if(runs.some(r=>['running','queued'].includes(r.status)))continue;
+      const ended=runs.find(r=>r.intent==='lean'&&r.leanHead===pr.headRefOid&&['completed','failed','stopped'].includes(r.status));
+      if(ended&&pr.lean?.head!==pr.headRefOid){recordLean(pr,{head:pr.headRefOid,runId:ended.id});store.save();broadcast();continue;}
+      const core=leanCore(pr);
+      const step=leanStep(pr,{core,idle:!core&&autoTestIdle(pr,{entry:m[pr.id],approval:maintainerApprovalRequired(pr),
+        approvalWait:()=>approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)}))})});
+      if(step==='ask'){pr.lean.asked=true;store.save();event('lean',`#${pr.number} is still Bloated on ${pr.headRefOid.slice(0,7)} after ${LEAN_SLIMS} slim-down rounds. Split it, or keep it as it is.`,pr.id);continue;}
+      if(!step||step==='review'&&running>=LEAN_AT_ONCE)continue;
+      try{
+        if(step==='review'){const run=await startCommand({command:'repair',intent:'lean',target:project.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:false,workspace:''});run.leanHead=pr.headRefOid;running++;}
+        else{const run=await startCommand({command:'goal',target:project.id,prIds:[pr.id],prUrls:'',publish:true,fullAccess:true,workspace:'',leanTrim:pr.lean});
+          pr.lean.slimRunId=run.id;pr.leanSlims=(pr.leanSlims||0)+1;event('lean',`Warp Speed started slimming #${pr.number}: the Lean station ranked ${pr.headRefOid.slice(0,7)} Bloated.`,pr.id);}
+        store.save();broadcast();
+      }catch(error){if(processes.size>=maxAgents()||/rate limit/i.test(error.message))return;}
+    }
+  }finally{leanBusy=false;}
+}
+setTimeout(()=>{void leanTick();},60000).unref();
+setInterval(()=>{void leanTick();},5*60000).unref();
 // Persist proof ownership before admission. A child lets us distinguish a deferred start
 // from a completed update and reconcile a restart between the write and its readback.
 const proofStarting=new Set();

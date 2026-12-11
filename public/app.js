@@ -256,6 +256,7 @@ const ACTIONS={
  nudge:{label:'Shepherd',icon:'shield',desc:'Read a stalled PR\u2019s checks, job logs and reviews, and start a Repair agent with a grounded direction.',readOnly:true},
  explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
  testing:{label:'Before and after',icon:'camera',desc:'Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane. Warp Speed posts the comment on the PR once the test of its head finishes. The PR’s code is not changed.'},
+ lean:{label:'Lean review',icon:'gauge',desc:'Rank the PR Lean, Fit or Bloated against the smallest fix that solves its issue. A Bloated PR goes back to Repair with the trims. Read-only.',readOnly:true},
  evidence:{label:'Gather evidence',icon:'scan',desc:'Run the live checks a reviewer or review gate asked for on this machine, start the repository’s own workflows for other platforms, and post the results on the PR. The PR’s code is not changed.'},
  topup:{label:'Top up',icon:'plus',desc:'Triage each project, then launch one agent per available issue until its free slots are used.'},
  learn:{label:'Learn',icon:'bulb',desc:'Improve project guidance from PR outcomes. The PRs themselves are not changed.',readOnly:true},
@@ -603,7 +604,7 @@ const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())retu
 const sideRun=r=>Boolean(r.readOnly)||['testing','evidence'].includes(r.intent);
 // Ready for review: every gate passed on this head, whether or not a reviewer has been asked yet.
 const prReady=pr=>pr?.state==='OPEN'&&!pr.isDraft&&pr.readiness?.head===pr.headRefOid&&pr.readiness?.state==='handoff';
-function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
+function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.intent==='lean'?'lean':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
  if(run.prId)return [projectOf(state.prs.find(p=>p.id===run.prId))].filter(Boolean);
@@ -4660,9 +4661,9 @@ const JOURNEY_MODES={
    git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
 /* Every station failure reads the same: "<Station> failed - <what>. Next: <step>." Next is left out when there is none. */
 const failLine=(station,what,next='')=>`${station} failed - ${String(what).replace(/\.$/,'').replace(/^./,c=>c.toLowerCase())}.${next?` Next: ${next}.`:''}`;
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['gauge','Lean','smallest fix'],['user','Approval','people and merge rules'],['merge','Land','']];
 // A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit, beside which the dispatched E2E runs.
-const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,queue:10,main:11},PARALLEL=[JS.ci,JS.images];
+const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,lean:10,queue:11,main:12},PARALLEL=[JS.ci,JS.images];
 // The stations drawn in one box because they run at once: a push starts CI and Images, and the dispatched E2E runs beside
 // CodeRabbit's review instead of waiting for it.
 const JL_GROUPS=[[PARALLEL,n=>`A push starts ${n} at the same time.`],[[JS.rabbit,JS.e2e],n=>`${n} run at the same time: E2E is dispatched without waiting for CodeRabbit.`]];
@@ -5965,6 +5966,10 @@ function readinessStations(pr,subs){
  if(approved.length){subs[JS.queue]=`approved by ${nameList(approved.map(l=>'@'+l))}`;tones[JS.queue]='pass';}
  else if(human&&READY_BAD.includes(human.state)){subs[JS.queue]='changes requested';tones[JS.queue]='fail';}
  else if(human&&!pr.isDraft)subs[JS.queue]='needs approval';
+ const lean=pr.lean?.head===pr.headRefOid?pr.lean:null;
+ if(runsForPR(pr).some(r=>r.intent==='lean'&&r.status==='running'))subs[JS.lean]='ranking';
+ else if(lean?.failed){subs[JS.lean]='not ranked';tones[JS.lean]='warn';}
+ else if(lean){subs[JS.lean]=lean.rank==='bloated'&&lean.slimRunId?'Bloated, slimming':{lean:'Lean',fit:'Fit',bloated:'Bloated'}[lean.rank];tones[JS.lean]=lean.rank==='bloated'?'fail':'pass';if(lean.reason)titles[JS.lean]=lean.reason;}
  return {tones,titles};
 }
 // The issue whose Warp Speed launch opened this PR, the point where the Research tab's issue journey handed it to Live.

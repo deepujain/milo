@@ -20,7 +20,8 @@ states the outcome. Warp Speed owns the method.
 4. Load the relevant project `projects/<project>/SKILL.md`, the shared contribution
    protocol, and the [OSS contribution system](../references/oss-contribution-system.md)
    for contribution work.
-5. Execute, verify the real changed boundary, and review the result.
+5. Execute the smallest change that solves the problem well, verify the real
+   changed boundary, and review the result.
 6. Evaluate non-trivial work with the
    [quality vector](../references/evaluation-quality-vector.md). Validate its
    receipt before delivery; one strong dimension cannot compensate for a
@@ -415,6 +416,10 @@ Do not report success until all of these are true:
   explicit.
 - Focused and proportional broad validation have completed.
 - The diff was reviewed for behavior, security, compatibility, and cleanup.
+- The fix is lean: the smallest change that solves the problem well, with no
+  duplicated logic, test-only product code, unrelated edits or redundant tests.
+  The [Lean station](../references/lean-review.md) ranks each PR head Lean, Fit
+  or Bloated, and a Bloated rank goes back to Repair with its trims as input.
 - Non-trivial work has a validated
   [quality-vector receipt](../references/evaluation-quality-vector.md). Every
   required dimension passes, and each contextual dimension either passes or
