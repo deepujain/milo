@@ -160,9 +160,6 @@ window.starfighterCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayo
 syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
 // Crayon flies its own plane round the wordmark, so the starfighter stays docked there. Loaded softly: a server started
 // before the module existed cannot serve it, and the page still renders.
-let starfighter=null;
-import('./starfighter-flight.js').then(({startStarfighter})=>{starfighter=startStarfighter({reducedMotion,enabled:()=>pageStyle()!=='crayon',anchor:()=>document.querySelector('[data-brand]')});}).catch(()=>{});
-window.starfighterFlight={fly:()=>starfighter?.fly()??false,flying:()=>starfighter?.flying()??false};
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 // The cat is orbit's Whiskers with Starfighter's pages, jokes and game; the game is imported softly, so a server
 // started before cat-game.js existed still brings the cat out.
@@ -319,7 +316,7 @@ let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrati
 let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
- projectSort:(v=>['merged','repairing','active','paused','repair','contribute','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
+ projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
  nudgePeriod:localStorage.getItem('starfighter-nudge-period')||'week',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('starfighter-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('starfighter-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
@@ -834,6 +831,7 @@ function drawPage(){
  if(hadDock)for(const d of app.querySelectorAll('.action-dock'))d.classList.add('settled');
  const pickMenu=app.querySelector(OPEN_PICK);if(pickMenu&&hadPick){pickMenu.scrollTop=pickScroll;pickMenu.classList.add('settled');
   if(pickFocus!==undefined)[...pickMenu.querySelectorAll('[data-pick-value]')].find(o=>o.dataset.pickValue===pickFocus)?.focus({preventScroll:true});}
+ if(pickMenu)fitPick(pickMenu);
  receiptUI?.mounted();styleMenu.mounted();recordMenu.mounted();pageRecord?.refresh();
  if(focusId){const el=document.getElementById(focusId);if(el){el.focus({preventScroll:true});try{if(range?.[0]!=null)el.setSelectionRange(...range);}catch{}}}
  for(const all of [document.getElementById('select-all-prs'),document.getElementById('select-all-projects'),document.getElementById('select-all-bulk'),document.getElementById('select-all-launches')])if(all)all.indeterminate=all.dataset.partial==='true';
@@ -928,16 +926,23 @@ function closeProjectMenu(focus=false){
    which are not re-rendered, and on pages, which are: the open menu is remembered by id across renders. */
 let pickOpen=null;
 // prefix names the filter on the button; an option's count shows beside it in the list and on the button alike.
-function themedPick({id,name='',change='',label,value,options,small=false,wide=false,prefix='',disabled=''}){
+function themedPick({id,name='',change='',label,value,options,small=false,wide=false,prefix='',disabled='',menu=false}){
  const cur=options.find(o=>String(o.value)===String(value))||options[0],open=!disabled&&pickOpen===id;let group=null;
  const count=o=>o?.count!=null&&o.count!==''?`<span class="count">${esc(o.count)}</span>`:'';
  const items=options.map(o=>{if(o.hidden)return '';const head=o.group&&o.group!==group?`<div class="pick-group" role="presentation">${esc(o.group)}</div>`:'';group=o.group;
-  return `${head}<button type="button" role="option" class="pick-option" data-pick-value="${esc(o.value)}" aria-selected="${o===cur}"${o.disabled?' disabled':''}${o.title?` title="${esc(o.title)}"`:''}>${icon('check','pick-check')}<span class="pick-name">${esc(o.label)}</span>${count(o)}</button>`;}).join('');
- return `<div class="select-pill tpick${small?' small':''}${wide?' wide':''}${open?' is-open':''}${disabled?' is-disabled':''}" data-tpick="${esc(id)}"${disabled?` title="${esc(disabled)}"`:''}><input type="hidden" id="${esc(id)}"${name?` name="${esc(name)}"`:''}${change?` data-change="${esc(change)}"`:''} value="${esc(cur?.value??'')}"><button type="button" class="pick-button" id="${esc(id)}-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="${esc(label)}: ${esc(cur?.label||'')}${cur?.count!=null&&cur.count!==''?`, ${esc(cur.count)}`:''}"${disabled?' disabled':''}>${prefix?`<span class="pick-prefix">${esc(prefix)}</span>`:''}<span class="pick-label">${esc(cur?.label||'')}</span>${count(cur)}${icon('down','select-caret')}</button><div class="pick-menu" role="listbox" aria-label="${esc(label)}"${open?'':' hidden'}>${items}</div></div>`;
+  return `${head}<button type="button" role="option" class="pick-option" data-pick-value="${esc(o.value)}" aria-selected="${!menu&&o===cur}"${o.disabled?' disabled':''}${o.title?` title="${esc(o.title)}"`:''}>${icon('check','pick-check')}<span class="pick-name">${esc(o.label)}</span>${count(o)}</button>`;}).join('');
+ return `<div class="select-pill tpick${small?' small':''}${wide?' wide':''}${open?' is-open':''}${disabled?' is-disabled':''}" data-tpick="${esc(id)}"${menu?' data-tpick-menu':''}${disabled?` title="${esc(disabled)}"`:''}><input type="hidden" id="${esc(id)}"${name?` name="${esc(name)}"`:''}${change?` data-change="${esc(change)}"`:''} value="${esc(cur?.value??'')}"><button type="button" class="pick-button" id="${esc(id)}-button" data-tpick-toggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="${esc(label)}: ${esc(cur?.label||'')}${cur?.count!=null&&cur.count!==''?`, ${esc(cur.count)}`:''}"${disabled?' disabled':''}>${prefix?`<span class="pick-prefix">${esc(prefix)}</span>`:''}<span class="pick-label">${esc(cur?.label||'')}</span>${count(cur)}${icon('down','select-caret')}</button><div class="pick-menu" role="listbox" aria-label="${esc(label)}"${open?'':' hidden'}>${items}</div></div>`;
+}
+// A menu that would open past the page's left edge opens from the button's left edge instead.
+function fitPick(menu){
+ menu.classList.remove('pick-left');
+ const page=document.getElementById('main'),edge=page?page.getBoundingClientRect().left+parseFloat(getComputedStyle(page).paddingLeft):0;
+ if(menu.getBoundingClientRect().left<edge)menu.classList.add('pick-left');
 }
 function tpickSet(box,open){
  const menu=box.querySelector('.pick-menu'),btn=box.querySelector('[data-tpick-toggle]');
  menu.hidden=!open;box.classList.toggle('is-open',open);btn.setAttribute('aria-expanded',String(open));pickOpen=open?box.dataset.tpick:null;
+ if(open)fitPick(menu);
  if(open)(menu.querySelector('.pick-search input')||menu.querySelector('[aria-selected="true"]:not(:disabled)')||menu.querySelector('.pick-option:not(:disabled)'))?.focus();
 }
 // The map's legend colors light their files while pointed at or focused, without re-rendering the page.
@@ -952,6 +957,8 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-tpick-toggle]')){tpickSet(box,box.querySelector('.pick-menu').hidden);return;}
  const opt=e.target.closest('[data-pick-value]');if(!opt||opt.disabled)return;
  const input=box.querySelector('input[type="hidden"]');
+ // An action menu runs the picked item and keeps its own label, so it never reads as a chosen value.
+ if(box.hasAttribute('data-tpick-menu')){tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();input.value=opt.dataset.pickValue;input.dispatchEvent(new Event('change',{bubbles:true}));input.value='';return;}
  for(const o of box.querySelectorAll('[data-pick-value]'))o.setAttribute('aria-selected',String(o===opt));
  const name=opt.querySelector('.pick-name');if(name)box.querySelector('.pick-label').innerHTML=name.innerHTML;else box.querySelector('.pick-label').textContent=opt.textContent;
  tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();
@@ -1045,7 +1052,7 @@ function projectsPage(){
  const initials=userInitials();
  const hidden=state.projects.filter(dashboardHidden).length;
  const shown=state.projects.filter(p=>!dashboardHidden(p));
- const list=state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));
+ const list=homeShown();
  const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
@@ -1060,7 +1067,7 @@ function projectsPage(){
  <div class="toolbar">
   ${themedPick({id:'home-view',change:'projectSort',label:'View',value:ui.projectSort,options:[
    {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'repairing',label:'Repair'},{group:'Sort',value:'lanes',label:'Lanes'},
-   ...['active','paused','repair','contribute'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
+   ...['contribute','repair','paused','active','repairs'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
    ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
   ${homeActions()}
   <span class="toolbar-spacer"></span>
@@ -1269,7 +1276,7 @@ function projectCard(p){
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
  const place=state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()||'local',cloud=/^cloud\b/.test(place);
  const where=['','sapphire',`Agents run on ${placeText(place)}${cloud?' (Perplexity)':/^local\b/.test(place)?' (your computer)':''}${place===herePlace()?', this machine':''}.`,cloud?'cloud':'laptop'];
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','New contributions are paused; open PRs are still repaired.','wrench'],(place!==(herePlace()||'local')||p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','New contributions are paused; open PRs are still repaired.','wrench'],(place!==(herePlace()||'local')||p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause','is-paused'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
@@ -1281,7 +1288,7 @@ function projectCard(p){
    <span><b class="merged">${p.mergedCount??'-'}</b><small>merged</small></span>
   </span>
   ${limit&&used!=null?`<span class="capacity ${used>=limit?'full':''}" title="${p.observedAt?esc(slotText(p)):''}"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
-  <span class="tags">${tags.map(([t,tone,tip,ic])=>`<span class="tag tone-${tone}${t?'':' tag-icon'}"${tip?` title="${esc(tip)}"`:''}${t?'':` aria-label="${esc(tip)}"`}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}${modelMark(p,working)}</span>
+  <span class="tags">${tags.map(([t,tone,tip,ic,cls])=>`<span class="tag tone-${tone}${t?'':' tag-icon'}${cls?` ${cls}`:''}"${tip?` title="${esc(tip)}"`:''}${t?'':` aria-label="${esc(tip)}"`}>${ic?icon(ic):''}${esc(t)}</span>`).join('')}${modelMark(p,working)}</span>
  </button></div>`;
 }
 const compact=n=>n>=1e3?`${(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')}k`:String(n);
@@ -3582,33 +3589,34 @@ function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0],extra=''){
 /* One instruction for the selected projects. Stop holds Shepherd and launches and stops their running agents; Start lets
    each project go again as its mode says, repairing only or also contributing. */
 const GROUP_ACTS=[
- ['stop','pause','Pause','Pause repairs and contributions: the agents running in the selected projects stop, and nothing new starts there until Resume'],
- ['start','play','Resume','Resume repairs on the PRs that need them, and contributions where they are on. One agent per project when it works one PR at a time'],
- ['repair','wrench','Pause contributions','Keep repairing open PRs, and open no new ones'],
- ['contribute','plus','Resume contributions','Repair open PRs and open new ones until the slots are full'],
+ ['stop','pause','Pause Repairs','Pause repairs and contributions: the agents running in the selected projects stop, and nothing new starts there until Resume'],
+ ['start','play','Resume Repairs','Resume repairs on the PRs that need them, and contributions where they are on. One agent per project when it works one PR at a time'],
+ ['repair','wrench','Pause Contributions','Keep repairing open PRs, and open no new ones'],
+ ['contribute','plus','Resume Contributions','Repair open PRs and open new ones until the slots are full'],
 ];
-const GROUP_DONE={stop:'Paused',start:'Resumed',repair:'Paused contributions on',contribute:'Resumed contributions on'};
-const HOME_SHOW={active:projectHasOpenPRs,paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p)};
-const HOME_SHOW_LABEL={active:'Active',paused:'Paused',repair:'Contributions paused',contribute:'Contributing'};
+const GROUP_DONE={stop:'Paused repairs on',start:'Resumed repairs on',repair:'Paused contributions on',contribute:'Resumed contributions on'};
+const HOME_SHOW={active:projectHasOpenPRs,repairs:p=>openPRs(p).some(pr=>['failed','changes','conflict'].includes(prStatus(pr).key)),paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p)};
+const HOME_SHOW_LABEL={active:'With open PRs',repairs:'Needs repair',paused:'Paused',repair:'Repair only',contribute:'Active'};
+const homeShown=()=>state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));
 // The dashboard's one Actions menu: pick projects by what they are doing, then give the picked ones an instruction.
 function homeActions(){
- const all=state.projects.filter(pickable),chosen=all.filter(p=>ui.batch.ids.has(p.id)),none=chosen.length?'':'Select projects first';
+ const all=homeShown().filter(pickable),chosen=all.filter(p=>ui.batch.ids.has(p.id)),none=chosen.length?'':'Select projects first';
  const pick=(k,label,xs)=>({group:'Select',value:`sel:${k}`,label,count:xs.length,disabled:!xs.length});
- return themedPick({id:'home-actions',change:'homeAction',label:'Actions',value:'',options:[
+ return themedPick({id:'home-actions',change:'homeAction',label:'Actions',value:'',menu:true,options:[
   {value:'',label:chosen.length?`Actions · ${chosen.length} selected`:'Actions',hidden:true},
-  pick('all','Select all',all),...['paused','repair','contribute'].map(k=>pick(k,`Select ${HOME_SHOW_LABEL[k].toLowerCase()}`,all.filter(HOME_SHOW[k]))),
+  pick('all','Select all',all),...['contribute','repair','paused'].map(k=>pick(k,`Select ${HOME_SHOW_LABEL[k].toLowerCase()}`,all.filter(HOME_SHOW[k]))),
   {group:'Select',value:'sel:none',label:'Clear selection',disabled:!chosen.length},
   ...GROUP_ACTS.map(([act,,label,title])=>({group:chosen.length?`${plural(chosen.length,'selected project')}`:'Selected projects',value:act,label,title:none||title,disabled:!chosen.length})),
   ...(chosen.some(p=>!projectHasOpenPRs(p)&&!ui.hiddenProjects.has(p.id))?[{group:`${plural(chosen.length,'selected project')}`,value:'hide',label:'Hide',title:'Hide selected projects without open PRs. Projects with open PRs stay visible.'}]:[]),
   ...(chosen.some(p=>ui.hiddenProjects.has(p.id))?[{group:`${plural(chosen.length,'selected project')}`,value:'unhide',label:'Unhide'}]:[])]});
 }
 function homeAction(v){
- if(v.startsWith('sel:')){const k=v.slice(4),all=state.projects.filter(pickable);ui.batch.ids=k==='none'?new Set():new Set((k==='all'?all:all.filter(HOME_SHOW[k])).map(p=>p.id));render();return;}
+ if(v.startsWith('sel:')){const k=v.slice(4),all=homeShown().filter(pickable);ui.batch.ids=k==='none'?new Set():new Set((k==='all'?all:all.filter(HOME_SHOW[k])).map(p=>p.id));render();return;}
  if(v==='hide'||v==='unhide')return actions[v==='hide'?'hideProjects':'unhideProjects']();
  if(GROUP_ACTS.some(([a])=>a===v))void groupAct(v);
 }
 async function groupAct(act){
- const ids=[...ui.batch.ids];if(!ids.length)return;
+ const ids=homeShown().filter(p=>pickable(p)&&ui.batch.ids.has(p.id)).map(p=>p.id);if(!ids.length)return;
  try{const r=await api('/api/projects/group',{projectIds:ids,act});ui.batch.ids=new Set();await load();
   toast(`${GROUP_DONE[act]} ${plural(ids.length,'project')}.${r.stopped?` ${plural(r.stopped,'running agent')} stopped.`:''}${r.skipped?.length?` Not changed: ${r.skipped.join(', ')}.`:''}`,'success');}
  catch(e){toast(/^(Endpoint )?not found\.?$/i.test(e.message)?'The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.':e.message,'error');}
