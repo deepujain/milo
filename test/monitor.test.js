@@ -480,3 +480,9 @@ test('a draft GitHub refused to promote on its head waits instead of starting Go
  assert.equal(classify({pr:d({mergeable:'CONFLICTING'})}).state,'stalled','a conflict still gets a Repair');
  assert.equal(classify({pr:pr({draftExitTried:{head:h,permissionDenied:true}})}).state,'stalled','a ready PR is unaffected');
 });
+
+test('a Goal blocked because this machine cannot sign the commit waits on you instead of starting another Goal',()=>{
+ const g=goal({kind:'blocked',reason:'Starfighter could not publish the saved repair. error: gpg failed to sign the data:'});
+ const c=classify({pr:pr(),runs:[g]});assert.equal(c.state,'waiting');assert.equal(c.owner,'you');assert.match(c.key,/signer$/);
+ assert.equal(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[g]}).state,'stalled','a new head is carried again');
+});
