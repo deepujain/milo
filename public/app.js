@@ -256,7 +256,7 @@ const ACTIONS={
  nudge:{label:'Shepherd',icon:'shield',desc:'Read a stalled PR\u2019s checks, job logs and reviews, and start a Repair agent with a grounded direction.',readOnly:true},
  explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
  testing:{label:'Before and after',icon:'camera',desc:'Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane. Warp Speed posts the comment on the PR once the test of its head finishes. The PR’s code is not changed.'},
- lean:{label:'Lean review',icon:'gauge',desc:'Rank the PR Lean, Fit or Bloated against the smallest fix that solves its issue. A Bloated PR goes back to Repair with the trims. Read-only.',readOnly:true},
+ lean:{label:'Lean review',icon:'gauge',desc:'Rank the PR Lean, Fit or Bloated: is the fix efficient and performant, against the minimal fix for its issue? A Bloated PR goes back to Repair with the trims. Read-only.',readOnly:true},
  evidence:{label:'Gather evidence',icon:'scan',desc:'Run the live checks a reviewer or review gate asked for on this machine, start the repository’s own workflows for other platforms, and post the results on the PR. The PR’s code is not changed.'},
  topup:{label:'Top up',icon:'plus',desc:'Triage each project, then launch one agent per available issue until its free slots are used.'},
  learn:{label:'Learn',icon:'bulb',desc:'Improve project guidance from PR outcomes. The PRs themselves are not changed.',readOnly:true},
@@ -4661,7 +4661,7 @@ const JOURNEY_MODES={
    git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
 /* Every station failure reads the same: "<Station> failed - <what>. Next: <step>." Next is left out when there is none. */
 const failLine=(station,what,next='')=>`${station} failed - ${String(what).replace(/\.$/,'').replace(/^./,c=>c.toLowerCase())}.${next?` Next: ${next}.`:''}`;
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['gauge','Lean','smallest fix'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['gauge','Lean','efficient + performant'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
 // A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit, beside which the dispatched E2E runs.
 const JS={issue:0,change:1,local:1,lean:2,commit:3,push:4,ci:5,images:6,review:7,ready:8,rabbit:9,e2e:10,queue:11,main:12},PARALLEL=[JS.ci,JS.images];
 // The stations drawn in one box because they run at once: a push starts CI and Images, and the dispatched E2E runs beside

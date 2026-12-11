@@ -1,8 +1,9 @@
 # Lean review
 
-A fix should be the smallest change that solves the problem well. The Lean station
-checks that before people spend time on a PR: it compares the PR with the smallest
-fix that would close the same issue with the same tests and safety, and ranks it.
+A fix should be efficient and performant: the smallest change that solves the
+problem well, doing no needless work when it runs. The Lean station checks that
+before people spend time on a PR: it compares the PR with the minimal fix that
+would close the same issue with the same tests and safety, and ranks it.
 
 ## When it runs
 
@@ -41,6 +42,8 @@ Minor:
 
 - Hand-written code where the standard library, a derive or an existing utility
   does the same.
+- Needless runtime work off the hot path: extra copies, allocations, lookups,
+  passes or I/O the minimal fix does not need.
 - Tests that repeat each other or assert the same behavior at several layers.
 - Defensive checks for states the types or callers already rule out.
 - Comments that restate the code.
