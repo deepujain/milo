@@ -4,10 +4,6 @@
   "ownership": "Maintained in this repository",
   "files": [
     {
-      "path": "LICENSE",
-      "sha256": "507f0216d2c0d75204280770e2b92ed9209bcbe428e9b3ff50c186ef14e03c78"
-    },
-    {
       "path": "SOURCE-README.md",
       "sha256": "eccf2d7b1f162b1388cf3493e2e0a05f47e67e4f29284272c32261967b6c54a7"
     },
@@ -396,10 +392,6 @@
       "sha256": "cb2024acba4b104a8cdad8eba83394ed7f0dd652f7c85ce33322b86bdafe8d80"
     },
     {
-      "path": "projects/ai-pim-utils/SKILL.md",
-      "sha256": "ac076ac29c66413c4efec3af490eed1d48470f851100e228b8147cb538e4c757"
-    },
-    {
       "path": "projects/openclaw/SKILL.md",
       "sha256": "2a5e39fdeace78ef8c4da5b9818898300f6b26dce1fe1e6a9cbd4cd93d20f58f"
     },
@@ -658,18 +650,6 @@
     {
       "path": "projects/nat/references/queue-policy.md",
       "sha256": "b4c3f24c44179c5ce35cd6c3150c1345127e31d77cbef17dcf81f0c59e396e5a"
-    },
-    {
-      "path": "projects/ai-pim-utils/references/learning-log.md",
-      "sha256": "15296efc26806d128193a32d42eef062c1ba8938ab3ba4121ac0744a7f8e22bc"
-    },
-    {
-      "path": "projects/ai-pim-utils/references/bootstrap-report.md",
-      "sha256": "635beceec51a329b913ddbfedfb3d5ac327007cb4b1dae1602bc19f320e3e408"
-    },
-    {
-      "path": "projects/ai-pim-utils/references/queue-policy.md",
-      "sha256": "703855da287f1910ae94ba2a9f66b6b99925e53d93905b3fc472dbf58f781dfa"
     },
     {
       "path": "projects/switchyard/references/learning-log.md",

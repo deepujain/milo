@@ -21,11 +21,11 @@ test('the base remote skips the url-named entries a partial clone leaves after f
 });
 
 test('a fork PR is pushed to the fork in origin\'s URL form, a same-repository PR to origin', ()=>{
-  assert.equal(pushTarget('git@github.com:kubernetes/kubernetes.git','kubernetes/kubernetes','deepujain/kubernetes'),'git@github.com:deepujain/kubernetes.git');
-  assert.equal(pushTarget('https://github.com/kubernetes/kubernetes','kubernetes/kubernetes','deepujain/kubernetes'),'https://github.com/deepujain/kubernetes');
+  assert.equal(pushTarget('git@github.com:kubernetes/kubernetes.git','kubernetes/kubernetes','monalisa/kubernetes'),'git@github.com:monalisa/kubernetes.git');
+  assert.equal(pushTarget('https://github.com/kubernetes/kubernetes','kubernetes/kubernetes','monalisa/kubernetes'),'https://github.com/monalisa/kubernetes');
   assert.equal(pushTarget('git@github.com:NVIDIA/NemoClaw.git','NVIDIA/NemoClaw','nvidia/nemoclaw'),'origin');
   assert.equal(pushTarget('git@github.com:NVIDIA/NemoClaw.git','NVIDIA/NemoClaw',''),'origin','an unknown head repository is the repository itself');
-  assert.equal(pushTarget('git@github.com:someone/fork.git','kubernetes/kubernetes','deepujain/kubernetes'),'','origin is not the repository, so nothing is pushed');
+  assert.equal(pushTarget('git@github.com:someone/fork.git','kubernetes/kubernetes','monalisa/kubernetes'),'','origin is not the repository, so nothing is pushed');
   assert.equal(isRepoRemote('git@github.com:kubernetes/kubernetes.git\n','kubernetes/kubernetes'),true);
   assert.equal(isRepoRemote('git@github.com:kubernetes/kubernetes-sigs.git','kubernetes/kubernetes'),false);
 });
@@ -52,10 +52,10 @@ test('Starfighter fetches each PR\'s base before the agent starts and pushes to 
 });
 
 test('only a branch on a fork the signed-in account owns may be rebased, and the push is leased on the PR head', async ()=>{
-  assert.equal(ownFork('kubernetes/kubernetes','deepujain/kubernetes','DeepuJain'),true);
-  assert.equal(ownFork('kubernetes/kubernetes','someone/kubernetes','deepujain'),false,'another person\'s fork');
+  assert.equal(ownFork('kubernetes/kubernetes','monalisa/kubernetes','MonaLisa'),true);
+  assert.equal(ownFork('kubernetes/kubernetes','someone/kubernetes','monalisa'),false,'another person\'s fork');
   assert.equal(ownFork('NVIDIA/NemoClaw','NVIDIA/NemoClaw','NVIDIA'),false,'a branch in the repository itself');
-  assert.equal(ownFork('kubernetes/kubernetes','','deepujain'),false);
+  assert.equal(ownFork('kubernetes/kubernetes','','monalisa'),false);
   assert.match(fetchedPrompt([{number:1,base:'master',sha:'a'.repeat(40),own:true}]),/#1 is on a fork the signed-in account owns[\s\S]*git rebase -S/);
   assert.doesNotMatch(fetchedPrompt([{number:1,base:'master',sha:'a'.repeat(40)}]),/rebase -S/);
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');

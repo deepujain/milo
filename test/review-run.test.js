@@ -14,7 +14,7 @@ test('review runs accept only pasted PRs from the selected project and stay read
   assert.deepEqual(s.prs.map(p=>p.number),[11870,12250]);
   assert.throws(()=>commandSpec({command:'status',target:'nc',reviewTask:'review',prUrls:'https://github.com/other/repo/pull/1'},[...projects,{id:'o',repo:'other/repo'}]),/this project only/);
   assert.throws(()=>commandSpec({command:'status',target:'nc',reviewTask:'review'},projects),/at least one PR/);
-  const prompt=commandPrompt(s,'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md',author:'deepujain'});
+  const prompt=commandPrompt(s,'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md',author:'monalisa'});
   assert.match(prompt,/do not submit reviews/);
   assert.match(prompt,/never approve them/);
   assert.match(commandPrompt(spec({postReviews:true}),'/root',{}),/Posting is authorized/);

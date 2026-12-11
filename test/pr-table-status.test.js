@@ -6,13 +6,16 @@ const passing=[{__typename:'CheckRun',name:'test',workflowName:'CI',status:'COMP
 const handedOff=pr=>{pr.readiness={head,state:'handoff',detail:'Every gate passed on this head. Human review is next.',rows:[]};pr.readiness.key=agentStateKey(pr);return pr;};
 const open=extra=>({state:'OPEN',url:'https://github.com/o/r/pull/1',repo:'o/r',number:1,headRefOid:head,mergeable:'MERGEABLE',isDraft:false,statusCheckRollup:passing,...extra});
 
-test('a reviewer change request on GitHub shows Changes requested even after Starfighter addressed it',()=>{
+test('a change request whose follow-up answers it on this head awaits re-review; an unanswered one still asks for changes',()=>{
  const addressed={head,ci:{},workflows:[],reviewRepair:{head,state:'addressed'}};
  assert.equal(prStatus(handedOff(open({reviewDecision:'REVIEW_REQUIRED'}))).label,'Ready for review');
- const pr=handedOff(open({reviewDecision:'CHANGES_REQUESTED',evidence:addressed}));
- const s=prStatus(pr);
- assert.equal(s.label,'Changes requested');
+ const s=prStatus(handedOff(open({reviewDecision:'CHANGES_REQUESTED',evidence:addressed})));
+ assert.equal(s.label,'Awaiting re-review');
  assert.match(s.detail,/has not re-reviewed/);
+ const open1=prStatus(open({reviewDecision:'CHANGES_REQUESTED',evidence:{head,ci:{},workflows:[],reviewRepair:{head,state:'unknown'}}}));
+ assert.equal(open1.label,'Changes requested');
+ assert.doesNotMatch(open1.detail,/pushed/,'an unconfirmed follow-up is not described as done');
+ assert.equal(prStatus(open({reviewDecision:'CHANGES_REQUESTED',evidence:{...addressed,reviewRepair:{head:'b'.repeat(40),state:'addressed'}}})).label,'Changes requested','evidence of another head does not count');
 });
 
 test('a draft is a draft unless a maintainer must act first, as the approval tab counts it',()=>{

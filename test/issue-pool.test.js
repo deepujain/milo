@@ -8,10 +8,10 @@ test('triage skips issues assigned to others and screens the rest, keeping linke
   const repo={id:'gateway-api',owner:{login:'kubernetes-sigs'},name:'gateway-api'};
   const list=[
     {number:1,assignees:[{login:'mikemorris'}]},
-    {number:2,assignees:[{login:'DeepuJain'}]},
+    {number:2,assignees:[{login:'MonaLisa'}]},
     {number:3,assignees:[],closedByPullRequestsReferences:[{number:9,repository:repo},{number:7,repository:{owner:{login:'fork'},name:'gateway-api'}}]},
     {number:4,assignees:[]}];
-  const pool=issuePool(list,'deepujain','kubernetes-sigs/gateway-api');
+  const pool=issuePool(list,'monalisa','kubernetes-sigs/gateway-api');
   assert.deepEqual(pool,{listed:4,assigned:1,hasPR:0,checkedBefore:0,candidates:[{number:4,linked:[]},{number:3,linked:[9]},{number:2,linked:[]}],blank:[],skipped:[{number:1,title:'',why:'assigned',who:['mikemorris']}]});
   const text=poolPrompt(pool);
   assert.match(text,/listed 4 open issues/);assert.match(text,/1 are assigned to other contributors: skip them/);

@@ -4,10 +4,10 @@ import {readFileSync} from 'node:fs';
 import {missedBySearch} from '../lib/pr-discovery.js';
 
 test('a new PR the search index has not reached is still tracked',()=>{
- const listed=[{number:15010,author:{login:'DeepuJain'}},{number:14982,author:{login:'deepujain'}},{number:15001,author:{login:'someone'}}];
- assert.deepEqual(missedBySearch(listed,[{number:14982}],'deepujain'),[15010]);
- assert.deepEqual(missedBySearch(listed,[{number:14982},{number:15010}],'deepujain'),[]);
- assert.deepEqual(missedBySearch(null,[],'deepujain'),[],'an unreadable list adds nothing');
+ const listed=[{number:15010,author:{login:'MonaLisa'}},{number:14982,author:{login:'monalisa'}},{number:15001,author:{login:'someone'}}];
+ assert.deepEqual(missedBySearch(listed,[{number:14982}],'monalisa'),[15010]);
+ assert.deepEqual(missedBySearch(listed,[{number:14982},{number:15010}],'monalisa'),[]);
+ assert.deepEqual(missedBySearch(null,[],'monalisa'),[],'an unreadable list adds nothing');
 });
 
 test('every project sync adds the PRs search missed before reading them',()=>{

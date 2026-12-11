@@ -2,7 +2,7 @@ import './lib/brand.js';
 import {updateRepairCampaign} from './public/pr-status.js';
 import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
-import {readCodexQuota,readCursorQuota} from './lib/provider-quota.js';
+import {readCodexQuota} from './lib/provider-quota.js';
 import {parsePs,parseVmStat,parseSwap,PRESSURE,cpuBusy,resourceReport} from './lib/resources.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
@@ -951,11 +951,11 @@ async function refreshQuota(force=false){
  if(accountQuotaProbe)return accountQuotaProbe;
  const q=store.state.quotaBudget??={};
  accountQuotaProbe=(async()=>{
-  await Promise.all(['codex','cursor'].map(async agent=>{
+  await Promise.all(['codex'].map(async agent=>{
    const old=q[agent]||{};
    if(!force&&Date.now()-Date.parse(old.checkedAt||0)<5*60000)return;
    let observation;
-   try{observation=await (agent==='codex'?readCodexQuota():readCursorQuota());}catch{observation={source:'unavailable',remainingPercent:null,at:new Date().toISOString(),windows:[],message:'Account quota check failed. Check provider sign-in and try again.'};}
+   try{observation=await readCodexQuota();}catch{observation={source:'unavailable',remainingPercent:null,at:new Date().toISOString(),windows:[],message:'Account quota check failed. Check provider sign-in and try again.'};}
    q[agent]={...old,checkedAt:new Date().toISOString(),observation};
    if(q[agent].hold&&Date.parse(q[agent].hold.until)<=Date.now())delete q[agent].hold;
    const protection=quotaProtection(store.state,agent);
@@ -1740,7 +1740,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  // Resume continues the stopped launch's own agent conversation, so it keeps what the agent already read and built.
  const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
- const spec=commandSpec(data,store.state.projects,registry,store.state.prs);
+ const spec=commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
  // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
  const advisorPermissions=advisorStrategy||advisorNudge?data:(waited?.advisorStrategy||waited?.advisorNudge)&&waited.permissions;
  if(advisorPermissions){

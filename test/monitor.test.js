@@ -365,7 +365,7 @@ test('Shepherd moves what used to park: a maintainer step where you maintain, an
   assert.match(weakDirection({action:'review',comment:'short'},{pr:p}),/needs the comment/);
   assert.match(weakDirection({action:'review',comment:'x'.repeat(80)},{pr:{...p,isDraft:true}}),/not for a draft/);
   assert.equal(weakDirection({action:'review',comment:'x'.repeat(80)},{pr:p}),'');
-  for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of|deepujain/);
+  for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of/);
 });
 
 test('the Shepherd page uses shared workflow sections and keeps its project filter in the URL', ()=>{

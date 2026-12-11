@@ -469,10 +469,11 @@ export const currentPRStatus=pr=>prWorkflowStatus(pr);
 /* The PR's own state on GitHub, for the PR table's Status column: where the PR stands and how its last checks ended,
    never what Starfighter is doing with it (queued, paused, repairing). rank orders the column, furthest along first. */
 export const PR_STATUS=[['merged','Merged','green',11],['ready','Ready for review','green',10],['approved','Approved','green',9],['approval','Maintainer Approval Required','amber',8],
- ['passed','Checks passed','green',7],['running','Checks running','purple',6],['changes','Changes requested','amber',5],['failed','Checks failed','red',4],
+ ['rereview','Awaiting re-review','amber',7.5],['passed','Checks passed','green',7],['running','Checks running','purple',6],['changes','Changes requested','amber',5],['failed','Checks failed','red',4],
  ['conflict','Merge conflict','red',3],['draft','Draft','muted',2],['none','No checks','muted',1],['closed','Closed','muted',0]];
 /* What GitHub shows first wins: a draft is a draft unless a maintainer must act first, and a reviewer's open change
-   request blocks the PR on GitHub until that reviewer re-reviews, however Starfighter judges the follow-up. */
+   request blocks the PR on GitHub until that reviewer re-reviews. Once the follow-up on this head is shown to answer it,
+   the PR waits on that reviewer, not on a repair. */
 export function prStatus(pr){
  const make=(key,detail)=>{const [,label,tone,rank]=PR_STATUS.find(x=>x[0]===key);return {key,label,tone,rank,detail};};
  if(landed(pr))return make('merged','GitHub confirms this change landed.');
@@ -481,7 +482,8 @@ export function prStatus(pr){
  if(pr.isDraft)return approval?make('approval',approval.detail):make('draft','The PR is still a draft.');
  if(pr.mergeable==='CONFLICTING')return make('conflict','The PR conflicts with its base branch.');
  if(ci.failed)return make('failed',`${ci.failed} of ${ci.total} checks failed on the current head.`);
- if(pr.reviewDecision==='CHANGES_REQUESTED')return make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes; the follow-up is pushed and that reviewer has not re-reviewed yet.');
+ if(pr.reviewDecision==='CHANGES_REQUESTED')return disposition==='addressed'?make('rereview','The follow-up on this head answers the requested changes; that reviewer has not re-reviewed yet.'):
+  make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes, and nothing yet shows the follow-up answers them.');
  if(disposition==='actionable')return make('changes','Review comments are waiting to be addressed.');
  if(!ci.pending&&!ci.approvalRequired&&!approval&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
  if(approval)return make('approval',approval.detail);

@@ -12,10 +12,10 @@ const triage=(issues,at=ago(36e5))=>({id:'t',scope:['me/starfighter'],issueTask:
 const base={project,cfg,prs:[],now,since,free:1};
 
 test('a repository is the own lane when the account owns or maintains it',()=>{
- assert.equal(laneOf({repo:'DeepuJain/starfighter',login:'deepujain'}),'own');
- assert.equal(laneOf({repo:'org/ts-mono',login:'deepujain',role:'maintain'}),'own');
- assert.equal(laneOf({repo:'org/ts-mono',login:'deepujain',role:'admin'}),'own');
- assert.equal(laneOf({repo:'NVIDIA/NemoClaw',login:'deepujain',role:''}),'upstream');
+ assert.equal(laneOf({repo:'MonaLisa/starfighter',login:'monalisa'}),'own');
+ assert.equal(laneOf({repo:'org/ts-mono',login:'monalisa',role:'maintain'}),'own');
+ assert.equal(laneOf({repo:'org/ts-mono',login:'monalisa',role:'admin'}),'own');
+ assert.equal(laneOf({repo:'NVIDIA/NemoClaw',login:'monalisa',role:''}),'upstream');
  assert.deepEqual(laneConfig({lane:{own:{auto:true}}}).own,{auto:true,rfrPerDay:20,open:10});
  assert.equal(laneConfig({lane:{own:{auto:false}}}).own.auto,false,'a project file can still turn it off');
 });

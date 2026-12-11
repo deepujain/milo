@@ -4,11 +4,15 @@
   "private": true,
   "type": "module",
   "description": "A local PR mission control powered by your existing GitHub and Codex sign-ins",
+  "license": "Apache-2.0",
+  "author": "NVIDIA Corporation",
   "scripts": {
     "start": "UV_THREADPOOL_SIZE=${UV_THREADPOOL_SIZE:-32} node server.js",
     "dev": "node scripts/dev.js",
     "test": "node --test test/*.test.js",
     "rebrand": "node scripts/rebrand.js",
+    "release:check": "node --test release/*.test.js",
+    "release:export": "node release/public-tree.mjs export",
     "check": "node --check server.js && node --check scripts/dev.js && node --check public/app.js && node --check public/dev-reload.js && node --check public/theme.js && node --check public/style-menu.js && node --check public/halloween.js && node --check public/music.js && node --test test/*.test.js"
   },
   "engines": {

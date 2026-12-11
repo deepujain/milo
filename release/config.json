@@ -1,0 +1,18 @@
+{
+ "exclude": ["release/", "docs/sweep-history/"],
+ "replace": {
+  "docs/sweep-history/README.md": "release/templates/sweep-history.md"
+ },
+ "registry": {
+  "path": "library/references/project-contribution-limits.md",
+  "template": "release/templates/project-contribution-limits.md",
+  "dropRepos": ["ai-cli/ai-pim-utils"]
+ },
+ "rewrite": {
+  "deepujain/starfighter": "{repo}",
+  "com.deepujain.starfighter.mac": "{bundle}"
+ },
+ "forbid": ["deepujain(?!\\\\?/orbit\\b)", "dejain", "deepak", "@gmail\\.com", "/Users/(?!(?:you|me|x|private)\\b)\\w", "gitlab-master", "nvidia-internal", "nemoclaw-internal", "ai-pim", "\\.starfighter/private/"],
+ "allowHosts": ["integrate.api.nvidia.com", "inference-api.nvidia.com", "docs.nvidia.com", "www.nvidia.com"],
+ "allowEmails": ["psirt@nvidia.com", "github_conduct@nvidia.com"]
+}

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bundleFor,checkTree,problems,publicPath,publicRegistry,rewrite} from './public-tree.mjs';
+
+test('every tracked file that ships names no person, machine or internal host',()=>{
+ assert.deepEqual(checkTree(),[]);
+});
+
+test('a personal name, home path, internal host or address is caught, and public NVIDIA endpoints are not',()=>{
+ for(const line of ['by deepujain','see /Users/dejain/x','Deepak decided','https://gitlab-master.nvidia.com/a/b','mail someone@nvidia.com','https://nvbugs.nvidia.com/1','a@gmail.com'])
+  assert.equal(problems('f',line).length,1,line);
+ for(const line of ['https://integrate.api.nvidia.com/v1','psirt@nvidia.com','GitHub_Conduct@nvidia.com','https://www.nvidia.com/en-us/security/','github:deepujain/orbit#abc','/Users/you/src','/Users/me/w'])
+  assert.deepEqual(problems('f',line),[],line);
+});
+
+test('the canonical repository and Mac bundle follow the public repository',()=>{
+ assert.equal(rewrite('git clone https://github.com/deepujain/starfighter.git','NVIDIA/starfighter'),'git clone https://github.com/NVIDIA/starfighter.git');
+ assert.equal(bundleFor('NVIDIA/starfighter'),'com.nvidia.starfighter.mac');
+ assert.equal(rewrite('<string>com.deepujain.starfighter.mac</string>','NVIDIA/starfighter'),'<string>com.nvidia.starfighter.mac</string>');
+});
+
+test('the public registry keeps each project name and upstream cap, starts it paused, and drops internal projects',()=>{
+ const mine=['| Project | Repository | Starfighter target/cap | Live upstream per-author cap | Evidence |','| --- | --- | ---: | --- | --- |',
+  '| Gateway API | kubernetes-sigs/gateway-api | 5 | Unknown; recommends one change at a time | Contributions resumed by the user 2026-12-02. |',
+  '| NemoClaw | NVIDIA/NemoClaw | 10; repair only | 10 | Repair only, set by the user. |',
+  '| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | Hidden by user decision |'].join('\n');
+ assert.equal(publicRegistry(mine,'head\n{rows}\ntail'),['head',
+  '| Gateway API | kubernetes-sigs/gateway-api | untracked | Unknown; recommends one change at a time | Dashboard visible. Contributions paused until you turn them on. |',
+  '| NemoClaw | NVIDIA/NemoClaw | untracked | 10 | Dashboard visible. Contributions paused until you turn them on. |','tail'].join('\n'));
+});
+
+test('release tooling, sweep history and the personal registry stay out; the rest ships',()=>{
+ for(const p of ['release/config.json','docs/sweep-history/nemoclaw.md','library/references/project-contribution-limits.md'])assert.equal(publicPath(p),false,p);
+ for(const p of ['server.js','library/projects/nemoclaw/SKILL.md','LICENSE'])assert.equal(publicPath(p),true,p);
+});

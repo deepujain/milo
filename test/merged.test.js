@@ -6,7 +6,7 @@ import {WIDTH,receiptRows,rowsText,rowText,itemType,itemStats,storeIdentity,barc
 const since='2026-09-29T07:00:00.000Z',now=Date.parse('2026-09-29T20:00:00Z');
 const rollup={state:'SUCCESS',contexts:{checkRunCount:84,checkRunCountsByState:[{state:'SUCCESS',count:63},{state:'SKIPPED',count:21},{state:'FAILURE',count:0}]}};
 const node=(n,extra={})=>({number:n,title:`fix(tunnel): validate cloudflared PID identity ${n}`,url:`https://github.com/NVIDIA/NemoClaw/pull/${n}`,mergedAt:'2026-09-29T18:00:00Z',
-  additions:120,deletions:34,changedFiles:2,baseRefName:'main',headRefOid:'abcdef1234567890',mergeCommit:{oid:'77e166aa99'},author:{login:'deepujain'},
+  additions:120,deletions:34,changedFiles:2,baseRefName:'main',headRefOid:'abcdef1234567890',mergeCommit:{oid:'77e166aa99'},author:{login:'monalisa'},
   files:{nodes:[{path:'src/tunnel.ts',additions:100,deletions:30},{path:'test/tunnel.test.ts',additions:20,deletions:4}]},
   commits:{totalCount:4},lastCommit:{nodes:[{commit:{statusCheckRollup:rollup}}]},
   reviews:{totalCount:3,nodes:[{state:'COMMENTED',author:{login:'coderabbitai'}},{state:'CHANGES_REQUESTED',author:{login:'bob'}},{state:'APPROVED',author:{login:'alice'}}]},
@@ -14,7 +14,7 @@ const node=(n,extra={})=>({number:n,title:`fix(tunnel): validate cloudflared PID
 
 test('merged search is scoped to author, repo and the local-midnight window',()=>{
   const w=mergedWindow(since,null,now);
-  assert.equal(mergedSearch('NVIDIA/NemoClaw','deepujain',w),'is:pr is:merged author:deepujain repo:NVIDIA/NemoClaw merged:>=2026-09-29T07:00:00+00:00');
+  assert.equal(mergedSearch('NVIDIA/NemoClaw','monalisa',w),'is:pr is:merged author:monalisa repo:NVIDIA/NemoClaw merged:>=2026-09-29T07:00:00+00:00');
   const y=mergedWindow('2026-09-28T07:00:00Z','2026-09-29T07:00:00Z',now);
   assert.match(mergedSearch('a/b','me',y),/merged:2026-09-28T07:00:00\+00:00\.\.2026-09-29T06:59:59\+00:00$/);
   assert.throws(()=>mergedWindow('nope',null,now));
@@ -24,9 +24,9 @@ test('merged search is scoped to author, repo and the local-midnight window',()=
   const year=mergedWindow('2025-01-01T08:00:00Z','2026-01-01T08:00:00Z',now);assert.equal(year.long,true);
   assert.match(mergedSearch('a/b','me',year),/merged:2025-01-01T08:00:00\+00:00\.\.2026-01-01T07:59:59\+00:00 sort:created-desc$/);
   assert.equal(mergedWindow('2026-07-02T07:00:00Z',null,now).long,true);
-  const q=mergedQuery(['NVIDIA/NemoClaw','apache/airflow'],'deepujain',w);
+  const q=mergedQuery(['NVIDIA/NemoClaw','apache/airflow'],'monalisa',w);
   assert.match(q,/rateLimit\{remaining resetAt cost\}/);
-  assert.match(q,/r0:search\(type:ISSUE,first:100,query:"is:pr is:merged author:deepujain repo:NVIDIA\/NemoClaw/);
+  assert.match(q,/r0:search\(type:ISSUE,first:100,query:"is:pr is:merged author:monalisa repo:NVIDIA\/NemoClaw/);
   assert.match(q,/pageInfo\{hasNextPage endCursor\}/);
   assert.match(q,/r1:search/);assert.match(q,/closingIssuesReferences/);
   assert.match(q,/statusCheckRollup\{state contexts\(first:1\)\{checkRunCount checkRunCountsByState\{state count\}\}\}/);
@@ -88,8 +88,8 @@ test('low quota backs off and a failed refresh serves the saved receipt',async()
 test('the All range searches every merge, newest first, and continues with cursors',()=>{
   const w=mergedWindow('all',null,now);
   assert.deepEqual(w,{since:null,until:null,all:true});
-  const s=mergedSearch('NVIDIA/NemoClaw','deepujain',w);
-  assert.equal(s,'is:pr is:merged author:deepujain repo:NVIDIA/NemoClaw sort:created-desc');assert.doesNotMatch(s,/merged:/);
+  const s=mergedSearch('NVIDIA/NemoClaw','monalisa',w);
+  assert.equal(s,'is:pr is:merged author:monalisa repo:NVIDIA/NemoClaw sort:created-desc');assert.doesNotMatch(s,/merged:/);
   const q=mergedQuery(['a/b','c/d'],'me',w,[null,'Y3Vyc29yOjEwMA=='],{sizes:[DETAIL_PAGE,LIGHT_PAGE]});
   assert.match(q,/r0:search\(type:ISSUE,first:30,query:/);assert.match(q,/r1:search\(type:ISSUE,first:50,after:"Y3Vyc29yOjEwMA==",query:/);
   assert.match(q,/statusCheckRollup/);assert.match(q,/files\(first:100\)/);
@@ -168,7 +168,7 @@ test('partial GraphQL errors keep their data, and errors are named for what went
   assert.equal(mergedWindow('all',null,now).all,true);
 });
 
-const model=(items,extra={})=>({store:storeIdentity({name:'NemoClaw',repo:'NVIDIA/NemoClaw'}),contributor:'DEEPUJAIN',date:'09/29/2026',time:'19:26',shift:'TODAY',
+const model=(items,extra={})=>({store:storeIdentity({name:'NemoClaw',repo:'NVIDIA/NemoClaw'}),contributor:'MONALISA',date:'09/29/2026',time:'19:26',shift:'TODAY',
   grouped:false,empty:['Nothing merged yet today.'],notes:[],items,...extra});
 const parsed=()=>parseMerged(['NVIDIA/NemoClaw'],{r0:{issueCount:1,nodes:[node(12491)]}},mergedWindow(since,null,now)).items.map(i=>({...i,repoLabel:'NemoClaw',time:'TUE 11:00 AM'}));
 const FABRICATED=/ACCOUNT #|TERMINAL #|TC#|ST# |OP# |TE# |TR# |MAINTAINER|MERGE-IT|\(\d{3}\)|\*{4} \*{4}/;
@@ -176,7 +176,7 @@ const FABRICATED=/ACCOUNT #|TERMINAL #|TC#|ST# |OP# |TE# |TR# |MAINTAINER|MERGE-
 test('receipt rows print real values in a fixed-width supermarket layout',()=>{
   const items=parsed(),rows=receiptRows(model(items)),text=rowsText(rows);
   for(const r of rows.filter(r=>r.kind==='text'&&r.size===1))assert.ok([...rowText(r)].length<=WIDTH,`row fits: ${rowText(r)}`);
-  assert.match(text,/NEMOCLAW MERGE MART/);assert.match(text,/^ +CONTRIBUTOR DEEPUJAIN$/m);assert.match(text,/github\.com\/NVIDIA\/NemoClaw/);
+  assert.match(text,/NEMOCLAW MERGE MART/);assert.match(text,/^ +CONTRIBUTOR MONALISA$/m);assert.match(text,/github\.com\/NVIDIA\/NemoClaw/);
   assert.match(text,/^FIX ISSUE#12405 PR#12491 {10}\+120\/-34$/m);
   assert.match(text,/^2 FILES  84 CHECKS OK  4 COMMITS\nBAGGED \u2713 BY @ALICE {12}TUE 11:00 AM$/m,'the time moves to the BAGGED BY row when the numbers fill theirs; only approvers are bagged');
   const noApprover=rowsText(receiptRows(model(items.map(i=>({...i,approvals:0})))));
@@ -290,10 +290,10 @@ test('reviews you gave print in their own section, only when submitted in the wi
 
 test('a PR a maintainer landed by closing it joins the receipt from its recorded credit', async () => {
   const {creditedItems}=await import('../lib/merged.js');
-  const pr={repo:'apache/spark',number:59028,title:'[SPARK-43253][SQL] Report unresolved MapObjects as an internal error',url:'https://github.com/apache/spark/pull/59028',state:'CLOSED',mergedAt:null,closedAt:'2026-10-12T08:50:11Z',baseRefName:'master',headRefOid:'f585364',author:{login:'deepujain'},additions:16,deletions:7,changedFiles:1,
+  const pr={repo:'apache/spark',number:59028,title:'[SPARK-43253][SQL] Report unresolved MapObjects as an internal error',url:'https://github.com/apache/spark/pull/59028',state:'CLOSED',mergedAt:null,closedAt:'2026-10-12T08:50:11Z',baseRefName:'master',headRefOid:'f585364',author:{login:'monalisa'},additions:16,deletions:7,changedFiles:1,
     files:[{path:'sql/x.scala',additions:16,deletions:7}],recentCommits:{total:1},reviews:[{state:'APPROVED',author:{login:'uros-b'}}],
     acceptance:{kind:'maintainer-comment',commitUrl:'https://github.com/apache/spark/commit/13f7d1ecd08ca9750f4fd9e1307c616d48de1027'}};
-  const win={login:'deepujain',repos:['apache/spark'],since:'2026-10-12T00:00:00Z',until:null};
+  const win={login:'monalisa',repos:['apache/spark'],since:'2026-10-12T00:00:00Z',until:null};
   const [item]=creditedItems([pr,{...pr,number:1,url:'u1',acceptance:null},{...pr,number:2,url:'u2',author:{login:'someone'}}],win);
   assert.equal(creditedItems([pr],win).length,1,'only credited PRs by the receipt owner count');
   assert.equal(item.mergedAt,pr.closedAt);

@@ -7,6 +7,16 @@ test('command scopes preserve untracked and repair-only restrictions',()=>{
  assert.throws(()=>commandSpec({command:'status',target:'c'},projects,registry),/untracked/);
  assert.throws(()=>commandSpec({command:'fill',target:'a'},projects),/supported/);
 });
+test('a paused project still runs a before and after test when this machine tests it, and nothing else',()=>{
+ const paused=[{id:'p',name:'P',repo:'owner/p',contributionPaused:true}],prs=[{id:'x',repo:'owner/p',number:1,url:'https://github.com/owner/p/pull/1',state:'OPEN'}];
+ const test={command:'repair',intent:'testing',target:'p',prIds:['x']};
+ assert.deepEqual(commandSpec(test,paused,'',prs,{testsHere:['p']}).scope.map(p=>p.id),['p']);
+ assert.throws(()=>commandSpec(test,paused,'',prs,{testsHere:[]}),/does not allow/,'a machine that does not test the project here is refused');
+ assert.throws(()=>commandSpec({command:'repair',target:'p',prIds:['x']},paused,'',prs,{testsHere:['p']}),/does not allow/,'a repair on a paused project is still refused');
+ const listed='| P | owner/p | untracked | Unknown | Dashboard visible. Contributions paused by the user. |';
+ assert.deepEqual(commandSpec(test,paused,listed,prs,{testsHere:['p']}).scope.map(p=>p.id),['p'],'pausing lists the project as untracked, which does not stop its test');
+ assert.throws(()=>commandSpec({command:'repair',target:'p',prIds:['x']},paused,listed,prs,{testsHere:['p']}),/untracked/);
+});
 test('full access is an explicit per-run choice and never applies to status',()=>{
  assert.equal(commandSpec({command:'repair',target:'a'},projects,registry).fullAccess,false);
  const full=commandSpec({command:'repair',target:'a',fullAccess:true},projects,registry);

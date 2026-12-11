@@ -293,8 +293,7 @@ const projectArtwork={
  'nvidia/nemo-agent-toolkit':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'nvidia/megatron-lm':'https://avatars.githubusercontent.com/u/1728152?v=4',
  'nvidia/nemoclaw':'https://avatars.githubusercontent.com/u/1728152?v=4',
- 'nvidia/skillspector':'https://avatars.githubusercontent.com/u/1728152?v=4',
- 'ai-cli/ai-pim-utils':'https://avatars.githubusercontent.com/u/1728152?v=4'
+ 'nvidia/skillspector':'https://avatars.githubusercontent.com/u/1728152?v=4'
 };
 function hue(text){let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h;}
 /* Every project gets a logo: its own artwork when listed, else its GitHub owner's avatar, which the server reads from
@@ -316,7 +315,7 @@ let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrati
 let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
- projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
+ projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','local','remote','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
  nudgePeriod:localStorage.getItem('starfighter-nudge-period')||'week',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('starfighter-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('starfighter-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
@@ -1067,7 +1066,7 @@ function projectsPage(){
  <div class="toolbar">
   ${themedPick({id:'home-view',change:'projectSort',label:'View',value:ui.projectSort,options:[
    {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'repairing',label:'Repair'},{group:'Sort',value:'lanes',label:'Lanes'},
-   ...['contribute','repair','paused','active','repairs'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
+   ...['contribute','repair','paused','active','repairs','local','remote'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
    ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
   ${homeActions()}
   <span class="toolbar-spacer"></span>
@@ -3618,8 +3617,8 @@ const GROUP_ACTS=[
  ['contribute','plus','Resume Contributions','Repair open PRs and open new ones until the slots are full'],
 ];
 const GROUP_DONE={stop:'Paused repairs on',start:'Resumed repairs on',repair:'Paused contributions on',contribute:'Resumed contributions on'};
-const HOME_SHOW={active:projectHasOpenPRs,repairs:p=>openPRs(p).some(pr=>['failed','changes','conflict'].includes(prStatus(pr).key)),paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p)};
-const HOME_SHOW_LABEL={active:'With open PRs',repairs:'Needs repair',paused:'Paused',repair:'Repair only',contribute:'Active'};
+const HOME_SHOW={active:projectHasOpenPRs,repairs:p=>openPRs(p).some(pr=>['failed','changes','conflict'].includes(prStatus(pr).key)),paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p),local:p=>!runsThere(p),remote:p=>Boolean(runsThere(p))};
+const HOME_SHOW_LABEL={active:'With open PRs',repairs:'Needs repair',paused:'Paused',repair:'Repair only',contribute:'Active',local:'Local',remote:'Remote'};
 const homeShown=()=>state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));
 // A selection keeps only the projects the new view still shows.
 function setProjectSort(v){

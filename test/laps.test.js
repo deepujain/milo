@@ -141,9 +141,9 @@ test('timeline spans merge runs close together and keep long gaps as separate bu
 
 test('each push names the author of the commit it ends at, for the yours, teammates and main split', async () => {
   const node={headRefOid:'h2',commits:{nodes:[
-    {commit:{oid:'h1',messageHeadline:'fix',committedDate:'2026-10-13T01:00:00Z',parents:{totalCount:1},author:{user:{login:'deepujain'},name:'Deepak Jain'},statusCheckRollup:{state:'SUCCESS'}}},
+    {commit:{oid:'h1',messageHeadline:'fix',committedDate:'2026-10-13T01:00:00Z',parents:{totalCount:1},author:{user:{login:'monalisa'},name:'Octo Cat'},statusCheckRollup:{state:'SUCCESS'}}},
     {commit:{oid:'h2',messageHeadline:'Merge main',committedDate:'2026-10-13T02:00:00Z',parents:{totalCount:2},author:{user:null,name:'github-actions[bot]'},statusCheckRollup:{state:'PENDING'}}}]}};
-  assert.deepEqual(parseLaps(node,since).laps.map(l=>[l.by,l.merge]),[['deepujain',false],['github-actions[bot]',true]]);
+  assert.deepEqual(parseLaps(node,since).laps.map(l=>[l.by,l.merge]),[['monalisa',false],['github-actions[bot]',true]]);
   const {readFileSync}=await import('node:fs');
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/<small>\$\{churnSplit\(d\.laps,connections\.github\?\.login\|\|pr\.author\?\.login\)\}<\/small>/,'the card says whose pushes moved the branch');

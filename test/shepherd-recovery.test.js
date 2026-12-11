@@ -170,7 +170,7 @@ test('an Advisor run at its cap does not trigger an ordinary carry-on',async()=>
 });
 
 test('Advisor continuations cannot acquire implicit Goal publication or draft-exit authority',()=>{
- const start=server.indexOf(' const spec=commandSpec(data,store.state.projects,registry,store.state.prs);');
+ const start=server.indexOf(' const spec=commandSpec(data,store.state.projects,registry,store.state.prs,');
  const end=server.indexOf(' const assertEngineWriter=',start);
  const spec=new Function('data','commandSpec','store','registry','waited','advisorStrategy','advisorNudge',server.slice(start,end)+'\nreturn spec;');
  const store={state:{projects:[{id:'project',repo:pr.repo,name:'Project',draftExitOptIn:true}],prs:[{...pr,url:'https://github.com/o/r/pull/7'}]}};

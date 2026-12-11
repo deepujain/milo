@@ -57,9 +57,9 @@ test('a failed publish goes back to the agent, up to twice, and PR text that nam
  assert.equal(HANDOFF_BACKS,2);
  const back=handoffBackPrompt('body lines must not be longer than 100 characters');
  assert.match(back,/^Starfighter could not publish your branch: body lines/);assert.match(back,/Do not push or open the PR\./);
- const who={login:'deepujain',name:'Deepak Jain',home:'/Users/dejain'};
- assert.deepEqual(prTextProblems('Fixes #1.\n\nSigned-off-by: Deepak Jain <d@x>',who),[],'the sign-off may carry the name');
- assert.equal(prTextProblems('Scope choice for @deepujain \u2014 see /Users/dejain/x. Deepak Jain decided.',who).length,4);
+ const who={login:'monalisa',name:'Octo Cat',home:'/home/mona'};
+ assert.deepEqual(prTextProblems('Fixes #1.\n\nSigned-off-by: Octo Cat <d@x>',who),[],'the sign-off may carry the name');
+ assert.equal(prTextProblems('Scope choice for @monalisa \u2014 see /home/mona/x. Octo Cat decided.',who).length,4);
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/for\(let back=0;!sent&&run\.handoffFailure&&run\.threadId&&back<HANDOFF_BACKS[\s\S]*?prompt:handoffBackPrompt\(run\.handoffFailure\)[\s\S]*?sent=await publishHandoff\(run,spec\);\}/);
  assert.match(s,/const wrong=prTextProblems\(`\$\{title\}\\n\$\{body\}`,\{login:you\.github,name:you\.name,home:homedir\(\)\}\)/);

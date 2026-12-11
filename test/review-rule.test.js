@@ -153,7 +153,7 @@ test('every project you can request reviewers on gets the review rule with its r
 });
 
 test('a repository that denies reviewer requests leaves the review note to go out alone',async()=>{
- const calls=[],pr={number:7,repo:'NVIDIA/SkillSpector'},deny=async a=>{calls.push(a.join(' '));throw Object.assign(new Error('Command failed'),{stderr:'GraphQL: deepujain does not have the correct permissions to execute `RequestReviewsByLogin`'});};
+ const calls=[],pr={number:7,repo:'NVIDIA/SkillSpector'},deny=async a=>{calls.push(a.join(' '));throw Object.assign(new Error('Command failed'),{stderr:'GraphQL: monalisa does not have the correct permissions to execute `RequestReviewsByLogin`'});};
  assert.deepEqual(await addReviewers(deny,pr,['rng1995']),[]);
  assert.deepEqual(calls,['pr edit 7 -R NVIDIA/SkillSpector --add-reviewer rng1995']);
  assert.deepEqual(await addReviewers(async()=>'',pr,['a','b']),['a','b']);

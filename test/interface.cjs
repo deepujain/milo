@@ -20,7 +20,6 @@ const assert=require('node:assert/strict');
  assert.ok((await page.locator('.pr-main').allTextContents()).every(text=>text.toLowerCase().includes('spark')));
  await page.reload();await page.waitForTimeout(700);assert.equal(await page.locator('.project-select strong').innerText(),'Spark');
  await page.getByRole('button',{name:'Projects',exact:true}).click();assert.equal(await page.locator('.project-card').count(),22);
- await page.locator('.project-card[data-project="ai-cli--ai-pim-utils"]').click();await page.getByText('This project uses GitLab. Its adapter is available, but live GitLab tracking is not connected.').waitFor();
  await page.locator('.project-select').click();await page.locator('.project-options [data-project="nvidia--nemoclaw"]').click();
  await page.getByRole('button',{name:'Dark mode',exact:true}).click();await page.waitForTimeout(250);
  await page.screenshot({path:'artifacts/starfighter-dark-v2.png',fullPage:true});

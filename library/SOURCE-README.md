@@ -503,4 +503,4 @@ Attach [starfighter Mode](starfighter/SKILL.md) and the target project skill whe
 exists. For merge-request queue work on external repositories, also attach
 [contribution quality](references/contribution-quality.md).
 
-MIT License. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](../LICENSE).

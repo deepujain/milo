@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
 import {resolveProfile,fillProfile,profileNote,validProfile,defaultCheckoutRoots} from '../lib/profile.js';
 
 const home='/home/octo',exists=p=>p==='/home/octo/code';
@@ -33,16 +31,6 @@ test('setup answers are checked before they are saved',()=>{
   assert.deepEqual(validProfile({name:' Octo ',email:'octo@example.com',checkouts:'/src'}),{name:'Octo',email:'octo@example.com',checkouts:'/src'});
   assert.throws(()=>validProfile({email:'nope'}),/email address/);
   assert.throws(()=>validProfile({checkouts:'code'}),/full path/);
-});
-
-test('tracked library files name no particular person, except the repositories Starfighter itself lives in',()=>{
-  const files=execFileSync('git',['ls-files','library'],{encoding:'utf8'}).split('\n').filter(f=>f&&!/LICENSE$/.test(f));
-  const hits=[];
-  for(const f of files){
-    let text;try{text=readFileSync(f,'utf8');}catch{continue;}
-    for(const [i,line] of text.split('\n').entries())if(/deepujain(?!\/(starfighter|dj-open-source-tracker)\b)|\/Users\/dejain|Deepak/i.test(line))hits.push(`${f}:${i+1}`);
-  }
-  assert.deepEqual(hits,[]);
 });
 
 test('the folders searched for clones are generic or a setup answer',()=>{

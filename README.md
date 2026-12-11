@@ -279,18 +279,23 @@ and unsaved state, and interrupted Goals retain their continuation.
 See [page responsibilities](docs/page-contracts.md) before changing navigation
 or adding controls.
 
-Tokenomics also shows account-wide Codex and Cursor budgets independently of its
-project and date filters. Refresh allowances reads both providers without starting
-a model turn. Codex uses its local app-server account limits and current-calendar-month token activity; Cursor uses the
-same read-only DashboardService calls as the installed CLI's usage view, with the
-existing Cursor sign-in. This Cursor interface is internal and may change.
-Enterprise Cursor accounts may expose this member's billing-cycle spend without
-a personal allowance. In that case the budget and remaining capacity stay unknown;
-a team spending limit is never substituted for a personal budget. Unavailable or
-stale readings cannot trigger low-allowance protection. Actual quota failures and
-the Settings priority-only switch still protect the selected projects until the
-next calendar month. Provider account spend is distinct from estimated Starfighter
-run costs. These account APIs do not expose the internal Tokenomics dashboard's
-cross-tool budgets.
+Tokenomics also shows the account-wide Codex budget independently of its project
+and date filters. Refresh allowances reads Codex's local app-server account limits
+and current-calendar-month token activity without starting a model turn.
+Unavailable or stale readings cannot trigger low-allowance protection. Actual quota
+failures and the Settings priority-only switch still protect the selected projects
+until the next calendar month. Provider account spend is distinct from estimated
+Starfighter run costs.
 
 See [PR recovery and project verification](docs/pr-execution.md) for durable ownership, automatic retries and executable before/after checks.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in
+[SECURITY.md](SECURITY.md), not in public issues. Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). The humanizer skill in
+`library/skills/humanizer` keeps its own MIT license.

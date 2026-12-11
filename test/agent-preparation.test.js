@@ -10,7 +10,7 @@ import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publication
 test('a lookup that fails once is tried again, and one that keeps failing reports its last cause',async()=>{
  const waits=[],wait=async ms=>{waits.push(ms);};
  let n=0;
- assert.deepEqual(await retryLookup(async()=>{if(++n<2)throw Object.assign(Error('Command failed: gh pr view'),{stderr:'HTTP 502: Bad Gateway\nmore'});return 'deepujain/rea';},{wait}),{value:'deepujain/rea',error:''});
+ assert.deepEqual(await retryLookup(async()=>{if(++n<2)throw Object.assign(Error('Command failed: gh pr view'),{stderr:'HTTP 502: Bad Gateway\nmore'});return 'monalisa/rea';},{wait}),{value:'monalisa/rea',error:''});
  assert.deepEqual(waits,[5000]);
  const down=await retryLookup(async()=>{throw Object.assign(Error('x'),{stderr:'error connecting to api.github.com'});},{wait});
  assert.deepEqual(down,{value:undefined,error:'error connecting to api.github.com'});
