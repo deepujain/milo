@@ -41,6 +41,7 @@ test('a job filed by the Perplexity agent streams the worker events and result b
   assert.equal(job.prompt,'fix it');assert.equal(job.model,'claude-opus-5-5');assert.equal(job.cwd,'/w');
   await claimJob(job.id,'worker',env);await assert.rejects(claimJob(job.id,'other',env),/working/);
   await appendEvent(job.id,textEvent('Reading the code.'),env);await appendEvent(job.id,commandEvent('npm test'),env);
+  await assert.rejects(finishJob(job.id,{text:'  \n'},env),/report is empty/);
   await finishJob(job.id,{text:'Done.'},env);
   assert.equal(await new Promise(r=>child.on('close',r)),0);
   const events=out.trim().split('\n').map(l=>agentEvent('perplexity',JSON.parse(l)));
