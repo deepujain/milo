@@ -9,7 +9,7 @@ import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
 import {createContinuationStarts,createResumeRequests,savedHandover} from './lib/resume-request.js';
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
-import {draftExitFailure} from './lib/draft-exit.js';
+import {draftExitFailure,draftExitNote} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
 import {authorshipHolds} from './public/authorship.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
@@ -5266,10 +5266,10 @@ async function promoteGreenDrafts() {
     try {
       const before = await liveReadiness(pr, false), latest = store.state.prs.find(p => p.id === pr.id) || pr;
       if (!before.pr.isDraft) continue;
-      if (!before.readiness.canMarkReady) { latest.draftExitTried = { head: before.pr.headRefOid, at: new Date().toISOString(), detail: before.readiness.summary.detail }; store.save(); continue; }
+      if (!before.readiness.canMarkReady) { latest.draftExitTried = draftExitNote(tried, before.pr.headRefOid, before.readiness.summary.detail); store.save(); continue; }
       await gh(['pr', 'ready', String(pr.number), '-R', pr.repo]);
       const after = await liveReadiness(pr, false);
-      if (after.pr.isDraft) { latest.draftExitTried = { head: after.pr.headRefOid, at: new Date().toISOString(), detail: 'GitHub still reports this PR as a draft.' }; store.save(); continue; }
+      if (after.pr.isDraft) { latest.draftExitTried = draftExitNote(tried, after.pr.headRefOid, 'GitHub still reports this PR as a draft.'); store.save(); continue; }
       delete latest.draftExitTried; delete latest.draftExitAuto; store.save();
       event('ready', `Starfighter took #${pr.number} out of draft: every draft-exit gate passed on ${String(after.pr.headRefOid).slice(0, 7)}. Post-promotion checks are now tracked.`, pr.id);
     } catch (e) { const latest = store.state.prs.find(p => p.id === pr.id) || pr; latest.draftExitTried = draftExitFailure(pr,e); store.save(); }

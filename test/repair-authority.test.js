@@ -24,7 +24,7 @@ test('with the authorship authorization no project rule asking for your own word
  assert.ok(authorshipHolds(labels,{authorshipAuthority:true}).some(l=>l.id==='cla'),'the CLA and other non-authorship rules still apply');
  assert.deepEqual(authorshipHolds(undefined,{authorshipAuthority:true}),[]);
 });
-import {draftExitFailure} from '../lib/draft-exit.js';
+import {draftExitFailure,draftExitNote} from '../lib/draft-exit.js';
 
 test('standing approval persists reviewed heads and remains scoped to repairs of the authorized project',()=>{
  const project={id:'p',repo:'o/r'},other={id:'q',repo:'o/q'};
@@ -55,4 +55,11 @@ test('draft promotion errors retain the actual per-PR refusal without inventing 
  assert.match(denied.reason,/GraphQL: user does not have permission/);
  assert.doesNotMatch(denied.reason,/members|new PRs/);
  assert.equal(draftExitFailure(pr,{message:'connection reset'}).permissionDenied,false);
+});
+
+test('a draft retry that finds the head not ready keeps the refusal GitHub gave on that head',()=>{
+ const denied=draftExitFailure({number:7,headRefOid:'head'},{stderr:'does not have permission to mark the pull request ID ready for review'},'then');
+ const kept=draftExitNote(denied,'head','Checks are still pending.','now');
+ assert.equal(kept.permissionDenied,true);assert.equal(kept.at,'now');assert.equal(kept.detail,'Checks are still pending.');assert.match(kept.reason,/does not have permission/);
+ assert.equal(draftExitNote(denied,'new','x','now').permissionDenied,undefined,'a new head is tried fresh');
 });
