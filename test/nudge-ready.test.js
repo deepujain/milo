@@ -95,7 +95,8 @@ test('the Shepherd page uses current workflow cards and retains its points board
 
 test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(app,/\['merged','Most merged'\],\['lanes','Lanes'\]/);
+  assert.match(app,/\{group:'Sort',value:'merged',label:'Most merged'\},\{group:'Sort',value:'repairing',label:'Repair'\},\{group:'Sort',value:'lanes',label:'Lanes'\}/);
+  assert.match(app,/list\.sort\(\(a,b\)=>\(repairs\.get\(b\.id\)\|\|0\)-\(repairs\.get\(a\.id\)\|\|0\)\|\|/,'Repair puts projects with PRs under repair first');
   assert.match(app,/if\(\/found no\/\.test\(w\)\)return \['empty','No ready issues','ruby','','triage'\]/);
   const fn=app.slice(app.indexOf('function laneState('),app.indexOf('function swimLanes('));
   const order=['Triaging','Opening a PR','Repairing','Testing','Idle'].map(w=>fn.indexOf(w));

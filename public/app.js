@@ -158,6 +158,11 @@ const syncCrayon=()=>{const on=pageStyle()==='crayon';
  else if(!on&&crayon){crayon.stop();crayon=null;}};
 window.starfighterCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
 syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
+// Crayon flies its own plane round the wordmark, so the starfighter stays docked there. Loaded softly: a server started
+// before the module existed cannot serve it, and the page still renders.
+let starfighter=null;
+import('./starfighter-flight.js').then(({startStarfighter})=>{starfighter=startStarfighter({reducedMotion,enabled:()=>pageStyle()!=='crayon',anchor:()=>document.querySelector('[data-brand]')});}).catch(()=>{});
+window.starfighterFlight={fly:()=>starfighter?.fly()??false,flying:()=>starfighter?.flying()??false};
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 // The cat is orbit's Whiskers with Starfighter's pages, jokes and game; the game is imported softly, so a server
 // started before cat-game.js existed still brings the cat out.
@@ -314,7 +319,7 @@ let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrati
 let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
- projectSort:(v=>['merged','active','paused','repair','contribute','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
+ projectSort:(v=>['merged','repairing','active','paused','repair','contribute','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('starfighter-project-sort')),
  nudgePeriod:localStorage.getItem('starfighter-nudge-period')||'week',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('starfighter-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('starfighter-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
@@ -1041,7 +1046,8 @@ function projectsPage(){
  const hidden=state.projects.filter(dashboardHidden).length;
  const shown=state.projects.filter(p=>!dashboardHidden(p));
  const list=state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));
- list.sort((a,b)=>(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
+ const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
+ list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
   <div class="hero-gems">
@@ -1053,7 +1059,7 @@ function projectsPage(){
  ${prFlow()}
  <div class="toolbar">
   ${themedPick({id:'home-view',change:'projectSort',label:'View',value:ui.projectSort,options:[
-   {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'lanes',label:'Lanes'},
+   {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'repairing',label:'Repair'},{group:'Sort',value:'lanes',label:'Lanes'},
    ...['active','paused','repair','contribute'].map(k=>({group:'Show',value:k,label:HOME_SHOW_LABEL[k],count:shown.filter(HOME_SHOW[k]).length})),
    ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
   ${homeActions()}
@@ -1177,6 +1183,10 @@ function openPRStates(prs=state.prs){
  if(all&&renderReads)renderReads.openStates=statuses;
  return statuses;
 }
+// Open PRs an agent is working on right now, by the same states as the Under repair tile.
+const repairingCount=prs=>{const now=openPRStates();return prs.filter(p=>['building','repairing','testing'].includes(now.get(p.id))).length;};
+// Building a new PR counts as repair work: each issue a running launch builds that has no open PR yet adds one.
+const projectRepairing=(p,open=openPRs(p))=>repairingCount(open)+new Set(state.runs.filter(r=>r.status==='running'&&r.issueTask==='implement'&&runInProject(r,p)).flatMap(r=>r.issueUrls||[]).filter(u=>!issuePR(u,p.repo))).size;
 function prFlow(){
  const range=OVERNIGHT_RANGES.some(([v])=>v===ui.overnightRange)?ui.overnightRange:'night';
  const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
@@ -1253,7 +1263,7 @@ function runMark(run){
 }
 function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
- const count=p.observedAt?(p.openCount??open.length):null;
+ const count=p.observedAt?(p.openCount??open.length):null,repairing=projectRepairing(p,open);
  const working=state.runs.some(r=>agentExecuting(r)&&runInProject(r,p));
  const health=projectHealth(p,state.prs);
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
@@ -1263,10 +1273,11 @@ function projectCard(p){
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
- return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card${repairing?' is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
+   ${count||repairing?`<span><b class="repairing">${repairing}</b><small>repairing</small></span>`:''}
    <span><b class="merged">${p.mergedCount??'-'}</b><small>merged</small></span>
   </span>
   ${limit&&used!=null?`<span class="capacity ${used>=limit?'full':''}" title="${p.observedAt?esc(slotText(p)):''}"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
@@ -2268,7 +2279,7 @@ function statusPin(run,{compact=false}={}){
  const s=run.agentStatus;if(!s)return '';
  const briefNote=t=>{const x=String(t||'').split(/(?<=[.;:])\s|,\s(?=and |so |but |because )/)[0].replace(/[.;:]$/,'');return x.length>72?`${x.slice(0,70).trimEnd()}…`:x;};
  // A paused agent's last note ages while Starfighter polls GitHub; the wait it polls is the current word.
- if(compact&&run.goal?.state==='waiting'&&run.goal.waitingFor)return `<span class="metro-mini" title="${esc([s.done&&`Agent's last note: ${s.done}`,s.blocked&&`Blocked then: ${s.blocked}`].filter(Boolean).join('\n'))}"><small>${esc(`Waiting: ${run.goal.waitingFor}`)}</small></span>`;
+ if(compact&&run.goal?.state==='waiting'&&run.goal.waitingFor)return `<span class="metro-mini" title="${esc([s.done&&`Agent's last note: ${s.done}`,s.blocked&&`Blocked then: ${s.blocked}`].filter(Boolean).join('\n'))}"><small>${esc(/^Waiting\b/i.test(run.goal.waitingFor)?run.goal.waitingFor:`Waiting: ${run.goal.waitingFor}`)}</small></span>`;
  // A hand-off to a maintainer is a wait, not a block; the row carries one short clause and the detail panel the rest.
  const waiting=run.goal?.end?.owner==='maintainer'||Object.values(run.prNext||{}).some(e=>e?.owner==='maintainer'),stuck=s.blocked&&!waiting;
  const word=s.blocked?(waiting?'Waiting on maintainer':'Blocked'):s.next?'Next':'Done';
@@ -2379,8 +2390,11 @@ function laterVerdicts(p){const head=triageHead(issueRuns(p)),since=Date.parse(h
 // A candidate leaves Triage once research or a launch has started on it, or a PR already closes it.
 const droppedIssue=url=>Boolean(state.droppedIssues?.[url]);
 const handedOff=(p,url)=>state.runs.some(r=>['assess','implement'].includes(r.issueTask)&&runInProject(r,p)&&r.issueUrls?.includes(url))||Boolean(issuePR(url,p.repo));
-function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='ready'&&(later.get(i.url)??'ready')==='ready'&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
-function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return currentIssueRuns(p).filter(r=>r.status==='completed'&&r.issueTask==='discover').flatMap(r=>r.issueShortlist?.issues||[]).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
+// A running triage's verdicts stream in before its shortlist is written, and each is launchable as soon as it lands.
+const triageVerdicts=(r,p)=>r.issueTask!=='discover'?[]:r.issueShortlist?.issues||(r.status==='running'?liveIssues(detailedRun(r).output||'',p.repo):[]);
+const verdictRuns=p=>currentIssueRuns(p).filter(r=>r.issueTask==='discover'&&['completed','running'].includes(r.status));
+function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return verdictRuns(p).flatMap(r=>triageVerdicts(r,p)).filter(i=>i.status==='ready'&&(later.get(i.url)??'ready')==='ready'&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
+function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return verdictRuns(p).flatMap(r=>triageVerdicts(r,p)).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
 function pickableIssues(p){return [...eligibleIssues(p),...researchableIssues(p)];}
 function policyChips(p,list=p.policy){
  const scope=[p.contributionPaused&&{label:'Contributions paused',meaning:'You paused new contributions here. Starfighter keeps repairing open PRs but starts no new work.'},p.repairOnly&&{label:'Repair only',meaning:'Starfighter only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
@@ -2432,15 +2446,15 @@ function triageWorkspace(p){
  const rows=[...good.map(i=>row(i,'launch')),...waiting.map(i=>row(i,'checking')),...research.map(i=>row(i,'research'))],count=good.length+waiting.length+research.length;
  const find=more?`<button class="button ${count?'ghost':'primary'} small" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${count?'ghost':'primary'} small" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${triage.length?'Triage again':'Triage'}</button>`;
  const picked=good.filter(i=>ticks.has(i.url)),bulk=picked.length?`<button class="button primary small" data-do="launchGood" data-urls="${esc(picked.map(i=>i.url).join(' '))}" ${off}>${icon('rocket')}Launch ${plural(picked.length,'selected issue')}</button><button class="link-button" data-do="clearLaunchTicks">Clear</button>`:good.length>1?`<button class="button ghost small" data-do="launchGood" ${off}>${icon('rocket')}Launch all ${good.length}</button>`:'';
- const line=!triage.length?`Starfighter scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`:count?`Each one is still open, unclaimed and without a PR on GitHub. Launch one, or tick several.`:lastTriage?.status==='running'?'Triage is running. Candidates appear here as it finishes.':'No candidates left from the last triage.';
- const historyOpen=isOpen(`thist-${p.id}`,lastTriage?.status==='running');
- return `<section class="panel triage-cands"><header class="panel-head"><h3>Candidates</h3>${count?`<span class="count">${count}</span>`:''}<span class="toolbar-spacer"></span>${bulk}${find}</header>
+ const line=!triage.length?`Starfighter scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`:count?`Each one is still open, unclaimed and without a PR on GitHub. Launch one, or tick several.`:'No candidates left from the last triage.';
+ // While a triage runs, its journey and results table below say everything; the candidates come back when it finishes.
+ return `${lastTriage?.status==='running'?'':`<section class="panel triage-cands"><header class="panel-head"><h3>Candidates</h3>${count?`<span class="count">${count}</span>`:''}<span class="toolbar-spacer"></span>${bulk}${find}</header>
   <p class="hint cand-line">${esc(line)}</p>
   ${rows.length?`<ul class="cand-list">${rows.join('')}</ul>`:''}
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busy)}</p>`:''}
- </section>
+ </section>`}
  ${triageJourney(triage,p)}
- ${triage.length?`<details class="triage-history" data-key="thist-${esc(p.id)}" ${historyOpen?'open':''}><summary>Triage history · ${plural(triage.length,'run')}<span class="muted"> · every screened and ruled-out issue, with the agent log</span></summary>${issueRunTable(triage,p,{key:p.id,title:'Triage runs',first:true})}</details>`:''}`;
+ ${issueRunTable(triage,p,{key:p.id,title:'Triages',first:true,all:true,ruled:true})}`;
 }
 /* ── Triage journey: each triage run from the issue list, through why issues were ruled out, to the issues it shortlists ── */
 const TJ_CFG={kind:'triage',checks:TJ_RULED,stations:TJ_STATIONS};
@@ -2776,10 +2790,24 @@ function loadQa(){
   api('/api/issues/qa',{project,numbers:[...nums]}).then(put)
    .catch(async()=>{const out={};for(const n of nums)out[n]=await qaOne(project,n);put(out);});}
 }
+// The issues a triage ruled out after screening or discarded in its scan. Scan discards join the shortlist only when
+// the run ends, so a running one counts them from its pool.
+const ruledOut=(r,repo)=>r.issueShortlist?(r.issueShortlist.issues||[]).filter(i=>i.status==='blocked'&&!i.carried):skippedEntries(r.issuePool?.skipped||[],repo);
+function ruledOutDrawer(id){
+ const draw=()=>{
+  const run=state.runs.find(r=>r.id===id),p=run&&state.projects.find(x=>runInProject(run,x));if(!run||!p)return '<p>This triage is no longer available.</p>';
+  const list=ruledOut(run,p.repo),groups=new Map();
+  for(const i of list){const why=failedGate(i,p.repo)||triageReasonLabel(i.reason);(groups.get(why)||groups.set(why,[]).get(why)).push(i);}
+  return `<header class="drawer-head"><div><small>${esc(p.name)} · Triage ${esc(exactTime(run.startedAt))}</small><h2 id="dialog-title">Ruled out · ${list.length.toLocaleString()}</h2></div></header>
+  ${[...groups].sort((a,b)=>b[1].length-a[1].length).map(([why,items])=>`<section class="drawer-section"><h3>${esc(why)} · ${items.length}</h3><ul class="ruled-list">${items.map(i=>`<li><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(issueRef(i))}</a><span><strong>${esc(i.title||i.url)}</strong>${i.reason?`<small>${esc(i.reason)}</small>`:''}</span></li>`).join('')}</ul></section>`).join('')||'<p class="hint">Nothing was ruled out.</p>'}`;
+ };
+ openModal(draw(),{kind:'drawer',label:'dialog-title',render:draw});
+}
 /* Triage runs list in the Triage tab, newest first and open. Research and launch runs have their own board below. */
-function issueRunTable(runs,p,{key,title,first}){
+function issueRunTable(runs,p,{key,title,first,all=false,ruled=false}){
  if(!runs.length)return '';
- const showOlder=olderIssueRuns.has(key),shown=showOlder?runs:runs.slice(0,1),older=runs.length-shown.length;
+ const showOlder=all||olderIssueRuns.has(key),shown=showOlder?runs:runs.slice(0,1),older=runs.length-shown.length;
+ const cols=ruled?6:5,out=r=>{const n=ruledOut(r,p.repo).length;return n?`<button type="button" class="link-button ruled-count" data-do="ruledOutDrawer" data-id="${esc(r.id)}" title="Open the ${plural(n,'issue')} this triage ruled out or discarded">${n.toLocaleString()}</button>`:`<span class="muted">${r.status==='running'?'…':'0'}</span>`;};
  const canDelete=r=>r.status!=='running'&&r.issueTask==='discover',deletable=runs.filter(canDelete).map(r=>r.id);
  const step=r=>r.issueTask==='discover'?'Triage issues':esc(ACTIONS[r.action]?.label||r.action);
  const result=r=>r.status==='running'?'<span class="run-status-running" role="status"><i aria-hidden="true"></i>In progress</span>':esc(issueRunResult(r));
@@ -2787,8 +2815,8 @@ function issueRunTable(runs,p,{key,title,first}){
   if(r.status==='running')items.push(`<button type="button" role="menuitem" class="danger" data-command-stop="${esc(r.id)}">${icon('stop')}Stop</button>`);
   if(canDelete(r))items.push(`<button type="button" role="menuitem" class="danger" data-do="deleteTriage" data-ids="${esc(r.id)}">${icon('trash')}Delete</button>`);
   return `<details class="row-menu" data-key="rmenu-${esc(r.id)}" ${isOpen('rmenu-'+r.id)?'open':''}><summary class="icon-button small" aria-label="Actions" title="Actions">${icon('more')}</summary><div class="row-menu-pop" role="menu">${items.join('')}</div></details>`;};
- return `<section class="panel issue-run-history"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th><th>Harness</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));
-  return `<tr class="${expanded?'open':''}"><td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td><td>${result(r)}</td><td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="5"><div class="issue-run-detail">${issueRunDetails(r,p)}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${older||showOlder?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
+ return `<section class="panel issue-run-history"><header class="panel-head"><h3>${title}</h3><span class="count">${runs.length}</span>${deletable.length>1?`<span class="toolbar-spacer"></span><button class="button ghost small delete-runs" data-do="deleteTriage" data-ids="${esc(deletable.join(' '))}">${icon('trash')}Delete all</button>`:''}</header><div class="table-scroll"><table class="data-table"><thead><tr><th>Started</th><th>Run</th><th>Result</th>${ruled?'<th>Ruled out</th>':''}<th>Harness</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown.map((r,i)=>{const expanded=r.status==='running'||(first&&i===0?!expandedIssueRuns.has('closed:'+r.id):expandedIssueRuns.has(r.id));
+  return `<tr class="issue-run-row${expanded?' open':''}" data-run-row data-id="${esc(r.id)}" data-first="${first&&i===0?1:''}" aria-expanded="${expanded}"><td>${esc(exactTime(r.startedAt))}</td><td>${step(r)}</td><td>${result(r)}</td>${ruled?`<td class="ruled-cell">${out(r)}</td>`:''}<td><div class="harness-box">${runHarness(r,p.repo,r.issueShortlist?.skills)}</div></td><td class="issue-run-actions">${menu(r,i,expanded)}</td></tr>${expanded?`<tr class="issue-run-expanded" id="issue-run-${esc(r.id)}"><td colspan="${cols}"><div class="issue-run-detail">${issueRunDetails(r,p,{ruled})}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>${!all&&(older||showOlder)?`<footer class="issue-run-older"><button class="link-button" data-do="toggleOlderIssueRuns" data-key="${esc(key)}" aria-expanded="${showOlder}">${showOlder?'Show fewer':`Show ${plural(older,'older run')}`} ${icon(showOlder?'up':'down')}</button></footer>`:''}</section>`;
 }
 /* Research and launch runs in the Research tab, as one table with a row per issue: its latest research or launch, its
    checks, where it stands and when that run started. Earlier runs on the same issue fold into its details. Rows carry no
@@ -2887,7 +2915,7 @@ function issueStage(p,url){
  const v=(r.issueShortlist?.issues||[]).find(i=>i.url===url);
  return v?.status==='ready'?['Researched · good to launch','green']:v?.status==='blocked'?[`Researched · ${failedGate(v,p.repo)||triageReasonLabel(v.reason)}`,'muted']:['Researched','muted'];
 }
-function issueRunDetails(run,p){
+function issueRunDetails(run,p,{ruled=false}={}){
  run=detailedRun(run);
  const running=run.status==='running',out=run.output||'',live=running&&run.issueTask==='discover'&&!run.issueShortlist;
  const own=run.issueShortlist?.issues||(live?[...liveIssues(out,p.repo),...skippedEntries(run.issuePool?.skipped,p.repo)]:[]),ownUrls=new Set(own.map(i=>i.url));
@@ -2898,17 +2926,28 @@ function issueRunDetails(run,p){
  const STATUS=discover?{ready:['Ready to start','green'],'needs-assessment':['To research','amber']}:{ready:['Available','green'],blocked:['Blocked','amber']};
  const launchRun=run.issueTask==='implement',research=launchRun||run.issueTask==='assess'&&run.status==='completed';
  const bare=s=>String(s).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,'');
+ // A triage row starts its issue right there, even while the triage keeps screening: Launch once GitHub confirms it is
+ // still free, Research when triage could not confirm every check.
+ const cands=discover?goodToLaunch(p):null,listed=discover?launchCandidates(p):[],researchable=discover?researchableIssues(p):[];
+ const startButton=i=>{const off=issueLaunchBlock(p)||issueBlocker(p.repo,i.url,'implement'),dis=off?`disabled title="${esc(off)}"`:'';
+  if(cands?.good.some(g=>g.url===i.url))return `<button type="button" class="button primary small" data-do="launchGood" data-urls="${esc(i.url)}" ${dis}>${icon('rocket')}Launch</button>`;
+  if(listed.some(c=>c.url===i.url))return `<button type="button" class="button primary small" disabled>${icon('rocket')}Launch</button>`;
+  return researchable.some(r=>r.url===i.url)?`<button type="button" class="button ghost small" data-do="ijStart" data-url="${esc(i.url)}" ${dis}>${icon('book')}Research</button>`:'';};
  // One row per issue: what it is, where it stands and the one next step; the reasoning opens on request.
  const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:issueStage(p,i.url)):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
-  const key=`irow-${run.id}-${i.id||i.number}`,open=isOpen(key),launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null;
-  const more=open?`<tr class="issue-row-more"><td colspan="${gated?6:5}"><div class="issue-more">${i.reason?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
-  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-tick">${gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(issueRef(i))}">${esc(issueRef(i))}</a></td><td class="issue-name">${esc(i.title)}${i.lane?` ${badge(i.lane,/blocker/i.test(i.lane)?'red':'amber')}`:''}</td>${gated?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle"><button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}" aria-label="${open?'Hide':'Show'} details for ${esc(issueRef(i))}" title="Why, brief and checklist">${open?'Hide':'Details'}</button></td></tr>${more}`;};
+  const launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null,go=discover&&!handed?startButton(i):'';
+  // A triage row says it all in its checks and status, and a skipped issue's reason is its failed gate again, so
+  // neither has anything to open.
+  const why=i.reason&&!i.skipped,extra=!discover&&(why||launch?.note||i.brief?.explain||i.brief?.checklist?.length||i.brief?.questions?.length);
+  const key=`irow-${run.id}-${i.id||i.number}`,open=extra&&isOpen(key);
+  const more=open?`<tr class="issue-row-more"><td colspan="${gated?6:5}"><div class="issue-more">${why?`<p class="muted">${esc(i.reason)}</p>`:''}${launch?.note?`<p class="hint">${icon('alert')}${esc(launch.note)}</p>`:''}${i.brief?.explain?`<p>${esc(i.brief.explain)}</p>`:''}${i.brief?.checklist?.length?`<h5>Checklist</h5><ol>${i.brief.checklist.map(c=>`<li>${esc(bare(c))}</li>`).join('')}</ol>`:''}${i.brief?.questions?.length?`<h5>Needs a maintainer decision</h5><ul>${i.brief.questions.map(q=>`<li>${esc(bare(q))}</li>`).join('')}</ul>`:''}</div></td></tr>`:'';
+  return `<tr class="${i.status==='ready'?'is-ready':'is-unavailable'} issue-row"><td class="issue-tick">${gemDot(i.status==='ready'?'green':'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(issueRef(i))}">${esc(issueRef(i))}</a></td><td class="issue-name">${esc(i.title)}${i.lane?` ${badge(i.lane,/blocker/i.test(i.lane)?'red':'amber')}`:''}</td>${gated?`<td class="issue-gates">${gateChecks(i,p.repo)}</td>`:''}<td>${launch?.badge||badge(label,tone)}</td><td class="issue-more-toggle">${go}${extra?`<button type="button" class="button ghost small details-button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${!!open}" aria-label="${open?'Hide':'Show'} details for ${esc(issueRef(i))}" title="Why, brief and checklist">${open?'Hide':'Details'}</button>`:''}</td></tr>${more}`;};
  const gaps=run.issueShortlist?.accessGaps||[];
  const access=gaps.length?`<div class="callout topaz issue-access" role="status">${icon('alert')}<div><strong>Access needed</strong><p>Triage kept going without ${gaps.length===1?'this source':'these sources'}, so ranking may be incomplete.</p><ul>${gaps.map(g=>`<li><strong>${esc(g.what||'A source')}</strong>${g.reason?` · ${esc(g.reason)}`:''}${g.fix?`<code>${esc(g.fix)}</code>`:''}</li>`).join('')}</ul></div></div>`:'';
  const read=run.issueShortlist?.sources||[],ranked=read.length?`<p class="issue-ranked hint">${icon("check")}Ranked by ${read.map(r=>esc(r.what+(r.read?` (${r.read})`:""))).join(", ")}</p>`:"";
  const halt=run.screenEnough?`<span class="muted">${run.screenEnough==='user'?'Stopping, keeping what it found…':`${TRIAGE_READY} ready: finishing up`}</span>`:`<button type="button" class="button ghost small" data-do="stopScreening" data-id="${esc(run.id)}" title="Stop screening and keep the issues checked so far">${icon('stop')}Stop screening</button>`;
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues,false)} ${halt}</p>`:run.issueTask==='discover'&&run.issueShortlist&&run.issuePool?`<p class="issue-result-summary">${screeningLine(run.issuePool,own,issues,true)}</p>`:'';
- const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).map(([title,list])=>{const fold=title==='Ruled out',k=`igrp-${run.id}-ruled`,open=!fold||isOpen(k);return `<tr class="issue-group"><th colspan="6">${fold?`<button type="button" class="link-button issue-group-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}">${icon(open?'down':'right')}${esc(title)} · ${list.length}</button>`:`${esc(title)} · ${list.length}`}</th></tr>${open?list.map(row).join(''):''}`;}).join(''):issues.map(row).join('')}</tbody></table></div>`:''}`:'';
+ const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).filter(([title])=>!ruled||title!=='Ruled out').map(([title,list])=>{const fold=title==='Ruled out',k=`igrp-${run.id}-ruled`,open=!fold||isOpen(k);return `<tr class="issue-group"><th colspan="6">${fold?`<button type="button" class="link-button issue-group-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}">${icon(open?'down':'right')}${esc(title)} · ${list.length}</button>`:`${esc(title)} · ${list.length}`}</th></tr>${open?list.map(row).join(''):''}`;}).join(''):issues.map(row).join('')}</tbody></table></div>`:''}`:'';
  const said=out.split(/\n(?=\[STARFIGHTER_STAGE:)/).filter(t=>/^\[STARFIGHTER_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[STARFIGHTER_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report stays folded until asked for, and the agent log lives on Activity.
  const lastSaid=said.at(-1)||'';
@@ -8385,6 +8424,7 @@ const actions={
  },
  undoTidy:t=>{const box=document.getElementById('publish-body');box.value=t.dataset.before||box.value;t.hidden=true;t.closest('.tidy-row').querySelector('[data-tidy-note]').textContent='Back to your draft.';},
  toggleOlderIssueRuns:t=>{const id=t.dataset.key||ui.projectId;olderIssueRuns.has(id)?olderIssueRuns.delete(id):olderIssueRuns.add(id);render();},
+ ruledOutDrawer:t=>ruledOutDrawer(t.dataset.id),
  toggleIssueRun:t=>{const id=t.dataset.id,key=t.dataset.first?'closed:'+id:id;expandedIssueRuns.has(key)?expandedIssueRuns.delete(key):expandedIssueRuns.add(key);render();document.querySelector(`[data-do="toggleIssueRun"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});},
 batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chosen=state.projects.filter(p=>ui.batch.ids.has(p.id)),ids=chosen.filter(p=>!projectHasOpenPRs(p)).map(p=>p.id);ids.forEach(id=>ui.hiddenProjects.add(id));saveHidden();ui.batch.ids=new Set();render();toast(ids.length?`Hid ${plural(ids.length,'project')}.${chosen.length>ids.length?' Projects with open PRs stay visible.':` Use “hidden” in the toolbar to show ${ids.length===1?'it':'them'} again.`}`:'Projects with open PRs stay visible.');},
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(ui.projectSort==='hidden'&&!state.projects.some(dashboardHidden))ui.projectSort='merged';render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
@@ -8725,6 +8765,8 @@ document.addEventListener('click',async e=>{
  // A PR table row opens its details; the links, buttons and tick box inside it keep their own clicks.
  const row=!t&&e.target.closest('[data-row-detail]');
  if(row&&!e.target.closest('a,button,input,label,summary,details,[data-tpick]')&&!String(getSelection?.()||'')){prDetail(row.dataset.rowDetail);return;}
+ const runRow=!t&&e.target.closest('[data-run-row]');
+ if(runRow&&!e.target.closest('a,button,input,label,summary,details')&&!String(getSelection?.()||'')){actions.toggleIssueRun(runRow);return;}
  const stop=e.target.closest('[data-command-stop]');
  if(stop){stop.disabled=true;try{await api(`/api/runs/${stop.dataset.commandStop}/stop`,{});await load();}catch(err){toast(err.message,'error');stop.disabled=false;}}
 });

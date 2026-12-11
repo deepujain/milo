@@ -471,14 +471,14 @@ export const currentPRStatus=pr=>prWorkflowStatus(pr);
 export const PR_STATUS=[['merged','Merged','green',11],['ready','Ready for review','green',10],['approved','Approved','green',9],['approval','Maintainer Approval Required','amber',8],
  ['passed','Checks passed','green',7],['running','Checks running','purple',6],['changes','Changes requested','amber',5],['failed','Checks failed','red',4],
  ['conflict','Merge conflict','red',3],['draft','Draft','muted',2],['none','No checks','muted',1],['closed','Closed','muted',0]];
-/* What GitHub shows first wins: a draft is a draft, and a reviewer's open change request blocks the PR on GitHub until
-   that reviewer re-reviews, however Starfighter judges the follow-up. */
+/* What GitHub shows first wins: a draft is a draft unless a maintainer must act first, and a reviewer's open change
+   request blocks the PR on GitHub until that reviewer re-reviews, however Starfighter judges the follow-up. */
 export function prStatus(pr){
  const make=(key,detail)=>{const [,label,tone,rank]=PR_STATUS.find(x=>x[0]===key);return {key,label,tone,rank,detail};};
  if(landed(pr))return make('merged','GitHub confirms this change landed.');
  if(pr.state==='CLOSED')return make('closed','Closed without merging.');
  const ci=prSignals(pr).ci,ready=currentReadiness(pr),approval=maintainerApprovalRequired(pr),disposition=reviewDisposition(pr);
- if(pr.isDraft)return make('draft',approval?.detail||'The PR is still a draft.');
+ if(pr.isDraft)return approval?make('approval',approval.detail):make('draft','The PR is still a draft.');
  if(pr.mergeable==='CONFLICTING')return make('conflict','The PR conflicts with its base branch.');
  if(ci.failed)return make('failed',`${ci.failed} of ${ci.total} checks failed on the current head.`);
  if(pr.reviewDecision==='CHANGES_REQUESTED')return make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes; the follow-up is pushed and that reviewer has not re-reviewed yet.');

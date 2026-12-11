@@ -992,6 +992,16 @@ test('a status a finished workflow left pending is parked: the Goal reads past i
  assert.deepEqual(pr.parkedRuns,{head:'h',ids:['3'],names:['gate 3'],approval:['CI'],approvalIds:[45],at,approvalError:true},'a failed read keeps the time of the list it kept');
 });
 
+test('a held workflow whose status links its workflow file is not a running check', async()=>{
+ const {pendingChecks}=await import('../lib/goal.js');
+ const status={__typename:'StatusContext',context:'OpenShell / Branch Checks',state:'PENDING',targetUrl:'https://github.com/o/r/actions/workflows/branch-checks.yml'};
+ const pr={repo:'o/r',headRefOid:'h',statusCheckRollup:[status]};
+ assert.deepEqual(pendingChecks(pr),['OpenShell / Branch Checks']);
+ const held={id:7,name:'Branch Checks',workflow:'branch-checks.yml',status:'completed',conclusion:'action_required'};
+ assert.deepEqual(pendingChecks({...pr,evidence:{head:'h',workflows:[held]}}),[]);
+ assert.deepEqual(pendingChecks({...pr,evidence:{head:'old',workflows:[held]}}),['OpenShell / Branch Checks'],'evidence of another head does not count');
+});
+
 test('a fork approval hand-back becomes a wait for the exact run IDs while independent work still proceeds',async()=>{
  const {parkStatuses,approvalRepairPending,approvalWaitOwner}=await import('../lib/goal.js');
  const p=pr([],{id:'pr',repo:'o/r',number:5,mergeable:'MERGEABLE'});

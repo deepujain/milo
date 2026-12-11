@@ -232,7 +232,9 @@ function promotionRow(pr,facts){
  // GitHub creates every pull_request run for a head together, so one still absent well after the others began never will be.
  const began=runs.map(r=>Date.parse(r.startedAt||'')).filter(Number.isFinite),seen=Date.parse(pr.evidence?.observedAt||'');
  const settled=began.length&&Number.isFinite(seen)&&seen-Math.min(...began)>=START_GRACE_MS;
- const unstarted=settled?wf.filter(w=>w.target===false&&!once.includes(w)&&!offPath.includes(w)&&!runs.some(x=>x.name===w.name)):[];
+ // A pull_request_target run usually carries the base commit, so its absence proves nothing, unless a sibling one is listed on this head.
+ const targetsOnHead=wf.some(w=>w.target&&runs.some(x=>x.name===w.name));
+ const unstarted=settled?wf.filter(w=>(w.target===false||targetsOnHead)&&!once.includes(w)&&!offPath.includes(w)&&!runs.some(x=>x.name===w.name)):[];
  // GitHub could not start a run whose workflow this PR does not touch: the repository's setup holds it, not the PR, so it
  // does not hold the PR's readiness. If that workflow is required, branch protection still holds the merge.
  const ownWorkflows=files.some(f=>/^\.github\/workflows\//.test(f)),held=r=>r?.conclusion==='startup_failure'&&allFiles&&!ownWorkflows;

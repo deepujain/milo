@@ -27,7 +27,7 @@ test('a model interruption resumes write turns and retains the original read-onl
 test('a Goal or Launch that ended on an error is carried on by Starfighter, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
-  assert.match(server,/if \(!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atReview \|\| atRabbit\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
+  assert.match(server,/if \(!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atTooling \|\| atReview \|\| atRabbit\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
   assert.match(server,/const sandboxBlocked = r => r\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test[\s\S]*const atSandbox = sandboxBlocked\(last\)/,'a Goal blocked by starfighter\'s sandbox carries on');
@@ -53,14 +53,14 @@ test('an E2E setup failure says what to do in one short sentence', () => {
 test('capacity recovery executes the saved-session retry and reconciles completed publication',async()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const body=server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
- const {agentResumeCommand}=await import('../lib/agent-runtime.js');
+ const {agentResumeCommand}=await import('../lib/agent-runtime.js');const {providerRefusal}=await import('../lib/provider-refusal.js');
  for(const agent of ['codex','cursor']){
   const run={threadId:'published-session',status:'running'},calls=[];
   let clock=0;
   const turn=async c=>{calls.push(c);if(calls.length===1){run.error='Selected model is at capacity.';return 1;}return 0;};
   // Execute the server's retry closure, advancing its wait without wall-clock delay.
-  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs',body+'return once;')(
-   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[]);
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs','providerRefusal',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[],providerRefusal);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,2);
   assert.ok(calls[1].args.includes('published-session'));

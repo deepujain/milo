@@ -75,7 +75,7 @@ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 test('a testing run gets placeholders unless its project allows real keys, and its output is scrubbed line by line',()=>{
  assert.match(server,/if\(\(await loadFactory\(root,spec\.scope\[0\]\?\.id\|\|''\)\)\.config\.secrets\?\.real===true\)\{run\.testKeys='real';/);
  assert.match(server,/else\{await keyProxy\.start\(\);secrets=keyProxy\.lease\(run\.id,keys\)\.env;keysNote=KEYS_NOTE\(keyProxy\.url\);run\.testKeys='placeholder';/);
- assert.match(server,/const runtime=await agentRuntime\(worker\.agent,exec,secrets\);/);assert.match(server,/STATUS_NOTE\+keysNote;/);
+ assert.match(server,/const r=await agentRuntime\(agent,exec,secrets\);[\s\S]{0,400}let runtime=await runtimeFor\(worker\.agent\);/);assert.match(server,/STATUS_NOTE\+keysNote;/);
  assert.match(server,/for\(const raw of lines\)\{const line=scrub\(raw\);try\{const m=JSON\.parse\(line\)/);
  assert.match(server,/finally\{if\(run\.testKeys==='placeholder'\)addProgress\(run,'result',keysUsed\(keyProxy\.release\(run\.id\)\)\);/,'the lease ends with the run, however it ends');
 });

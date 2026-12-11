@@ -15,11 +15,14 @@ test('a reviewer change request on GitHub shows Changes requested even after Sta
  assert.match(s.detail,/has not re-reviewed/);
 });
 
-test('a draft is a draft, and keeps why GitHub refused to mark it ready',()=>{
+test('a draft is a draft unless a maintainer must act first, as the approval tab counts it',()=>{
  const pr=open({isDraft:true,draftExitTried:{head,permissionDenied:true,reason:'GitHub refused draft promotion: no permission to mark it ready.'}});
  const s=prStatus(pr);
- assert.equal(s.label,'Draft');
+ assert.equal(s.label,'Maintainer Approval Required');
  assert.match(s.detail,/refused draft promotion/);
+ const held=open({isDraft:true,statusCheckRollup:[],evidence:{head,ci:{},workflows:[{name:'CI',status:'completed',conclusion:'action_required'}]}});
+ assert.equal(prStatus(held).label,'Maintainer Approval Required');
+ assert.equal(prStatus(open({isDraft:true})).label,'Draft');
  assert.equal(prStatus(open({isDraft:true})).detail,'The PR is still a draft.');
 });
 

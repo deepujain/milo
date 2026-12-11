@@ -5,7 +5,20 @@ import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 
 test('issue runs use one result status and an agent report, with the agent log left to Activity',()=>{
- assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th><th>Harness<\/th><th><span class="sr-only">Actions<\/span><\/th>/);
+ assert.match(source,/<th>Started<\/th><th>Run<\/th><th>Result<\/th>\$\{ruled\?'<th>Ruled out<\/th>':''\}<th>Harness<\/th><th><span class="sr-only">Actions<\/span><\/th>/);
+ assert.match(source,/\$\{issueRunTable\(triage,p,\{key:p\.id,title:'Triages',first:true,all:true,ruled:true\}\)\}/,'the Triages table lists every run, with no fold around it');
+ assert.match(source,/extra=!discover&&\(why\|\|/,'triage rows have no Details');
+ assert.doesNotMatch(source,/class="triage-history"|with the agent log<\/span>/,'no fold around it');
+ assert.match(source,/<tr class="issue-run-row\$\{expanded\?' open':''\}" data-run-row data-id=/,'a click on a run row opens or closes it');
+ assert.match(source,/const runRow=!t&&e\.target\.closest\('\[data-run-row\]'\);/);
+ assert.match(source,/data-do="ruledOutDrawer" data-id=/,'the ruled-out count opens them in a side drawer');
+ assert.match(source,/const why=i\.reason&&!i\.skipped,extra=!discover&&\(why\|\|launch\?\.note\|\|i\.brief\?\.explain/,'a skipped issue repeats its gate and badge, so it gets no Details');
+ assert.match(source,/<td class="issue-more-toggle">\$\{go\}\$\{extra\?`<button/);
+ assert.match(source,/go=discover&&!handed\?startButton\(i\):''/,'a triage row starts its issue from the row');
+ assert.match(source,/data-do="launchGood" data-urls="\$\{esc\(i\.url\)\}" \$\{dis\}>\$\{icon\('rocket'\)\}Launch<\/button>/);
+ assert.match(source,/const triageVerdicts=\(r,p\)=>r\.issueTask!=='discover'\?\[\]:r\.issueShortlist\?\.issues\|\|\(r\.status==='running'\?liveIssues\(/,'a running triage verdict is launchable as soon as it lands');
+ assert.match(source,/function eligibleIssues\(p\)\{[^\n]*verdictRuns\(p\)\.flatMap\(r=>triageVerdicts\(r,p\)\)/);
+ assert.match(source,/issueGroups\(issues\)\.filter\(\(\[title\]\)=>!ruled\|\|title!=='Ruled out'\)/,'the expanded row leaves ruled-out issues to the drawer');
  assert.doesNotMatch(source,/<th>Outcome<\/th>/);
  assert.match(source,/\$\{gated\?`<td class="lt-checks">\$\{gateSum\(i\)\}<\/td>`:''\}<td class="lt-state">\$\{chip\}/,'a launch row shows its checks, when any row has them, then its state');
  assert.match(source,/run\.status==='running'\)return \{label:run\.issueTask==='assess'\?'Researching':run\.userCommitMessage\?'Committing':'Launching',running:true/);

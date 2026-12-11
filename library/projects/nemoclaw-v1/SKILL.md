@@ -113,6 +113,10 @@ vendor Starfighter inside the target checkout.
   an accepted design change, and owned by a component v1 keeps. Every PR
   closes exactly one such issue; work with no linked issue, including a CI or
   tooling prerequisite, is not started without explicit maintainer direction.
+- **Agreed-scope gate.** Do not start an issue that calls its split or approach
+  a proposal still in review or asks for discussion before work. Do not start
+  a sub-issue its assignee is delivering; search that assignee's open PRs for
+  the same files first.
 
 ## Shape the change before writing it
 
@@ -141,6 +145,10 @@ observations. OpenShell owns isolation/sandbox operations, Fabric owns native
 agent mapping/execution/health, and the inference runtime owns preparation,
 serving, capacity protection and shutdown. Use current design docs for exact
 boundaries rather than maintaining a competing orchestrator or agent schema.
+Do not rebuild what the owner's tool already does: `tofu init` installs and
+verifies providers against the lockfile, and `tofu validate` in the
+integration layer checks graphs against provider schemas. A test that only
+moves an already-caught failure earlier is not worth a large diff.
 
 Preserve incomplete observations as errors, established identities after
 partial success, retained data/credentials, and pending-creation evidence.
@@ -256,6 +264,10 @@ smallest feature set and its reason in the PR description.
 - Do not refactor neighboring code in the same PR; report it instead.
 - Back a performance claim with a measurement. CI wall-clock time is the cost
   v1 tracks, so a new serialized live test needs before-and-after lane timing.
+  Measure each change separately: start with the smallest one that addresses
+  the measured cause, and keep another only when its own timing shows a saving.
+- When the diff passes a few hundred lines, stop and recheck the owner and the
+  smallest change before going on.
 
 **Tests prove behavior.**
 

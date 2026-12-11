@@ -102,6 +102,13 @@ test('out of draft, promotion skips workflows whose path filters or GitHub never
  const plain=readiness(pr(['docs/a.mdx'],{evidence:ran('2026-10-01T10:30:00Z')}),facts({readyWorkflows:wf.slice(0,3)}));
  assert.equal(row(plain,'promotion').state,'n/a');assert.equal(plain.summary.state,'handoff');
  assert.equal(row(readiness(pr(['docs/a.mdx'],{evidence:ran('2026-10-01T10:04:00Z')}),facts({readyWorkflows:wf})),'promotion').state,'pending','soon after the head, they may still start');
+ const sibling=[...wf,{name:'Assign',file:'s.yml',pushes:true,target:true}];
+ const listed=at=>({...ran(at),workflows:[...ran(at).workflows,{name:'Assign',status:'completed',conclusion:'startup_failure',startedAt:'2026-10-01T10:00:00Z'}]});
+ const fork=readiness(pr(['docs/a.mdx'],{evidence:listed('2026-10-01T10:30:00Z')}),facts({readyWorkflows:sibling}));
+ assert.equal(row(fork,'promotion').state,'n/a','a pull_request_target sibling listed on this head shows Admission would be there too, had its job condition matched');
+ assert.match(row(fork,'promotion').reason,/GitHub did not start these on this head: Docs, Lint, Admission\./);
+ assert.equal(fork.summary.state,'handoff');
+ assert.equal(row(readiness(pr(['docs/a.mdx'],{evidence:listed('2026-10-01T10:04:00Z')}),facts({readyWorkflows:sibling})),'promotion').state,'pending','within the grace it may still start');
 });
 
 test('only workflows that list ready_for_review are expected to start on promotion',async()=>{
