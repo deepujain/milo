@@ -74,6 +74,12 @@ test('host publication runs hooks with the worktree tools as a fallback to the h
   assert.equal(hostPublicationBlocked('The build-sandbox-images job failed on the PR.'),false);
 });
 
+test('a host that cannot sign or name the commit author blocks publication instead of going back to the agent',()=>{
+  for(const line of ['Author identity unknown',"fatal: unable to auto-detect email address (got 'user@box.(none)')",'error: gpg failed to sign the data','gpg: signing failed: No secret key',"error: Couldn't load public key /k.pub"])
+   assert.equal(hostPublicationBlocked(line),true,line);
+  assert.equal(hostPublicationBlocked('ruff: E501 line too long'),false);
+});
+
 test('host hook recovery checks the exact Git object and fetches only from the PR repository',async()=>{
   const sha='a'.repeat(40);
   assert.equal(hookMissingCommit(`Could not validate Pi receipt source parity: git exited 128 (fatal: bad object ${sha})`),sha);
