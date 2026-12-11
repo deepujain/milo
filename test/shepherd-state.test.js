@@ -140,3 +140,14 @@ test('a Shepherd tick skips a PR another tick is diagnosing and keeps itself fre
  const tick=src.slice(src.indexOf('async function monitorTick('),src.indexOf('let cls=monitorClassify('));
  assert.match(tick,/for\(const pr of store\.state\.prs[\s\S]*monitorBusyAt=Date\.now\(\);if\(m\.prs\[pr\.id\]\?\.diagnosing\)continue;/);
 });
+
+test('Shepherd posts no review follow-up comment unless review follow-ups are turned on', () => {
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(src,/const reviewFollowUps=\(\)=>store\.state\.settings\?\.reviewFollowUps===true;/);
+ const ask=src.slice(src.indexOf('async function monitorAskReview('),src.indexOf('async function monitorDiagnose('));
+ assert.match(ask,/if\(pr\.watch\|\|manualGitHubMessages\(pr\.repo\)\|\|!reviewFollowUps\(\)\)return;/);
+ const review=src.slice(src.indexOf('async function monitorReviewAction('),src.indexOf('async function monitorAskReview('));
+ assert.match(review,/const manual=manualGitHubMessages\(pr\.repo\)\|\|!approval&&!reviewFollowUps\(\);/);
+ assert.match(src,/reviewFollowUps\(\)&&reviewPing\(\{pr,entry:e,cls:askCls,now\}\)/);
+ assert.match(src,/typeof data\.reviewFollowUps==='boolean'/);
+});

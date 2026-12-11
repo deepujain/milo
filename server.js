@@ -3616,6 +3616,7 @@ server.on('request',async(req,res)=>{
       if(data.projectPriority!==undefined){const {id,tier}=data.projectPriority||{};if(!store.state.projects.some(p=>p.id===id)||!['auto','hot','active','cold'].includes(tier))throw new Error('Choose a project priority.');store.state.settings.projectPriorities||={};if(tier==='auto')delete store.state.settings.projectPriorities[id];else store.state.settings.projectPriorities[id]=tier==='active'?'hot':tier;}
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(typeof data.herdr==='boolean')store.state.settings.herdr=data.herdr;
+      if(typeof data.reviewFollowUps==='boolean')store.state.settings.reviewFollowUps=data.reviewFollowUps;
       if(data.cursorModels!==undefined)store.state.settings.cursorModels=updateCursorModels(store.state.settings,data.cursorModels);
       if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
@@ -5555,7 +5556,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const askCls=e.waitKey&&cls.state==='stalled'?{...cls,state:'waiting',owner:e.diagnosis?.owner||''}:cls;
       if(askable(askCls))e.rfrSince||=cls.last?.finishedAt||new Date(now).toISOString();else delete e.rfrSince;
       if(e.pingDraft&&(manualGitHubMessages(pr.repo)||!reviewPing({pr,entry:e,cls:askCls,now})))delete e.pingDraft;
-      if(!manualGitHubMessages(pr.repo)&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
+      if(!manualGitHubMessages(pr.repo)&&reviewFollowUps()&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
       const plan=only&&!recovery&&!strategy?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
@@ -5655,6 +5656,8 @@ async function spendRoom(pr,last,runs){
   return at?{left:0,text:`A nudged run used a full $${b.usd} budget in the last 24 hours; the next fresh run can start at ${at.toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'})}.`}
    :{left:b.usd,text:`Its last Goal reached its spending limit. As ${size} each run gets $${b.usd}, so a fresh run carries it on.`};
 }
+// Comments that ask reviewers to look again post only when you turn them on; requesting reviewers on GitHub stays.
+const reviewFollowUps=()=>store.state.settings?.reviewFollowUps===true;
 /* Shepherd's review step: requests the reviewers it named and posts its note, or drafts the note where the project takes
    no AI-written replies. The PR then waits on those reviewers, and the two-day ask follows if they stay quiet. */
 async function monitorReviewAction(m,pr,e,cls,d){
@@ -5664,7 +5667,7 @@ async function monitorReviewAction(m,pr,e,cls,d){
   // approval note and once per head, since the PR cannot become ready until it runs.
   const approval=Boolean(!pr.isDraft&&pr.parkedRuns?.head===pr.headRefOid&&pr.parkedRuns.approval?.length&&!quietKubernetes(pr.repo));
   if(approval&&(e.pings||[]).some(p=>p.kind==='approval'&&(p.head===pr.headRefOid||Date.now()-(Date.parse(p.at)||0)<REVIEW_PING_AFTER_MS))){e.waitKey=cls.key;e.state='waiting';e.reason=d.why||'Waiting for the workflow runs to be approved.';return;}
-  const manual=manualGitHubMessages(pr.repo);
+  const manual=manualGitHubMessages(pr.repo)||!approval&&!reviewFollowUps();
   const comment=manual?'':approval?reviewPingComment({pr,kind:'approval'}):String(d.comment||'').replace(/\u2014/g,', ').trim().slice(0,6000);
   if(localReference(comment))throw new Error('Its note mentioned something only on this machine.');
   const policy=githubCommentProblem(pr.repo,comment);if(policy)throw new Error(policy);
@@ -5684,7 +5687,7 @@ async function monitorReviewAction(m,pr,e,cls,d){
    Where a project takes no AI-written replies, the request waits on the Shepherd page as a draft you edit and post
    yourself, so the comment on GitHub is yours. */
 async function monitorAskReview(m,pr,e,cls,now){
-  if(pr.watch||manualGitHubMessages(pr.repo))return;
+  if(pr.watch||manualGitHubMessages(pr.repo)||!reviewFollowUps())return;
   const project=repoProject(pr.repo),policy=heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
   const own=policy.some(l=>l.id==='ai-no-replies');
   if(own&&e.pingDraft?.head===pr.headRefOid)return;
