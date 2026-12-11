@@ -1808,6 +1808,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(advisorNudge)run.advisorNudge=advisorNudge;
  if(proofContinuation){run.intent='testing-proof';run.proofContinuation=proofContinuation;}
  if(spec.testing&&testingFollowUp&&testingFollowUp.head===selected?.headRefOid)run.testingFollowUp=testingFollowUp;
+ if(spec.lean)run.leanHead=selected?.headRefOid;
  const continuationMessage=data.continuationMessage||(run.advisorStrategy?advisorStrategyDirection(run.advisorStrategy.attempts[0][0]):'');
 
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';let readDir=!scratch&&spec.readOnly&&['cursor','claude'].includes(worker.agent)?join(dataDir,'reads',run.id):'';
@@ -5375,7 +5376,7 @@ async function leanTick(){
       if(step==='ask'){pr.lean.asked=true;store.save();event('lean',`#${pr.number} is still Bloated on ${pr.headRefOid.slice(0,7)} after ${LEAN_SLIMS} slim-down rounds. Split it, or keep it as it is.`,pr.id);continue;}
       if(!step||step==='review'&&running>=LEAN_AT_ONCE)continue;
       try{
-        if(step==='review'){const run=await startCommand({command:'repair',intent:'lean',target:project.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:false,workspace:''});run.leanHead=pr.headRefOid;running++;}
+        if(step==='review'){await startCommand({command:'repair',intent:'lean',target:project.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:false,workspace:''});running++;}
         else{const run=await startCommand({command:'goal',target:project.id,prIds:[pr.id],prUrls:'',publish:true,fullAccess:true,workspace:'',leanTrim:pr.lean});
           pr.lean.slimRunId=run.id;pr.leanSlims=(pr.leanSlims||0)+1;event('lean',`Warp Speed started slimming #${pr.number}: the Lean station ranked ${pr.headRefOid.slice(0,7)} Bloated.`,pr.id);}
         store.save();broadcast();
