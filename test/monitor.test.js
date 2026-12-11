@@ -470,3 +470,13 @@ test('Shepherd separates old worker permissions and a human declaration from aut
  assert.match(prompt,/human-only readiness declaration[\s\S]*does not block independent technical follow-through/);
  assert.match(prompt,/Preserve any actual repository restriction on AI replies/);
 });
+
+test('a draft GitHub refused to promote on its head waits instead of starting Goals',()=>{
+ const h='a'.repeat(40),d=(o={})=>pr({isDraft:true,draftExitTried:{head:h,permissionDenied:true},...o});
+ for(const runs of [[],[goal({kind:'blocked',owner:'upstream'})]]){const c=classify({pr:d(),runs});assert.equal(c.state,'waiting');assert.equal(c.owner,'maintainer');assert.match(c.key,/draft-denied$/);assert.equal(askable(c)&&!d().isDraft,false);}
+ assert.equal(classify({pr:d({draftExitTried:{head:'old',permissionDenied:true}})}).state,'stalled','a new head is tried again');
+ assert.equal(classify({pr:d({draftExitTried:{head:h,permissionDenied:false}})}).state,'stalled','a transport failure is not a refusal');
+ assert.equal(classify({pr:d({statusCheckRollup:[bad('unit')]})}).state,'stalled','failing checks still get a Repair');
+ assert.equal(classify({pr:d({mergeable:'CONFLICTING'})}).state,'stalled','a conflict still gets a Repair');
+ assert.equal(classify({pr:pr({draftExitTried:{head:h,permissionDenied:true}})}).state,'stalled','a ready PR is unaffected');
+});
