@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,clearStaleLocks,STALE_LOCK_MS} from '../lib/agent-preparation.js';
+import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,clearStaleLocks,STALE_LOCK_MS,EMPTY_LOCK_MS} from '../lib/agent-preparation.js';
 
 test('a lookup that fails once is tried again, and one that keeps failing reports its last cause',async()=>{
  const waits=[],wait=async ms=>{waits.push(ms);};
@@ -44,6 +44,19 @@ test('an index lock a dead git left hours ago is removed; a recent one stays',as
   assert.deepEqual((await clearStaleLocks(common,now)).sort(),[root,old].sort());
   assert.equal(existsSync(old),false);assert.equal(existsSync(root),false);
   assert.equal(existsSync(busy),true,'a lock a running git may hold is left alone');
+ }finally{await rm(common,{recursive:true,force:true});}
+});
+
+test('an empty index lock a sandboxed git left behind is removed after the slowest git allowed; a written one waits hours',async()=>{
+ const common=await mkdtemp(join(tmpdir(),'warpspeed-locks-'));
+ try{
+  for(const n of ['empty','written','fresh'])await mkdir(join(common,'worktrees',n),{recursive:true});
+  const [empty,written,fresh]=['empty','written','fresh'].map(n=>join(common,'worktrees',n,'index.lock'));
+  await writeFile(empty,'');await writeFile(written,'DIRC');await writeFile(fresh,'');
+  const now=Date.now(),then=(now-EMPTY_LOCK_MS-60000)/1000;
+  utimesSync(empty,then,then);utimesSync(written,then,then);
+  assert.deepEqual(await clearStaleLocks(common,now),[empty]);
+  assert.equal(existsSync(written),true);assert.equal(existsSync(fresh),true);
  }finally{await rm(common,{recursive:true,force:true});}
 });
 

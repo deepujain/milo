@@ -2629,6 +2629,12 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(!reportedTree&&!await mine(d))continue;
     // A repair the hooks could not commit in the sandbox waits staged, with its message beside the worktree; it commits here.
     const msgFile=commitFileFor(d);
+    // A sandboxed git can leave this worktree's index lock behind, empty, so the agent could not stage what its message describes.
+    if(!saved&&existsSync(msgFile)&&!await git(d,['diff','--cached','--name-only']).catch(()=>'')){
+      const lock=await git(d,['rev-parse','--path-format=absolute','--git-path','index.lock']).catch(()=>'');
+      if(lock&&(await stat(lock).catch(()=>null))?.size===0)await rm(lock,{force:true});
+      await git(d,['add','-A']).catch(()=>'');
+    }
     if(!saved&&existsSync(msgFile)&&await git(d,['diff','--cached','--name-only']).catch(()=>'')){
       const before=await git(d,['rev-parse','HEAD']).catch(()=>''),wrong=prTextProblems(await readFile(msgFile,'utf8'),{login:you.github,name:you.name,home:homedir()});
       const stagedDetached=detached.some(tree=>tree.path===d);
@@ -5368,6 +5374,8 @@ async function leanTick(){
       if(me&&String(pr.author?.login||'').toLowerCase()!==me.toLowerCase())continue;
       const runs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id));
       if(runs.some(r=>['running','queued'].includes(r.status)))continue;
+      // A slim-down round that ended on the ranked head pushed nothing, so the next one, if any is left, starts from it.
+      if(pr.lean?.slimRunId&&pr.lean.head===pr.headRefOid)delete pr.lean.slimRunId;
       const ended=runs.find(r=>r.intent==='lean'&&r.leanHead===pr.headRefOid&&['completed','failed','stopped'].includes(r.status));
       if(ended&&pr.lean?.head!==pr.headRefOid){recordLean(pr,{head:pr.headRefOid,runId:ended.id});store.save();broadcast();continue;}
       const core=leanCore(pr);

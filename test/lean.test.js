@@ -16,6 +16,9 @@ test('a lean rank is read from the last valid warpspeed-lean block, keeping only
  assert.equal(r.flags[0].serious,true);assert.equal(r.trims[0].saves,30);
  assert.equal(parseLean(block({rank:'heavy'})),null,'Heavy was renamed Bloated');
  assert.equal(parseLean('no block'),null);
+ const loose=parseLean(block({rank:'bloated',flags:[{kind:'duplicate',severity:'serious',location:'a.rs:3',description:'copies b'}],trims:['drop the copy',{file:'c.rs:9',action:'reuse d',lines:12}]}));
+ assert.deepEqual(loose.flags[0],{kind:'duplicate',serious:true,where:'a.rs:3',detail:'copies b'},'a finding keeps its words under the names agents use');
+ assert.deepEqual(loose.trims,[{where:'',change:'drop the copy',saves:null},{where:'c.rs:9',change:'reuse d',saves:12}]);
 });
 
 test('the Lean station reviews while a PR waits on people, and in a core project once checks pass before ready for review',()=>{
@@ -76,4 +79,13 @@ test('the server schedules the Lean station, records its rank and holds core dra
  assert.match(s,/failedChecks\(pr\)\.length \|\| leanHolds\(pr, leanCore\(pr\)\)/,'automatic draft exit waits for the rank');
  assert.match(s,/d=leanHolds\(pr,leanCore\(pr\)\)\?\{stop:'rfr'/,'a Goal ends at green instead of leaving draft unranked');
  assert.match(s,/recordLean\(pr,\{head:run\.leanHead\|\|result\.head\|\|pr\.headRefOid,result,runId:run\.id\}\)/);
+ assert.match(s,/if\(pr\.lean\?\.slimRunId&&pr\.lean\.head===pr\.headRefOid\)delete pr\.lean\.slimRunId;/,'a slim-down round that pushed nothing does not end slimming');
+ assert.match(s,/if\(lock&&\(await stat\(lock\)\.catch\(\(\)=>null\)\)\?\.size===0\)await rm\(lock,\{force:true\}\);\n\s*await git\(d,\['add','-A'\]\)/,'a message the sandbox could not stage is staged outside it');
+});
+
+test('a slim-down round blocked by the sandbox index lock hands its change to Warp Speed instead of stopping',()=>{
+ const projects=[{id:'a',name:'A',repo:'owner/a'}],known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
+ const p=commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1'],leanTrim:bloated},projects,'',known),'/lib');
+ assert.match(p,/When git cannot write the index here \(an index\.lock you may not remove, or deleting files under \.git is refused\), do not stop and do not report tooling/);
+ assert.match(p,/Warp Speed clears the lock, stages the whole change, makes the signed commit with every hook and pushes it/);
 });
