@@ -1,12 +1,12 @@
-# Starfighter
+# Warp Speed
 
-**Starfighter**: pull requests from first commit to ready for review, at the speed of the agents.
+**Warp Speed**: pull requests from first commit to ready for review, at the speed of the agents.
 
-![Starfighter](docs/screenshots/starfighter.png)
+![Warp Speed](docs/screenshots/warpspeed.png)
 
 **Software Factory.**
 
-Starfighter brings your projects, pull requests and engineering skills into one
+Warp Speed brings your projects, pull requests and engineering skills into one
 place. It helps you pick the next contribution, review and repair changes, and
 follow each PR to main with evidence from GitHub.
 
@@ -19,12 +19,12 @@ commands** to do the work with your coding agent. They share one skill library.
 | Best for | Browsing projects, watching PRs, reading skills | Onboarding, reviewing, repairing and creating contributions |
 | Account | Your GitHub CLI and Codex or Cursor sign-ins | Your agent's own account and model |
 
-Starfighter has no model subscription of its own. Work runs on the agent and
+Warp Speed has no model subscription of its own. Work runs on the agent and
 account you already use, and counts against that allowance.
 
 ## Mac app
 
-The Mac app connects to the same local Starfighter engine and opens the full
+The Mac app connects to the same local Warp Speed engine and opens the full
 interface. Inside Workspace's **Journey** tab, **Native view** opens a live
 track, station details and an open-work chart based on the same PR state.
 
@@ -32,7 +32,7 @@ With the engine running, build and open the app from this checkout:
 
 ```sh
 ./macos/build-app.sh
-open 'macos/dist/Starfighter.app'
+open 'macos/dist/Warp Speed.app'
 ```
 
 See [Mac app architecture and verification](macos/README.md) for the code layout,
@@ -99,14 +99,14 @@ column with the stations as rows.
 
 ### PR reviews
 
-The Review tab lists PRs that request your review. Starfighter reviews them and
+The Review tab lists PRs that request your review. Warp Speed reviews them and
 drafts the comment; you decide what gets posted.
 
 ![Workspace Review tab](docs/screenshots/workspace-review.png)
 
 - **Mode:** **Autopilot** posts its decision, **Copilot** drafts it for you, **Off** only notifies.
 - **Journey:** Requested, Checkout, PR gates, Code review, Reproduce & verify, Agent Decision, Human in Loop and Outcome.
-- **Posting:** Comment, Request changes or Approve. Starfighter rereads the PR first and refuses if the head changed.
+- **Posting:** Comment, Request changes or Approve. Warp Speed rereads the PR first and refuses if the head changed.
 
 It never approves or merges your own PRs.
 
@@ -138,7 +138,7 @@ logs and structured issue results remain available in full.
 
 ### Skills, Guide and Settings
 
-- **Skills:** browse Starfighter's guidance and each project's adapter and skills.
+- **Skills:** browse Warp Speed's guidance and each project's adapter and skills.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** Projects and storage, Agents and allowance, and Personal sections.
 
@@ -153,14 +153,14 @@ Busy projects wait, and reconnecting the drive resumes pending moves. Moves veri
 file checksums and Git worktrees before freeing the original copy, preserve saved
 paths, and recover from interruption. Drive identity is checked before work starts;
 disconnected projects wait without cloning another copy internally. Existing backups
-remain outside Starfighter's dedicated folder. Home projects stay internal.
+remain outside Warp Speed's dedicated folder. Home projects stay internal.
 
 In **Settings → Project storage**, Overview shows an Orbit usage bar and Breakdown
 maps the folders. **Free up space** checks and removes safe unused files in one click.
 It clears ignored rebuildable dependencies from inactive managed checkouts and PR
 folders, including projects with open PRs. Clean projects without open PRs can release
 their working files while keeping Git objects, branches, unpublished commits, hooks
-and reflogs. Starfighter restores missing source files when the checkout is used again.
+and reflogs. Warp Speed restores missing source files when the checkout is used again.
 Active work, local source changes, unknown personal files and user checkouts stay.
 Discarding local source changes still requires explicit confirmation. Merges trigger
 cleanup promptly, failed or busy cleanup retries, and reports and pictures stay in history.
@@ -201,22 +201,22 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 (default) or Cursor (`cursor-agent`). Sign in to `gh` and your agent first.
 
 ```sh
-git clone https://github.com/deepujain/starfighter.git
-cd starfighter
+git clone https://github.com/deepujain/warpspeed.git
+cd warpspeed
 npm install
 npm start
 ```
 
 Open [localhost:4317](http://localhost:4317). There is no build step. The one
-dependency is orbit from [orbit](https://github.com/deepujain/orbit), the page
-skins, pinned to a commit; without it Starfighter still runs with the skins off.
+dependency is orbit, the page skins, kept in [packages/orbit](packages/orbit) and
+linked by `npm install`; without it Warp Speed still runs with the skins off.
 
-A fresh install opens **Set up Starfighter**: tools, agent, git identity, checkout
-folder and projects. Your answers stay in local state. Set `STARFIGHTER_SETUP=off`
+A fresh install opens **Set up Warp Speed**: tools, agent, git identity, checkout
+folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`
 to skip it.
 
 To add a project, choose **Add project** on Projects and enter its GitHub URL.
-Starfighter writes the project's adapter; it does not start a contribution.
+Warp Speed writes the project's adapter; it does not start a contribution.
 
 ## How runs work
 
@@ -224,36 +224,36 @@ Starfighter writes the project's adapter; it does not start a contribution.
 - Reload and Explain are read-only. Other actions prepare work locally and push only when you allow it for that run.
 - Repairs run in isolated worktrees, so your local changes are safe.
 - Two agents run at once by default; the [factory file](docs/factory.md) sets this and the rest of how a project's PRs run. Stop interrupts a run.
-- Starfighter never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
+- Warp Speed never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 
 ## Chat commands
 
-Load [the Starfighter skill](SKILL.md) into your coding agent. The agent needs the
-Starfighter library, the target checkout and GitHub tools.
+Load [the Warp Speed skill](SKILL.md) into your coding agent. The agent needs the
+Warp Speed library, the target checkout and GitHub tools.
 
 | Command | What it does |
 | --- | --- |
-| `Starfighter autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
-| `Starfighter loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
-| `Starfighter chain <parent PR> <child PR>` | Works dependent PRs in order. |
-| `Starfighter bootstrap <project> <repo URL>` | Writes the project adapter. |
-| `Starfighter repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
-| `Starfighter launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
-| `Starfighter learn <project>` | Studies PR outcomes and improves project guidance. |
-| `Starfighter status <project>` | Reads live PR, CI and review state. Changes nothing. |
-| `Starfighter train <project>` | One Repair, Learn and Launch cycle. |
+| `Warp Speed autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
+| `Warp Speed loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
+| `Warp Speed chain <parent PR> <child PR>` | Works dependent PRs in order. |
+| `Warp Speed bootstrap <project> <repo URL>` | Writes the project adapter. |
+| `Warp Speed repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
+| `Warp Speed launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
+| `Warp Speed learn <project>` | Studies PR outcomes and improves project guidance. |
+| `Warp Speed status <project>` | Reads live PR, CI and review state. Changes nothing. |
+| `Warp Speed train <project>` | One Repair, Learn and Launch cycle. |
 
 ```text
-Starfighter bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
-Starfighter launch airflow next
-Starfighter loop https://github.com/owner/repo/pull/123
+Warp Speed bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
+Warp Speed launch airflow next
+Warp Speed loop https://github.com/owner/repo/pull/123
 ```
 
 For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SKILL.md).
 
 ## How the skills fit together
 
-- [starfighter entrypoint](SKILL.md): load this first.
+- [warpspeed entrypoint](SKILL.md): load this first.
 - [Command contract](library/references/commands.md): scope, routing and completion rules.
 - [Delivery workflows](library/references/delivery-commands.md): Autopilot, Loop and Chain.
 - [Project adapters](library/projects): repository policies and validation.
@@ -262,7 +262,7 @@ For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SK
 
 ## Development
 
-Runtime state lives in the ignored `.starfighter/` folder. The server binds to
+Runtime state lives in the ignored `.warpspeed/` folder. The server binds to
 loopback only.
 
 ```sh
@@ -285,7 +285,7 @@ and current-calendar-month token activity without starting a model turn.
 Unavailable or stale readings cannot trigger low-allowance protection. Actual quota
 failures and the Settings priority-only switch still protect the selected projects
 until the next calendar month. Provider account spend is distinct from estimated
-Starfighter run costs.
+Warp Speed run costs.
 
 See [PR recovery and project verification](docs/pr-execution.md) for durable ownership, automatic retries and executable before/after checks.
 
@@ -298,4 +298,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE). The humanizer skill in
-`library/skills/humanizer` keeps its own MIT license.
+`library/skills/humanizer` keeps its own MIT license, in
+[library/skills/humanizer/LICENSE](library/skills/humanizer/LICENSE). Third-party software
+and its licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

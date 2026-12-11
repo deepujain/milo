@@ -72,7 +72,7 @@ Outcome evidence for the Hadoop contribution queue. Newest entries first.
 
 ## 2026-09-20 — Bootstrap
 
-- Project bootstrapped with queue target 5 (Starfighter default; no user-confirmed
+- Project bootstrapped with queue target 5 (Warp Speed default; no user-confirmed
   override). Live queue at setup: 9 open authored PRs against `trunk`
   (#8670, #8389, #8388, #8335, #8334, #8310, #8307, #8306, #8305), over the
   cap — repair maintains all; replenish adds nothing until the queue drops

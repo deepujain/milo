@@ -1,5 +1,5 @@
 node_modules/
-.starfighter/
+.warpspeed/
 .ws-tmp/
 artifacts/
 .DS_Store
@@ -10,5 +10,5 @@ artifacts/
 
 __pycache__/
 *.pyc
-library/.starfighter/
+library/.warpspeed/
 library/.worktrees/

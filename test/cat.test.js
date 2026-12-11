@@ -1,5 +1,8 @@
-// Starfighter's cat is orbit's Whiskers (its engine is tested in orbit); these check what Starfighter gives it and
-// where Starfighter's pages meet it: its scenes, jokes and game, the voice server, and the Projects page recording.
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+// Warp Speed's cat is orbit's Whiskers (its engine is tested in orbit); these check what Warp Speed gives it and
+// where Warp Speed's pages meet it: its scenes, jokes and game, the voice server, and the Projects page recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync,mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
@@ -61,12 +64,12 @@ test('no toy turns on its own: its rolling layer uses no class the page animates
     assert.ok(!animated.has(c),`${kind} uses .${c}, which the page animates`);
 });
 
-test('the cat is orbit Whiskers, loaded through the import map, out in the Game style with Starfighter pages, jokes and game',()=>{
+test('the cat is orbit Whiskers, loaded through the import map, out in the Game style with Warp Speed pages, jokes and game',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
   assert.equal(map['orbit/whiskers'],'/orbit/src/whiskers/index.js');assert.equal(map['orbit/whiskers/physics'],'/orbit/src/whiskers/cat-physics.js');assert.equal(map['orbit/record'],'/orbit/src/record.js');
   assert.ok(html.indexOf('type="importmap"')<html.indexOf('type="module"'),'the map comes before any module');
-  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/aura\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Starfighter colours and its own cat tweaks win');
+  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/aura\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Warp Speed colours and its own cat tweaks win');
   assert.match(app,/Promise\.all\(\[import\('orbit\/whiskers'\),import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)\]\)\.then\(\(\[m,game\]\)=>m\.startWhiskers\(\{\.\.\.CAT_OPTIONS,game,reducedMotion,show:\(\)=>pageStyle\(\)==='game',music,/,'only the page style decides, its sounds are the page music, and a missing game still brings the cat out');
   assert.match(app,/import\('orbit\/record'\)\.then\(/);
   assert.match(server,/'\/cat-scenes\.js':'cat-scenes\.js'/);
@@ -75,14 +78,14 @@ test('the cat is orbit Whiskers, loaded through the import map, out in the Game 
   assert.match(readFileSync(new URL('../public/cat-game.js',import.meta.url),'utf8'),/from 'orbit\/whiskers\/physics';/);
 });
 
-test('Starfighter sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
+test('Warp Speed sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
   assert.deepEqual(CAT_OPTIONS.scenes,[homeScene,factoryScene]);
   assert.equal(CAT_OPTIONS.room,false);assert.equal(CAT_OPTIONS.pet,false);assert.equal(CAT_OPTIONS.aloud,true);assert.equal(CAT_OPTIONS.slide,true);assert.equal(CAT_OPTIONS.follow,true);
-  assert.equal(CAT_OPTIONS.global,'starfighterCat');assert.equal(CAT_OPTIONS.storage,'starfighter.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
+  assert.equal(CAT_OPTIONS.global,'warpspeedCat');assert.equal(CAT_OPTIONS.storage,'warpspeed.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
   assert.match(CAT_OPTIONS.label,/^A cat at work on the PR/);
   for(const j of JOKES)assert.doesNotMatch(j,/\u2014/);
   const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
-  assert.match(cat,/game=null,boss=\(\)=>null,scenes=\[\],room=true,pet=true,label='',jokes=JOKES,aloud=false,slide=false,follow=false\}=\{\}\)/,'the pinned orbit takes every option Starfighter passes');
+  assert.match(cat,/game=null,boss=\(\)=>null,scenes=\[\],room=true,pet=true,label='',jokes=JOKES,aloud=false,slide=false,follow=false\}=\{\}\)/,'the pinned orbit takes every option Warp Speed passes');
 });
 
 // A page of boxes for the scenes, each element a rectangle on screen.
@@ -113,23 +116,23 @@ test('on the Tokenomics page the metric cards and panels are its ledges, and not
   assert.equal(factoryScene(ctx({})),null);
 });
 
-test('the timeline the cat climbs: the push lines and station links are drawn as ropes in Starfighter styles',()=>{
+test('the timeline the cat climbs: the push lines and station links are drawn as ropes in Warp Speed styles',()=>{
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(css,/\.jl-rg-thru\{position:absolute;width:2\.5px;margin-left:-1\.25px;background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)/);
   assert.match(css,/\.jl-tl-link::before\{[^}]*width:2\.5px;[^}]*background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)\}/,'a push\'s links look like the stations\' line');
-  assert.match(css,/:root\{--kc-font:var\(--font,Inter,system-ui,sans-serif\);--kc-ink:var\(--ink\);/,'the Whiskers colours are Starfighter\'s');
+  assert.match(css,/:root\{--kc-font:var\(--font,Inter,system-ui,sans-serif\);--kc-ink:var\(--ink\);/,'the Whiskers colours are Warp Speed\'s');
   assert.doesNotMatch(css,/\.tl-cat\{position:/,'the cat itself is styled by orbit');
 });
 
 test('the cat\'s controls on the timeline and journey: nap, its menu, the ticket ride and the lines it reads',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),music=readFileSync(new URL('../public/music.js',import.meta.url),'utf8');
-  assert.match(app,/catNap:\(\)=>\{window\.starfighterCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
-  assert.match(app,/catMenuDo:t=>\{window\.starfighterCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
+  assert.match(app,/catNap:\(\)=>\{window\.warpspeedCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
+  assert.match(app,/catMenuDo:t=>\{window\.warpspeedCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
   assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'the panel can still read the line the PR shows');
   assert.match(app,/\{phase:r\.phase,round:r\.goal\?\.round,max:r\.goal\?\.max\}/);
   assert.match(app,/home:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)return null;/,'no PR station to peek from on a review');
   assert.match(app,/read:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)\{const e=rjEntry\(id\.slice\(3\)\);/,'its line is the selected review');
-  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.starfighterCat\?\.ride\?\.\(\),250\)/);
+  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.warpspeedCat\?\.ride\?\.\(\),250\)/);
   assert.match(app,/<div data-card class="project-card-wrap/,'a project card is a card the cat knows');
   assert.match(music,/function ring\(name='bell',\{gain=1\}=\{\}\)\{/,'the bell ball rings on the page music');assert.match(music,/attach,debug,cue,ring,/);
 });

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.starfighter"
+STATE="$ROOT/.warpspeed"
 PID_FILE="$STATE/sweep-loop.pid"
 
 if [[ -f "$PID_FILE" ]]; then

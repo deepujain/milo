@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +12,7 @@ while IFS= read -r skill; do
     echo "missing title: ${skill#$root/}" >&2
     errors=1
   fi
-done < <(find "$root/projects" "$root/starfighter" "$root/skills" -name SKILL.md -type f | sort)
+done < <(find "$root/projects" "$root/warpspeed" "$root/skills" -name SKILL.md -type f | sort)
 
 for reference in commands.md contribution-quality.md continuous-learning.md contribution-queues.md execution-contracts.md verification-receipts.md engineering-principles.md engineering-foundations.md graph-engineering.md project-bootstrap.md delegation.md oss-contribution-system.md sweep-output-contract.md; do
   if [[ ! -f "$root/references/$reference" ]]; then
@@ -18,14 +21,14 @@ for reference in commands.md contribution-quality.md continuous-learning.md cont
   fi
 done
 
-for file in playbooks/index.md playbooks/bootstrap-project.md playbooks/continuous-learning.md playbooks/contribution-queue.md starfighter/agents/investigator.md starfighter/agents/verifier.md skills/explain-product-impact/SKILL.md scripts/bootstrap-project.sh scripts/configure-project-queue.sh scripts/record-project-learning.sh scripts/starfighter-graph.py scripts/verify_sweep_output.py scripts/render_sweep_card.py references/sweep-image-card.md workflows/starfighter-delivery.json automations/continuation/sweep-and-replenish-prompt.md; do
+for file in playbooks/index.md playbooks/bootstrap-project.md playbooks/continuous-learning.md playbooks/contribution-queue.md warpspeed/agents/investigator.md warpspeed/agents/verifier.md skills/explain-product-impact/SKILL.md scripts/bootstrap-project.sh scripts/configure-project-queue.sh scripts/record-project-learning.sh scripts/warpspeed-graph.py scripts/verify_sweep_output.py scripts/render_sweep_card.py references/sweep-image-card.md workflows/warpspeed-delivery.json automations/continuation/sweep-and-replenish-prompt.md; do
   if [[ ! -f "$root/$file" ]]; then
     echo "missing orchestration artifact: $file" >&2
     errors=1
   fi
 done
 
-for file in starfighter/SKILL.md references/contribution-quality.md; do
+for file in warpspeed/SKILL.md references/contribution-quality.md; do
   if ! rg -Fq 'skills/explain-product-impact/SKILL.md' "$root/$file"; then
     echo "missing product-impact PR-description routing: $file" >&2
     errors=1
@@ -58,14 +61,14 @@ if ! rg -Fq 'render_sweep_card.py' <<<"$sweep_prompt"; then
   errors=1
 fi
 
-if ! python3 -B "$root/scripts/starfighter-graph.py" validate \
-  "$root/workflows/starfighter-delivery.json" >/dev/null; then
-  echo "invalid canonical Starfighter workflow" >&2
+if ! python3 -B "$root/scripts/warpspeed-graph.py" validate \
+  "$root/workflows/warpspeed-delivery.json" >/dev/null; then
+  echo "invalid canonical Warp Speed workflow" >&2
   errors=1
 fi
 
 if ! python3 -B -m unittest discover -s "$root/tests" >/dev/null 2>&1; then
-  echo "Starfighter graph runtime tests failed" >&2
+  echo "Warp Speed graph runtime tests failed" >&2
   errors=1
 fi
 
@@ -83,7 +86,7 @@ for heading in '## Understand before changing' '## Change the product safely' '#
   fi
 done
 
-for file in starfighter/SKILL.md playbooks/contribution-queue.md references/contribution-quality.md references/contribution-queues.md automations/continuation/sweep-and-replenish-prompt.md projects/leaflet/SKILL.md; do
+for file in warpspeed/SKILL.md playbooks/contribution-queue.md references/contribution-quality.md references/contribution-queues.md automations/continuation/sweep-and-replenish-prompt.md projects/leaflet/SKILL.md; do
   if ! rg -Fq 'live contributor maximum' "$root/$file"; then
     echo "missing live contributor maximum gate: $file" >&2
     errors=1
@@ -113,4 +116,4 @@ if ((errors)); then
   exit 1
 fi
 
-echo "Starfighter skill layout verified."
+echo "Warp Speed skill layout verified."

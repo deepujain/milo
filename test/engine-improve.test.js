@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -38,7 +41,7 @@ test('every project gets its own top three across layers, rotating fairly and sh
 test('a model report and successful process cannot mark a fix applied without a verified signed change',async()=>{
  const key=improvementKey(finding(1)),run={improvementKeys:[key],improvementBase:'b'.repeat(40)},sha='a'.repeat(40);
  const report=JSON.stringify({commit:sha,fixes:[{n:1,state:'applied',files:['lib/goal.js']}]});
- const text='```starfighter-apply\n'+report+'\n```';
+ const text='```warpspeed-apply\n'+report+'\n```';
  const exec=async(binary,args)=>({stdout:args.includes('rev-parse')?sha:args.includes('--format=%G?')?'G':args.includes('diff-tree')?'lib/goal.js\n':''});
  assert.equal((await verifyApplication({run,report:text,root:'/engine',exec}))[key].state,'applied');
  assert.equal((await verifyApplication({run:{...run,improvementBase:sha},report:text,root:'/engine',exec}))[key].state,'failed','an existing signed commit cannot be claimed as a new fix');
@@ -46,7 +49,7 @@ test('a model report and successful process cannot mark a fix applied without a 
  assert.equal((await verifyApplication({run,report:text,root:'/engine',exec:badSignature}))[key].state,'failed');
  assert.equal((await verifyApplication({run,report:text.replace('lib/goal.js','unrelated.js'),root:'/engine',exec}))[key].state,'failed');
  assert.equal((await verifyApplication({run,report:'Agent finished successfully',root:'/engine',exec}))[key].state,'failed');
- const skipped='```starfighter-apply\n'+JSON.stringify({fixes:[{n:1,state:'skipped',why:'The current engine already implements this.'}]})+'\n```';
+ const skipped='```warpspeed-apply\n'+JSON.stringify({fixes:[{n:1,state:'skipped',why:'The current engine already implements this.'}]})+'\n```';
  assert.equal((await verifyApplication({run,report:skipped,root:'/engine',exec}))[key].state,'skipped');
 });
 
@@ -65,7 +68,7 @@ test('application receipts verify real SSH signatures, history and changed files
   await git(['config','gpg.ssh.allowedSignersFile',join(dir,'signers')]);
   await writeFile(join(dir,'engine.js'),'fixed\n');await git(['add','engine.js']);await git(['commit','-S','-qm','Correct engine behavior']);
   const commit=(await git(['rev-parse','HEAD'])).stdout.trim(),key='fix',run={improvementKeys:[key],improvementBase};
-  const report='```starfighter-apply\n'+JSON.stringify({commit,fixes:[{n:1,state:'applied',files:['engine.js']}]})+'\n```';
+  const report='```warpspeed-apply\n'+JSON.stringify({commit,fixes:[{n:1,state:'applied',files:['engine.js']}]})+'\n```';
   assert.equal((await verifyApplication({run,report,root:dir,exec}))[key].state,'applied');
   await git(['checkout','-q','--detach',improvementBase]);
   assert.equal((await verifyApplication({run,report,root:dir,exec}))[key].state,'failed','a signed but unintegrated branch is not an applied fix');

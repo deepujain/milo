@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -82,7 +85,7 @@ test('a PR costs every run that names it, not only its latest run',()=>{
 test('every PR gets a cost cell: the amount with its budget, or a dash that says why',()=>{
  const none=costCell(prCost([]));
  assert.deepEqual([none.text,none.sub,none.sort,none.tone],['—','',null,'muted']);
- assert.equal(none.title,'No cost recorded: no Starfighter agent has run on this PR.');
+ assert.equal(none.title,'No cost recorded: no Warp Speed agent has run on this PR.');
  const unpriced=costCell(prCost([{prIds:['p'],status:'running',agentStartedAt:'t'},{prIds:['p'],status:'completed',agentStartedAt:'t',spend:{v:2,measured:true,tokens:{input:1,cached:0,output:1}}}]));
  assert.equal(unpriced.text,'—');
  assert.equal(unpriced.title,'No cost recorded. 1 run: running, spend arrives when its first turn ends; 1 run: measured, not priced yet.');

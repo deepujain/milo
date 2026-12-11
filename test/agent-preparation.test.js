@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,realpath,symlink,rm} from 'node:fs/promises';
@@ -31,7 +34,7 @@ import {existsSync,utimesSync} from 'node:fs';
 const exec=promisify(execFile);
 
 test('an index lock a dead git left hours ago is removed; a recent one stays',async()=>{
- const common=await mkdtemp(join(tmpdir(),'starfighter-locks-'));
+ const common=await mkdtemp(join(tmpdir(),'warpspeed-locks-'));
  try{
   await mkdir(join(common,'worktrees','old'),{recursive:true});await mkdir(join(common,'worktrees','busy'),{recursive:true});
   const old=join(common,'worktrees','old','index.lock'),busy=join(common,'worktrees','busy','index.lock'),root=join(common,'index.lock');

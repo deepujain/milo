@@ -1,8 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Provider failures affect every project using that agent, rather than a PR's readiness.
 export function providerFailure(text){
  const s=String(text||'');
  if(/monthly usage limit|usage limit.{0,40}(?:reached|exceeded)|reached.{0,40}usage limit|insufficient_quota|credit_balance_exhausted|organization_usage_limit_exceeded|out of credits/i.test(s))return 'quota';
- if(/not (?:logged|signed) in|authentication (?:failed|required)|invalid api key|unauthenticated/i.test(s))return 'authentication';
+ if(/not (?:logged|signed) in|authentication (?:failed|required)|invalid api key|unauthenticated|access token could not be refreshed|refresh token (?:was |has been |has |is )?(?:already used|expired|revoked|invalid)|log out and sign in again/i.test(s))return 'authentication';
  return null;
 }
 // verifiedAt is the last time this agent's sign-in was checked and connected; it supersedes older sign-in failures.

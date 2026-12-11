@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
@@ -115,6 +118,23 @@ test('quota RPC performs only initialization, rate-limit and usage reads, never 
  const r=await readCodexQuota({runtime:async()=>({binary:'fixture-codex',env:{}}),spawnProcess,timeout:1000});
  assert.equal(r.remainingPercent,18);
  assert.deepEqual(methods,['initialize','initialized','account/rateLimits/read','account/usage/read']);
+});
+test('the quota check lets Codex exit on end of input, so a sign-in refreshed during the check is saved',async()=>{
+ const make=exits=>{const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kills=0;
+  child.kill=()=>{child.kills++;child.emit('close',null);};
+  child.stdin.on('finish',()=>{if(exits)setTimeout(()=>child.emit('close',0),20);});
+  child.stdin.on('data',raw=>{for(const line of raw.toString().trim().split('\n')){const m=JSON.parse(line);
+   if(m.method==='initialize')queueMicrotask(()=>child.stdout.write(JSON.stringify({id:0,result:{}})+'\n'));
+   if(m.method==='account/rateLimits/read')queueMicrotask(()=>child.stdout.write(JSON.stringify({id:1,result:{rateLimits:{primary:{usedPercent:10}}}})+'\n'));
+   if(m.method==='account/usage/read')queueMicrotask(()=>child.stdout.write(JSON.stringify({id:2,result:{}})+'\n'));
+  }});return child;};
+ const read=async(exits,exitMs)=>{let child;await readCodexQuota({runtime:async()=>({binary:'fixture-codex',env:{}}),spawnProcess:()=>child=make(exits),timeout:1000,exitMs});return child;};
+ const polite=await read(true,60);await new Promise(r=>setTimeout(r,120));
+ assert.equal(polite.kills,0,'a server that exits on end of input is never killed');
+ const stuck=await read(false,40);
+ assert.equal(stuck.kills,0,'it is not killed the moment the answer arrives');
+ await new Promise(r=>setTimeout(r,80));
+ assert.equal(stuck.kills,1,'a server that does not exit is stopped after the grace period');
 });
 test('Shepherd diagnosis limits are isolated by provider/model context',()=>{
  const looks=Array.from({length:8},()=>({at,head:'h',key:'k',context:'cursor:claude'}));

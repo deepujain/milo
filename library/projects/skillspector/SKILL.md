@@ -84,7 +84,7 @@ Use these ordered project rows before the shared status tail, from the live
 4. **Docker smoke**: `changes` path selection and conditional `docker-smoke`.
 5. **DCO**: `DCO Check` over the complete contributor commit range.
 
-Starfighter image builds: none
+Warp Speed image builds: none
 
 Human-review readiness requires non-draft status, passing applicable CI, and
 addressed valid findings. Merge readiness additionally requires maintainer

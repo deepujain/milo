@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* The project's code map as its folder tree, drawn as nested boxes: each file a box sized by its lines, inside its
    folder's box. Views only recolor the boxes: a PR's changed files and everything that imports them (its blast radius),
    where open PRs overlap, where landed PRs went, which code no test reaches, and which code changes most. */
@@ -159,7 +162,7 @@ export function layoutTree(t,x,y,w,h,depth=0,out=[]){
 let stage=null;
 // A legend color under the pointer lights just its boxes; leaving it goes back to the color clicked, if any.
 export function focusCodeMap(color){if(!stage)return;stage.hovering=!!color;const next=color||stage.locked||null;if(next!==stage.focus){stage.focus=next;stage.draw();}}
-/* One canvas lives across Starfighter's re-renders: each render leaves an empty host, and mounting moves the same canvas into
+/* One canvas lives across Warp Speed's re-renders: each render leaves an empty host, and mounting moves the same canvas into
    it, so the zoomed-in folder survives the page updating. */
 export function mountCodeMap(host,{map,ix,prs=[],view='main',pr=null,radius=true,pick=null,churn=null,focus=null,onPick}){
  if(!host||!map)return;

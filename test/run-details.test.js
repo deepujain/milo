@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs,{mkdtempSync,readFileSync,writeFileSync,rmSync,statSync} from 'node:fs';
@@ -61,7 +64,7 @@ test('a prior checkpoint still resolves its original body after a later body ver
 });
 
 test('Self-improve controls retain the complete structured report in live state, including older previews',t=>{
- const dir=fixture(t),store=createStore(dir),report=long+'```starfighter-learn\n{"findings":[{"problem":"retry loop"}]}\n```';
+ const dir=fixture(t),store=createStore(dir),report=long+'```warpspeed-learn\n{"findings":[{"problem":"retry loop"}]}\n```';
  store.state.runs.push({id:'self',intent:'self-improve',status:'completed',output:long,report});store.save();store.flush();
  const saved=JSON.parse(store.serialized());assert.equal(saved.runs[0].report,report);assert.ok(saved.runs[0].output.length<1000);
  saved.runs[0].report='Old preview…';writeFileSync(join(dir,'state.json'),JSON.stringify(saved));

@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-/* Runs a project's checks from its checks.json in the current worktree, the same commands Starfighter runs before a push.
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+/* Runs a project's checks from its checks.json in the current worktree, the same commands Warp Speed runs before a push.
      node scripts/ws-check.mjs <project> list
      node scripts/ws-check.mjs <project> preflight [--base main]
      node scripts/ws-check.mjs <project> station "<CI check name>" [--tests a.test.ts,b.test.ts] [--base main]

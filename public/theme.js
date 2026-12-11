@@ -1,8 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Run before the stylesheet so a saved theme or page style never flashes on the first paint.
 // Styles: Normal (the default, no data-style), Aura and Crayon (also data-orbit, for orbit's themes) and Game. Retired values saved under the same key
 // ("varsity", "classic", "sketchbook", "halloween" out of season, "record" now that Record is a button, the old on and off toggle) are read, and saved again, as "normal".
 (() => {
-  const STYLE_KEY = 'starfighter-style', STYLES = ['normal', 'aura', 'crayon', 'game'], root = document.documentElement;
+  const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'aura', 'crayon', 'game'], root = document.documentElement;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const normalize = value => (STYLES.includes(value) ? value : 'normal');
@@ -23,22 +26,22 @@
 
   // Auto follows the time of day: light from 7 AM to 7 PM local time, dark otherwise.
   const byClock = () => { const h = new Date().getHours(); return h >= 7 && h < 19 ? 'light' : 'dark'; };
-  let mode = read('starfighter-theme');
+  let mode = read('warpspeed-theme');
   if (!['light', 'dark', 'auto'].includes(mode)) mode = 'auto';
   root.dataset.themeMode = mode;
   root.dataset.theme = mode === 'auto' ? byClock() : mode;
-  window.starfighterTheme = { byClock };
+  window.warpspeedTheme = { byClock };
   if (typeof setInterval === 'function') setInterval(() => {
     if (root.dataset.themeMode !== 'auto' || root.dataset.theme === byClock()) return;
     root.dataset.theme = byClock();
     paintMeta();
-    window.dispatchEvent?.(new Event('starfighter-theme'));
+    window.dispatchEvent?.(new Event('warpspeed-theme'));
   }, 60000);
   const saved = read(STYLE_KEY), style = normalize(saved);
   apply(style);
   if (saved !== null && saved !== style) write(STYLE_KEY, style);
 
-  window.starfighterStyle = {
+  window.warpspeedStyle = {
     key: STYLE_KEY,
     styles: STYLES.slice(),
     normalize,

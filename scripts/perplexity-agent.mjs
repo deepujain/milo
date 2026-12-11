@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-/* Starfighter's Perplexity agent. Starfighter starts it like any agent CLI: -p, the prompt on stdin, stream-json out.
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+/* Warp Speed's Perplexity agent. Warp Speed starts it like any agent CLI: -p, the prompt on stdin, stream-json out.
    The worker side (a Perplexity Computer session) uses the other commands: jobs, claim, event, command, finish, beat. */
 import {stat,open} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -20,19 +23,19 @@ async function run(){
   try{const {size}=await f.stat();if(size<=offset)return;const b=Buffer.alloc(size-offset);await f.read(b,0,b.length,offset);
    const text=b.toString('utf8'),end=text.lastIndexOf('\n')+1;offset+=Buffer.byteLength(text.slice(0,end));
    for(const line of text.slice(0,end).split('\n').filter(Boolean))try{out(JSON.parse(line));}catch{}}finally{await f.close();}};
- // Like Claude Code, the final text arrives as an assistant message too: Starfighter reads each round's report from those.
+ // Like Claude Code, the final text arrives as an assistant message too: Warp Speed reads each round's report from those.
  for(;;){
   await drain();
   const r=await readResult(job.id);
   if(r){await drain();if(r.ok&&String(r.text).trim())out(textEvent(r.text));out(r.ok?{type:'result',subtype:'success',result:r.text,session_id:job.id}:{type:'result',subtype:'error',is_error:true,result:r.text||'The Perplexity worker reported an error.',session_id:job.id});return r.ok?0:1;}
-  if(stop){await finishJob(job.id,{ok:false,text:'Starfighter stopped this run.'}).catch(()=>{});return 1;}
-  await sleep(Number(process.env.STARFIGHTER_PERPLEXITY_POLL_MS)||2000);
+  if(stop){await finishJob(job.id,{ok:false,text:'Warp Speed stopped this run.'}).catch(()=>{});return 1;}
+  await sleep(Number(process.env.WARPSPEED_PERPLEXITY_POLL_MS)||2000);
  }
 }
 const id=()=>argv[1]||(()=>{throw Error('Name the job.');})();
 const commands={
  '-p':run,
- '--version':async()=>{console.log('starfighter-perplexity 1');return 0;},
+ '--version':async()=>{console.log('warpspeed-perplexity 1');return 0;},
  status:async()=>{const c=await perplexityConnection();console.log(c.connected?`Signed in as ${c.account} (Perplexity Computer)`:`Not signed in: ${c.message}`);return c.connected?0:1;},
  jobs:async()=>{out(await listJobs(undefined,flag('--status')||'pending'));return 0;},
  show:async()=>{out(await readJob(id()));return 0;},

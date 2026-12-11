@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // The Receipt tab's MERGE-O-MATIC 40: range toolbar, machine, paper, sound, Record & Print, Share and Download.
 // app.js puts html() into the workspace after every render, calls mounted() once the markup is in the document,
 // and supplies data and page chrome through hooks:

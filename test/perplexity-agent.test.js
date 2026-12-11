@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -33,8 +36,8 @@ test('Perplexity runs pass their folders and access as flags, and resume the sam
  assert.deepEqual(agentResumeCommand({agent:'perplexity',threadId:'job-1',cwd:'/w',prompt:'p'}).args.slice(-2),['--resume','job-1']);
 });
 
-test('a job filed by the Perplexity agent streams the worker events and result back to Starfighter',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,STARFIGHTER_PERPLEXITY_DIR:dir,STARFIGHTER_PERPLEXITY_POLL_MS:'20'};
+test('a job filed by the Perplexity agent streams the worker events and result back to Warp Speed',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir,WARPSPEED_PERPLEXITY_POLL_MS:'20'};
  try{
   const child=spawn(process.execPath,[script,'-p','--model','claude-opus-5-5','--cwd','/w'],{env});let out='';child.stdout.on('data',c=>out+=c);child.stdin.end('fix it');
   const [job]=await until(()=>listJobs(env).then(j=>j.length&&j));
@@ -50,7 +53,7 @@ test('a job filed by the Perplexity agent streams the worker events and result b
 });
 
 test('Perplexity counts as connected only while a worker has checked in within ten minutes',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={STARFIGHTER_PERPLEXITY_DIR:dir};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={WARPSPEED_PERPLEXITY_DIR:dir};
  try{
   assert.equal((await perplexityConnection(env)).connected,false);
   await beat('computer',env);

@@ -1,5 +1,5 @@
 {
-  "name": "starfighter",
+  "name": "warpspeed",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -19,6 +19,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "orbit": "github:deepujain/orbit#197be19a3f392ae128855f451155a6ddc0b57914"
+    "orbit": "file:packages/orbit"
   }
 }

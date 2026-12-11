@@ -1,10 +1,10 @@
 {
-  "name": "Starfighter",
-  "slug": "starfighter",
+  "name": "Warp Speed",
+  "slug": "warpspeed",
   "tagline": "Software Factory",
   "applied": {
-    "name": "Starfighter",
-    "slug": "starfighter"
+    "name": "Warp Speed",
+    "slug": "warpspeed"
   },
   "former": [
     {
@@ -12,8 +12,8 @@
       "slug": "kokoro"
     },
     {
-      "name": "Warp Speed",
-      "slug": "warpspeed"
+      "name": "Starfighter",
+      "slug": "starfighter"
     }
   ],
   "keep": []

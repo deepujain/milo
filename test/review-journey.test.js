@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {rjAreas,rjChecks,rjCodeReview,rjCodeRows,rjGates,rjMatrix,rjProof,rjProofSteps,plainDashes,rjCoverage} from '../public/review-journey.js';
 import {parseReviews} from '../lib/review-results.js';
@@ -29,7 +32,7 @@ test('validation counts wrapped validate:pr runs and sets base failures apart',(
 test('PR gates: reported results win, older reviews show only what they read',()=>{
  const older=Object.fromEntries(rjGates({progress:[cmd('42:32.000',"/bin/zsh -lc 'gh pr view 1 --json statusCheckRollup > s.json'\nExit: 0"),cmd('42:40.000',"/bin/zsh -lc 'gh run download 9 -n advisor-report'\nExit: 0")]},{}).map(g=>[g.name,g.word||g.state]));
  assert.deepEqual(older,{CI:'read, no result','PR Advisor':'read, no result'},'a bot the review never read and never reported is not shown as a lane');
- const text='```starfighter-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/o/r/pull/1',head:'a'.repeat(40),verdict:'ready-not-posted',gates:[{name:'CI',state:'passed',detail:'31 checks green'},{name:'CodeRabbit',state:'pending',detail:'review not finished'},{name:'Signatures',state:'failed',detail:'1 unsigned commit'},{name:'bogus',state:'great'}],proof:{kind:'bug',state:'reproduced-and-fixed',detail:'test fails on base, passes on head'}}]})+'\n```';
+ const text='```warpspeed-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/o/r/pull/1',head:'a'.repeat(40),verdict:'ready-not-posted',gates:[{name:'CI',state:'passed',detail:'31 checks green'},{name:'CodeRabbit',state:'pending',detail:'review not finished'},{name:'Signatures',state:'failed',detail:'1 unsigned commit'},{name:'bogus',state:'great'}],proof:{kind:'bug',state:'reproduced-and-fixed',detail:'test fails on base, passes on head'}}]})+'\n```';
  const [rv]=parseReviews(text,'o/r').reviews;
  assert.equal(rv.gates.length,3,'a gate with an unknown state is dropped');
  const lanes=Object.fromEntries(rjGates({progress:[]},rv).map(g=>[g.name,g.state==='warn'?g.word:g.state]));

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseReviews } from '../lib/review-results.js';
@@ -28,7 +31,7 @@ test('NemoClaw reviews carry the standing review instructions, the way repairs a
   assert.equal(s.standing.id,'nemoclaw-pr-review');
   const p=commandPrompt(s,'/root',{reviewSkill:'/skills/assigned-pr-review/SKILL.md'});
   assert.match(p,/STANDING INSTRUCTIONS \(NemoClaw PR review\)[\s\S]*Standing instruction: GitHub PR review[\s\S]*## Verdict rules/);
-  assert.match(p,/This run's permissions replace their "post it" step[\s\S]*Return the starfighter-reviews JSON block/);
+  assert.match(p,/This run's permissions replace their "post it" step[\s\S]*Return the warpspeed-reviews JSON block/);
   assert.doesNotMatch(p,/This run is read-only and these instructions never widen it/,'review runs get review wording, not the status report\'s');
   assert.doesNotMatch(p,/github-pr-review\/SKILL\.md/,'the older skill is not read as well');
   assert.doesNotMatch(p,/Follow the assigned-pr-review workflow|humanizer|Conventional Comments|prove the change by its kind|principal engineer|Review level/i,'the standing instructions alone set the procedure, proof, format and depth');
@@ -42,7 +45,7 @@ test('NemoClaw reviews carry the standing review instructions, the way repairs a
 });
 
 test('review results keep only well-formed PRs from the project', () => {
-  const ok=parseReviews('done\n```starfighter-reviews\n{"error":null,"summary":"Two reviewed.","reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/11870","verdict":"ready-not-posted","summary":"Looks good.","comment":"LGTM","reviewUrl":"https://evil.example/x"}]}\n```','NVIDIA/NemoClaw');
+  const ok=parseReviews('done\n```warpspeed-reviews\n{"error":null,"summary":"Two reviewed.","reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/11870","verdict":"ready-not-posted","summary":"Looks good.","comment":"LGTM","reviewUrl":"https://evil.example/x"}]}\n```','NVIDIA/NemoClaw');
   assert.equal(ok.reviews[0].number,11870);
   assert.equal(ok.reviews[0].reviewUrl,null);
   assert.equal(parseReviews('no block','NVIDIA/NemoClaw'),null);
@@ -50,15 +53,15 @@ test('review results keep only well-formed PRs from the project', () => {
   assert.match(ok.reviews[0].held,/no verdict on Intent and scope, Design fit/);
   const area=(a,verdict)=>({area:a,verdict,detail:`${a} checked`});
   const core=['intent','design','correctness','tests','compatibility','operations','security','performance','docs'];
-  const judged=v=>parseReviews('```starfighter-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',areas:v}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
+  const judged=v=>parseReviews('```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',areas:v}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
   const all=judged([...core.map(a=>area(a,a==='performance'?'n/a':'pass')),area('security: input validation','concern'),{area:'docs',verdict:'fail'},{area:'x',verdict:'great'}]);
   assert.equal(all.recommendation,'approve');assert.equal(all.held,undefined);
   assert.deepEqual(all.areas.map(a=>a.area),[...core,'security: input validation']);
   const bad=judged([...core.map(a=>area(a,a==='design'?'fail':'pass'))]);
   assert.equal(bad.recommendation,'comment');assert.equal(bad.held,'Not approved: Design fit failed.');
-  const proved=parseReviews('```starfighter-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',proof:{kind:'bug',state:'reproduced-and-fixed',detail:'',steps:[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed'},{step:'deploy',state:'passed'},{step:'fixed',state:'maybe'}]}}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
+  const proved=parseReviews('```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',proof:{kind:'bug',state:'reproduced-and-fixed',detail:'',steps:[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed'},{step:'deploy',state:'passed'},{step:'fixed',state:'maybe'}]}}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
   assert.deepEqual(proved.proof.steps,[{step:'reproduce',state:'passed',detail:'fails on base'},{step:'fixed',state:'passed',detail:''}]);
-  const parse=r=>parseReviews('```starfighter-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',...r}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
+  const parse=r=>parseReviews('```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/9',verdict:'ready-not-posted',...r}]})+'\n```','NVIDIA/NemoClaw').reviews[0];
   const merge=parse({merge:{state:'update-branch',detail:'One commit behind v1 \u2014 it touches config/mod.rs.'},outsideArea:true});
   assert.equal(merge.merge.state,'update-branch');assert.equal(merge.merge.detail,'One commit behind v1, it touches config/mod.rs.');
   assert.match(merge.merge.unjustified,/needs a reason/,'a branch update without a reason is flagged');
@@ -67,13 +70,13 @@ test('review results keep only well-formed PRs from the project', () => {
   assert.equal(merge.outsideArea,true);
   const plain=parse({merge:{state:'soon'},outsideArea:'yes'});
   assert.equal(plain.merge,undefined);assert.equal(plain.outsideArea,undefined);
-  const rec=parseReviews('```starfighter-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/2","head":"ABCDEF1234567","recommendation":"comment","verdict":"ready-not-posted"},{"url":"https://github.com/NVIDIA/NemoClaw/pull/3","head":"nope","verdict":"blocked"}]}\n```','NVIDIA/NemoClaw');
+  const rec=parseReviews('```warpspeed-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/2","head":"ABCDEF1234567","recommendation":"comment","verdict":"ready-not-posted"},{"url":"https://github.com/NVIDIA/NemoClaw/pull/3","head":"nope","verdict":"blocked"}]}\n```','NVIDIA/NemoClaw');
   assert.deepEqual(rec.reviews.map(r=>[r.head,r.recommendation]),[['abcdef1234567','comment'],[null,'comment']]);
   assert.deepEqual(rec.reviews[0].skills,[]);
-  const used=parseReviews('```starfighter-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/4","verdict":"commented","skills":["assigned-pr-review","nemoclaw-skills-guide","assigned-pr-review","<script>"]}]}\n```','NVIDIA/NemoClaw');
+  const used=parseReviews('```warpspeed-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/4","verdict":"commented","skills":["assigned-pr-review","nemoclaw-skills-guide","assigned-pr-review","<script>"]}]}\n```','NVIDIA/NemoClaw');
   assert.deepEqual(used.reviews[0].skills,['assigned-pr-review','nemoclaw-skills-guide']);
-  assert.throws(()=>parseReviews('```starfighter-reviews\n{"reviews":[{"url":"https://github.com/x/y/pull/1","verdict":"approved"}]}\n```','NVIDIA/NemoClaw'),/Invalid reviewed PR URL/);
-  assert.throws(()=>parseReviews('```starfighter-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/1","verdict":"merged"}]}\n```','NVIDIA/NemoClaw'),/Invalid review verdict/);
+  assert.throws(()=>parseReviews('```warpspeed-reviews\n{"reviews":[{"url":"https://github.com/x/y/pull/1","verdict":"approved"}]}\n```','NVIDIA/NemoClaw'),/Invalid reviewed PR URL/);
+  assert.throws(()=>parseReviews('```warpspeed-reviews\n{"reviews":[{"url":"https://github.com/NVIDIA/NemoClaw/pull/1","verdict":"merged"}]}\n```','NVIDIA/NemoClaw'),/Invalid review verdict/);
 });
 
 test('only NemoClaw reviews read the peer-review reference, and the file exists', async () => {

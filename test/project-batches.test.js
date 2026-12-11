@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {batchPlan,executeBatch,projectResult} from '../lib/project-batches.js';
@@ -31,8 +34,8 @@ test('stop all prevents queued projects starting',async()=>{
 
 test('project reports validate outcomes and retain explicit blockers',()=>{
  assert.equal(projectResult('success'),null);
- assert.equal(projectResult('```starfighter-project\n{"outcome":"merged","summary":"trust me"}\n```'),null);
- assert.deepEqual(projectResult('```starfighter-project\n{"outcome":"blocked","summary":"Maintainer approval required"}\n```'),{outcome:'blocked',summary:'Maintainer approval required'});
+ assert.equal(projectResult('```warpspeed-project\n{"outcome":"merged","summary":"trust me"}\n```'),null);
+ assert.deepEqual(projectResult('```warpspeed-project\n{"outcome":"blocked","summary":"Maintainer approval required"}\n```'),{outcome:'blocked',summary:'Maintainer approval required'});
 });
 
 test('adapter-only projects stay outside bulk scope',()=>{

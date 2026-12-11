@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {preparationRecovery} from '../lib/agent-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -94,7 +97,7 @@ test('Shepherd carries a blocked signed repair and an incomplete Advisor once, w
  hook.savedRepairRecovery=calls[2].opts.savedPublication.key;
  await context.invoke();assert.equal(calls.length,3,'the same validator setup problem is not retried again');
  hook.prNext[7].reason='Signed repair awaits publication.';
- hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Starfighter could not find the reported commit in a worktree for this PR.';
+ hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Warp Speed could not find the reported commit in a worktree for this PR.';
  hook.savedRepairRecovery=`verify-remote:${head}:${commit}`;
  await context.invoke();assert.equal(calls.length,4);
  assert.equal(calls[3].opts.savedPublication.key,`restore-object:${head}:${commit}`);
@@ -256,7 +259,7 @@ test('a prior host publication failure gets one recovery on that head without re
  assert.equal(calls[0].publish,true);assert.equal(calls[0].merge,false);assert.equal(calls[0].fullAccess,false);
  assert.equal(state.runs[0].hostPublicationRecovery,pr.headRefOid);
  await context.invoke();assert.equal(calls.length,1);
- state.runs=[makeRun('signer','Starfighter could not publish the saved repair. error: gpg failed to sign the data:')];
+ state.runs=[makeRun('signer','Warp Speed could not publish the saved repair. error: gpg failed to sign the data:')];
  await context.invoke();assert.equal(calls.length,1,'a host that cannot sign is not retried');
 });
 

@@ -9,7 +9,7 @@ Default branch at snapshot: `main` at `a89ec031839514d91ed9679f00900c2847934f74`
 - The [contribution guide](https://github.com/UKGovernmentBEIS/inspect_evals/blob/main/CONTRIBUTING.md) accepts bug fixes and updates to existing evals, requires an issue and assignment before implementation, and requires unit plus relevant end-to-end evidence.
 - [AGENTS.md](https://github.com/UKGovernmentBEIS/inspect_evals/blob/main/AGENTS.md) requires draft agent-authored PRs, the standard PR template, pre-change context reads, and no agent replies to human reviewers. [The PR template](https://github.com/UKGovernmentBEIS/inspect_evals/blob/main/.github/PULL_REQUEST_TEMPLATE.md) asks separately about eval impact, task versions, user consequences, changelog fragments, and contributor-facing documentation.
 - New eval code is no longer accepted under `src/`. The [register guide](https://github.com/UKGovernmentBEIS/inspect_evals/blob/main/register/README.md) routes external evals through a register-submission issue and automated metadata PR.
-- No public numeric per-author PR cap was found in the repository instructions inspected on 2026-09-14. The Starfighter target and cap is therefore the default 5, subject to live policy refresh and the issue-assignment gate.
+- No public numeric per-author PR cap was found in the repository instructions inspected on 2026-09-14. The Warp Speed target and cap is therefore the default 5, subject to live policy refresh and the issue-assignment gate.
 
 ## GitHub access path
 

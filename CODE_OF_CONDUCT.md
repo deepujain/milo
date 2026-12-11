@@ -2,7 +2,7 @@
 
 ## Overview
 
-Define the code of conduct followed and enforced for Starfighter
+Define the code of conduct followed and enforced for Warp Speed
 
 ### Intended audience
 

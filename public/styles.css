@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 @font-face{font-family:Inter;src:url('/fonts/inter.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:swap}
 
 /* ── Tokens ─────────────────────────────────────────────
@@ -188,18 +193,18 @@ p{margin:0}
 .topbar-inner{margin:0 auto;height:62px;padding:0 32px;display:flex;align-items:center;gap:24px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:17px;color:var(--ink);letter-spacing:-.02em}
 .brand:hover{text-decoration:none}
-.brand-mark{--starfighter-beam:#93c5fd;--starfighter-spark:#eff6ff;--starfighter-deep:#2563eb;--starfighter-glow:#bfdbfe;--starfighter-void:#020617;width:30px;height:30px;overflow:visible;filter:drop-shadow(0 2px 6px #1d4ed855)}
-.starfighter *{transform-box:view-box;transform-origin:16px 16px}
-.starfighter-streak{stroke:var(--starfighter-beam);stroke-width:var(--w);stroke-linecap:round;stroke-dasharray:var(--len) 60;stroke-dashoffset:var(--len);animation:starfighter-fly var(--d) cubic-bezier(.6,0,1,.6) var(--ph) infinite}
-.starfighter-streak.t1{stroke:var(--starfighter-spark)}
-.starfighter-streak.t2{stroke:var(--starfighter-deep)}
-.starfighter-core{fill:var(--starfighter-spark);filter:blur(.6px);animation:starfighter-pulse 2.4s ease-in-out infinite}
-.starfighter-rim{fill:none;stroke:var(--starfighter-beam);stroke-opacity:.35;stroke-width:.8}
-.brand-mark.is-live .starfighter-core{animation-duration:1.2s}
+.brand-mark{--warpspeed-beam:#93c5fd;--warpspeed-spark:#eff6ff;--warpspeed-deep:#2563eb;--warpspeed-glow:#bfdbfe;--warpspeed-void:#020617;width:30px;height:30px;overflow:visible;filter:drop-shadow(0 2px 6px #1d4ed855)}
+.warpspeed *{transform-box:view-box;transform-origin:16px 16px}
+.warpspeed-streak{stroke:var(--warpspeed-beam);stroke-width:var(--w);stroke-linecap:round;stroke-dasharray:var(--len) 60;stroke-dashoffset:var(--len);animation:warpspeed-fly var(--d) cubic-bezier(.6,0,1,.6) var(--ph) infinite}
+.warpspeed-streak.t1{stroke:var(--warpspeed-spark)}
+.warpspeed-streak.t2{stroke:var(--warpspeed-deep)}
+.warpspeed-core{fill:var(--warpspeed-spark);filter:blur(.6px);animation:warpspeed-pulse 2.4s ease-in-out infinite}
+.warpspeed-rim{fill:none;stroke:var(--warpspeed-beam);stroke-opacity:.35;stroke-width:.8}
+.brand-mark.is-live .warpspeed-core{animation-duration:1.2s}
 .brand-mark.is-live{filter:drop-shadow(0 0 8px #3b82f6aa)}
-@keyframes starfighter-fly{0%{stroke-dashoffset:var(--len);opacity:0}20%{opacity:1}100%{stroke-dashoffset:-20;opacity:1}}
-@keyframes starfighter-pulse{0%,100%{transform:scale(1);opacity:.8}50%{transform:scale(1.5);opacity:1}}
-@media (prefers-reduced-motion:reduce){.starfighter *{animation:none!important}.starfighter-streak{stroke-dashoffset:-6}}
+@keyframes warpspeed-fly{0%{stroke-dashoffset:var(--len);opacity:0}20%{opacity:1}100%{stroke-dashoffset:-20;opacity:1}}
+@keyframes warpspeed-pulse{0%,100%{transform:scale(1);opacity:.8}50%{transform:scale(1.5);opacity:1}}
+@media (prefers-reduced-motion:reduce){.warpspeed *{animation:none!important}.warpspeed-streak{stroke-dashoffset:-6}}
 .nav-live{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:2px;transform:rotate(45deg);background:var(--amethyst);animation:gem-pulse 1.6s infinite;--tone-soft:var(--amethyst-soft)}
 /* The header never runs wider than the window: the brand keeps its size and the running pill gives way. */
 .brand{flex:none}
@@ -512,6 +517,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .button.small.mc-test.start{background:linear-gradient(135deg,#9f7aea,var(--amethyst) 55%,#7c3aed);color:#fff;box-shadow:0 1px 0 #ffffff30 inset,0 4px 12px -6px #7c3aedaa}
 .button.small.mc-test.done{background:var(--emerald-soft);border-color:color-mix(in srgb,var(--emerald) 45%,transparent);color:var(--emerald-ink)}
 .button.small.mc-test.none{background:color-mix(in srgb,var(--topaz,#f59e0b) 14%,var(--surface));border-color:color-mix(in srgb,var(--topaz,#f59e0b) 45%,transparent);color:color-mix(in srgb,var(--topaz,#f59e0b) 55%,var(--ink))}
+.button.small.mc-test.fail{background:var(--ruby-soft);border-color:color-mix(in srgb,var(--ruby) 45%,transparent);color:var(--ruby-ink)}
 .button.small.mc-test:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.04)}
 .button.small.mc-test:disabled{opacity:.55;cursor:not-allowed}
 .mc-test.run{position:relative;overflow:hidden;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--amethyst,#8b5cf6) 14%,var(--surface));color:color-mix(in srgb,var(--amethyst,#8b5cf6) 80%,var(--ink));font-weight:600}
@@ -959,7 +965,7 @@ div.timeline-head:hover{background:none}
 .flow-step h3{font-size:16px;margin-bottom:6px}
 .flow-step p{color:var(--muted)}
 .flow-num{position:absolute;top:16px;right:18px;font-size:40px;font-weight:800;line-height:1;color:var(--surface-3)}
-/* Live journey: a constellation of gem stations; the PR is a Starfighter orb */
+/* Live journey: a constellation of gem stations; the PR is a Warp Speed orb */
 .jl{margin-bottom:22px;overflow:hidden}
 .jl-intro{padding:24px 26px 16px}
 .jl-intro small{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--amethyst-ink)}
@@ -1499,6 +1505,7 @@ a.jl-tl-seg:hover{filter:brightness(1.08);outline:2px solid #ffffff90;outline-of
 .jl-test svg{width:13px;height:13px}
 .jl-test.done{color:var(--emerald,#10b981)}
 .jl-test.none{opacity:.6}
+.jl-test.fail{color:var(--ruby,#ef4444)}
 .jl-test.run{color:var(--tone-ink);animation:jl-test-pulse 1.4s ease-in-out infinite}
 @keyframes jl-test-pulse{50%{opacity:.35}}
 .jl-pick-menu{position:fixed;top:var(--menu-y,0);left:var(--menu-x,0);z-index:400;display:flex;flex-direction:column;min-width:170px;padding:4px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 8px 24px rgb(0 0 0/.12);opacity:0;visibility:hidden;transform:translateY(-2px);transition:opacity .12s,visibility 0s .12s,transform .12s}
@@ -1811,7 +1818,7 @@ body:has(.action-dock) #toast{bottom:96px}
 
 /* ── Receipt machine ─────────────────────────────────────
    The machine and its paper live in receipt.css, next to receipt-ui.js.
-   These rules only fit it into Starfighter: the tab badge, the tab row on phones, and printing without the app. */
+   These rules only fit it into Warp Speed: the tab badge, the tab row on phones, and printing without the app. */
 .tabs .receipt-ws-tab .count{background:var(--emerald-soft);color:var(--emerald-ink)}
 @media (max-width:1100px){.tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 12px;gap:6px}.tabs [role="tab"][aria-selected="true"]::after{bottom:0}}
 /* Keep project tools reachable in a narrow Workspace, including small Mac windows. */
@@ -1882,7 +1889,7 @@ body:has(.action-dock) #toast{bottom:96px}
 .skill-tag{border:0;cursor:pointer;font-family:inherit}
 .skill-src{--sc:var(--muted);display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:15px;vertical-align:1px;color:var(--sc);background:color-mix(in srgb,var(--sc) 16%,transparent)}
 .skill-tag b{font-weight:inherit}
-.skill-src.src-project{--sc:var(--emerald)}.skill-src.src-starfighter{--sc:#a78bfa}.skill-src.src-personal{--sc:var(--topaz)}
+.skill-src.src-project{--sc:var(--emerald)}.skill-src.src-warpspeed{--sc:#a78bfa}.skill-src.src-personal{--sc:var(--topaz)}
 .jl-h-chips.added{padding-top:8px}
 .skill-tag:hover,.skill-tag:focus-visible{color:var(--ink);outline:none;box-shadow:var(--focus)}
 .skill-dialog{width:100%;min-width:0;display:grid;gap:10px}
@@ -2630,7 +2637,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-tl-loop .button{flex:none}
 
 /* The cat itself, its toys and its trick panel are orbit's Whiskers (whiskers.css, linked before this file);
-   its colours come from the --kc-* variables set below. What follows is Starfighter's own: the dark speech bubble, the
+   its colours come from the --kc-* variables set below. What follows is Warp Speed's own: the dark speech bubble, the
    cat's menu under the Play game button, and the Game style. */
 :root{--kc-font:var(--font,Inter,system-ui,sans-serif);--kc-ink:var(--ink);--kc-ink-2:var(--ink-2);--kc-muted:var(--muted);--kc-line:var(--line);--kc-surface:var(--surface);--kc-surface-2:var(--surface-2);--kc-surface-3:var(--surface-3);--kc-panel:var(--surface);
  --kc-amethyst:var(--amethyst);--kc-amethyst-soft:var(--amethyst-soft);--kc-amethyst-ink:var(--amethyst-ink);--kc-radius:var(--radius);--kc-ease:var(--ease);--kc-shadow:var(--shadow)}
@@ -2945,6 +2952,7 @@ dialog.testing-dialog .dialog-actions{margin:0;padding-top:14px;border-top:1px s
 .testing-problem{flex:0 4 auto;min-height:96px;overflow:auto;border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;background:var(--surface-2)}
 .testing-problem h3{margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .testing-problem p{margin:0;font-size:14px;line-height:1.5;white-space:pre-line}
+.testing-problem.testing-failed{flex:none;min-height:0;border-left-color:var(--ruby)}
 /* Before and after sit side by side, one row per scenario; the column is the widest that fits the rows in the screen's
    height (--k is the sum of each row's tallest height-to-width ratio). */
 .testing-shots{--col:min(calc((100vw - clamp(340px,26vw,500px) - 160px) / 2),640px,calc((100vh - 250px - var(--rows,1) * 34px - 30px) / var(--k,.6)));flex:none;display:grid;grid-template-columns:repeat(2,var(--col));gap:8px 14px;align-content:start}
@@ -3106,7 +3114,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .fx-settings dd{margin:0;color:var(--ink);line-height:1.5}
 .fx-settings small{color:var(--muted)}
 @media (max-width:640px){.fx-settings{grid-template-columns:1fr;gap:2px}.fx-settings dd{margin-bottom:8px}}
-/* orbit Record, in Starfighter's colours. */
+/* orbit Record, in Warp Speed's colours. */
 :root{--orbit-record-accent:var(--accent);--orbit-record-surface:var(--surface);--orbit-record-ink:var(--ink);--orbit-record-line:var(--line)}
 
 .pick-search{position:sticky;top:-5px;z-index:1;display:flex;align-items:center;gap:8px;margin:-5px -5px 4px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);color:var(--muted)}
@@ -3458,7 +3466,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 
 /* ── Aura (orbit's glass skin) ──────────────────────────
    orbit/themes/aura.css paints the page glow, the top bar, the menu pills and the title wash; these lines carry its
-   glass, glows and pills onto Starfighter's own tokens, panels, cards and buttons. */
+   glass, glows and pills onto Warp Speed's own tokens, panels, cards and buttons. */
 [data-orbit="aura"]{--bg:hsl(240 9% 96%);--surface:#fff;--surface-2:hsl(240 6% 97%);--surface-3:hsl(240 5% 94%);--line:hsl(240 6% 90%);--line-strong:hsl(240 6% 84%);--ink:hsl(240 10% 8%);--muted:hsl(240 4% 46%);--accent:var(--aura-violet);--radius:16px;--radius-lg:22px;--shadow:var(--aura-shadow)}
 [data-orbit="aura"][data-theme="dark"]{--bg:hsl(240 6% 7%);--surface:hsl(240 5% 10%);--surface-2:hsl(240 4% 13%);--surface-3:hsl(240 4% 15%);--line:hsl(240 4% 18%);--line-strong:hsl(240 4% 24%);--ink:hsl(240 5% 96%);--muted:hsl(240 5% 66%)}
 [data-orbit="aura"] :is(.panel,.project-card,.timeline-item,.hero,.ws-header,.activity-spaces){--aura-tint:var(--aura-mint);border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:22px;background-color:color-mix(in srgb,var(--surface) 82%,transparent);background-image:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--aura-tint) calc(var(--aura-glow) * 100%),transparent),transparent 52%);box-shadow:var(--aura-shadow);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2)}
@@ -3679,7 +3687,7 @@ a.nudge-item{text-decoration:none}
 .swim-chip.tone-topaz{background:color-mix(in srgb,var(--topaz,#d97706) 12%,transparent);border-color:color-mix(in srgb,var(--topaz,#d97706) 40%,transparent);color:var(--topaz-ink,#b45309)}
 .swim-chip.tone-emerald{background:color-mix(in srgb,var(--emerald,#059669) 12%,transparent);border-color:color-mix(in srgb,var(--emerald,#059669) 40%,transparent);color:var(--emerald-ink,#047857)}
 .swim-why{font-size:12.5px;line-height:1.45;color:var(--muted)}
-.swim-chip .live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:starfighter-pulse 1.6s infinite}
+.swim-chip .live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:warpspeed-pulse 1.6s infinite}
 @media (max-width:900px){.swim-row{grid-template-columns:1fr 1fr}}
 
 .hero-gem-span{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);opacity:.8;margin-top:2px}

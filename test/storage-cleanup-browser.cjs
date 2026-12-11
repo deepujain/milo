@@ -1,4 +1,7 @@
-// Run against a local Starfighter server. API writes are intercepted, so real worktrees stay untouched.
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+// Run against a local Warp Speed server. API writes are intercepted, so real worktrees stay untouched.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 (async()=>{

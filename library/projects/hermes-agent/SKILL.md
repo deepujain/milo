@@ -235,7 +235,7 @@ The PR body should include: root cause or product gap; what changed and why this
 
 Flag intentional behavior changes plainly. For salvages or behavior-change prose, read the PR prose details in [references/lessons.md](references/lessons.md).
 
-Review final PR prose and reviewer replies for concise, natural wording while preserving issue numbers, commands, evidence, and exact claims. Use the Starfighter `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
+Review final PR prose and reviewer replies for concise, natural wording while preserving issue numbers, commands, evidence, and exact claims. Use the Warp Speed `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 
 ## Existing PR loop
 

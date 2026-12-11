@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availableDisk,createDiskAdmission,diskRequest,DISK_RESERVE_BYTES,setDiskHold} from '../lib/disk-admission.js';
@@ -46,8 +49,8 @@ test('disk holds belong to Warp, preserve failing CI, and clear on recovery or h
  const pr={state:'OPEN',headRefOid:'head',statusCheckRollup:[{name:'test',status:'COMPLETED',conclusion:'FAILURE'}]};
  const entry={state:'waiting',owner:'upstream'};
  setDiskHold(pr,entry,new Error('Need disk space'));
- assert.equal(entry.owner,'starfighter');assert.equal(entry.state,'held');
- assert.equal(nextAction(pr).owner,'Starfighter');assert.equal(prSignals(pr).ci.failed,1);
+ assert.equal(entry.owner,'warpspeed');assert.equal(entry.state,'held');
+ assert.equal(nextAction(pr).owner,'Warp Speed');assert.equal(prSignals(pr).ci.failed,1);
  assert.equal(nextAction({...pr,headRefOid:'new'}).label,'Investigate CI failures');
  setDiskHold(pr,entry);assert.equal(pr.executionHold,undefined);assert.equal(entry.diskHold,undefined);
  assert.equal(nextAction(pr).label,'Investigate CI failures');

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { humanMessages, chatTouches } from '../lib/chat-touches.js';
@@ -24,7 +27,7 @@ test('a screenshot or link counts the PRs the agent names in its answer', () => 
   assert.deepEqual(Object.keys(chatTouches(m, prs, projects)), ['r1'], 'an answer to a plain question does not count');
 });
 
-test('skips chats that Starfighter started with an agent prompt', () => {
+test('skips chats that Warp Speed started with an agent prompt', () => {
   assert.deepEqual(humanMessages([ask('Your charter: - Shepherd is the babysitter of every open PR'), ask('#156008')].join('\n')), []);
   assert.deepEqual(humanMessages(ask('x'.repeat(700))), []);
 });

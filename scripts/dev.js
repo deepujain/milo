@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {spawn} from 'node:child_process';
 import {watch,readFileSync} from 'node:fs';
 import {dirname,join,relative} from 'node:path';
@@ -75,7 +78,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         misses=0;
         const n=busyCount(status);
         if(status.storageWarning){
-          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Starfighter to save its state');
+          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Warp Speed to save its state');
           lastWaiting='storage';return schedule(pollMs);
         }
         if(status.storageBusy){
@@ -120,7 +123,7 @@ function main(){
   const log=m=>console.log(`${new Date().toTimeString().slice(0,8)} ${m}`);
   const supervisor=createSupervisor({
     log,
-    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,STARFIGHTER_DEV:'1'},stdio:'inherit'}),
+    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
     checkBusy:()=>checkReloadBusy(port),
     onPortConflict:()=>{for(const w of watchers)w.close();},
   });

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Server fixtures exercise worker behavior independently of the host's remaining disk space.
 // Disk-admission tests inject their own capacity and do not import this helper.
 import fs from 'node:fs/promises';

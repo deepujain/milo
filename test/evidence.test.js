@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs';
@@ -8,18 +11,18 @@ import {EVIDENCE_MAX,EVIDENCE_PROMPT,attachEvidence,evidenceFor,keepShots,keptSh
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const server=read('server.js'),app=read('public/app.js');
 const PNG=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3,4]);
-const block=v=>`Done.\n\`\`\`starfighter-evidence\n${JSON.stringify(v)}\n\`\`\``;
+const block=v=>`Done.\n\`\`\`warpspeed-evidence\n${JSON.stringify(v)}\n\`\`\``;
 
 test('the agent evidence block is read with its reproduction and screenshots',()=>{
  const e=parseEvidence(block({commit:'ABCDEF1',repro:{command:'npx vitest run a.test.ts',before:'1 failed',after:'1 passed'},shots:[{path:'/w/.ws-tmp/evidence/after.png',label:'after'},{path:'relative.png'},{path:'/w/x.svg'}]}));
  assert.deepEqual(e,{commit:'abcdef1',repro:{command:'npx vitest run a.test.ts',before:'1 failed',after:'1 passed'},shots:[{path:'/w/.ws-tmp/evidence/after.png',label:'after'}]});
  assert.equal(parseEvidence(block({repro:{command:'x'}})),null,'a block without a commit is ignored');
  assert.equal(parseEvidence(block({commit:'abcdef1'})),null,'a block with nothing to show is ignored');
- assert.equal(parseEvidence('```starfighter-evidence\n{not json}\n```'),null);
+ assert.equal(parseEvidence('```warpspeed-evidence\n{not json}\n```'),null);
  assert.equal(parseEvidence('no block'),null);
 });
 
-test('evidence is kept per commit, an agent prefix finds Starfighter\'s full commit, and the run keeps the newest few',()=>{
+test('evidence is kept per commit, an agent prefix finds Warp Speed\'s full commit, and the run keeps the newest few',()=>{
  const run={},full='abcdef1234567890abcdef1234567890abcdef12';
  evidenceFor(run,full).preflight={passed:['validate'],failed:[],skipped:[]};
  assert.equal(attachEvidence(run,{commit:'abcdef1',repro:{command:'t',before:'b',after:'a'}}),true);
@@ -56,7 +59,7 @@ test('a screenshot is served only when it is a real image inside a scratch folde
  assert.equal(await keepShots(run,keep),0,'a kept screenshot is not copied again');
 });
 
-test('Starfighter records preflight, tests, review and the push for each commit, asks agents for theirs, and shows it',()=>{
+test('Warp Speed records preflight, tests, review and the push for each commit, asks agents for theirs, and shows it',()=>{
  assert.match(server,/pack\.preflight=receipts\.preflight=preflightEvidence\(plan,failed,skipped\)/);
  assert.match(server,/pack\.tests=receipts\.tests=\{command,files:files\.length,result:/);
  assert.match(server,/pack\.review=receipts\.review=\{ran:Boolean\(found\)/);
@@ -66,7 +69,7 @@ test('Starfighter records preflight, tests, review and the push for each commit,
  assert.match(server,/attachEvidence\(run,parseEvidence\(text\)\)/);
  assert.match(server,/spec\.publish&&!spec\.readOnly&&\(spec\.issueTask==='implement'\|\|\['goal','repair'\]\.includes\(spec\.command\)\)\)prompt\+=EVIDENCE_PROMPT/);
  assert.match(server,/url\.pathname==='\/api\/evidence\/shot'/);
- assert.match(EVIDENCE_PROMPT,/starfighter-evidence/);assert.match(EVIDENCE_PROMPT,/Playwright/);assert.match(EVIDENCE_PROMPT,/\.ws-tmp\/evidence\//);
+ assert.match(EVIDENCE_PROMPT,/warpspeed-evidence/);assert.match(EVIDENCE_PROMPT,/Playwright/);assert.match(EVIDENCE_PROMPT,/\.ws-tmp\/evidence\//);
  assert.match(app,/\$\{doneCard\(run\)\}\$\{evidenceCard\(run\)\}/);
  assert.doesNotMatch(app,/onerror=/,'the page policy blocks inline handlers');
  assert.match(app,/themedPick\(\{id:`evidence-\$\{run\.id\}`,change:'evidencePick'/);

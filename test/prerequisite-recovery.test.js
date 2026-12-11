@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {preparationRecovery} from '../lib/agent-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +19,7 @@ test('a prepared upstream prerequisite retains its own identity, never the selec
  assert.deepEqual(preparedPrerequisite(run,pr),{commit});
  assert.equal(savedRepairCommit(run,pr),'');
  const typed={...entry,prerequisite:{commit}};
- const parsed=parsePrNext('```starfighter-prs\n'+JSON.stringify([{number:7,...typed}])+'\n```',[7]);
+ const parsed=parsePrNext('```warpspeed-prs\n'+JSON.stringify([{number:7,...typed}])+'\n```',[7]);
  assert.deepEqual(parsed[7].prerequisite,{commit});
  assert.deepEqual(preparedPrerequisite({...run,evidence:{},prNext:parsed},pr),{commit});
 });
@@ -25,7 +28,7 @@ test('ordinary upstream waits, stale heads and ambiguous legacy SHAs are not pub
  assert.equal(preparedPrerequisite({...run,prNext:{7:{...entry,reason:'Waits on #8, which is open.'}}},pr),null);
  assert.equal(preparedPrerequisite({...run,goal:{end:{head:'c'.repeat(40)}}},pr),null);
  assert.equal(preparedPrerequisite({...run,evidence:{[commit]:{},[commit.slice(0,7)+'c'.repeat(33)]:{}}},pr),null);
- const parsed=parsePrNext('```starfighter-prs\n'+JSON.stringify([{number:7,...entry,prerequisite:{commit:'../../bad'}}])+'\n```',[7]);
+ const parsed=parsePrNext('```warpspeed-prs\n'+JSON.stringify([{number:7,...entry,prerequisite:{commit:'../../bad'}}])+'\n```',[7]);
  assert.equal(parsed[7].prerequisite,undefined);
 });
 
@@ -73,7 +76,7 @@ test('a corrected Git probe environment gets one distinct recovery, never an unc
 
 test('Shepherd keeps the publication instruction at the end of a grounded direction',()=>{
  const direction='Read the failed build logs. '+('The pinned input returns 404. '.repeat(62))+'Publish the prepared prerequisite as a separate PR after validation.';
- const d=parseMonitor('```starfighter-monitor\n'+JSON.stringify({action:'goal',direction,why:'Build prerequisite is prepared.'})+'\n```');
+ const d=parseMonitor('```warpspeed-monitor\n'+JSON.stringify({action:'goal',direction,why:'Build prerequisite is prepared.'})+'\n```');
  assert.equal(d.direction,direction);
 });
 

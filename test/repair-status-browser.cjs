@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // All API writes and live events are blocked. This exercises dashboard rendering only.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
@@ -49,7 +52,7 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('.hero-gem').filter({hasText:'stalled'}).locator('strong').innerText(),'2','zero workers does not hide unfinished retry-held repairs');
   const external={id:'external',repo:'owner/external',name:'External project'};
   state.projects.push(external);state.settings.projectPriorities={external:'hot'};state.settings.externalStorage={volume:'/Volumes/TimeMachine'};
-  state.prs.push({...prs[0],id:'external-pr',repo:external.repo,executionHold:{kind:'storage',head:prs[0].headRefOid,reason:'External project storage is unavailable. Reconnect its drive; Starfighter keeps the project paused and does not clone it internally.'}});
+  state.prs.push({...prs[0],id:'external-pr',repo:external.repo,executionHold:{kind:'storage',head:prs[0].headRefOid,reason:'External project storage is unavailable. Reconnect its drive; Warp Speed keeps the project paused and does not clone it internally.'}});
   await page.reload();await page.locator('[data-flow=repair]').waitFor();
   assert.match(await page.locator('[data-flow=repair]').innerText(),/External projects paused\. Reconnect TimeMachine\./,'zero running does not imply the repair queue is empty');
   delete state.prs.at(-1).executionHold;

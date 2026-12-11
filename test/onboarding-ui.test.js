@@ -1,18 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const source=/const OB_STATIONS=[\s\S]*?\nfunction onboardingStations\(run\)\{[\s\S]*?\n\}/.exec(app)[0];
-const onboardingStations=Function('icon','esc','stripStage',`${source};return onboardingStations;`)(name=>`[${name}]`,s=>String(s),s=>String(s).replace(/\[STARFIGHTER_STAGE:[a-z-]+\]\s*/g,''));
+const onboardingStations=Function('icon','esc','stripStage',`${source};return onboardingStations;`)(name=>`[${name}]`,s=>String(s),s=>String(s).replace(/\[WARPSPEED_STAGE:[a-z-]+\]\s*/g,''));
 const states=html=>[...html.matchAll(/class="jl-station ob-st ([a-z-]*)"/g)].map(m=>m[1]);
 
 test('adding a project shows its stages as stations, the current one live with what the agent says', ()=>{
-  const run={status:'running',progress:[{stage:'prepare',text:'Checkout ready'},{stage:'review',text:'[STARFIGHTER_STAGE:review] Reading CONTRIBUTING.md and the CI workflows.'}]};
+  const run={status:'running',progress:[{stage:'prepare',text:'Checkout ready'},{stage:'review',text:'[WARPSPEED_STAGE:review] Reading CONTRIBUTING.md and the CI workflows.'}]};
   const st=onboardingStations(run);
   assert.deepEqual(states(st.html),['done','active','','','']);
   assert.match(st.html,/Reading CONTRIBUTING\.md and the CI workflows\./);
-  assert.doesNotMatch(st.html,/STARFIGHTER_STAGE/);
+  assert.doesNotMatch(st.html,/WARPSPEED_STAGE/);
   assert.equal(st.pct,30);
 });
 

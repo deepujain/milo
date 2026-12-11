@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Append a sweep summary table to sweep-output.log.
 #
 # Single project (agent tick):
@@ -18,13 +21,13 @@
 # Main-agent integration after project agents verified hidden/external gates:
 #   --verified-row "project|open|target|healthy|maintain|action|lesson"
 set -euo pipefail
-. "$(dirname "$0")/starfighter-user.sh"
+. "$(dirname "$0")/warpspeed-user.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.starfighter"
-OUT="${STARFIGHTER_SUMMARY_OUTPUT:-$STATE/sweep-output.log}"
+STATE="$ROOT/.warpspeed"
+OUT="${WARPSPEED_SUMMARY_OUTPUT:-$STATE/sweep-output.log}"
 TS="$("$ROOT/scripts/sweep-timestamp.sh")"
-AUTHOR="$STARFIGHTER_GITHUB"
+AUTHOR="$WARPSPEED_GITHUB"
 ALL_PROJECTS=(skillspector inspect-ai hadoop airflow superset ts-mono leaflet)
 
 usage() {

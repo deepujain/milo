@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* Renames the product everywhere from one edit. Change "name" and "slug" in brand.json, then run npm run rebrand.
    Every tracked file has each spelling of the name it last applied ("applied") replaced in one pass, so a new name
    that contains the old one is not replaced twice; strings listed under "keep" stay. The GitHub repository is renamed
@@ -9,20 +12,26 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,rmdirSync,statSync} fro
 import {execFileSync} from 'node:child_process';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {forms,readBrand,brandScript} from '../lib/brand.js';
+import {forms,readBrand,brandScript,touches} from '../lib/brand.js';
 
 const SPELLINGS=['upper','name','sentence','lower','pascal','camel','env','title','kebab','snake','slug'];
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const MAX=5*1024*1024;
 
+/* A one-word name spells several forms the same way ("Kokoro" is its name and its PascalCase), and a two-word
+   name spells them apart. Lower case, or touching a letter, digit or underscore, is code, a path or a variable, so it
+   takes the unspaced form ("WarpSpeedMac", "WARPSPEED_DIR", ".warpspeed"); anything else is prose ("Warp Speed").
+   The letter of an escape before it ("\nKokoro GOAL", /\bKokoro/) does not make it code. */
+const COMPACT=['slug','env','pascal','camel','title','kebab','snake'];
 export function renamer(from,to,keep=[]){
- const pairs=new Map();
- for(const k of SPELLINGS)if(from[k]&&!pairs.has(from[k]))pairs.set(from[k],to[k]);
+ const kinds=new Map();
+ for(const k of SPELLINGS)if(from[k])kinds.set(from[k],[...(kinds.get(from[k])||[]),k]);
+ const pairs=new Map([...kinds].map(([s,ks])=>[s,{prose:to[ks[0]],code:to[COMPACT.find(k=>ks.includes(k))||ks[0]],lower:s===s.toLowerCase()}]));
  const find=new RegExp([...pairs.keys()].sort((a,b)=>b.length-a.length).map(esc).join('|'),'g');
  const held=new RegExp(keep.map(esc).join('|')||'(?!)','g');
  return text=>{
   const kept=[];
-  const s=String(text).replace(held,m=>`\u0000${kept.push(m)-1}\u0000`).replace(find,m=>pairs.get(m));
+  const s=String(text).replace(held,m=>`\u0000${kept.push(m)-1}\u0000`).replace(find,(m,at,all)=>{const p=pairs.get(m);return p.lower||touches(all,at,m.length)?p.code:p.prose;});
   return s.replace(/\u0000(\d+)\u0000/g,(_,i)=>kept[i]);
  };
 }

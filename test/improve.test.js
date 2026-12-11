@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -7,7 +10,7 @@ import {selfApplyPrompt} from '../lib/run-archive.js';
 const now=Date.parse('2026-11-03T12:00:00Z'),ago=h=>new Date(now-h*36e5).toISOString();
 const since=Date.parse(ago(100));
 
-test('a PR is improved once it lands, if Starfighter worked on it, one run at a time and a few a day',()=>{
+test('a PR is improved once it lands, if Warp Speed worked on it, one run at a time and a few a day',()=>{
  const prs=[{id:'a',number:1,state:'MERGED',mergedAt:ago(5)},{id:'b',number:2,state:'CLOSED',closedAt:ago(2)},{id:'c',number:3,state:'OPEN'},
   {id:'d',number:4,state:'MERGED',mergedAt:ago(200)},{id:'e',number:5,state:'MERGED',mergedAt:ago(1)},{id:'f',number:6,state:'MERGED',mergedAt:ago(3)}];
  const runs=[{prIds:['a'],agentStartedAt:ago(9)},{prIds:['b'],agentStartedAt:ago(9)},{prIds:['c'],agentStartedAt:ago(9)},{prIds:['d'],agentStartedAt:ago(300)},
@@ -47,7 +50,7 @@ test('the weekly pass hands over findings from several PRs, in turn, and never t
 test('automatic fixes say nobody reviewed them, and the weekly pass applies only what recurred',()=>{
  const pr={url:'https://github.com/o/r/pull/1'},fixes=[{fix:'project',problem:'p',proposal:'q'}];
  assert.match(selfApplyPrompt(pr,'/k',fixes),/the user read the Self-improve findings/);
- assert.match(selfApplyPrompt(pr,'/k',fixes,'land'),/Starfighter picked these fixes on its own from the Self-improve findings[\s\S]*Nobody reviewed these/);
+ assert.match(selfApplyPrompt(pr,'/k',fixes,'land'),/Warp Speed picked these fixes on its own from the Self-improve findings[\s\S]*Nobody reviewed these/);
  const weekly=selfApplyPrompt(pr,'/k',fixes,'weekly');
  assert.match(weekly,/came back, in substance, on two or more of these PRs/);assert.match(weekly,/Commit the change signed[^.]*\. Do not push\./);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

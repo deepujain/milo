@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Worker for journey-record.js: crops each captured tab frame into the output under the title bar, off the main
 // thread, so the recording keeps the capture's own cadence while the page is busy. The page sends the crop.
 // Frames are dropped until the page says the file has begun, so nothing from before then is queued into it.

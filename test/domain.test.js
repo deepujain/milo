@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePR, summarizePR, canCelebrate, mergePR } from '../lib/domain.js';
@@ -37,6 +40,6 @@ test('cached snapshots cannot reopen a merge or replace a newer head, while real
  assert.equal(mergePR(current,{state:'OPEN',updatedAt:current.updatedAt,statusCheckRollup:[{conclusion:'SUCCESS'}]}).statusCheckRollup[0].conclusion,'SUCCESS');
 });
 test('restart persists events and interrupts orphaned agent runs',()=>{
- const dir=mkdtempSync(join(tmpdir(),'starfighter-test-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-test-'));
  try{let store=createStore(dir);store.state.runs.push({id:'one',status:'running'});store.event('test','recorded');store=createStore(dir);assert.equal(store.state.runs[0].status,'interrupted');assert.equal(store.state.events[0].message,'recorded');}finally{rmSync(dir,{recursive:true,force:true});}
 });

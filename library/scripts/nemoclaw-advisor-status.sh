@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Report whether the latest published NemoClaw PR Review Advisor result belongs
 # to the current PR head and whether its blocker gate passed.
 set -euo pipefail

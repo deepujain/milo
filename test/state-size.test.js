@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync,existsSync,writeFileSync} from 'node:fs';
@@ -33,7 +36,7 @@ test('slimmed commands still give the review the same checks and files',()=>{
 });
 
 test('saves coalesce, reopening flushes them, and finished runs keep full progress beside the state',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  try{
   const long=cmd(`/bin/zsh -lc 'cat big.log'\n${out(500)}\nExit: 0`);
   writeFileSync(join(dir,'state.json'),JSON.stringify({runs:[{id:'old',status:'completed',progress:[long]}]}));
@@ -58,7 +61,7 @@ test('saves coalesce, reopening flushes them, and finished runs keep full progre
 });
 
 test('a slow write spaces out the next one in proportion, so a large state does not block the server every second',t=>{
- const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const file=join(dir,'state.json'),write=fs.writeFileSync;let writes=0,lastWriteEnd=0;
  t.mock.timers.enable({apis:['setTimeout','Date'],now:1_000_000});
  t.mock.method(fs,'writeFileSync',(path,text,options)=>{if(path===file+'.tmp'){writes++;lastWriteEnd=Date.now()+500;t.mock.timers.setTime(lastWriteEnd);}return write(path,text,options);});
@@ -77,7 +80,7 @@ test('a slow write spaces out the next one in proportion, so a large state does 
 });
 
 test('a full disk leaves the last checkpoint intact while coalescing and retrying the latest state',t=>{
- const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  const file=join(dir,'state.json'),warnings=[];
  const store=createStore(dir,{onStorageChange:warning=>warnings.push(warning)});
  const write=fs.writeFileSync;
@@ -126,7 +129,7 @@ test('a full disk leaves the last checkpoint intact while coalescing and retryin
 });
 
 test('a progress sidecar quota failure leaves the full output inline and allows a later retry',t=>{
- const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  const store=createStore(dir),long=cmd(`cat big.log\n${out(500)}\nExit: 0`);
  const run={id:'run',progress:[long]};
  store.state.runs.push(run);store.save();
@@ -155,7 +158,7 @@ test('a progress sidecar quota failure leaves the full output inline and allows 
 });
 
 test('a reader holding a revision gets only the runs, PRs and keys that changed, and merges to the full state',()=>{
- const dir=mkdtempSync(join(tmpdir(),'starfighter-store-'));
+ const dir=mkdtempSync(join(tmpdir(),'warpspeed-store-'));
  try{
   const store=createStore(dir);
   store.state.prs.push({id:'a',n:1},{id:'b',n:2});store.state.runs.push({id:'r1',status:'running',progress:[]},{id:'r2',status:'completed'});store.save();

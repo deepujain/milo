@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 if (($# < 2 || $# > 3)); then
@@ -14,7 +17,7 @@ playbook="${3:-feature delivery}"
   exit 2
 }
 
-target=".starfighter/tasks/${slug}.md"
+target=".warpspeed/tasks/${slug}.md"
 [[ ! -e "$target" ]] || {
   echo "refusing to overwrite $target" >&2
   exit 1
@@ -38,7 +41,7 @@ ${playbook}
 
 ## Task list
 
-- [ ] Read the relevant Starfighter principles and project skill.
+- [ ] Read the relevant Warp Speed principles and project skill.
 - [ ] Copy the matched playbook steps here and retain skipped steps with reasons.
 - [ ] Gather evidence before changing the owning boundary.
 - [ ] Implement and validate the real changed boundary.

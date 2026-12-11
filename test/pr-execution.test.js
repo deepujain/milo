@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -28,7 +31,7 @@ test('every actionable PR has a durable deadline, and repeated UI reads cannot m
  assert.equal(p.execution.action,'diagnose');assert.equal(p.execution.retryAt,new Date(now).toISOString());
  reconcileExecutions({state,now:now+30000});assert.equal(p.execution.retryAt,new Date(now).toISOString());
  assert.deepEqual(dueExecutions(state.prs,now).map(p=>p.id),['p']);
- assert.equal(nextAction(p).fromExecution,true);assert.equal(nextAction(p).owner,'Starfighter');
+ assert.equal(nextAction(p).fromExecution,true);assert.equal(nextAction(p).owner,'Warp Speed');
  const key=p.execution.key;deferExecution(p,{key,reason:'No worker slot',now});
  reconcileExecutions({state,now:now+1});assert.equal(dueExecutions(state.prs,now+1).length,0);
  assert.equal(dueExecutions(state.prs,now+EXECUTION_POLL_MS).length,1);
@@ -58,7 +61,7 @@ test('quota reset, disk pressure, drive reconnection and explicit pause have dis
  context=()=>({});reconcileExecutions({state,context,now:now+60000});assert.equal(dueExecutions(state.prs,now+60000).length,1);
  for(const kind of ['storage','disk']){
   p.executionHold={kind,head,reason:'Resource is unavailable'};reconcileExecutions({state,now});
-  assert.equal(p.execution.state,'scheduled');assert.equal(p.execution.owner,'starfighter');assert.equal(p.execution.blocker,kind);
+  assert.equal(p.execution.state,'scheduled');assert.equal(p.execution.owner,'warpspeed');assert.equal(p.execution.blocker,kind);
   delete p.executionHold;reconcileExecutions({state,now:now+1});assert.equal(p.execution.blocker,undefined);assert.equal(p.execution.action,'diagnose');
  }
  reconcileExecutions({state,context:()=>({hold:{kind:'paused',message:'User paused this project'}}),now});
@@ -77,7 +80,7 @@ test('new heads, bases and review feedback invalidate the same shared status rec
 test('a model hand-back is not external evidence, but current-head workflow approval is',()=>{
  const p=pr(),r={...run(),status:'completed',finishedAt:new Date(now-1000).toISOString(),goal:{state:'done',end:{kind:'blocked',owner:'maintainer',head,reason:'Ask someone'}}};
  p.agentNext={head,key:agentStateKey(p),next:'wait-maintainer',owner:'maintainer',reason:'Need help'};
- let e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled');assert.equal(e.owner,'starfighter');
+ let e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');
  p.evidence={head,workflows:[{name:'CI',conclusion:'action_required',status:'completed'}]};
  e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'external');assert.equal(e.owner,'maintainer');assert.equal(e.evidence,p.url);
 });
@@ -95,7 +98,7 @@ test('a failed startup is actionable when readiness waits on checks that have no
  p.readiness={head,key:agentStateKey(p),state:'review-running',detail:'Waiting on post-promotion checks.',at:new Date(now-10000).toISOString()};
  const r={...run(),status:'failed',agentExecuting:false,phase:'Starting Codex',prHeads:{p:head},finishedAt:new Date(now-1000).toISOString(),error:'Command failed: git -C /external/project/checkout fetch --quiet --no-tags origin main\n'};
  let e=executionRecord({pr:p,runs:[r],now});
- assert.equal(e.state,'scheduled');assert.equal(e.owner,'starfighter');assert.equal(e.action,'diagnose');
+ assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');assert.equal(e.action,'diagnose');
  assert.match(e.reason,/last Goal failed/);
  p.execution=e;
  assert.ok(dueExecutions([p],now).length,'Shepherd can recover it without waiting for a nonexistent CI run');

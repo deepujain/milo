@@ -1,13 +1,13 @@
 # LiteLLM contribution queue policy
 
-Target healthy open contributions: 5 (Starfighter default from
+Target healthy open contributions: 5 (Warp Speed default from
 references/contribution-queues.md). Contributions active by user decision
 2026-11-19; Repair, Launch and Train are authorized.
 Repository or contributor maximum: unknown; no numeric per-author cap found in
 `CONTRIBUTING.md`, `AGENTS.md`, the PR template or the PR workflows (2026-11-20).
 Contributors in the PR history describe a self-imposed open-PR slot limit; it is
 not an upstream rule.
-Configured by: Starfighter default; the registry row is the current decision.
+Configured by: Warp Speed default; the registry row is the current decision.
 Refresh trigger: before every Launch/Train run and immediately before
 publication; whenever `CONTRIBUTING.md`, `AGENTS.md` or the PR template changes,
 or a maintainer states a cap

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runsOn,unreadRunsOn,checkedIn,checkIn,assign,applyRunsOn,placeName,mergeAssignments,DRIVERS_FILE,DRIVER_FRESH_MS} from '../lib/drivers.js';
@@ -102,7 +105,7 @@ test('the PRs of a project run at another place are watched, naming it, until it
  assert.equal(applyRunsOn(prs,of,{v1:'cloud'},'t'),true);
  assert.deepEqual(prs.map(p=>p.watch||null),[{since:'t',runsOn:'cloud'},null,{since:'x'},{since:'y',runsOn:'cloud'}]);
  assert.equal(applyRunsOn(prs,of,{v1:'cloud'},'t'),false);
- assert.match(watchReport({...prs[0],state:'OPEN',headRefOid:'h',statusCheckRollup:[]}).detail,/Runs on cloud\. Starfighter there runs its agents/);
+ assert.match(watchReport({...prs[0],state:'OPEN',headRefOid:'h',statusCheckRollup:[]}).detail,/Runs on cloud\. Warp Speed there runs its agents/);
  applyRunsOn(prs,of,{});
  assert.deepEqual(prs.map(p=>p.watch||null),[null,null,{since:'x'},null],'a watch you set yourself stays');
 });

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -49,7 +52,7 @@ test('the first implementation builds a PR and follow-up agents repair it',()=>{
 test('a local handoff can identify its exact commit independently of its reason',async()=>{
  const {savedRepairCommit}=await import('../public/live-journey.js');
  const commit='b'.repeat(40),head='a'.repeat(40),target={number:7,headRefOid:head};
- const report=(outcome,localCommit)=>parsePrNext(`\`\`\`starfighter-prs\n${JSON.stringify([{number:7,outcome,localCommit,reason:'Needs independent review.'}])}\n\`\`\``,[7]);
+ const report=(outcome,localCommit)=>parsePrNext(`\`\`\`warpspeed-prs\n${JSON.stringify([{number:7,outcome,localCommit,reason:'Needs independent review.'}])}\n\`\`\``,[7]);
  assert.equal(savedRepairCommit({prNext:report('local',commit)},target),commit);
  assert.equal(savedRepairCommit({prNext:report('local',commit)},{...target,headRefOid:commit}),'');
  assert.equal(report('tooling',commit)[7].localCommit,undefined);
@@ -57,7 +60,7 @@ test('a local handoff can identify its exact commit independently of its reason'
  assert.equal(savedRepairCommit({prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:`The hook needs receipt source commit ${commit}.`}}},target),'');
  const legacy={prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:'Signed merge bbbbbbbbbbbb awaits review.'}},evidence:{[commit]:{}}};
  assert.equal(savedRepairCommit(legacy,target),commit);
- const review=parsePrNext(`\`\`\`starfighter-prs\n${JSON.stringify([{number:7,outcome:'local',next:'retry-repair',localCommit:commit,localReview:'changes-requested'}])}\n\`\`\``,[7]);
+ const review=parsePrNext(`\`\`\`warpspeed-prs\n${JSON.stringify([{number:7,outcome:'local',next:'retry-repair',localCommit:commit,localReview:'changes-requested'}])}\n\`\`\``,[7]);
  assert.equal(review[7].localReview,'changes-requested');
 });
 
@@ -142,23 +145,23 @@ test('the last run outcome per PR comes only from the run record and GitHub', ()
   assert.equal(runOutcome(run({prResults:[]}),pr),'','no post-run refresh for this PR');
   assert.equal(runOutcome(run({action:'status'}),pr),'','read-only runs have no per-PR outcome');
   assert.equal(runOutcome(run({status:'running'}),pr),'');
-  assert.deepEqual(parsePrOutcomes('x\n```starfighter-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
+  assert.deepEqual(parsePrOutcomes('x\n```warpspeed-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
   assert.equal(parsePrOutcomes('no block',[1]),null);
 });
 
 test('a run leaves each PR a next step; sandbox blocks in older reports become a Repair retry',()=>{
-  const block='```starfighter-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
+  const block='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
   const next=parsePrNext(block,[7,8,5]);
   assert.deepEqual(next[7],{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Audit fails on main , fix in #9.'});
   assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
-  const box=parsePrNext('```starfighter-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"Needs an NVIDIA GPU.","gpu":{"type":"g2-standard-4:nvidia-l4:1","gpu":"1x L4","price":0.854,"why":"vLLM needs a GPU"}}]\n```',[7]);
+  const box=parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"Needs an NVIDIA GPU.","gpu":{"type":"g2-standard-4:nvidia-l4:1","gpu":"1x L4","price":0.854,"why":"vLLM needs a GPU"}}]\n```',[7]);
   assert.deepEqual(box[7].gpu,{type:'g2-standard-4:nvidia-l4:1',price:0.85,gpu:'1x L4',why:'vLLM needs a GPU'});
-  assert.equal(parsePrNext('```starfighter-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"a b","price":1}}]\n```',[7])[7].next,undefined,'an unsafe type is not offered');
-  assert.equal(parsePrNext('```starfighter-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"g6.xlarge"}}]\n```',[7])[7].next,undefined,'no price, no offer');
-  const dup=parsePrNext('```starfighter-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
+  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"a b","price":1}}]\n```',[7])[7].next,undefined,'an unsafe type is not offered');
+  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"g6.xlarge"}}]\n```',[7])[7].next,undefined,'no price, no offer');
+  const dup=parsePrNext('```warpspeed-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
   assert.equal(dup.by,637);assert.equal(dup.comment,'Closing as a duplicate of #637.');
-  assert.deepEqual(parsePrNext('```starfighter-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
-  assert.deepEqual(parsePrNext('```starfighter-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
+  assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
+  assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
   const report='Found a defect in #12491.\n\nNo changes were pushed: filesystem policy blocked the remaining #12491 repair.\n\n- Heads remain a (#12491) and b (#12490).';
   assert.equal(toolingBlocked(report,12491),true);assert.equal(toolingBlocked(report,12490),false,'only the PR named beside the block');
   const run={action:'repair',output:report,prIds:['a','b']};
@@ -169,7 +172,7 @@ test('a run leaves each PR a next step; sandbox blocks in older reports become a
   const solo='The E2E fixture cannot create its directory in this read-only saved worktree.\n\n| Category | Checks | Result |\n| --- | --- | --- |\n| **Next Action Item** | one action | ⏳ Repository maintainer: rerun failed job 1; then complete human review |';
   assert.equal(runNext({action:'repair',output:solo,prIds:['a']},{number:857}).next,'wait-maintainer','the report row wins over incidental sandbox wording');
   assert.equal(runNext({...run,action:'status'},{number:12491}),null,'read-only runs are never retried as repairs');
-  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by Starfighter, nothing pushed');
+  assert.equal(runOutcome({action:'repair',status:'completed',startedAt:'2026-09-30T00:00:00Z',permissions:{publish:true},output:report,prIds:['a','b'],prResults:[{prId:'a',status:'refreshed',headBefore:'h',headAfter:'h'}]},{id:'a',number:12491}),'blocked by Warp Speed, nothing pushed');
   assert.deepEqual(savedWorktrees('worktree /r\nHEAD 1\nbranch refs/heads/main\n\nworktree /r-1\nHEAD 2\nbranch refs/heads/fix/1\n\nworktree /r-2\nHEAD 3\ndetached\n',new Set(['fix/1'])),['/r-1']);
 });
 
@@ -338,20 +341,20 @@ test('commit and push hooks end the repair bar and run on to the push, or stop w
   const f=tlHooks(failed,t('14:25:16'),t('15:39:12'),[]);
   assert.deepEqual([hhmm(f.a),hhmm(f.b)],['15:21:56','15:37:25'],'hooks run from the first running-hooks message to the failure');
   assert.equal(f.why,'Publication validation failed before transport. The source-shape scanner reached a cached Python symlink.');
-  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so Starfighter is pushing it with the repository's hooks."}]};
+  const host={progress:[msg('15:42:39','The prior push stopped in publication hooks.'),{at:'2026-10-24T15:44:10Z',stage:'delivery',text:"The agent's signed commit b50bd32 was not pushed from its sandbox, so Warp Speed is pushing it with the repository's hooks."}]};
   const p=tlHooks(host,t('15:41:05'),t('15:46:36'),[t('15:46:27')]);
   assert.deepEqual([hhmm(p.a),hhmm(p.b),p.why],['15:44:10','15:46:27',undefined],'a recalled hook failure is not a hook run; the run ends at the push');
   assert.equal(tlHooks({progress:[msg('15:00:00','Running the focused tests.')]},t('14:00:00'),t('16:00:00'),[]),null);
-  const pre={progress:[msg('16:17:06','Commit hooks are running.'),{at:'2026-10-24T16:40:52Z',stage:'review',text:"Starfighter is reviewing the agent's commit 02ef359 on this machine against NVIDIA/NemoClaw's review-gate rules before pushing it (local review 2 of 2)."}]};
+  const pre={progress:[msg('16:17:06','Commit hooks are running.'),{at:'2026-10-24T16:40:52Z',stage:'review',text:"Warp Speed is reviewing the agent's commit 02ef359 on this machine against NVIDIA/NemoClaw's review-gate rules before pushing it (local review 2 of 2)."}]};
   const l=tlHooks(pre,t('16:00:00'),t('16:50:00'),[]);
-  assert.deepEqual([hhmm(l.a),hhmm(l.b),hhmm(l.review.a),hhmm(l.review.b)],['16:17:06','16:40:52','16:40:52','16:50:00'],"the hooks stop where Starfighter's own check before the push starts, which runs on to the push");
+  assert.deepEqual([hhmm(l.a),hhmm(l.b),hhmm(l.review.a),hhmm(l.review.b)],['16:17:06','16:40:52','16:40:52','16:50:00'],"the hooks stop where Warp Speed's own check before the push starts, which runs on to the push");
   assert.equal(hhmm(tlHooks(pre,t('16:00:00'),t('16:50:00'),[t('16:45:00')]).review.b),'16:45:00');
-  assert.match(app,/station:JS\.commit,loop:null,round:pr\.headRefOid,status:'checking before push'/,"the running orb sits at Commit while Starfighter checks the commit, as the timeline draws it");
+  assert.match(app,/station:JS\.commit,loop:null,round:pr\.headRefOid,status:'checking before push'/,"the running orb sits at Commit while Warp Speed checks the commit, as the timeline draws it");
   assert.match(app,/run\.status==='failed'\?r\.hookFail\?\{kind:'fail',text:'Push failed',why:r\.hookFail\.why\}/,'a round whose hooks failed fails at the push');
   assert.match(app,/\(k!=='agent'\|\|p\.label===s\.label\)/,'the hooks stay a bar of their own beside the repair');
 });
 
-test('a head pushed outside Starfighter is drawn from its own checks on the stations and the timeline alike', async ()=>{
+test('a head pushed outside Warp Speed is drawn from its own checks on the stations and the timeline alike', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const named=\(onHead\(last\)&&last\?\.prTrouble\?\.\[pr\.id\]\)\|\|journeyTrouble\(pr\)/,'an old run\'s trouble does not place the orb on a head it never saw');
   assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)/,'Repair, Commit and Push leave out local checks from a run on another head');
@@ -361,15 +364,15 @@ test('a head pushed outside Starfighter is drawn from its own checks on the stat
   const islandText=Function(`return ${/const islandText=(c=>\{[\s\S]*?\n return !failed[^\n]*\};)/.exec(app)[1].slice(0,-1)}`)();
   assert.equal(islandText({state:'warn',passed:0,ran:1,failed:0,timedOut:1}),'0/1 · 1 timed out');
   assert.equal(islandText({state:'fail',passed:1,ran:2,failed:1,timedOut:0}),'1/2 · 1 failed');
-  assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Starfighter row');
+  assert.match(app,/run&&run\.status!=='running'&&Date\.parse\(run\.finishedAt\)<t\)\{rows\.splice\(i\+1,0,\{from:t,to:r\.to,round:null,outside:true\}\)/,'a push after the round\'s run ended opens an Outside Warp Speed row');
   assert.match(app,/s\.open&&l\.oid===pr\.headRefOid&&failing\.has\(k\)\?\{\.\.\.s,tone:'fail'\}/,'a running timeline bar turns red once a check in it failed, as its station does');
-  assert.match(app,/if\(!run&&r\.outside\)\{const p=r\.pushes\.filter\(p=>p\.l\.oid\)\.at\(-1\),t=p\?ciTone\(p\.l\)/,'an Outside Starfighter row takes its status from its push\'s checks');
-  assert.match(app,/end\?\.kind==='run'\?\['run','Running'\]/,'an Outside Starfighter round header reads Running while its checks run');
-  assert.match(app,/r\.outside\?\(p=>p\?`<small class="jl-rg-work"/,'an Outside Starfighter round header has a work line');
-  assert.match(app,/">Pushed: \$\{esc\(`\$\{p\.l\.oid\.slice\(0,7\)\} \$\{p\.l\.title/,'an Outside Starfighter round header names the commit it pushed');
+  assert.match(app,/if\(!run&&r\.outside\)\{const p=r\.pushes\.filter\(p=>p\.l\.oid\)\.at\(-1\),t=p\?ciTone\(p\.l\)/,'an Outside Warp Speed row takes its status from its push\'s checks');
+  assert.match(app,/end\?\.kind==='run'\?\['run','Running'\]/,'an Outside Warp Speed round header reads Running while its checks run');
+  assert.match(app,/r\.outside\?\(p=>p\?`<small class="jl-rg-work"/,'an Outside Warp Speed round header has a work line');
+  assert.match(app,/">Pushed: \$\{esc\(`\$\{p\.l\.oid\.slice\(0,7\)\} \$\{p\.l\.title/,'an Outside Warp Speed round header names the commit it pushed');
 });
 
-test('a PR chip reads an Outside Starfighter push that followed the latest round, as its timeline header does', async ()=>{
+test('a PR chip reads an Outside Warp Speed push that followed the latest round, as its timeline header does', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const boxLabel=new Function(/const boxLabel=.*\n/.exec(app)[0]+';return boxLabel;')();
   const tlHeads=new Map(),starts=Array.from({length:104},()=>({run:{status:'failed'}})),pr={id:'p'};
@@ -382,7 +385,7 @@ test('a PR chip reads an Outside Starfighter push that followed the latest round
   tlHeads.set('p',{key:'k',no:104,outside:true,kind:'fail',text:'Failed'});
   assert.equal(boxLabel(roundBox(pr)),'Outside Failed');
   starts.push({run:{status:'running'}});
-  assert.equal(boxLabel(roundBox(pr)),'R105 Running','a Starfighter round newer than the push takes the chip back');
+  assert.equal(boxLabel(roundBox(pr)),'R105 Running','a Warp Speed round newer than the push takes the chip back');
   tlHeads.set('p',{key:'k',no:105,kind:'fail',text:'CI failed'});
   assert.equal(boxLabel(roundBox(pr)),'R105 CI failed');
   tlHeads.set('p',{key:'older',no:105,kind:'fail',text:'CodeRabbit failed'});
@@ -403,7 +406,7 @@ test('a PR chip reads an Outside Starfighter push that followed the latest round
   now={kind:'wait',text:'Waiting on CodeRabbit'};
   assert.equal(boxLabel(roundBox(open)),'R1 Waiting on CodeRabbit');
   lapsCache.set('q',{data:{laps:[{oid:'h',at:'1970-01-01T00:00:05Z'}]}});
-  assert.equal(boxLabel(roundBox(open)),'Outside Waiting on CodeRabbit','a push after the run ended is outside Starfighter, as the timeline draws it');
+  assert.equal(boxLabel(roundBox(open)),'Outside Waiting on CodeRabbit','a push after the run ended is outside Warp Speed, as the timeline draws it');
   starts.push({a:10,run:{status:'stopped'}});lapsCache.clear();
   assert.equal(boxLabel(roundBox(open)),'R2 Waiting on CodeRabbit','a stopped round on an open head reads the head too');
   assert.match(app,/stale=hs&&\(hs\.verdict\.kind==='pass'\|\|[^\n]*\n const end=live\|\|stale\?null:run\.goal\?\.end/,'the row stops quoting a goal end once the head is green');
@@ -446,7 +449,7 @@ test('Approval opens with a check that every station is green before a person is
   assert.match(app,/const HANDOFF_STATIONS=\[JS\.ci,JS\.images,JS\.review,JS\.rabbit,JS\.e2e\];/,'it reads CI, Images, PR Advisor, CodeRabbit and E2E');
   assert.match(app,/const handoff=handoffLane\(pr,base\.islands,own\);if\(handoff\)base\.islands\[JS\.queue\]=\[handoff,\.\.\.base\.islands\[JS\.queue\]\];/,'first in the Approval station');
   assert.match(app,/else if\(!lanes\.length&&all\.length\)add\('fail',`\$\{name\}: its last result is from an earlier head; nothing ran on this one\.`\)/,'a result from an earlier head is not green');
-  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&!sideRun\(r\)&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR Starfighter is still working on');
+  assert.match(app,/const busy=state\.runs\.find\(r=>r\.status==='running'&&!sideRun\(r\)&&r\.prIds\?\.includes\(pr\.id\)\);/,'nor is a PR Warp Speed is still working on');
   assert.match(app,/if\(end\?\.kind==='fail'&&!end\.outside\)add\('fail',`The latest round, R\$\{end\.no\}, ended failed/,'nor one whose latest round ended failed');
   assert.match(app,/threads=\(ready\?\.rows\|\|\[\]\)\.find\(x=>x\.id==='findings'\)/,'open threads are read from the readiness pass, CodeRabbit\'s and people\'s alike');
   assert.match(app,/pass:'safe to ask'\}\[st\]/);
@@ -479,7 +482,7 @@ test('a PR in motion links its readiness table instead of repeating the verdict 
   assert.match(app,/cols\?readinessLink\(pr\):readinessChip\(pr\)/);
 });
 
-test('Starfighter never names the next owner, or asks GitHub readers, as "a maintainer"', async ()=>{
+test('Warp Speed never names the next owner, or asks GitHub readers, as "a maintainer"', async ()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),status=await readFile(new URL('../public/pr-status.js',import.meta.url),'utf8');
   assert.match(app,/const STOP_OWNER=\{you:'Next: you',maintainer:'Next: someone else',reviewer:'Next: a reviewer'\};/);
   const asks=/export function maintainerAsk[\s\S]*?\n}\n/.exec(status)[0];
@@ -569,7 +572,7 @@ test('Repair names requested changes, says why each station fails now, and carri
   });
 });
 
-test('Starfighter creates the Brev box, waits until its shell is ready, and deletes only that box', async ()=>{
+test('Warp Speed creates the Brev box, waits until its shell is ready, and deletes only that box', async ()=>{
   const {brevName,brevReady}=await import('../lib/testing.js');
   assert.equal(brevName(14358,36**3),'ws-14358-test-1000');
   const ls=n=>` NAME STATUS BUILD SHELL ID MACHINE\n other RUNNING COMPLETED READY a n2d\n ${n} RUNNING COMPLETED NOT READY b n2d`;
@@ -632,12 +635,12 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   refused.add('codex');follow({...run,agent:'codex'},{gpu:null});assert.equal(started.length,1,'an agent whose approval refused ssh gets no box');
   assert.match(notes.at(-1),/Codex may not use ssh on this machine/);
   assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*void brevDown\(run\)\.then\(\(\)=>brevFollowUp\(run,spec\)\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished and its box is deleted, not when it starts');
-  assert.match(server,/if\(spec\.testing&&spec\.gpu\)spec\.brevHost=await brevUp\(run,spec\);/,'Starfighter creates the box before the agent starts');
+  assert.match(server,/if\(spec\.testing&&spec\.gpu\)spec\.brevHost=await brevUp\(run,spec\);/,'Warp Speed creates the box before the agent starts');
 });
 
 test('the agent can name an E2E lane that fails outside the PR, only with the GitHub run that shows it', async ()=>{
   const {parsePrNext}=await import('../public/live-journey.js');
-  const out='```starfighter-prs\n[{"number":7,"outcome":"upstream","next":"wait-review","exceptions":[{"job":"jetson-nvmap-gpu","url":"https://github.com/o/r/actions/runs/42/job/1","reason":"same failure on main"},{"job":"no-proof","url":"https://example.com/x"}]}]\n```';
+  const out='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-review","exceptions":[{"job":"jetson-nvmap-gpu","url":"https://github.com/o/r/actions/runs/42/job/1","reason":"same failure on main"},{"job":"no-proof","url":"https://example.com/x"}]}]\n```';
   assert.deepEqual(parsePrNext(out,[7])[7].exceptions,[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/42/job/1',reason:'same failure on main'}]);
 });
 
@@ -707,7 +710,7 @@ test('a PR report fenced as plain json still counts, and a facts block after it 
   const out='Done.\n```json\n[{"number":14467,"outcome":"local","next":"wait-review","owner":"you","reason":"staged"}]\n```\n\n```json\n[{"fact":"x","evidence":"y"}]\n```\n';
   assert.deepEqual(parsePrNext(out,[14467])[14467],{outcome:'local',next:'wait-review',owner:'you',reason:'staged'});
   assert.equal(parsePrNext('```json\n[{"fact":"x"}]\n```',[1]),null);
-  assert.equal(parsePrNext('```starfighter-prs\n[{"number":1,"outcome":"local"}]\n```\n```json\n[{"number":1,"outcome":"blocked"}]\n```',[1])[1].outcome,'local','the starfighter-prs fence wins');
+  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":1,"outcome":"local"}]\n```\n```json\n[{"number":1,"outcome":"blocked"}]\n```',[1])[1].outcome,'local','the warpspeed-prs fence wins');
 });
 
 test('upstream wait labels apply only to the same diagnosed failures and head',()=>{

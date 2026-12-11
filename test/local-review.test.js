@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {pushTarget,ownFork,baseRemote} from '../lib/push-target.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +19,7 @@ import {cleanDiagnostic} from '../lib/agent-runtime.js';
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const nemoclaw=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
 
-test('a project adapter names the review-gate rules Starfighter checks a commit against before pushing it',()=>{
+test('a project adapter names the review-gate rules Warp Speed checks a commit against before pushing it',()=>{
   assert.equal(localReviewRules('x\nLocal review: `tools/pr-review-advisor/specialists/*.md` on the base.\n'),'tools/pr-review-advisor/specialists/*.md');
   assert.equal(localReviewRules('Draft exit: manual'),'');
   assert.equal(localReviewRules(nemoclaw),'tools/pr-review-advisor/specialists/*.md','NemoClaw reviews against the PR Review Advisor specialists');
@@ -28,20 +31,20 @@ test('the reviewer reads the rules from the base and reviews the whole change, t
   assert.match(p,/git diff origin\/main\.\.\.bbb/);
   assert.match(p,/git log aaa\.\.bbb/);
   assert.match(p,/Nothing you do may change files/);
-  assert.match(p,/```starfighter-local-review/);
+  assert.match(p,/```warpspeed-local-review/);
 });
 
 test('only well-formed findings count, and a missing or broken block is no result',()=>{
-  const out=parseLocalReview('text\n```starfighter-local-review\n{"blocking":[{"file":"src/a.ts","line":"12","finding":"leaks the token","fix":"redact it"},{"file":"b","finding":" "}]}\n```');
+  const out=parseLocalReview('text\n```warpspeed-local-review\n{"blocking":[{"file":"src/a.ts","line":"12","finding":"leaks the token","fix":"redact it"},{"file":"b","finding":" "}]}\n```');
   assert.deepEqual(out,{blocking:[{rule:'',file:'src/a.ts',line:12,finding:'leaks the token',fix:'redact it'}]});
-  assert.equal(parseLocalReview('```starfighter-local-review\n{"blocking":[]}\n```'),null,'an old empty code-only result does not establish complete specialist review');
+  assert.equal(parseLocalReview('```warpspeed-local-review\n{"blocking":[]}\n```'),null,'an old empty code-only result does not establish complete specialist review');
   assert.equal(parseLocalReview('no block'),null);
-  assert.equal(parseLocalReview('```starfighter-local-review\nnot json\n```'),null);
+  assert.equal(parseLocalReview('```warpspeed-local-review\nnot json\n```'),null);
 });
 
 const receipt=()=>({blocking:[],specialists:[{rule:'documentation.md',disposition:'clear',evidence:'Compared recovery instructions with the changed caller and its tests.'}],
  documentation:{disposition:'consistent',evidence:'Owning instructions describe output before cleanup.'},e2e:{covered:[{rule:'delivery.md',evidence:'The Docker failure scenario checks stored diagnostics.'}],unresolved:[]}});
-const parseReceipt=v=>parseLocalReview('```starfighter-local-review\n'+JSON.stringify(v)+'\n```');
+const parseReceipt=v=>parseLocalReview('```warpspeed-local-review\n'+JSON.stringify(v)+'\n```');
 
 test('local review requires specialist dispositions and documentation consistency evidence',()=>{
  const v=receipt(),out=parseReceipt(v);
@@ -136,17 +139,17 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  assert.equal(calls.filter(a=>a.includes('push')).length,1);
 });
 
-test('findings go back to the same conversation with the commit unpushed, and the last pass says Starfighter pushes next',()=>{
+test('findings go back to the same conversation with the commit unpushed, and the last pass says Warp Speed pushes next',()=>{
   const f=[{rule:'r.md',file:'a.ts',line:3,finding:'wrong',fix:'right'}];
   const first=localFindingsMessage({commit:'abcdef123',blocking:f,pass:1}),last=localFindingsMessage({commit:'abcdef123',blocking:f,pass:LOCAL_PASSES});
   assert.match(first,/commit abcdef1 .*It is not pushed/s);
   assert.match(first,/- a\.ts:3 \(r\.md\): wrong Fix: right/);
   assert.match(first,/do not push/);
   assert.match(first,/reviews the new commit once more/);
-  assert.match(last,/Starfighter pushes the next commit/);
+  assert.match(last,/Warp Speed pushes the next commit/);
 });
 
-test('with a local review the agent commits and leaves the push to Starfighter, in round 1 and every resumed round',()=>{
+test('with a local review the agent commits and leaves the push to Warp Speed, in round 1 and every resumed round',()=>{
   assert.match(LOCAL_GATE,/do not push it: report outcome local/);
   assert.match(LOCAL_GATE,/granted publication scope and current project policy/);
   assert.match(LOCAL_GATE,/unique create-only proof ref/);
@@ -157,7 +160,7 @@ test('with a local review the agent commits and leaves the push to Starfighter, 
   assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&!d\.prerequisite&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\),prerequisite:Boolean\(d\.prerequisite\)\}\)/);
 });
 
-test('Starfighter reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
+test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
   assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation\)\{/);
   assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[passKey\]:\(run\.goal\.localPasses\?\.\[passKey\]\|\|0\)\+1\}/);
   // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.
@@ -175,7 +178,7 @@ test('a review-fix turn resumes the same conversation without using a Goal round
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:message\+githubMessageGuidance\(\[pr\.repo\]\),local:true\}\)/);
   assert.match(block,/continue;/);
-  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='starfighter'&&!r\.retryKeys\?\.length&&!r\.local&&!r\.interrupted\);/);
+  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='warpspeed'&&!r\.retryKeys\?\.length&&!r\.local&&!r\.interrupted\);/);
 });
 
 test('the failing test files come from the CI log: Vitest GitHub Actions and FAIL lines, Jest and pytest',()=>{

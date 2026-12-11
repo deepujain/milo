@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm,realpath,symlink} from 'node:fs/promises';
@@ -120,7 +123,7 @@ test('a project with no open PR loses all its code and its next clone lands on t
  await mkdir(join(base,'legacy-g'),{recursive:true});await writeFile(join(base,'legacy-g','x'),'x');
  await mkdir(join(root,'mine'),{recursive:true});
  const asked=[];
- const r=await pruneIdleProjects({base,exec,self:join(root,'starfighter'),
+ const r=await pruneIdleProjects({base,exec,self:join(root,'warpspeed'),
   projects:[...['idle/a','open/b','busy/c','core/d','gone/e','far/f','lost/g','user/h','bare/j'].map(repo=>({repo,repairOnly:true})),{repo:'live/i'}],
   prs:[{repo:'open/b',state:'OPEN'},{repo:'idle/a',state:'CLOSED'}],
   workspaces:{'lost/g':join(base,'legacy-g'),'user/h':join(root,'mine'),'idle/a':join(base,'idle','a','checkout')},
@@ -144,7 +147,7 @@ test('a project with no open PR loses all its code and its next clone lands on t
  assert.equal(asked.includes('bare/j'),false,'an already empty project folder on the drive is not deleted again');
 });
 
-test('Starfighter source is never pruned',async t=>{
+test('Warp Speed source is never pruned',async t=>{
  const root=await realpath(await mkdtemp(join(tmpdir(),'ws-prune-self-')));t.after(()=>rm(root,{recursive:true,force:true}));
  const base=join(root,'worktrees');await mkdir(join(base,'o','sf','src'),{recursive:true});
  const r=await pruneIdleProjects({base,exec:(c,a,o={})=>promisify(execFile)(c,a,o),self:join(base,'o','sf','src'),projects:[{repo:'o/sf',repairOnly:true}],openOnGitHub:async()=>0});

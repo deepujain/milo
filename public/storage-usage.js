@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Completed placements keep old checkout paths usable through symlinks. Their
 // measured bytes belong to the destination drive, not to the path's spelling.
 export const storageLocation=(project,placements={})=>placements[String(project.repo).toLowerCase()]?.location==='external'?'external':'internal';

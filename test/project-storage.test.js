@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chmod,mkdtemp,mkdir,writeFile,readFile,lstat,rm,stat,symlink,utimes} from 'node:fs/promises';
@@ -172,7 +175,7 @@ test('drive identity distinguishes a disconnected or replaced volume and keeps b
   await writeFile(join(volume,'backup'),'kept');const config=await configureExternal(volume,volumes);
   assert.equal((await externalStatus(config,{volumes})).connected,true);
   assert.equal((await externalStatus(config,{volumes:[]})).connected,false);
-  await writeFile(join(config.root,'.starfighter-volume.json'),JSON.stringify({id:'another-drive'}));
+  await writeFile(join(config.root,'.warpspeed-volume.json'),JSON.stringify({id:'another-drive'}));
   assert.equal((await externalStatus(config,{volumes})).connected,false);
   assert.equal(await readFile(join(volume,'backup'),'utf8'),'kept');
  }finally{await rm(volume,{recursive:true,force:true});}

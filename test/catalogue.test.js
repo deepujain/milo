@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workCatalogue,registerCatalogues,catalogueId,catalogueUrl,readCatalogue,cataloguePool,cataloguePrompt,catalogueTaken,catalogueRecord} from '../lib/catalogue.js';
@@ -5,12 +8,12 @@ import {parseShortlist,liveShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec as parseCommand} from '../lib/commands.js';
 import {worktreePlan} from '../lib/checkouts.js';
 
-const adapter='Canonical repository: https://github.com/o/math\nStarfighter work catalogue: https://cat.example/api/problems?kind=known&unsolved=1\nStarfighter catalogue item: https://cat.example/p/{id}\n';
+const adapter='Canonical repository: https://github.com/o/math\nWarp Speed work catalogue: https://cat.example/api/problems?kind=known&unsolved=1\nWarp Speed catalogue item: https://cat.example/p/{id}\n';
 const cat=workCatalogue(adapter);
 
 test('an adapter names its work catalogue and the page of one item',()=>{
  assert.deepEqual(cat,{list:'https://cat.example/api/problems?kind=known&unsolved=1',item:'https://cat.example/p/{id}'});
- assert.equal(workCatalogue('Starfighter work catalogue: https://cat.example/api'),undefined,'both lines are needed');
+ assert.equal(workCatalogue('Warp Speed work catalogue: https://cat.example/api'),undefined,'both lines are needed');
  assert.equal(workCatalogue('Warp Speed work catalogue: https://cat.example/api\nWarp Speed catalogue item: https://cat.example/p/{id}').item,'https://cat.example/p/{id}','an adapter written under an earlier name still reads');
 });
 
@@ -37,14 +40,14 @@ test('triage reads every page of the catalogue and leaves out solved, held and a
 
 test('a catalogue project shortlists catalogue items, never its GitHub issues',()=>{
  registerCatalogues([{repo:'o/math',catalogue:cat},{repo:'o/plain'}]);
- const text='```starfighter-issues\n'+JSON.stringify({summary:'s',issues:[
+ const text='```warpspeed-issues\n'+JSON.stringify({summary:'s',issues:[
   {url:'https://cat.example/p/A.b_c',id:'A.b_c',title:'A',status:'ready',reason:'r'},
   {url:'https://github.com/o/math/issues/7',title:'infra',status:'ready',reason:'r'},
   {url:'https://cat.example/p/A.b_c',status:'blocked',reason:'dup'}]})+'\n```';
  const s=parseShortlist(text,'o/math');
  assert.deepEqual(s.issues.map(i=>[i.url,i.id,i.number,i.status]),[['https://cat.example/p/A.b_c','A.b_c',undefined,'ready']]);
  assert.equal(parseShortlist(text.replaceAll('o/math/issues','o/plain/issues'),'o/plain').issues[0].number,7,'a project without a catalogue keeps its issues');
- const live=liveShortlist('[STARFIGHTER_ISSUE] {"url":"https://cat.example/p/D.e","title":"D","status":"blocked","reason":"lease"}\n[STARFIGHTER_ISSUE] {"url":"https://github.com/o/math/issues/9","status":"ready","reason":"r"}','o/math');
+ const live=liveShortlist('[WARPSPEED_ISSUE] {"url":"https://cat.example/p/D.e","title":"D","status":"blocked","reason":"lease"}\n[WARPSPEED_ISSUE] {"url":"https://github.com/o/math/issues/9","status":"ready","reason":"r"}','o/math');
  assert.deepEqual(live.issues.map(i=>i.id),['D.e']);
  registerCatalogues([]);
 });

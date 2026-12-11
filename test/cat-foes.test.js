@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -106,7 +109,7 @@ test('the bowl does not count while the king lives, and a stomped king is safe f
  assert.equal(d.hp,d.max-2,'a stomp counts double');for(let i=0;i<9&&d.alive;i++){d.hurt=0;stomp(cat,d);}assert.equal(d.alive,false);assert.equal(bossLeft(foes),false);
 });
 
-test('the game reads each bar\'s kind and asks Starfighter for the king from the last round\'s findings', ()=>{
+test('the game reads each bar\'s kind and asks Warp Speed for the king from the last round\'s findings', ()=>{
  const cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(cat,/kind:\(e\.className\.match\(\/\\bk-\(\\w\+\)\/\)\|\|\[\]\)\[1\]\|\|''/);
  assert.match(cat,/const foes=placeFoes\?placeFoes\(rc\.course,\{boss:boss\(tl\.dataset\.tlId\)\}\):\[\];/);

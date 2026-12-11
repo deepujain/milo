@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels} from '../lib/agent-models.js';
@@ -38,6 +41,15 @@ test('quota is an account failure, distinct from project budgets and transient c
  assert.equal(agentHealth([signedOut],'cursor',then,{verifiedAt:'2026-12-01T18:59:45Z'}),null,'a sign-in verified after the failure clears it');
  assert.equal(agentHealth([signedOut],'cursor',then,{verifiedAt:'2026-12-01T18:20:00Z'}).kind,'authentication','a sign-in verified before the failure does not');
  assert.equal(agentHealth([{...failed,finishedAt:'2026-12-01T18:29:00Z'}],'cursor',then,{verifiedAt:'2026-12-01T18:59:45Z'}).kind,'quota','a verified sign-in does not restore an exhausted allowance');
+});
+test('a refresh token the provider already spent is a sign-in failure that only a newer saved sign-in clears',()=>{
+ const spent='Error: Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.';
+ assert.equal(providerFailure(spent),'authentication');
+ for(const s of ['refresh token has expired','Your refresh token was revoked','Please log out and sign in again.'])assert.equal(providerFailure(s),'authentication',s);
+ assert.equal(providerFailure('the refresh button test failed'),null);
+ const run={id:'t',agent:'codex',intent:'testing',status:'failed',finishedAt:'2026-12-11T18:34:24Z',error:spent},now=Date.parse('2026-12-11T18:40:00Z');
+ assert.equal(agentHealth([run],'codex',now,{verifiedAt:'2026-12-01T10:11:04Z'}).kind,'authentication','a sign-in saved before the failure does not clear it');
+ assert.equal(agentHealth([run],'codex',now,{verifiedAt:'2026-12-11T18:39:00Z'}),null,'signing in again clears it');
 });
 const reply=(script,agent='cursor')=>readAgentReply({binary:process.execPath,args:['-e',script],cwd:process.cwd(),env:process.env,agent,timeout:3000});
 test('read-only agent preserves the real quota failure from stderr and nonzero exit',async()=>{

@@ -1,6 +1,6 @@
 # PhotoCraft contribution queue policy
 
-Starfighter target: `untracked` (Dashboard visible; contributions paused).
+Warp Speed target: `untracked` (Dashboard visible; contributions paused).
 Upstream per-author maximum: unknown; no numeric cap found in the inspected
 PhotoCraft policy on 2026-11-22.
 

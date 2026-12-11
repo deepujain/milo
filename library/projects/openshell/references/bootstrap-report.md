@@ -370,6 +370,6 @@ Sampled recent closed-unmerged PRs with direct comment/state evidence:
 
 Added `OpenShell` (`ai-openshell/openshell`) to
 `library/references/project-contribution-limits.md` as `untracked` with
-**Dashboard visible**, so Starfighter displays the project with contributions
+**Dashboard visible**, so Warp Speed displays the project with contributions
 paused. This bootstrap did not authorize contributions, pushes, PRs, or
 schedules.

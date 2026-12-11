@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
@@ -5,11 +8,11 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {frontMatter,routedNames,projectHarness} from '../lib/harness.js';
 
-test('harness tells project, starfighter-added and personal skills apart', async () => {
+test('harness tells project, warpspeed-added and personal skills apart', async () => {
   const dir=await mkdtemp(join(process.env.TMPDIR||tmpdir(),'harness-'));
   const put=async(p,name)=>{await mkdir(join(dir,p),{recursive:true});await writeFile(join(dir,p,'SKILL.md'),`---\nname: ${name}\ndescription: ${name} skill\n---\n# ${name}\n`);};
   try{
-    await put('lib/starfighter','starfighter');await put('lib/projects/demo','demo');
+    await put('lib/warpspeed','warpspeed');await put('lib/projects/demo','demo');
     await put('lib/projects/demo/review/sec-review','sec-review');await put('lib/projects/demo/review/extra','extra');
     await put('repo/.agents/skills/sec-review','sec-review');await put('repo/.agents/skills/day','day');
     await put('home/.codex/skills/assigned-pr-review','assigned-pr-review');

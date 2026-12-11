@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // The T button's page style menu: Normal, Aura, Crayon or Whiskers. The menu lives on <body>, outside #app, so the
 // frequent app re-renders never close it or steal its focus; only the T button is re-rendered, and it reads isOpen().
 import {CRAYON_ICON} from 'orbit/crayon';

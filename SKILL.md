@@ -1,22 +1,22 @@
 ---
-name: starfighter
-description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use Starfighter's project guidance and shared playbooks; use web features only where implemented.
+name: warpspeed
+description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use Warp Speed's project guidance and shared playbooks; use web features only where implemented.
 ---
 
-# Starfighter
+# Warp Speed
 
-Primary chat commands: `Starfighter autopilot <project or PR>`,
-`Starfighter loop <project or PR>`, and `Starfighter chain <ordered PRs>`.
-Also support `Starfighter bootstrap <project> <repository URL>`,
-`Starfighter repair <project>`, `Starfighter repair all`, and
-`Starfighter launch <project>` (or `Starfighter launch <project> next` for one new issue).
+Primary chat commands: `Warp Speed autopilot <project or PR>`,
+`Warp Speed loop <project or PR>`, and `Warp Speed chain <ordered PRs>`.
+Also support `Warp Speed bootstrap <project> <repository URL>`,
+`Warp Speed repair <project>`, `Warp Speed repair all`, and
+`Warp Speed launch <project>` (or `Warp Speed launch <project> next` for one new issue).
 Accept `auto pilot` as `autopilot`. Read the
 [command contract](library/references/commands.md) and
 [delivery execution](library/references/delivery-commands.md), then execute with
 the current agent’s repository tools. Chat execution is separate from the web
 application’s automation capabilities.
 
-Read [starfighter engineering guidance](library/starfighter/SKILL.md) first, then select the applicable project under [library/projects](library/projects) and shared [playbook](library/playbooks/index.md).
+Read [warpspeed engineering guidance](library/warpspeed/SKILL.md) first, then select the applicable project under [library/projects](library/projects) and shared [playbook](library/playbooks/index.md).
 
 For PR reviews, use [the default review protocol](library/skills/pr-review/SKILL.md) alongside any project-specific review skill. Review and Repair repeat until all clear; Checks apply to that same revision.
 

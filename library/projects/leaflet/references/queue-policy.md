@@ -2,7 +2,7 @@
 
 Target healthy open contributions: 5
 Repository or contributor maximum: no lower public cap found at the 2026-09-09 snapshot
-Configured by: Starfighter default target plus live Leaflet policy scan
+Configured by: Warp Speed default target plus live Leaflet policy scan
 Refresh trigger: before every replenishment run and whenever repository policy changes
 Default publication gate: fill independently validated, non-overlapping slots up to the lower of the configured target and live contributor maximum; no time-based throttle
 

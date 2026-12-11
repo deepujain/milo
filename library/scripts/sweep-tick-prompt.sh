@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Full single-pass Starfighter sweep prompt for a scheduled tick.
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Full single-pass Warp Speed sweep prompt for a scheduled tick.
 # Used by sweep-continuation-loop.sh — one e2e pass per tick, no bash pre-step.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.starfighter"
+STATE="$ROOT/.warpspeed"
 PROJECT="${1:?usage: sweep-tick-prompt.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset>}"
 REASON="${2:-scheduled}"
 PRIVATE_GUIDANCE="$STATE/private/$PROJECT.md"
@@ -58,12 +61,12 @@ case "$PROJECT" in
 esac
 
 cat <<EOF
-Starfighter train — COMPLETE Repair → Learn → Launch for project "${PROJECT}" (${REASON} tick).
+Warp Speed train — COMPLETE Repair → Learn → Launch for project "${PROJECT}" (${REASON} tick).
 This is ONE end-to-end PR Train pass. It does not create a schedule or merge PRs.
 This full-cycle prompt is not used for Repair or read-only Status.
 
 ## Read and apply (in order)
-1. ${ROOT}/starfighter/SKILL.md and ${ROOT}/references/commands.md — command scope, router and completion gate
+1. ${ROOT}/warpspeed/SKILL.md and ${ROOT}/references/commands.md — command scope, router and completion gate
 2. ${ROOT}/playbooks/contribution-queue.md — all steps: maintain, learn, replenish
 3. ${ROOT}/references/contribution-quality.md
 4. ${ROOT}/references/sweep-output-contract.md — reload the current canonical readiness matrix and presentation contract on every tick

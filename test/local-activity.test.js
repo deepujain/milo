@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
@@ -68,7 +71,7 @@ test('local activity reports unpushed commits only for the worktree on the PR br
 test('receipts and runtime state agents leave in the worktree are not local work', async () => {
   const exec=async (cmd,args)=>{
     if(args.includes('log'))return {stdout:'bbb\u00001790720944\u0000fix: x'};
-    if(args.includes('status'))return {stdout:'?? .starfighter/\n?? .starfighter-run-12491/\n?? .codex/runtime/\n M src/a.js\n'};
+    if(args.includes('status'))return {stdout:'?? .warpspeed/\n?? .warpspeed-run-12491/\n?? .codex/runtime/\n M src/a.js\n'};
     if(args.includes('diff'))return {stdout:' 1 file changed, 1 insertion(+)'};
     return {stdout:''};
   };
@@ -169,7 +172,7 @@ test('the publisher finds the reported signed commit in a detached worktree and 
 
 test('a saved repair is looked for in the PR-named checkout even after a review run switched its branch',async()=>{
  const pr={number:14465,headRefName:'fix/hermes-archive'};
- const switched={path:'/w/nvidia/nemoclaw/pr-14465',branch:'starfighter/14465-review-main-0f5582e'};
+ const switched={path:'/w/nvidia/nemoclaw/pr-14465',branch:'warpspeed/14465-review-main-0f5582e'};
  assert.equal(prWorktree(switched,pr),false,'a checkout on another branch is not the publish candidate');
  assert.equal(prNamedCheckout(switched,pr),true,'but it is still the PR\'s checkout and may hold the saved commit');
  assert.equal(prNamedCheckout({path:'/w/nvidia/nemoclaw/pr-14465-base',branch:'x'},pr),true);

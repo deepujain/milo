@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -136,7 +139,7 @@ test('the Schedules tab offers the rule with a reviewers field instead of a time
  assert.match(app,/ruled=rec\.length\?\[\]:projectReviewers\(pr\)/,'Request review ticks the saved reviewers only when nothing is recommended');
 });
 
-test('a PR Starfighter reads as ready for a first review is asked for even when no Repair round said so', ()=>{
+test('a PR Warp Speed reads as ready for a first review is asked for even when no Repair round said so', ()=>{
  const head='abc1234';
  const ready={id:'r',number:41,repo:'o/r',state:'OPEN',isDraft:false,headRefOid:head,readiness:{head,state:'handoff'}};
  const again={...ready,id:'a',number:42,readiness:{head,state:'handoff',rereview:['x']}};

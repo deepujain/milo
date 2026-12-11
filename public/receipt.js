@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Receipt layout as a fixed-width character grid, laid out like a supermarket thermal receipt.
 // Every row is a list of segments; the paper view styles them and rowsText joins them.
 export const WIDTH=42,BARCODE_ITEMS=5;

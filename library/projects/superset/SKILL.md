@@ -74,7 +74,7 @@ Do not claim contribution-readiness for lanes not yet run.
   connected GitHub integration for reads. Do not assume either client can
   comment or manage upstream PR metadata: confirm the exact mutation
   permission first. Merges are performed by ASF committers.
-- Queue target: 5 authored open PRs (Starfighter default; no user-confirmed project
+- Queue target: 5 authored open PRs (Warp Speed default; no user-confirmed project
   override exists for superset). See references/queue-policy.md.
 
 ## Readiness check categories (derived from live required workflows)

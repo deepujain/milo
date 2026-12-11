@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm,realpath,symlink} from 'node:fs/promises';
@@ -7,7 +10,7 @@ import {resolveCheckout,prCheckouts} from '../lib/checkouts.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 test('runs that start together for one repository share a single clone',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-clone-'));
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-clone-'));
  try{
   let clones=0;const made=new Set();
   const exec=async(cmd,args)=>{
@@ -22,7 +25,7 @@ test('runs that start together for one repository share a single clone',async()=
 });
 
 test('discovers existing linked worktrees by upstream without cloning or changing files',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-checkout-'));
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-checkout-'));
  try{
   const work=join(dir,'worktrees','inspect-ai','inspect_ai');await mkdir(work,{recursive:true});await writeFile(join(work,'.git'),'gitdir: elsewhere');
   const calls=[];
@@ -36,7 +39,7 @@ test('does not silently replace an explicitly configured mismatched checkout',as
  await assert.rejects(resolveCheckout({repo:'owner/repo',configured:tmpdir(),saved:true,dataDir:tmpdir(),exec:async()=>({stdout:'https://github.com/other/repo'})}),/Configured checkout/,'a saved folder that exists but points elsewhere still stops');
 });
 test('a saved checkout deleted by cleanup is found again or cloned fresh',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-checkout-'));
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-checkout-'));
  try{
   const gone=join(dir,'worktrees','inspect-ai','inspect_ai'),notes=[],calls=[];
   const exec=async(cmd,args)=>{calls.push(cmd);if(cmd==='gh'){await mkdir(args[3],{recursive:true});return {stdout:''};}if(args[0]==='-C'&&args[1].includes('checkouts')&&args.at(-1)==='origin')return {stdout:'https://github.com/UKGovernmentBEIS/inspect_ai.git'};throw Error('no remote');};
@@ -46,8 +49,8 @@ test('a saved checkout deleted by cleanup is found again or cloned fresh',async(
   assert.match(notes[0],/no longer exists/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
-test('a fresh clone goes under the worktree folder next to the project worktrees, and an older Starfighter clone is reused',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-checkout-'));
+test('a fresh clone goes under the worktree folder next to the project worktrees, and an older Warp Speed clone is reused',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-checkout-'));
  try{
   const wt=join(dir,'worktrees'),calls=[],has=new Set();
   const exec=async(cmd,args)=>{calls.push(cmd);if(cmd==='gh'){await mkdir(args[3],{recursive:true});has.add(await realpath(args[3]));return {stdout:''};}

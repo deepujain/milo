@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Receipt tab: the MERGE-O-MATIC 40 machine, its paper and the recording preview. Paper rows are a 42 column
    character grid. Print timing uses negative animation delays from the job start, so re-renders resume mid-print. */
 .receipt-stage{display:grid;justify-items:center;gap:22px;padding:4px 0 48px}

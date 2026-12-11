@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -35,7 +38,8 @@ test('a PR with no code work left gets its before and after test once per head, 
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const AUTO_TESTS_AT_ONCE = 2;/);
   assert.match(server,/if \(pr\.autoTest\?\.head === pr\.headRefOid\) continue;/,'once per head');
-  assert.match(server,/e\?\.state === 'waiting' && \['reviewers', 'maintainer'\]\.includes\(e\.owner\)/,'waiting only on people');
+  assert.match(server,/if \(!autoTestIdle\(pr, \{ entry: m\[pr\.id\], approval: maintainerApprovalRequired\(pr\),/,'waiting only on people');
+  assert.match(readFileSync(new URL('../lib/testing.js',import.meta.url),'utf8'),/entry\?\.state==='waiting'&&\['reviewers','maintainer'\]\.includes\(entry\.owner\)/);
   assert.match(server,/setInterval\(\(\) => \{ void autoTest\(\); \}, 5 \* 60000\)/);
 });
 
@@ -107,7 +111,7 @@ test('a test the turn time limit cut off carries on once in its conversation', (
   assert.match(server,/setInterval\(\(\) => \{ adoptCutTests\(\); void resumeTests\(\); \}, GOAL_POLL_MS\)/);
 });
 
-test('while Cursor cannot write, only runs that run the product go to Codex; Cursor repairs are told Starfighter pushes', async()=>{
+test('while Cursor cannot write, only runs that run the product go to Codex; Cursor repairs are told Warp Speed pushes', async()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked&&projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'\);/);
   assert.match(server,/:runAgent\(hostRun\(spec\)\?'codex':data\.agent,/);
@@ -115,11 +119,11 @@ test('while Cursor cannot write, only runs that run the product go to Codex; Cur
   const {commandSpec,commandPrompt}=await import('../lib/commands.js');
   const projects=[{id:'a',name:'A',repo:'owner/a'}],pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
   const spec=commandSpec({command:'goal',target:'a',prIds:['x'],publish:true},projects,'',[pr]);
-  assert.match(commandPrompt(spec,'/root',{hostPush:true}),/STARFIGHTER PUSHES FOR THIS SANDBOX: you cannot push[\s\S]*report outcome local[\s\S]*\.commit\.txt/);
-  assert.doesNotMatch(commandPrompt(spec,'/root'),/STARFIGHTER PUSHES FOR THIS SANDBOX/);
+  assert.match(commandPrompt(spec,'/root',{hostPush:true}),/WARP SPEED PUSHES FOR THIS SANDBOX: you cannot push[\s\S]*report outcome local[\s\S]*\.commit\.txt/);
+  assert.doesNotMatch(commandPrompt(spec,'/root'),/WARP SPEED PUSHES FOR THIS SANDBOX/);
 });
 
-test('while Cursor cannot write, Starfighter validates and pushes a saved commit itself, even from a detached worktree or a moved base', ()=>{
+test('while Cursor cannot write, Warp Speed validates and pushes a saved commit itself, even from a detached worktree or a moved base', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const hostPush=!isolated&&run\.agent==='cursor'&&Boolean\(store\.state\.settings\.cursorWriteBlocked\);/);
   assert.match(server,/if\(candidate&&!hostPush\)\{/);
@@ -129,7 +133,7 @@ test('while Cursor cannot write, Starfighter validates and pushes a saved commit
   assert.match(server,/if\(finalBase!==verifiedBase&&!hostPush\)return verify\(d,head\);/);
 });
 
-test('before pushing, Starfighter lists the base\'s review-gate rule files itself and skips the review when there are none', ()=>{
+test('before pushing, Warp Speed lists the base\'s review-gate rule files itself and skips the review when there are none', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.ok(server.includes(`/[*?]/.test(rules)?await git(work,['ls-tree','-r','--name-only',verifiedBase||`));
   assert.match(server,/if\(rules&&needsValidation&&Array\.isArray\(ruleFiles\)&&!ruleFiles\.length&&!receipts\.review\)\{\s*pack\.review=receipts\.review=\{ran:false,noRules:true/);

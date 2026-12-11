@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Run one local validation command at low priority under a hard wall-clock limit.
 # Usage: run-bounded.sh <minutes 1-120 | seconds with an s suffix, e.g. 90s> <command> [args...]
 # External projects (outside NVIDIA and NemoClaw) use at most 30 minutes. On timeout the whole process group is

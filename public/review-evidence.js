@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* The evidence behind a PR review, kept apart so the dashboard, the verdict and the posted review all read the same
    facts: the checks the reviewer ran, the findings it tracked across rounds, the PR's gates and merge readiness. Shared
    by the result parser, the journey and the server's posting guard. */

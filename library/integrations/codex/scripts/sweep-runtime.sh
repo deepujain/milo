@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Codex adapter for the shared Starfighter sweep runtime.
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Codex adapter for the shared Warp Speed sweep runtime.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"

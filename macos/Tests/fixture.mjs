@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -16,7 +19,7 @@ const probe = async () => {
   await new Promise(resolve => socket.close(resolve));
   return port;
 };
-const temp = await mkdtemp(join(tmpdir(), 'starfighter-mac-smoke-'));
+const temp = await mkdtemp(join(tmpdir(), 'warpspeed-mac-smoke-'));
 let server, app;
 try {
   const bin = join(temp, 'bin'), data = join(temp, 'data');
@@ -100,14 +103,14 @@ esac
   let offline = await probe();
   if (offline === port) offline = await probe();
   server = spawn(process.execPath, ['server.js'], {
-    cwd: root, env: { ...process.env, PORT: String(port), STARFIGHTER_SETUP: 'off', STARFIGHTER_DATA_DIR: data,
+    cwd: root, env: { ...process.env, PORT: String(port), WARPSPEED_SETUP: 'off', WARPSPEED_DATA_DIR: data,
       PATH: bin + ':' + process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';
   server.stdout.on('data', chunk => { output += chunk; });
   server.stderr.on('data', chunk => { output += chunk; });
-  for (let i = 0; i < 100 && !output.includes('Starfighter is ready') && server.exitCode === null; i++) await delay(50);
-  if (!output.includes('Starfighter is ready')) throw Error(output || 'Fixture engine did not listen.');
+  for (let i = 0; i < 100 && !output.includes('Warp Speed is ready') && server.exitCode === null; i++) await delay(50);
+  if (!output.includes('Warp Speed is ready')) throw Error(output || 'Fixture engine did not listen.');
   app = spawn(process.argv[2], [String(port), String(offline), temp, ...(performance ? ['--performance'] : [])], { stdio: 'inherit' });
   const timer = setTimeout(() => app.kill(), 65000);
   try {

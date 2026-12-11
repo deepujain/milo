@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // API writes are intercepted. No real project or external drive is changed.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
@@ -15,7 +18,7 @@ const assert=require('node:assert/strict');
    if(req.method()==='POST'){
     const body=req.postDataJSON();writes.push({path,body});
     if(path==='/api/settings'){Object.assign(state.settings,body);return route.fulfill({json:state.settings});}
-    if(path==='/api/storage/external'){if(body.autoCold!==undefined)external.autoCold=body.autoCold;else external={configured:true,connected:true,autoCold:true,...volume,volume:volume.path,root:volume.path+'/Starfighter'};return route.fulfill({json:external});}
+    if(path==='/api/storage/external'){if(body.autoCold!==undefined)external.autoCold=body.autoCold;else external={configured:true,connected:true,autoCold:true,...volume,volume:volume.path,root:volume.path+'/Warp Speed'};return route.fulfill({json:external});}
     if(path==='/api/storage/move')return route.fulfill({status:202,json:{moving:true}});
     return route.abort();
    }

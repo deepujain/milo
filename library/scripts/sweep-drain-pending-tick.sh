@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Pop the oldest pending sweep tick (used by Cursor stop hook and manual drain).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.starfighter"
-PENDING="${STARFIGHTER_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
+STATE="$ROOT/.warpspeed"
+PENDING="${WARPSPEED_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
 
 if [[ ! -s "$PENDING" ]]; then
   exit 1
@@ -41,5 +44,5 @@ except json.JSONDecodeError:
 project = data.get("project", "?")
 reason = data.get("reason", "scheduled")
 prompt = data.get("prompt", "")
-print(f"Starfighter scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
+print(f"Warp Speed scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
 PY

@@ -7,7 +7,7 @@ If you need to report a security issue, use the appropriate contact points outli
 
 ## How to Report a Vulnerability
 
-Report a potential security vulnerability in Starfighter or any NVIDIA product through one of the following channels.
+Report a potential security vulnerability in Warp Speed or any NVIDIA product through one of the following channels.
 
 ### NVIDIA Vulnerability Disclosure Program
 
@@ -45,6 +45,6 @@ See the [PSIRT Policies](https://www.nvidia.com/en-us/security/) page for timeli
 
 ## Scope
 
-Starfighter runs coding agents on your machine with your GitHub and agent sign-ins. Reports about how it handles
+Warp Speed runs coding agents on your machine with your GitHub and agent sign-ins. Reports about how it handles
 those credentials, the local server on `localhost:4317`, agent sandboxes, the testing-key proxy, and what it
 publishes to GitHub are in scope. Vulnerabilities in the coding agents themselves belong to their vendors.

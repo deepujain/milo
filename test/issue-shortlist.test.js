@@ -1,10 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
-const block=issues=>'```starfighter-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
-test('triage reads no source outside GitHub, so Starfighter adds no gap for one',()=>{
+const block=issues=>'```warpspeed-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
+test('triage reads no source outside GitHub, so Warp Speed adds no gap for one',()=>{
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
  assert.doesNotMatch(p,/outside GitHub|Slack tool|chat channel|"sources":/);
  assert.doesNotMatch(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/requirePrioritySource/);
@@ -21,7 +24,7 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.equal(discover.readOnly,true);assert.equal(discover.publish,false);assert.match(commandPrompt(discover,'/root'),/Do not implement anything/);
  const implement=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects);
  assert.match(commandPrompt(implement,'/root'),/Only these selected issues/);assert.match(commandPrompt(implement,'/root'),/Local implementation only/);
- assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Starfighter runs\. Never install globally\./);
+ assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Warp Speed runs\. Never install globally\./);
  assert.doesNotMatch(commandPrompt(discover,'/root'),/A missing development environment/,'triage stays read-only');
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
@@ -30,7 +33,7 @@ test('a publishing Launch carries the Goal from its first prompt',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;/);
 });
-test('the Launch goal names every station and the one batched push, and leaves E2E to Starfighter',async()=>{
+test('the Launch goal names every station and the one batched push, and leaves E2E to Warp Speed',async()=>{
  const {LAUNCH_GOAL}=await import('../lib/goal.js');
  assert.match(LAUNCH_GOAL,/THE GOAL: fix the issue/);assert.match(LAUNCH_GOAL,/one repair, one commit and one push/);
  assert.match(LAUNCH_GOAL,/carries that PR on as a Goal in this conversation/);assert.match(LAUNCH_GOAL,/do not dispatch E2E/);
@@ -65,9 +68,9 @@ test('a verified maintainer settles decisions and prerequisite PRs but never rev
  assert.match(triage,/MAINTAINER TRIAGE/);assert.doesNotMatch(triage,/MAINTAINER DIRECTION/,'triage never gets write direction');
 });
 test('a checked issue blocked before implementation is a result, not an access failure',()=>{
- const text='```starfighter-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
+ const text='```warpspeed-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
  assert.equal(parseShortlist(text,'owner/repo').error,null);
- assert.match(parseShortlist('```starfighter-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
+ assert.match(parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
 });
 test('research pauses read-only with a brief that a later Launch must re-verify',()=>{
  const assess=commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects);
@@ -83,7 +86,7 @@ test('research pauses read-only with a brief that a later Launch must re-verify'
  assert.match(app,/`Research blocked\$\{gate\?` · \$\{gate\}`:''\}`/);assert.match(app,/gated=discover\|\|run\.issueTask==='assess'/,'research rows show the Checks column');
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/"brief"/);
  const brief={explain:'Admin scope is granted without approval.',checklist:['Reproduce on main','Add a failing test'],questions:['Contain in NemoClaw or wait for OpenClaw?']};
- const parsed=parseShortlist('```starfighter-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
+ const parsed=parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
  assert.deepEqual(parsed.brief,brief);
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].brief,undefined);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -98,8 +101,8 @@ test('self-assignment refuses issues someone else holds and, once the PR lands, 
 });
 
 test('access failures are errors rather than successful empty shortlists',()=>{
- const result=parseShortlist('```starfighter-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
- const legacy=parseShortlist('```starfighter-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
+ const result=parseShortlist('```warpspeed-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
+ const legacy=parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
  assert.equal(parseShortlist(block([]),'owner/repo').error,null);
 });
 
@@ -183,15 +186,15 @@ test('triage stops at five ready issues and marks the quick wins among them',asy
 test('a triage stopped early keeps the issues it reported live, the last report of each',async()=>{
  const {liveShortlist,liveReady}=await import('../lib/issue-shortlist.js');
  const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
- const line=(n,status,extra={})=>'[STARFIGHTER_ISSUE] '+JSON.stringify({url:`https://github.com/owner/repo/issues/${n}`,title:`T${n}`,status,reason:'r',gates:pass,...extra});
- const out=[line(1,'ready',{quick:{rounds:1,why:'One parser and its test.'}}),'noise [STARFIGHTER_ISSUE] {bad',line(2,'ready'),line(2,'blocked',{gates:{...pass,competing:'fail'}}),line(3,'ready'),'[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/other/repo/issues/4',status:'ready'})].join('\n');
+ const line=(n,status,extra={})=>'[WARPSPEED_ISSUE] '+JSON.stringify({url:`https://github.com/owner/repo/issues/${n}`,title:`T${n}`,status,reason:'r',gates:pass,...extra});
+ const out=[line(1,'ready',{quick:{rounds:1,why:'One parser and its test.'}}),'noise [WARPSPEED_ISSUE] {bad',line(2,'ready'),line(2,'blocked',{gates:{...pass,competing:'fail'}}),line(3,'ready'),'[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/other/repo/issues/4',status:'ready'})].join('\n');
  const s=liveShortlist(out,'owner/repo','You stopped screening');
  assert.deepEqual(s.issues.map(i=>[i.number,i.status]),[[1,'ready'],[2,'blocked'],[3,'ready']]);
  assert.equal(s.summary,'You stopped screening');assert.equal(s.error,null);
  assert.deepEqual(s.issues[0].quick,{rounds:1,why:'One parser and its test.'},'quick survives from the live line');
  assert.equal(liveReady(out,'owner/repo').length,2);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Starfighter ends a triage that keeps screening past the target');
+ assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Warp Speed ends a triage that keeps screening past the target');
  assert.match(server,/parseShortlist\(run\.output,issueRepo\)\|\|\(run\.screenEnough\|\|/,"the agent's own block wins when it returned one");
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/data-do="stopScreening"/);assert.match(app,/api\(`\/api\/runs\/\$\{t\.dataset\.id\}\/enough`/);
@@ -200,8 +203,8 @@ test('a triage stopped early keeps the issues it reported live, the last report 
 test('a triage cut off by a restart keeps the issues it reported live',async()=>{
  const {keepScreened}=await import('../lib/issue-shortlist.js');
  const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
- const out='[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/1',title:'One',status:'ready',reason:'r',gates:pass,quick:{rounds:2,why:'w'}});
- const run={issueTask:'discover',status:'interrupted',error:'Starfighter restarted.',scope:['o/r'],output:out,startedAt:'2026-11-05T00:00:00Z'};
+ const out='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/1',title:'One',status:'ready',reason:'r',gates:pass,quick:{rounds:2,why:'w'}});
+ const run={issueTask:'discover',status:'interrupted',error:'Warp Speed restarted.',scope:['o/r'],output:out,startedAt:'2026-11-05T00:00:00Z'};
  keepScreened(run);
  assert.equal(run.status,'completed');assert.equal(run.error,undefined);assert.equal(run.issueShortlist.issues[0].number,1);
  assert.match(run.issueShortlist.summary,/kept the 1 issue checked: 1 ready, 1 of them quick wins/);
@@ -209,17 +212,17 @@ test('a triage cut off by a restart keeps the issues it reported live',async()=>
 });
 
 test('a final report with a broken string keeps the issues reported while screening', ()=>{
- const live='[STARFIGHTER_ISSUE] '+JSON.stringify({url:'https://github.com/owner/repo/issues/3',status:'ready',title:'t',reason:'r'});
- const r=parseShortlist(live+'\n```starfighter-issues\n{"summary":"cut \n```','owner/repo');
+ const live='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/owner/repo/issues/3',status:'ready',title:'t',reason:'r'});
+ const r=parseShortlist(live+'\n```warpspeed-issues\n{"summary":"cut \n```','owner/repo');
  assert.deepEqual(r.issues.map(i=>i.number),[3]);
- assert.throws(()=>parseShortlist('```starfighter-issues\n{"summary":"cut \n```','owner/repo'),'with nothing reported live the error stands');
+ assert.throws(()=>parseShortlist('```warpspeed-issues\n{"summary":"cut \n```','owner/repo'),'with nothing reported live the error stands');
 });
 test('a resumed launch that reports a bare list of decisions is read as its shortlist, not failed',()=>{
- const text='```starfighter-issues\n'+JSON.stringify([{issue:'https://github.com/owner/repo/issues/7',decision:'skip',reason:'Open PRs already cover it.'}])+'\n```';
+ const text='```warpspeed-issues\n'+JSON.stringify([{issue:'https://github.com/owner/repo/issues/7',decision:'skip',reason:'Open PRs already cover it.'}])+'\n```';
  const list=parseShortlist(text,'owner/repo');
  assert.equal(list.issues.length,1);
  assert.equal(list.issues[0].url,'https://github.com/owner/repo/issues/7');
  assert.equal(list.issues[0].status,'blocked');
  assert.equal(list.issues[0].reason,'Open PRs already cover it.');
- assert.throws(()=>parseShortlist('```starfighter-issues\n{"summary":"x"}\n```','owner/repo'),/Invalid issue shortlist/);
+ assert.throws(()=>parseShortlist('```warpspeed-issues\n{"summary":"x"}\n```','owner/repo'),/Invalid issue shortlist/);
 });

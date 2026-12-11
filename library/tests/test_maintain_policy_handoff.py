@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 """The legacy rebase helper must not mutate a NemoClaw candidate."""
 
 import os
@@ -21,9 +24,9 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
             (clone / ".git").mkdir(parents=True)
             wrapper = scripts / "sweep-maintain.sh"
             wrapper.write_text((ROOT / "scripts/sweep-maintain.sh").read_text().replace(
-                '$STARFIGHTER_CHECKOUTS/worktrees/nvidia/nemoclaw', str(clone)))
+                '$WARPSPEED_CHECKOUTS/worktrees/nvidia/nemoclaw', str(clone)))
             shutil.copy2(ROOT / "scripts/sweep-maintain-pr.sh", scripts)
-            shutil.copy2(ROOT / "scripts/starfighter-user.sh", scripts)
+            shutil.copy2(ROOT / "scripts/warpspeed-user.sh", scripts)
             log = scripts / "sweep-log.sh"
             log.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n')
             log.chmod(0o755)
@@ -39,8 +42,8 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
             result = subprocess.run(
                 ["/bin/bash", str(wrapper), "nemoclaw"],
                 env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
-                     "CALLS": str(calls), "STARFIGHTER_RUN_ID": "",
-                     "STARFIGHTER_GITHUB": "octo", "STARFIGHTER_NAME": "Octo Cat", "STARFIGHTER_EMAIL": "octo@example.com", "STARFIGHTER_RUNTIME_DIR": str(directory / "runtime")},
+                     "CALLS": str(calls), "WARPSPEED_RUN_ID": "",
+                     "WARPSPEED_GITHUB": "octo", "WARPSPEED_NAME": "Octo Cat", "WARPSPEED_EMAIL": "octo@example.com", "WARPSPEED_RUNTIME_DIR": str(directory / "runtime")},
                 capture_output=True, text=True, check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -65,7 +68,7 @@ class NemoClawPolicyHandoffTests(unittest.TestCase):
                     ["/bin/bash", str(ROOT / "scripts/sweep-maintain-pr.sh"),
                      repo, "123", "fix/example", str(clone)],
                     env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
-                         "CALLS": str(calls), "STARFIGHTER_WORKTREES": str(directory / "worktrees")},
+                         "CALLS": str(calls), "WARPSPEED_WORKTREES": str(directory / "worktrees")},
                     capture_output=True, text=True, check=False,
                 )
                 self.assertEqual(result.returncode, 3, result.stderr)

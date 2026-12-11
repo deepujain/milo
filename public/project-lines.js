@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* A repository can carry more than one project: its main project for the default branch, and a branch project for each
    long-lived branch that has its own adapter. A PR belongs to the project for the branch it lands on. */
 export const sameRepo=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();

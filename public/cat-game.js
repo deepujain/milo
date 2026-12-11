@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* Game mode: the Agent Timeline as a course. The cat runs and jumps under the same physics as on the timeline (cat-physics.js):
    the bars are one-way platforms it jumps up through and lands on, and there is no ground: falling out of the bottom of
    the timeline costs a life. It starts on the first bar and the bowl sits at the end of the last one. The bars are the

@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Shared sweep tick helpers for continuation loops.
 # shellcheck disable=SC2034  # ROOT, SCHED_LOG used by callers
 set -euo pipefail
 
 : "${ROOT:?ROOT must be set before sourcing sweep-loop-lib.sh}"
 if [[ -z "${STATE:-}" ]]; then
-  STATE="$ROOT/.starfighter"
+  STATE="$ROOT/.warpspeed"
 fi
 
 INTERVAL="${INTERVAL:-1800}"
-SCHED_LOG="${STARFIGHTER_SWEEP_LOG:-$STATE/sweep-scheduler.log}"
-PENDING="${STARFIGHTER_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
-PID_FILE="${STARFIGHTER_LOOP_PID:-$STATE/sweep-loop.pid}"
+SCHED_LOG="${WARPSPEED_SWEEP_LOG:-$STATE/sweep-scheduler.log}"
+PENDING="${WARPSPEED_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
+PID_FILE="${WARPSPEED_LOOP_PID:-$STATE/sweep-loop.pid}"
 PROMPT_SCRIPT="$ROOT/scripts/sweep-tick-prompt.sh"
 
 mkdir -p "$(dirname "$SCHED_LOG")" "$(dirname "$PENDING")"

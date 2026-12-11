@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import AppKit
 import Foundation
 import SwiftUI
@@ -17,7 +20,7 @@ struct DesktopSmoke {
                                        clipboard: system.clipboard, chooseSaveURL: system.saveURL)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1160, height: 760),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Starfighter · Fixture"
+        window.title = "Warp Speed · Fixture"
         window.contentView = browser.view
         if performance {
             window.makeKeyAndOrderFront(nil)
@@ -28,7 +31,7 @@ struct DesktopSmoke {
 
         Task {
             do {
-                if let output = ProcessInfo.processInfo.environment["STARFIGHTER_MAC_HYPERSPACE_IMAGE"] {
+                if let output = ProcessInfo.processInfo.environment["WARPSPEED_MAC_HYPERSPACE_IMAGE"] {
                     try await captureHyperspace(browser, output: output)
                     exit(0)
                 }
@@ -50,10 +53,10 @@ struct DesktopSmoke {
     @MainActor
     private static func captureHyperspace(_ browser: WorkspaceBrowser, output: String) async throws {
         try await eventually("The header hyperspace animation is available") {
-            (try? await browser.javascript("return Boolean(document.querySelector('svg.brand-mark.starfighter'));")) as? Bool == true
+            (try? await browser.javascript("return Boolean(document.querySelector('svg.brand-mark.warpspeed'));")) as? Bool == true
         }
         let rendered = try await browser.javascript("""
-            const original = document.querySelector('svg.brand-mark.starfighter');
+            const original = document.querySelector('svg.brand-mark.warpspeed');
             const liveFrame = original.getAnimations({subtree: true}).map(animation => animation.currentTime);
             const mark = original.cloneNode(true);
             Object.assign(mark.style, {width:'100%', height:'100%', display:'block'});
@@ -118,7 +121,7 @@ struct DesktopSmoke {
                 await take('Pull requests page',()=>nav('prs'),'.page-prs .pr-table');
                 await take('Projects page',()=>nav('projects'),'.page-projects .project-grid');
             }
-            window.starfighterDesktop.openJourney('example--relay','fixture-7',null);
+            window.warpspeedDesktop.openJourney('example--relay','fixture-7',null);
             for (let i = 0; i < 3; i++){
                 await take('Project PR tab',()=>tab('prs'),'#workspace-panel[aria-labelledby=tab-prs]');
                 await take('Project Triage tab',()=>tab('triage'),'#workspace-panel[aria-labelledby=tab-triage]');
@@ -195,7 +198,7 @@ struct DesktopSmoke {
         window.contentView = split
         await Task.yield()
         try await Task.sleep(for: .seconds(1))
-        if let path = ProcessInfo.processInfo.environment["STARFIGHTER_MAC_SMOKE_IMAGE"],
+        if let path = ProcessInfo.processInfo.environment["WARPSPEED_MAC_SMOKE_IMAGE"],
            let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
             hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
             try bitmap.representation(using: .png, properties: [:])?
@@ -288,7 +291,7 @@ struct DesktopSmoke {
         }
         let branded = try await browser.javascript("""
             const banner = document.querySelector('[data-brand]');
-            const mark = banner?.querySelector('svg.brand-mark.starfighter .starfighter-streak');
+            const mark = banner?.querySelector('svg.brand-mark.warpspeed .warpspeed-streak');
             return banner?.querySelector('.brand-tag')?.textContent === 'Software Factory' &&
                 Boolean(mark);
             """)
@@ -496,7 +499,7 @@ struct DesktopSmoke {
             }
         }
         try require(shades.count > 12, "The PR screenshot was blank or did not render text and styles")
-        if let path = ProcessInfo.processInfo.environment["STARFIGHTER_MAC_TABLE_SHOT"] {
+        if let path = ProcessInfo.processInfo.environment["WARPSPEED_MAC_TABLE_SHOT"] {
             try png.write(to: URL(fileURLWithPath: path))
         }
     }
@@ -516,13 +519,13 @@ struct DesktopSmoke {
             const canvas = Object.assign(document.createElement('canvas'), {width:8,height:8});
             const ctx = canvas.getContext('2d'); ctx.fillStyle = '#7865dc'; ctx.fillRect(0,0,8,8);
             const png = canvas.toDataURL('image/png').split(',')[1];
-            await window.webkit.messageHandlers.starfighterClipboard.postMessage({png});
+            await window.webkit.messageHandlers.warpspeedClipboard.postMessage({png});
             return png;
             """)
         let expectedPNG = (imageData as? String).flatMap { Data(base64Encoded: $0) }
         try require(expectedPNG != nil && system.clipboard.data(forType: .png) == expectedPNG, "The image clipboard changed PNG bytes")
         let rejected = try await browser.javascript("""
-            try { await window.webkit.messageHandlers.starfighterClipboard.postMessage({png:'bad'}); return false; }
+            try { await window.webkit.messageHandlers.warpspeedClipboard.postMessage({png:'bad'}); return false; }
             catch { return true; }
             """)
         try require(rejected as? Bool == true && system.clipboard.data(forType: .png) == expectedPNG,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Draws the MERGE-O-MATIC 40 and its paper onto a fixed 1080x1920 canvas for Record & Print, from the same print
 // job the page animates, so the video matches the page and its sound. The paper comes out of the slot bottom first,
 // the footer leading and the header printing last. The machine and every line printed so far are always fully in

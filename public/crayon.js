@@ -1,4 +1,7 @@
-// Crayon's places in Starfighter. The page is a kid's drawing: paper and crayon in light, a chalkboard in dark. Bunting
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+// Crayon's places in Warp Speed. The page is a kid's drawing: paper and crayon in light, a chalkboard in dark. Bunting
 // and two clouds hang under the top bar, chalk doodles sit in the bottom corners, a snail crawls along the bottom of the
 // page, and every 14 to 26 s orbit's paper plane takes off from the brand, loops once and glides away. The drawings
 // come from orbit/crayon; the plane and snail are skipped under reduced motion, in the other styles and while the tab
@@ -31,6 +34,6 @@ export function startCrayon({doc=document,win=window,reducedMotion=()=>false,act
  const doodles=doc.createElement('div');doodles.innerHTML=CRAYON_DOODLES;
  doc.body.append(doodles.firstElementChild,snail);
  const plane=startCrayonPlane({doc,win,anchor:brand,active,reducedMotion});
- win.starfighterCrayon={fly:()=>plane.fly(),flights:plane.flights};
- return win.starfighterCrayon;
+ win.warpspeedCrayon={fly:()=>plane.fly(),flights:plane.flights};
+ return win.warpspeedCrayon;
 }

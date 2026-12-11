@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import { readdir, readFile } from 'node:fs/promises';
 
 const publicDir = new URL('../../public/', import.meta.url);
@@ -31,7 +34,7 @@ const sections = [
   ))].sort()]
 ];
 
-console.log('# Starfighter Mac feature inventory\n');
+console.log('# Warp Speed Mac feature inventory\n');
 console.log('Generated from the same control registries and templates served to Workspace and the browser.');
 console.log('The index lists supported controls. See macos/PARITY.md for fixture coverage and interactive remaining checks.\n');
 for (const [title, items] of sections) {

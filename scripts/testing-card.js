@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // node scripts/testing-card.js --side before --title "BEFORE · PR #1 base abc1234" --setup "..." --verdict "Kept: no · no" \
 //   --good "phrase" --bad "phrase" transcript.txt > before.html
 // A transcript line ![caption](page.png) embeds that screenshot, read relative to the transcript.

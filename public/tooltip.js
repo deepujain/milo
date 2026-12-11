@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Browser title tooltips ignore the page style, so every title moves to data-tip and one themed bubble shows it.
 // The bubble is a manual popover so it also sits above an open modal dialog.
 const DELAY=350,GAP=8;

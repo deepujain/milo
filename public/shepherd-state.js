@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {projectAutomationHold} from './quota-policy.js';
 import {runCoversPR} from './run-progress.js';
 import {inProject} from './project-lines.js';
@@ -37,9 +40,9 @@ export function shepherdEntry(state,pr,{running=false,project,runs=state.runs||[
  if(execution){const states={running:'working',waiting:'waiting',scheduled:'stalled',external:'waiting',paused:'held',ready:'waiting',done:pr.state==='MERGED'?'landed':'closed'};
   return {...entry,state:states[execution.state],owner:({reviewer:'reviewers',author:'you'}[execution.owner]||execution.owner),reason:execution.reason,retryAt:execution.retryAt,execution,diagnosing:execution.state==='running'&&execution.label==='Shepherd is checking',error:undefined};}
  const hold=projectAutomationHold(state,project||{repo:pr?.repo});
- if(hold)return {...entry,state:'held',reason:hold.message,owner:'starfighter',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
+ if(hold)return {...entry,state:'held',reason:hold.message,owner:'warpspeed',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
  const storage=pr?.executionHold;
- if(storage?.kind==='storage'&&storage.head===pr.headRefOid)return {...entry,state:'held',reason:storage.reason,owner:'starfighter',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
+ if(storage?.kind==='storage'&&storage.head===pr.headRefOid)return {...entry,state:'held',reason:storage.reason,owner:'warpspeed',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
  let last=null,waiting=null,diagnosing=false;
  for(const run of runs){
   if(!runCoversPR(run,pr))continue;
@@ -53,10 +56,10 @@ export function shepherdEntry(state,pr,{running=false,project,runs=state.runs||[
  // exact-head result must appear immediately, without waiting for the next visit.
  const end=last?.goal?.end,finished=Date.parse(last?.finishedAt)||0,observed=Math.max(Date.parse(entry.seenAt)||0,Date.parse(entry.checkedAt)||0);
  if(end?.head&&end.head===pr?.headRefOid&&!['running','queued'].includes(last.status)&&(entry.state==='working'||finished>observed)){
-  const owner=end.kind==='rfr'?'reviewers':end.owner||'starfighter';
+  const owner=end.kind==='rfr'?'reviewers':end.owner||'warpspeed';
   const status=end.kind==='spend'?'held':['rfr','draft'].includes(end.kind)||end.kind==='blocked'&&['maintainer','reviewer','reviewers','upstream'].includes(owner)?'waiting':'stalled';
   return view({...entry,state:status,reason:end.reason||'The last Goal finished before reaching Ready for review.',owner,hold:undefined,diskHold:undefined,retryAt:undefined,error:undefined});
  }
- if(entry.state==='working')return view({...entry,state:'waiting',reason:'No Repair agent is running. Shepherd will recheck this PR.',owner:'starfighter'});
+ if(entry.state==='working')return view({...entry,state:'waiting',reason:'No Repair agent is running. Shepherd will recheck this PR.',owner:'warpspeed'});
  return view(entry);
 }

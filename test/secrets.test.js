@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer,request} from 'node:http';
@@ -23,9 +26,9 @@ test('the proxy puts the real key back only for an approved host and a request t
  const up=await upstream(),proxy=createKeyProxy({connect:()=>({request,hostname:'127.0.0.1',port:up.port})});t.after(async()=>{await proxy.close();await up.close();});
  const base=await proxy.start(),{env,uses}=proxy.lease('run-1',{NVIDIA_INFERENCE_API_KEY:REAL,NVIDIA_API_KEY:'nvapi-second-key-0123456789'});
  assert.ok(isPlaceholder(env.NVIDIA_INFERENCE_API_KEY)&&isPlaceholder(env.NVIDIA_API_KEY));assert.doesNotMatch(JSON.stringify(env),/REAL|second-key/,'the agent environment never has a real value');
- assert.deepEqual(Object.keys(env).filter(k=>k.startsWith('STARFIGHTER_')),PROXY_ENV);assert.equal(env.STARFIGHTER_NVIDIA_BUILD_URL,`${base}/integrate.api.nvidia.com/v1`);
+ assert.deepEqual(Object.keys(env).filter(k=>k.startsWith('WARPSPEED_')),PROXY_ENV);assert.equal(env.WARPSPEED_NVIDIA_BUILD_URL,`${base}/integrate.api.nvidia.com/v1`);
 
- const ok=await send(`${env.STARFIGHTER_NVIDIA_BUILD_URL}/chat/completions?x=1`,{headers:{authorization:`Bearer ${env.NVIDIA_INFERENCE_API_KEY}`,'content-type':'application/json'},body:'{"model":"m","stream":true}'});
+ const ok=await send(`${env.WARPSPEED_NVIDIA_BUILD_URL}/chat/completions?x=1`,{headers:{authorization:`Bearer ${env.NVIDIA_INFERENCE_API_KEY}`,'content-type':'application/json'},body:'{"model":"m","stream":true}'});
  assert.deepEqual([ok.status,ok.text,ok.type],[201,'data: one\n\ndata: two\n\n','text/event-stream'],'status, headers and a streamed body come back as sent');
  assert.deepEqual([up.seen[0].method,up.seen[0].url,up.seen[0].headers.authorization,up.seen[0].headers.host,up.seen[0].body],['POST','/v1/chat/completions?x=1',`Bearer ${REAL}`,'integrate.api.nvidia.com','{"model":"m","stream":true}']);
  await send(`${base}/inference-api.nvidia.com/v1/models`,{method:'GET',headers:{'x-api-key':env.NVIDIA_API_KEY}});
@@ -60,15 +63,15 @@ test('real key values are scrubbed; short values are left alone; the setting is 
  assert.equal(scrubber({})('same'),'same');
  const bad=[];checkSecrets({real:'yes',other:1},(p,w)=>bad.push(`${p}: ${w}`));assert.deepEqual(bad,['secrets.other: unknown key','secrets.real: true or false']);
  assert.deepEqual(checkFactory({version:1,secrets:{real:true}}),[]);assert.match(checkFactory({version:1,secrets:[]}).join(),/secrets: an object/);
- assert.equal(keysUsed({'integrate.api.nvidia.com':3}),'The real testing key went out on 3 requests to integrate.api.nvidia.com, through Starfighter\'s proxy.');assert.equal(keysUsed({}),'No request used the testing key.');
- assert.match(KEYS_NOTE('http://127.0.0.1:9'),/placeholders, not keys[\s\S]*\$STARFIGHTER_NVIDIA_BUILD_URL[\s\S]*"secrets": \{"real": true\}[\s\S]*Never print/);
+ assert.equal(keysUsed({'integrate.api.nvidia.com':3}),'The real testing key went out on 3 requests to integrate.api.nvidia.com, through Warp Speed\'s proxy.');assert.equal(keysUsed({}),'No request used the testing key.');
+ assert.match(KEYS_NOTE('http://127.0.0.1:9'),/placeholders, not keys[\s\S]*\$WARPSPEED_NVIDIA_BUILD_URL[\s\S]*"secrets": \{"real": true\}[\s\S]*Never print/);
 });
 
-test('both agents pass the placeholder and proxy addresses to the agent\'s shell, and nothing of Starfighter\'s own',()=>{
+test('both agents pass the placeholder and proxy addresses to the agent\'s shell, and nothing of Warp Speed\'s own',()=>{
  const only=githubAgentArgs(false).at(-1);for(const k of PROXY_ENV)assert.ok(only.includes(`"${k}"`),k);
- const env=cursorEnv({PATH:'/bin',STARFIGHTER_KEY_PROXY:'http://127.0.0.1:1',NVIDIA_API_KEY:'nvapi-starfighter-placeholder-x',STARFIGHTER_DATA:'/secret'});
- assert.deepEqual(Object.keys(env).sort(),['NVIDIA_API_KEY','PATH','STARFIGHTER_KEY_PROXY']);
- const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'values from Starfighter\'s own environment never pass through');
+ const env=cursorEnv({PATH:'/bin',WARPSPEED_KEY_PROXY:'http://127.0.0.1:1',NVIDIA_API_KEY:'nvapi-warpspeed-placeholder-x',WARPSPEED_DATA:'/secret'});
+ assert.deepEqual(Object.keys(env).sort(),['NVIDIA_API_KEY','PATH','WARPSPEED_KEY_PROXY']);
+ const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'values from Warp Speed\'s own environment never pass through');
 });
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

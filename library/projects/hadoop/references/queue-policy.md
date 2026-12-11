@@ -2,7 +2,7 @@
 
 Target healthy open contributions: 5
 Repository or contributor maximum: no lower public numeric cap found at the 2026-09-20 snapshot (Hadoop merges through committers; no documented per-author limit)
-Configured by: Starfighter default target plus live apache/hadoop policy scan
+Configured by: Warp Speed default target plus live apache/hadoop policy scan
 Refresh trigger: before every replenishment run and whenever repository policy changes
 Default publication gate: fill independently validated, non-overlapping slots up to the lower of the configured target and live contributor maximum; no time-based throttle
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectOf,inProject,offLine,lineOf,rootBase,repoProject,indexProjectLines,onboardedView} from '../public/project-lines.js';
@@ -68,16 +71,16 @@ test('all-project runs leave branch projects out; a chosen branch project or its
  assert.match(prompt,/Widget next is the next branch of acme\/widget/);
  assert.match(prompt,/new work branches from next and targets it/);
  const mainRun=commandPrompt(commandSpec({command:'status',target:main.id},projects),'/lib');
- assert.match(mainRun,/PRs into next \(Widget next\) belong to another Starfighter project and are out of scope/);
+ assert.match(mainRun,/PRs into next \(Widget next\) belong to another Warp Speed project and are out of scope/);
  const plain=commandPrompt(commandSpec({command:'status',target:other.id},projects),'/lib');
- assert.doesNotMatch(plain,/branch of|belong to another Starfighter project/);
+ assert.doesNotMatch(plain,/branch of|belong to another Warp Speed project/);
 });
 
 test('Add project accepts a branch URL and asks for a branch project adapter',()=>{
  const spec=commandSpec({command:'bootstrap',target:'',repository:'https://github.com/acme/widget/tree/next/'},projects);
  assert.equal(spec.repository,'https://github.com/acme/widget');assert.equal(spec.branch,'next');
  const prompt=commandPrompt(spec,'/lib');
- assert.match(prompt,/Target branch: `next`/);assert.match(prompt,/Starfighter discovery: branch project/);
+ assert.match(prompt,/Target branch: `next`/);assert.match(prompt,/Warp Speed discovery: branch project/);
  assert.equal(commandSpec({command:'bootstrap',target:'',repository:'https://github.com/acme/widget'},projects).branch,undefined);
  assert.throws(()=>commandSpec({command:'bootstrap',target:'',repository:'https://github.com/acme/widget/pull/3'},projects),/GitHub repository URL/);
 });

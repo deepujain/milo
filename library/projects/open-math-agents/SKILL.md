@@ -7,8 +7,8 @@ description: Select and deliver Left to Solve proof contributions using its offi
 
 Canonical repository: https://github.com/lefttosolve2/open-math-agents
 Target branch: `main`
-Starfighter work catalogue: https://lefttosolve.com/api/problems?kind=known&unsolved=1&sort=easiest
-Starfighter catalogue item: https://lefttosolve.com/p/{id}
+Warp Speed work catalogue: https://lefttosolve.com/api/problems?kind=known&unsolved=1&sort=easiest
+Warp Speed catalogue item: https://lefttosolve.com/p/{id}
 
 The contributor account is active with a target of five open contributions.
 The user resumed new contributions on 2026-12-02. Do not merge.
@@ -79,7 +79,7 @@ Build starts from one selected catalogue id:
 5. Run `tools/oma.sh check <id>`. `ACCEPTED` is local evidence only.
 6. Submit with `tools/oma.sh submit <id>` so lease handling, upstream
    comparison, batching, signing and backpressure stay repository-owned.
-7. Carry the resulting pull request as a Starfighter Goal until its exact head
+7. Carry the resulting pull request as a Warp Speed Goal until its exact head
    has an accepted official `check-proof`, no conflict and no unresolved
    contributor-owned finding. Stop at ready for human review. Never merge.
 

@@ -46,7 +46,7 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
 - **One checkout per PR.** Reuse the PR's main checkout for every round. Never
   create base, before, deps, proof, `-N` or round copies of it on the internal
   drive. When a baseline is truly needed, add a `git worktree` under
-  `/Volumes/TimeMachine/Starfighter` and remove it in the same run. When a PR is
+  `/Volumes/TimeMachine/Warp Speed` and remove it in the same run. When a PR is
   merged or closed, delete its checkouts, worktrees and images.
 - **Keep 50 GB free on the internal drive.** Check `df -g /` before starting a
   run. Below 50 GB free, start nothing new: clean up finished runs first, and
@@ -61,12 +61,12 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
   kill it and stop instead of retrying. No validation may hold the machine for
   hours. When a PR can only move forward with heavy local validation, stop and
   report that instead of grinding.
-- **Starfighter enforces these during a run.** Each run has a manifest of what
-  it created (`$STARFIGHTER_MANIFEST`), and Starfighter closes it on every exit
+- **Warp Speed enforces these during a run.** Each run has a manifest of what
+  it created (`$WARPSPEED_MANIFEST`), and Warp Speed closes it on every exit
   path: pass, fail, timeout or cancel. After a crash, the next startup sweep
   closes it. The `docker`, `git` and heavy tool commands on the run's PATH are
   wrappers:
-  - Docker objects are labelled `starfighter.run=<run>` and recorded.
+  - Docker objects are labelled `warpspeed.run=<run>` and recorded.
   - A clone or worktree on the internal drive is refused, unless it is the PR's
     own `pr-N` checkout.
   - Installs and builds are skipped below the 50 GB floor (exit 75).
@@ -74,7 +74,7 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
     that hits it (exit 124) stops the run.
 
   When a wrapper refuses something, report it; do not work around it. Below
-  20 GB free, Starfighter stops heavy steps in flight. An hourly low-priority
+  20 GB free, Warp Speed stops heavy steps in flight. An hourly low-priority
   sweep removes leftovers of dead runs, checkouts and images of merged or closed
   PRs, orphaned worktrees, scratch older than 7 days and logs older than 14
   days. It never touches links into the external drive, open PRs' checkouts,

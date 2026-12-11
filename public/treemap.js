@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* Squarified treemap: boxes whose areas match their values inside a w by h frame, kept close to square so small
    ones stay readable. Returns {x,y,w,h,item} in the frame's units. */
 export function treemap(items,w,h){

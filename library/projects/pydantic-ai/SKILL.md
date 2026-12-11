@@ -69,7 +69,7 @@ asking a maintainer to assign it (authorized by the user 2026-11-19; this is
 the plan step `CONTRIBUTING.md` asks for, not a community reply): what is
 wrong, the fix in two or three sentences, and how it will be tested, in at most
 four plain sentences. Then open the PR as a **draft** with `Fixes #N` and
-build it to green. Starfighter keeps it a draft until GitHub shows the issue
+build it to green. Warp Speed keeps it a draft until GitHub shows the issue
 assigned to the PR author; then it marks it ready and continues to RFR. If a maintainer
 declines or proposes another approach, follow them or close the draft. Skip
 issues with another contributor's plan or PR. Features, API changes and new

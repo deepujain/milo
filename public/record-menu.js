@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // The Record button's menu: film this page with its narration, or the overview of the whole product. Like the T menu
 // it lives on <body>, outside #app, so re-renders never close it; it wears the T menu's look.
 import {nextFocus} from './style-menu.js';

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {printJob,printSchedule,printOrder,jobPhase,rowTiming,chatterTimes,keyTicks,drawReceipt,printTitle,receiptRows,rowsText,storeIdentity,
@@ -110,7 +113,7 @@ test('share and PDF names, and the barcode label shows the first five PRs',()=>{
   assert.equal(printTitle('NemoClaw','year',new Date(2026,9,3)),'NemoclawMergeOMatic-2026');
   assert.equal(printTitle('NemoClaw','year:2024'),'NemoclawMergeOMatic-2024');
   assert.equal(printTitle(null,'all'),'AllProjectsMergeOMatic-All');
-  assert.doesNotMatch(printTitle('x'),/starfighter/i);
+  assert.doesNotMatch(printTitle('x'),/warpspeed/i);
   const text=rowsText(receiptRows(model([1,2,3,4,5,6,7].map(item))));
   assert.match(text,/^ +#1 #2 #3 #4 #5 \.\.\.$/m);assert.equal(BARCODE_ITEMS,5);
   assert.match(rowsText(receiptRows(model([1,2].map(item)))),/^ +#1 #2$/m,'no dots when everything fits');
@@ -127,7 +130,7 @@ test('the share image is drawn from the receipt rows',()=>{
   const rows=receiptRows(model([item(12377)])),size=drawReceipt(canvas,rows,{scale:2});
   assert.equal(canvas.width,size.width*2);assert.ok(size.height>rows.length*15);
   const texts=calls.filter(c=>c[0]==='text').map(c=>c[1]).join('\n');
-  assert.match(texts,/NEMOCLAW MERGE MART/);assert.match(texts,/#12377/);assert.doesNotMatch(texts,/starfighter/i);
+  assert.match(texts,/NEMOCLAW MERGE MART/);assert.match(texts,/#12377/);assert.doesNotMatch(texts,/warpspeed/i);
   assert.match(texts,/^BAGGED \n BY @A$/m,'the approval check is drawn, not typed as a font glyph');
   assert.deepEqual(calls.filter(c=>c[0]==='stroke'),[['stroke','#0b6b45']],'one check, in the CHECKS OK green');
   const by=calls.find(c=>c[0]==='text'&&c[1]===' BY @A'),bag=calls.find(c=>c[0]==='text'&&c[1]==='BAGGED ');

@@ -1,10 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setProjectMode } from '../lib/projects.js';
 
 const registry = [
-  '| Project | Repository | Starfighter target/cap | Live upstream per-author cap | Evidence |',
+  '| Project | Repository | Warp Speed target/cap | Live upstream per-author cap | Evidence |',
   '| --- | --- | ---: | --- | --- |',
   '| ts-mono | meridianlabs-ai/ts-mono | 0 new; repair only | Unknown | Cold vault, user decision 2026-09-25: former target 10 inactive; excluded from Train/Launch; repair existing active PRs only. |',
   '| OpenClaw | openclaw/openclaw | 5 | 20 | User decision 2026-11-17: new contributions restored. |',

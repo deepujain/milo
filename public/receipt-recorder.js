@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Records the receipt machine as a video: a canvas the page draws itself (receipt-video.js), plus the machine's
 // own synthesized audio (never the microphone or system sound). There is no screen capture and no share prompt.
 // Nothing leaves the browser; onDone gets the file. Browser APIs come in through `env` so the state machine runs

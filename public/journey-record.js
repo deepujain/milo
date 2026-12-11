@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Records the Live journey from this tab. The browser asks once to share the tab. Tab capture only sees what is
 // inside the window, so while recording the page stays at the top and the card shrinks until everything from the
 // app bar down to the card's bottom fits (it pulls back when an island opens and settles when it closes). Each

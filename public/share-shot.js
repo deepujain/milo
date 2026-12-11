@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* A picture of the whole page, top bar to footer, without a library: the page is cloned into an SVG foreignObject with
    its styles, fonts and images inlined as data URLs, drawn onto a canvas and saved as a PNG. */
 const XHTML='http://www.w3.org/1999/xhtml';

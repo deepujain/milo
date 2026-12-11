@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';import assert from 'node:assert/strict';
 import {parseRateLimit,pauseFor,SECONDARY_WAIT} from '../lib/rate-limit.js';
 
@@ -41,17 +44,17 @@ test('only reads that cannot change are kept long; live state is always read aga
     assert.equal(readTtl(live),0,live.join(' '));
 });
 
-test('the ledger counts Starfighter’s own REST calls over the last hour, by kind',()=>{
+test('the ledger counts Warp Speed’s own REST calls over the last hour, by kind',()=>{
   let t=0;const l=createRestLedger({now:()=>t});
   l.note(['api','repos/o/r/pulls/1/files']);l.note(['api','repos/o/r/pulls/2/files']);l.note(['api','graphql','-f','q']);
   assert.equal(l.count(),2);assert.deepEqual(l.top(),[{shape:'repos/:repo/pulls/:n/files',count:2}]);
   t=36e5+1;assert.equal(l.count(),0);
 });
 
-test('an exhausted REST hour says how much of it was Starfighter’s',()=>{
+test('an exhausted REST hour says how much of it was Warp Speed’s',()=>{
   const b=JSON.stringify({resources:{core:{limit:5000,remaining:0,used:5000,reset}}});
-  assert.match(pauseFor(parseRateLimit(b),{now,ours:1200}).message,/Starfighter made 1,200 of them; the rest came from agents/);
-  assert.doesNotMatch(pauseFor(parseRateLimit(body(0)),{now,ours:1200}).message,/Starfighter made/,'GraphQL pauses do not blame REST');
+  assert.match(pauseFor(parseRateLimit(b),{now,ours:1200}).message,/Warp Speed made 1,200 of them; the rest came from agents/);
+  assert.doesNotMatch(pauseFor(parseRateLimit(body(0)),{now,ours:1200}).message,/Warp Speed made/,'GraphQL pauses do not blame REST');
 });
 
 test('background reads keep a reserve and spread the rest until the reset',()=>{

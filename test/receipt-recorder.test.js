@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRecorder,pickMime,recordingBitrate,opaqueColor,REC_MIN_BPS,REC_MAX_BPS,recordingName,recordingClock,recordingSize,clipSummary,REC_CAP_MS,REC_TAIL_MS,REC_PRESS_MS,REC_TYPES} from '../public/receipt-recorder.js';

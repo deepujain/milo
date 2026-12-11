@@ -1,0 +1,79 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* orbit: Record, the narrated tour action. Not a skin: it changes no colours, so the video shows the page in
+   whatever skin is on. Its button, ring and captions take colours from the page: --orbit-record-accent, -surface,
+   -ink and -line, or else the Tailwind-style variables the skins read. Its button, and anything marked
+   data-record-hide such as the app's own Record button, stays out of the video. */
+.orbit-record {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px 10px 13px;
+  border: 1px solid var(--orbit-record-line, hsl(var(--border, 240 6% 85%)));
+  border-radius: 999px;
+  background: var(--orbit-record-surface, hsl(var(--card, 0 0% 100%)));
+  color: var(--orbit-record-ink, hsl(var(--card-foreground, 240 10% 10%)));
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  cursor: pointer;
+}
+.orbit-record[hidden] { display: none; }
+.orbit-record:hover { border-color: #ef4444; }
+.orbit-record.is-busy { cursor: progress; }
+.orbit-record-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgb(239 68 68 / 0.22);
+}
+.orbit-record.is-busy .orbit-record-dot { animation: orbit-record-pulse 1s ease-in-out infinite; }
+@keyframes orbit-record-pulse { 50% { opacity: 0.35; } }
+[data-orbit-recording] .orbit-record { display: none; }
+[data-orbit-recording] [data-record-hide] { visibility: hidden; }
+.orbit-record-ring {
+  position: fixed;
+  z-index: 65;
+  pointer-events: none;
+  border: 3px solid var(--orbit-record-accent, hsl(var(--ring, 262 83% 58%)));
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--orbit-record-accent, hsl(var(--ring, 262 83% 58%))) 22%, transparent),
+    0 0 40px color-mix(in srgb, var(--orbit-record-accent, hsl(var(--ring, 262 83% 58%))) 35%, transparent);
+}
+.orbit-record-ring[hidden], .orbit-record-caption[hidden] { display: none; }
+.orbit-record-caption {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 66;
+  width: min(920px, calc(100vw - 48px));
+  transform: translateX(-50%);
+  padding: 14px 22px;
+  border-radius: 14px;
+  background: rgb(10 12 20 / 0.86);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-record.is-busy .orbit-record-dot { animation: none; }
+}
+@media (forced-colors: active) {
+  .orbit-record-ring { border-color: Highlight; box-shadow: none; }
+  .orbit-record-caption { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+}

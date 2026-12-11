@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +41,7 @@ test('checks still running or queued are pending; a pending status context is to
  assert.deepEqual(failedChecks(pr([run('unit','FAILURE'),ctx('DCO','ERROR'),run('lint','SUCCESS')])).map(f=>f.name),['unit','DCO']);
 });
 
-test('only CI left: Starfighter waits instead of resuming the agent',()=>{
+test('only CI left: Warp Speed waits instead of resuming the agent',()=>{
  const d=goalDecision({entry:ready,pr:pr([run('e2e',null,'QUEUED')]),round:1});
  assert.equal(d.wait,true);assert.match(d.reason,/e2e on abc1234/);
 });
@@ -160,7 +163,7 @@ test('failed E2E jobs that pass on the base go back to the agent to repair, even
  const all=goalDecision({entry:handed,pr:green,round:2,now:Date.parse('2026-10-19T21:00:00Z'),e2e:failed,baseE2E:base,e2eFailedJobs:['Install','Perf']});
  assert.equal(all.wait,true,'every failed job also fails on the base: wait for it');
  const brief=e2eBrief({split:e2eSplit(['Install','MCP bridge'],base),base,ref:'main',head:'f8d8e8e',failed:2});
- assert.match(brief,/STARFIGHTER E2E COMPARISON: the E2E dispatched for f8d8e8e failed 2 jobs/);assert.match(brief,/Pass on main .*MCP bridge/);assert.match(brief,/Repair every job that does not also fail on main in this round/);
+ assert.match(brief,/WARP SPEED E2E COMPARISON: the E2E dispatched for f8d8e8e failed 2 jobs/);assert.match(brief,/Pass on main .*MCP bridge/);assert.match(brief,/Repair every job that does not also fail on main in this round/);
  assert.equal(e2eBrief({split:e2eSplit(['Install'],base),base,ref:'main',head:'f8d8e8e',failed:1}),'','nothing to repair when every job fails on the base');
 });
 
@@ -266,7 +269,7 @@ test('a review gate the agent re-ran is waited for until a result newer than its
 
 test('the resume prompt says the round and tells the agent not to poll CI',()=>{
  const p=resumePrompt({round:2,message:'CI and review results since your last round:'});
- assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/starfighter-prs/);
+ assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/warpspeed-prs/);
 });
 
 test('a hand-back given while the head is still evaluated waits for the results, and a gate that then fails resumes the agent',()=>{
@@ -351,7 +354,7 @@ test('an inherited failure whose cause digest changes every attempt is rerun at 
  // The audit's key is stable; the aggregate job that depends on it gets a new key on every attempt.
  const failing=(n,head='abc1234def')=>({headRefOid:head,goalFailures:{head,items:[{id:'42',name:'reviewed-npm-audit',key:'audit'},{id:'42',name:'checks',key:`checks-${n}`}]}});
  const target={id:'42',name:'reviewed-npm-audit'};
- const tried=n=>({signature:'rerun failed jobs on abc1234: reviewed-npm-audit',head:'abc1234def',retryKeys:['audit',`checks-${n}`],by:'starfighter'});
+ const tried=n=>({signature:'rerun failed jobs on abc1234: reviewed-npm-audit',head:'abc1234def',retryKeys:['audit',`checks-${n}`],by:'warpspeed'});
  assert.equal(exhaustedRetry(failing(1),target,[]),false);
  assert.equal(exhaustedRetry(failing(2),target,[tried(1)]),false,'a changed key earns one more attempt');
  assert.equal(exhaustedRetry(failing(3),target,[tried(1),tried(2)]),true,'the third attempt on the head is not started');
@@ -414,7 +417,7 @@ test('a Goal run exits at ready for review or names why not, and says when it wa
 
 test('a repair reports its proof per PR, and unknown steps or states are dropped',async()=>{
  const {parsePrNext}=await import('../public/live-journey.js');
- const out='```starfighter-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
+ const out='```warpspeed-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
  assert.deepEqual(parsePrNext(out,[7])[7].proof,[{step:'reproduce',state:'passed',detail:'double-wrapped capsule gives two blocks on base'},{step:'fixed',state:'passed',detail:'one block on head'}]);
 });
 
@@ -447,7 +450,7 @@ test('a review gate that crashed is rerun by Repair once without an agent round,
  const d=goalDecision({entry:ready,pr:green,round:1,now,gates:[crashed]});
  assert.deepEqual(d.rerun,[{id:'42',name:'PR Advisor after CI'}]);assert.match(d.reason,/crashed on abc1234 before judging it/);
  const again=goalDecision({entry:ready,pr:green,round:2,now,gates:[crashed],rounds:[{signature:d.signature,head:green.headRefOid}]});
- assert.equal(again.stop,'blocked');assert.match(again.reason,/crashed on abc1234 every time Starfighter reran it/);
+ assert.equal(again.stop,'blocked');assert.match(again.reason,/crashed on abc1234 every time Warp Speed reran it/);
 });
 
 test('a crashed review gate is rerun again at most every 2 hours, up to 3 reruns on a head, before it is handed back',()=>{
@@ -490,12 +493,12 @@ test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor
  assert.equal(rerun.stop,undefined,'a red Advisor never ends the Goal at ready for review');
  assert.deepEqual(rerun.rerun,[{id:'9',name:'PR Advisor after CI',full:true}],'the whole Advisor is rerun: its blocker job alone rereads the same receipts');
  assert.match(rerun.reason,/judged before the E2E dispatched for this head passed/);
- const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'starfighter'}];
+ const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'warpspeed'}];
  assert.match(goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:asks,e2e:passed,canDispatch:true}).reason,/Waiting for the rerun of PR Advisor after CI on abc1234/,'the old result is not the rerun');
  const again=asks.map(f=>({...f,updatedAt:'2026-10-18T10:58:00Z'}));
  const repair=goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:again,e2e:passed,canDispatch:true});
  assert.equal(repair.resume,true,'still red after its rerun: a repair round');
- assert.match(repair.message,/still fails on abc1234 after Starfighter reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
+ assert.match(repair.message,/still fails on abc1234 after Warp Speed reran it.*unresolved for operability-recovery, verification-mistake-proofing.*unresolvedRecommendations/s);
  const done=goalDecision({entry:nothing,pr:green,round:3,rounds:[...rounds,{signature:repair.signature,at}],now,gates:again,e2e:passed,canDispatch:true});
  assert.equal(done.stop,'blocked','still red after the repair round: blocked on the gate, not ready');
  assert.match(done.reason,/stays red on abc1234.*not ready for review until that gate clears/);
@@ -521,7 +524,7 @@ test('an agent that hands back over Advisor E2E recommendations does not end the
  assert.doesNotMatch(GOAL_FIRST,/Do not dispatch E2E in this round:/);assert.match(GOAL_FIRST,/E2E recommendations are not a blocker to hand back/);
 });
 
-test('after an E2E repair push the agent leaves the next dispatch to Starfighter',()=>{
+test('after an E2E repair push the agent leaves the next dispatch to Warp Speed',()=>{
  const src=readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8');
  assert.doesNotMatch(src,/dispatch it again if the head changed/);
  assert.match(src,/After a push, do not dispatch E2E yourself/);
@@ -572,7 +575,7 @@ test('dispatched E2E is the last station: asked for once on a green ready PR, wa
  const cannot=goalDecision({entry:ready,pr:green,round:1,now,e2e:unrun});
  assert.equal(cannot.stop,'blocked');assert.equal(cannot.owner,'maintainer');
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now}).stop,'rfr');
- assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: Starfighter asks you to/);
+ assert.match(GOAL_FIRST,/Do not dispatch E2E yourself in this round: Warp Speed asks you to/);
 });
 
 test('an E2E failure the agent called upstream and reran is waited on, and stops only if the rerun fails the same way',()=>{
@@ -677,11 +680,11 @@ test('a Goal started while checks run and nothing failed waits for them before s
  // A failing read and a changed wait reason are told on the run, so a long wait is never silent.
  assert.match(server,/run\.goal\.pollError=\{msg,at:Date\.now\(\)\};addProgress\(run,'checks',`Could not read this PR's checks from GitHub/);
  assert.match(server,/else if\(run\.goal\.waitingFor&&run\.goal\.waitingFor!==d\.reason\)addProgress\(run,'checks',`Now: \$\{d\.reason\}\.`\);/);
- assert.equal((server.match(/await goalPoll\(pr,run\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Starfighter rerun');
+ assert.equal((server.match(/await goalPoll\(pr,run\);/g)||[]).length,3,'every Goal wait refreshes the stations: before round 1, between rounds and after a Warp Speed rerun');
  assert.doesNotMatch(server,/nap\(GOAL_POLL_MS\);if\(stopped\(\)\)return;try\{Object\.assign\(pr,await fetchPR\(pr\)\)/);
 });
 
-test('a Goal waiting on GitHub when Starfighter restarts carries on in the same run',()=>{
+test('a Goal waiting on GitHub when Warp Speed restarts carries on in the same run',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/function goalWaiting\(run, child\) \{ return Boolean\(run && !child && \['goal', 'launch'\]\.includes\(run\.action\) && run\.prIds\?\.length === 1 && run\.goal\?\.state === 'waiting'\); \}/,'a Launch waiting on the PR it opened resumes too');
  assert.match(server,/if \(goalWaiting\(run, child\)\) \{ run\.resumeGoal = true;/,'shutdown keeps a waiting Goal resumable');
@@ -700,7 +703,7 @@ test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
   {kind:'command',action:'goal',status:'interrupted',startedAt:'2026-10-19T05:00:00Z',prIds:['p1']},
   {kind:'command',action:'repair',agentStartedAt:'x',status:'completed',startedAt:'2026-10-19T03:00:00Z',prIds:['p1'],prNext:{7:{outcome:'upstream',next:'wait-maintainer',reason:'DNS failures on the runner.'}}}];
  const f=caseFile(runs,p);
- assert.match(f,/STARFIGHTER CASE FILE for #7/);
+ assert.match(f,/WARP SPEED CASE FILE for #7/);
  assert.ok(f.indexOf('repair')<f.indexOf('goal (2 rounds)'),'oldest first');
  assert.match(f,/ended cap: Reached 5 rounds\. Worked on: E2E fails only on this PR: base-image-publication/);
  assert.match(f,/upstream, next wait-maintainer: DNS failures on the runner\./);
@@ -710,14 +713,14 @@ test('a new Goal gets a case file of what earlier runs on the PR found',()=>{
  assert.match(server,/prompt\+=caseFile\(store\.state\.runs\.filter\(r=>r\.id!==run\.id\),p\)/);
 });
 
-test('failures the agent judged outside the PR get one Starfighter rerun before anyone is asked',()=>{
+test('failures the agent judged outside the PR get one Warp Speed rerun before anyone is asked',()=>{
  const now=Date.parse('2026-10-18T11:00:00Z');
  const bad=pr([{...run('unit','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/42/job/1'}]);
  const handed={outcome:'upstream',next:'wait-maintainer',owner:'maintainer',reason:'Runner lost network.'};
  assert.deepEqual(rerunTargets(bad),[{id:'42',name:'unit'}]);
  const d=goalDecision({entry:handed,pr:bad,round:1,now});
  assert.deepEqual(d.rerun,[{id:'42',name:'unit'}]);assert.match(d.signature,/^rerun failed jobs on abc1234: unit$/);
- const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'starfighter'}];
+ const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'warpspeed'}];
  assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds}).wait,true,'waits for the rerun to start');
  const later=[{...rounds[0],at:'2026-10-18T10:00:00Z'}];
  const look=goalDecision({entry:handed,pr:bad,round:1,now,rounds:later});
@@ -725,12 +728,12 @@ test('failures the agent judged outside the PR get one Starfighter rerun before 
  assert.equal(goalDecision({entry:handed,pr:bad,round:2,now,rounds:[...later,{signature:look.signature}]}).stop,'blocked','and after that look, to a person');
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:30:00Z'}]);
  assert.equal(goalDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
- const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'starfighter'}];
+ const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'warpspeed'}];
  const again=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'}]);
  assert.equal(goalDecision({entry:handed,pr:again,round:1,now,rounds:both}).rerun,undefined,'a job already rerun on this head is not rerun when the failed set shrinks');
  const fresh=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'},{...run('lint','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/44/job/3'}]);
  assert.deepEqual(goalDecision({entry:handed,pr:fresh,round:1,now,rounds:both}).rerun,[{id:'44',name:'lint'}],'only jobs not yet rerun get their one rerun');
- assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so Starfighter took the PR out of draft/,'the Repair bar ends when Starfighter takes over after the turn');
+ assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/The agent is paused\|so the agent starts once they finish\|Waiting for the rerun\\\.\|so Warp Speed took the PR out of draft/,'the Repair bar ends when Warp Speed takes over after the turn');
 });
 
 test('a push without a passing local check is flagged and the Goal continues',()=>{
@@ -796,7 +799,7 @@ test('a Goal blocked on another open PR names it once on the PR and carries on w
  assert.deepEqual(dependencies('covered by open #13597; see #13597 and owner/repo#12, not #13515',{number:13515}),[13597]);
  const one=dependencyComment({jobs:['Portable Hermes finalization (Podman 5.7, NVIDIA GPU)'],head:'c79eb30aa',open:[{number:13597}]});
  assert.equal(one,'Blocked on #13597, which is still open: E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 outside this change. I\'ll pick this back up once it lands.');
- assert.doesNotMatch(one,/[\u2014\u2013]|starfighter/);
+ assert.doesNotMatch(one,/[\u2014\u2013]|warpspeed/);
  assert.equal(dependencyComment({jobs:['A','B'],head:'abc',open:[{number:1},{number:2}]}),'Blocked on #1 and #2, which are still open: E2E `A`, `B` fail on abc outside this change. I\'ll pick this back up once they land.');
  assert.equal(dependencyComment({jobs:['npm audit'],head:'abc',open:[{number:3}],ci:true}),'Blocked on #3, which is still open: `npm audit` fails on abc outside this change. I\'ll pick this back up once it lands.');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -852,9 +855,9 @@ test('a round that leaves the head unchanged and gets the same problem back is w
  assert.equal(sameProblem('local review of 3899fdb','cli-tests'),false);
  const drifting=goalDecision({entry:ready,pr:failing,round:3,rounds:[sig(`checks, ${first.signature}, cli-tests`),{...sig(`${first.signature}, select-gpu`),round:2}]});
  assert.equal(drifting.stop,'stuck','two rounds on one head with a shared failure stop the Goal');
- // Starfighter's own reruns are not agent rounds.
- assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'starfighter'},{...same,retryKeys:['k']}]}).message,first.message);
- // Turns a Starfighter restart cut off did not finish: they neither warn, stop the Goal nor spend the budget.
+ // Warp Speed's own reruns are not agent rounds.
+ assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'warpspeed'},{...same,retryKeys:['k']}]}).message,first.message);
+ // Turns a Warp Speed restart cut off did not finish: they neither warn, stop the Goal nor spend the budget.
  const cut={...same,ended:undefined,interrupted:true};
  const resumed=goalDecision({entry:ready,pr:failing,round:3,rounds:[cut,{...cut,round:2}]});
  assert.equal(resumed.resume,true);assert.equal(resumed.message,first.message);
@@ -868,7 +871,7 @@ test('a PR has a daily round budget across its Goals; past it the Goal stops and
  const failing=pr([run('unit','FAILURE')]),day=Date.parse('2026-10-28T07:00:00Z');
  assert.equal(goalDecision({entry:ready,pr:failing,round:1,earlier:24}).resume,true);
  const d=goalDecision({entry:ready,pr:failing,round:2,earlier:24,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]});
- assert.equal(d.stop,'budget');assert.match(d.reason,/25 repair rounds today without reaching ready for review; Starfighter carries it on tomorrow/);
+ assert.equal(d.stop,'budget');assert.match(d.reason,/25 repair rounds today without reaching ready for review; Warp Speed carries it on tomorrow/);
  assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:24,dayStart:day,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-27T23:00:00Z'}]}).resume,true,'a round from yesterday does not count today');
  assert.equal(goalDecision({entry:ready,pr:failing,round:2,earlier:4,dayStart:day,perDay:5,rounds:[{round:1,head:'f00f00',signature:'x',at:'2026-10-28T09:00:00Z'}]}).stop,'budget','the factory file can set a smaller daily budget');
  assert.equal(goalDecision({entry:ready,pr:failing,round:3,max:2,rounds:[{round:1,head:'a',signature:'x',at:'2026-10-28T09:00:00Z'},{round:2,head:'b',signature:'y',at:'2026-10-28T10:00:00Z'}]}).stop,'cap','the factory file sets the round cap');
@@ -886,7 +889,7 @@ test('a PR has a daily round budget across its Goals; past it the Goal stops and
  assert.match(server,/\|\| !atBudget && !atRabbit && now - Date\.parse\(last\.finishedAt \|\| 0\) > CARRY_DAY\)\) continue;/,'however long ago it stopped');
 });
 
-test('a saved repair the agent did not push is pushed by Starfighter, even when the agent said nothing is left, and retried once',()=>{
+test('a saved repair the agent did not push is pushed by Warp Speed, even when the agent said nothing is left, and retried once',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/\['local','tooling','blocked','nothing-to-fix'\]\.includes\(entry\.outcome\)/);
  assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)\{reject\('push-limit',[^;]+;continue;\}/);
@@ -896,7 +899,7 @@ test('a saved repair the agent did not push is pushed by Starfighter, even when 
  assert.match(server,/\}finally\{release\(\);\}/);
  assert.match(resumePrompt({round:2,message:'m'}),/One push meets every gate \(PR maintenance playbook\)/);
  const book=readFileSync(new URL('../library/playbooks/pr-maintenance.md',import.meta.url),'utf8');
- assert.match(book,/\*\*One push meets every gate\.\*\*/);assert.match(book,/report outcome `local`, so Starfighter\n   pushes it with the hooks/);
+ assert.match(book,/\*\*One push meets every gate\.\*\*/);assert.match(book,/report outcome `local`, so Warp Speed\n   pushes it with the hooks/);
 });
 
 test('a base that requires resolved conversations keeps a green PR out of ready for review while a thread is open, a minor one too',()=>{

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Remove only what one Starfighter run created, then trim Colima's disk.
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Remove only what one Warp Speed run created, then trim Colima's disk.
 # Usage: cleanup-run.sh [--dry-run] [--path <dir-or-file>]... [--clone <dir>]...
 #                       [--container <id>]... [--image <id-or-ref>]... [--volume <name>]...
 # --path takes temporary files, directories and linked git worktrees, and refuses

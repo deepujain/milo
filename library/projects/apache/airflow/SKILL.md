@@ -5,7 +5,7 @@ description: >-
   branch/commit/PR on GitHub from fork to apache/airflow. Also sweeps
   existing/open Airflow PRs when the user shares a PR URL or author PR-list
   URL: inspect CI, reviewer/bot comments, stale/out-of-date state, fix
-  actionable issues, push follow-up commits, and track status in Starfighter.
+  actionable issues, push follow-up commits, and track status in Warp Speed.
   Use when the user wants to contribute to Airflow, pick an Airflow issue,
   do an Airflow PR, sweep open Airflow PRs/MRs, or says "follow the Airflow
   contribution recipe", "next Airflow fix", or the one-word trigger
@@ -33,11 +33,11 @@ Detailed lessons (closed-loop quality loop, closure patterns, CI triage, testing
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Starfighter common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Starfighter deltas.
+skill, then this adapter, then Warp Speed common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Warp Speed deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current Starfighter command does not allow.
+write the current Warp Speed command does not allow.
 
 - **PR and publish:** `.agents/skills/airflow-pr-draft-summary`, `.agents/skills/airflow-publish-changes`
 
@@ -66,7 +66,7 @@ checks and required human approval. Non-draft alone is not either readiness gate
 Apply the shared [execution guardrails](../../../references/execution-guardrails.md). Project deltas:
 
 - **Merge-ready means more than pushed code.** Treat an Airflow PR as ready only when it is current with `apache/main`, CI is green or any remaining red check is explained, actionable reviewer/bot comments are handled on the current head, scoped validation evidence is recorded, and the PR body describes any validation evidence that helps reviewers.
-- **Keep PR-body disclosure.** When AI helped author the change, complete the upstream PR template’s AI disclosure and `Generated-by:` field. Keep agent-generated Airflow discussion in Starfighter: do not draft or post public comments, replies, or reviews, and do not add an attribution footer to comments. Surface the facts and any needed human action privately in Starfighter. Native review requests are still available.
+- **Keep PR-body disclosure.** When AI helped author the change, complete the upstream PR template’s AI disclosure and `Generated-by:` field. Keep agent-generated Airflow discussion in Warp Speed: do not draft or post public comments, replies, or reviews, and do not add an attribution footer to comments. Surface the facts and any needed human action privately in Warp Speed. Native review requests are still available.
 - **Respect maintainer bandwidth.** If maintainers warn about PR volume, do not open additional Airflow PRs. First fix all process issues on existing PRs, reduce review noise, and wait for maintainer direction before creating more work for the project.
 - **Trust is the scarce resource.** A PR that is technically green can still be harmful if it solves the wrong issue, targets the wrong branch, repeats a rejected approach, or makes maintainers prove that the agent did not check its own work. Treat maintainer trust as a merge blocker.
 - **Closed-loop quality.** For every new PR and sweep, prove the issue shape, verify version and branch target, match existing patterns, test the bug plus one edge seam, self-review with `git diff --check`, and close the loop on live CI after push. Steps are in the closed-loop PR quality loop in [references/lessons.md](references/lessons.md).
@@ -184,7 +184,7 @@ Run the specific test(s) you added or modified: `uv run --project <PROJECT> pyte
 - **Read linked history first:** If the issue already has a linked PR, prior attempt, or maintainer design explanation, read it before deciding on the fix. Do not reopen the same argument with a fresh PR.
 - **Closed-PR postmortem first:** Before opening a new Airflow PR, inspect recent closed PRs by the contributor and any closed PRs for the same issue. If maintainers closed prior work for duplicate scope, wrong target branch, weak evidence, wrong docs claim, or rejected design direction, encode that lesson in the new plan before editing. Known closure patterns are in [references/lessons.md](references/lessons.md).
 - **Docs claims need source-of-truth proof:** For docs PRs, verify the claim against the code, release scripts, rendered docs, or maintainer comments. If you cannot prove the documentation statement is true, do not open the PR. A locally passing docs check only proves formatting, not correctness.
-- **Visual evidence for UI/UX changes:** If a PR changes UI appearance, layout, contrast, icons, colors, copy placement, empty states, or interaction affordances, include a screenshot or short before/after visual in the PR body or keep it in Starfighter if it is not useful to reviewers. Do this proactively before reviewers ask. For dark/light-theme fixes, show the affected theme and the exact component state that changed.
+- **Visual evidence for UI/UX changes:** If a PR changes UI appearance, layout, contrast, icons, colors, copy placement, empty states, or interaction affordances, include a screenshot or short before/after visual in the PR body or keep it in Warp Speed if it is not useful to reviewers. Do this proactively before reviewers ask. For dark/light-theme fixes, show the affected theme and the exact component state that changed.
 - **No tool attribution in commits:** Do not add coding-agent attribution to commit messages. If the host added it, amend before push (S6). This is separate from the mandatory PR-body `Generated-by:` disclosure required for Gen-AI assisted work.
 
 ## 8. Open the PR (GitHub)
@@ -222,13 +222,13 @@ Run the specific test(s) you added or modified: `uv run --project <PROJECT> pyte
   - **Why no new tests** -- Only if you truly did not add a test; briefly justify. Prefer adding a test so this section is unnecessary.
   - **Evidence it works** -- For environment-sensitive fixes, include the concrete environment or reproducer you used (for example docker-compose Celery worker + Redis broker, Breeze integration test, Helm test, or the exact smoke test).
   - **AI disclosure** -- If Gen-AI assisted the PR, include the checked checkbox and `Generated-by:` line from `.github/PULL_REQUEST_TEMPLATE.md`. Never omit this from Airflow PRs opened or updated by an agent.
-- **Writing pass:** Before handing off `PR_NNNNN_body.md`, run the final prose through the Starfighter `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, test evidence, and maintainer-facing facts unchanged.
+- **Writing pass:** Before handing off `PR_NNNNN_body.md`, run the final prose through the Warp Speed `humanizer` skill at `library/skills/humanizer/SKILL.md`. Keep issue numbers, commands, test evidence, and maintainer-facing facts unchanged.
 
 ## 9. During review (after the PR is created)
 
 **When the user shares a PR URL, it means there is something to act on:** reviewer comments, CI/CD failures, merge conflicts, or a requested rebase. **Read the PR page first** to find out what needs attention before assuming "just rebase". Check reviewer comments, commit/PR statuses, and any requested changes, then act on what you find.
 
-If the user shares an Airflow author PR-list URL or says "open Airflow PRs/MRs", treat that as a request to sweep every currently open PR for that author in `apache/airflow`: list PRs, inspect review comments, CI checks, out-of-date state, and stale/cancelled statuses for each PR; fix actionable issues on existing branches; push follow-up commits directly; keep progress in Starfighter; then re-check and record green/rerunning/blocked status in the canonical PR readiness matrix. Present that matrix according to the shared sweep output contract; render an image only when explicitly requested.
+If the user shares an Airflow author PR-list URL or says "open Airflow PRs/MRs", treat that as a request to sweep every currently open PR for that author in `apache/airflow`: list PRs, inspect review comments, CI checks, out-of-date state, and stale/cancelled statuses for each PR; fix actionable issues on existing branches; push follow-up commits directly; keep progress in Warp Speed; then re-check and record green/rerunning/blocked status in the canonical PR readiness matrix. Present that matrix according to the shared sweep output contract; render an image only when explicitly requested.
 
 At the start of every repeated sweep, reconcile departed PRs per the shared [contribution queue procedure](../../../references/contribution-queues.md). Include a departed-PR table before the open-PR table whenever anything merged or closed since the previous sweep.
 
@@ -245,7 +245,7 @@ Run `launch` or `train` for repair and eligible new contributions. Plain `sweep`
 ### Review follow-up
 
 - **Check statuses even if comments are empty.** A PR can have no review feedback but still have actionable CI failures. Do not say "nothing to do" until both comments and statuses are clean or still running. If Actions logs are unavailable or stale/cancelled duplicate statuses keep the PR red, follow CI triage in [references/lessons.md](references/lessons.md).
-- **Screenshot requests are actionable.** Capture the requested behavior before and after the fix. Put useful screenshots in the PR description or record them in Starfighter for the user. If the evidence reveals another defect in scope, fix it and verify it before sharing evidence.
+- **Screenshot requests are actionable.** Capture the requested behavior before and after the fix. Put useful screenshots in the PR description or record them in Warp Speed for the user. If the evidence reveals another defect in scope, fix it and verify it before sharing evidence.
 - **Keep routine status private.** Skip comments after pushes, rebases, CI refreshes, and validation-only updates. Omit test counts, statements that routine checks or Breeze passed, and timing differences too small to matter. Show changed behavior, a material tradeoff, or a specific unresolved question when it helps review.
 - If maintainers say the PR feels agentic or disregards feedback, respond with concrete repair, better validation, or silence. Do not post identity/personhood reassurance as a substitute for addressing the code/review issue.
 - Never use the em dash character in comments.

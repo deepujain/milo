@@ -4943,7 +4943,7 @@ or acting on a target.
   stale, already-addressed review requests; no contributor action remains.
 - **Learn:** #499 confirms the current delivery rule: a working fork credential
   can authenticate the exact GitHub API mutation needed to open the PR even
-  when `gh` is unavailable. This rule is now recorded in the Starfighter skill and
+  when `gh` is unavailable. This rule is now recorded in the Warp Speed skill and
   shared contribution protocol.
 - **Replenish:** not needed while the configured five-PR target is full.
 

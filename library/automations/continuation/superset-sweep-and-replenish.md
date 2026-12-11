@@ -1,12 +1,12 @@
 # Apache Superset sweep and replenish (scheduled)
 
-This is a `Starfighter train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Warp Speed train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Starfighter sweep and replenish for **apache/superset**.
+Run a complete Warp Speed sweep and replenish for **apache/superset**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:
-- `starfighter/starfighter/SKILL.md`
+- `warpspeed/warpspeed/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/apache/superset/SKILL.md`
@@ -37,4 +37,4 @@ non-overlapping missing slot until the target or live maximum is reached.
 Report source-backed blockers, completed actions, and exact queue count. Do not
 stop at a status-only report while safe local work remains.
 
-Task plan: `.starfighter/tasks/superset-sweep-and-replenish.md`
+Task plan: `.warpspeed/tasks/superset-sweep-and-replenish.md`

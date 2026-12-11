@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {VIDEO,STAGE,baseScale,availableHeight,fitScale,easeScale,tearPose,stageHeight,createVideoStage} from '../public/receipt-video.js';

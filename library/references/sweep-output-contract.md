@@ -1,6 +1,6 @@
 # PR Repair and Replenishment Output Contract
 
-Use this contract for every manual or scheduled Starfighter PR Repair or
+Use this contract for every manual or scheduled Warp Speed PR Repair or
 Replenishment run. It owns the final user-facing report; [commands.md](commands.md) owns
 command meanings and scope.
 
@@ -13,10 +13,10 @@ are distinct. Project policy supplies the prerequisites and permitted retries.
 The [shared command contract](commands.md) owns Setup, Repair, Launch, Learn,
 Status and Train, including compatibility aliases and runtime mapping.
 
-- `Starfighter repair` repairs existing contributions only.
-- `Starfighter launch` repairs first, then fills eligible slots up to the live cap.
-- `Starfighter train` runs the complete Repair → Learn → Launch cycle.
-- `Starfighter status` reads live evidence and reports next actions without executing
+- `Warp Speed repair` repairs existing contributions only.
+- `Warp Speed launch` repairs first, then fills eligible slots up to the live cap.
+- `Warp Speed train` runs the complete Repair → Learn → Launch cycle.
+- `Warp Speed status` reads live evidence and reports next actions without executing
   them. No repository or external-service mutations are permitted.
 
 Plain `sweep` is a repair-only alias; combined `sweep and replenish` means Train.
@@ -145,7 +145,7 @@ gate.
   one remaining action after PR Repair, including its prerequisite and
   owner. Use `✅ All Done` only when no action or wait remains.
 - After a repair-only run, when every PR has no contributor-owned repair left,
-  set its `Next Action Item` to `Starfighter launch <project>` when the authored queue is below its
+  set its `Next Action Item` to `Warp Speed launch <project>` when the authored queue is below its
   live target/cap; otherwise use `✅ All Done` or the exact external wait.
 - For permitted base integration, distinguish the temporary worktree from the
   delivery target. Record the merge/rebase method and actual fork/branch push,
@@ -166,7 +166,7 @@ gate.
 - Put only genuine external dependencies under `External blockers`. If none
   remain, write `- None.`
 
-The fixed-width project summary written to `.starfighter/sweep-output.log` is an
+The fixed-width project summary written to `.warpspeed/sweep-output.log` is an
 operational log artifact. It does not replace this canonical receipt.
 
 ## Presentation choice
@@ -179,8 +179,8 @@ not require an image renderer.
 
 Render the optional compact image from
 [sweep-image-card.md](sweep-image-card.md) only when the user explicitly asks
-for an image or for both forms. Resolve `<starfighter-root>` from the parent of the
-loaded `starfighter/SKILL.md`, not from the target checkout. Never substitute built-in
+for an image or for both forms. Resolve `<warpspeed-root>` from the parent of the
+loaded `warpspeed/SKILL.md`, not from the target checkout. Never substitute built-in
 image generation or a project-specific design prompt for the shared renderer.
 
 The image never replaces the canonical report, changes its headings, or turns

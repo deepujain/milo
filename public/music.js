@@ -1,10 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Background music: one short seamless loop per page style, made on the fly with WebAudio. Nothing is downloaded.
 // Notes are scheduled a quarter second ahead on the audio clock by a light timer, so no oscillator runs per frame and
 // a slow main thread never drifts the beat. Off by default; the on/off choice is remembered, and a saved "on" waits for
 // the first user gesture because browsers block autoplay. The engine lives outside the render tree: app.js makes it
 // once with pageMusic() and the top bar only repaints its button.
 
-export const MUSIC_KEY='starfighter-music';
+export const MUSIC_KEY='warpspeed-music';
 const LOOKAHEAD=0.25,TICK_MS=70,FADE=1.2;
 
 const bars=(pattern,n)=>pattern.repeat(n);
@@ -309,8 +312,8 @@ export function createMusic({makeContext,storage=null,hidden=()=>false,theme='no
 
 // The page's one music engine. Later calls, from a re-render or a second import, get the same engine back.
 export function pageMusic(host,options){
-  if(!host.starfighterMusicEngine)host.starfighterMusicEngine=createMusic(options);
-  return host.starfighterMusicEngine;
+  if(!host.warpspeedMusicEngine)host.warpspeedMusicEngine=createMusic(options);
+  return host.warpspeedMusicEngine;
 }
 
 // The top bar's music toggle: a note, slashed when off; equalizer bars bounce while music plays.

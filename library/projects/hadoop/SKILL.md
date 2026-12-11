@@ -62,7 +62,7 @@ RFM without implying merge authority.
 - Report security vulnerabilities privately as directed by `SECURITY.md`.
 - Apache CLA/ICLA posture for GitHub PR contributions was not re-verified at
   this snapshot; recheck the published HowToContribute guide if the contributor
-  docs change. The shared Starfighter workflow still requires signed, signed-off
+  docs change. The shared Warp Speed workflow still requires signed, signed-off
   commits when the local identity supports it.
 
 ## Contribution comms process (JIRA-first)

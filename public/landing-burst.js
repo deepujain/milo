@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* The landing celebration at main, in the page style: pieces spray out of the station, hang for a beat, then fly off the
    page. It plays in a fixed layer above everything so pieces can leave the journey card, and screen recordings see it. */
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {prSignals,currentPRStatus,reviewActivity,projectChecks} from '../public/pr-status.js';
 test('CodeRabbit is recognized from app identity and current-head evidence',()=>{const p={headRefOid:'a',evidence:{head:'a',rabbit:{state:'success'},workflows:[]},statusCheckRollup:[]};assert.equal(prSignals(p).codeRabbit.label,'Check passed');p.evidence.head='old';assert.equal(prSignals(p).codeRabbit.label,'Not reported');p.statusCheckRollup=[{name:'AI review',app:{slug:'coderabbitai'},conclusion:'SUCCESS'}];assert.equal(prSignals(p).codeRabbit.label,'Check passed');});

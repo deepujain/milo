@@ -9,10 +9,10 @@
   "dropRepos": ["ai-cli/ai-pim-utils"]
  },
  "rewrite": {
-  "deepujain/starfighter": "{repo}",
-  "com.deepujain.starfighter.mac": "{bundle}"
+  "deepujain/warpspeed": "{repo}",
+  "com.deepujain.warpspeed.mac": "{bundle}"
  },
- "forbid": ["deepujain(?!\\\\?/orbit\\b)", "dejain", "deepak", "@gmail\\.com", "/Users/(?!(?:you|me|x|private)\\b)\\w", "gitlab-master", "nvidia-internal", "nemoclaw-internal", "ai-pim", "\\.starfighter/private/"],
+ "forbid": ["deepujain", "dejain", "deepak", "@gmail\\.com", "/Users/(?!(?:you|me|x|private)\\b)\\w", "gitlab-master", "nvidia-internal", "nemoclaw-internal", "ai-pim", "\\.warpspeed/private/"],
  "allowHosts": ["integrate.api.nvidia.com", "inference-api.nvidia.com", "docs.nvidia.com", "www.nvidia.com"],
  "allowEmails": ["psirt@nvidia.com", "github_conduct@nvidia.com"]
 }

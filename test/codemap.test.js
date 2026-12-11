@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
 import {parseImports,resolveImport,buildMap,layoutMap,areaOf,isSource,codeOnly,tsOutDirs,classifyFile} from '../lib/codemap.js';
 import {indexMap,prView,chainOf,overlapView,heatView,seedsOf,isTest,isE2E,testReach,coverageView,testsFor,churnView,folderTree,findFolder,squarify,layoutTree} from '../public/codemap.js';

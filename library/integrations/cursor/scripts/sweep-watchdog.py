@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Cursor adapter for the shared Starfighter sweep watchdog."""
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Cursor adapter for the shared Warp Speed sweep watchdog."""
 from __future__ import annotations
 
 import os

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Stop orphaned per-project loops and start ONE all-project loop (foreground).
 # Run from an IDE agent monitored shell — do not nohup or redirect stdout.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.starfighter"
+STATE="$ROOT/.warpspeed"
 ALL_LOOP="$ROOT/scripts/sweep-continuation-loop-all.sh"
 INTERVAL="${1:-1800}"
 

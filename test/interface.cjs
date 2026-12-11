@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -22,16 +25,16 @@ const assert=require('node:assert/strict');
  await page.getByRole('button',{name:'Projects',exact:true}).click();assert.equal(await page.locator('.project-card').count(),22);
  await page.locator('.project-select').click();await page.locator('.project-options [data-project="nvidia--nemoclaw"]').click();
  await page.getByRole('button',{name:'Dark mode',exact:true}).click();await page.waitForTimeout(250);
- await page.screenshot({path:'artifacts/starfighter-dark-v2.png',fullPage:true});
- await page.getByRole('button',{name:'Connection settings',exact:true}).click();await page.getByText('Credentials saved',{exact:true}).waitFor();await page.screenshot({path:'artifacts/starfighter-settings-dark.png'});await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'Light mode',exact:true}).click();await page.waitForTimeout(250);await page.screenshot({path:'artifacts/starfighter-light-v2.png',fullPage:true});
+ await page.screenshot({path:'artifacts/warpspeed-dark-v2.png',fullPage:true});
+ await page.getByRole('button',{name:'Connection settings',exact:true}).click();await page.getByText('Credentials saved',{exact:true}).waitFor();await page.screenshot({path:'artifacts/warpspeed-settings-dark.png'});await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Light mode',exact:true}).click();await page.waitForTimeout(250);await page.screenshot({path:'artifacts/warpspeed-light-v2.png',fullPage:true});
  for(const theme of ['light','dark']){
    await page.getByRole('button',{name:theme==='light'?'Light mode':'Dark mode',exact:true}).click();
    for(const width of [390,768,1280,1512]){
     await page.setViewportSize({width,height:1000});await page.waitForTimeout(200);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} overflow at ${width}`);
     assert.ok(parseFloat(await page.locator('.pr-main strong').first().evaluate(e=>getComputedStyle(e).fontSize))>=14);
-    if(width===390)await page.screenshot({path:`artifacts/starfighter-mobile-${theme}-v2.png`,fullPage:true});
+    if(width===390)await page.screenshot({path:`artifacts/warpspeed-mobile-${theme}-v2.png`,fullPage:true});
    }
  }
  assert.deepEqual(errors,[]);

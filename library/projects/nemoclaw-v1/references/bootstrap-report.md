@@ -51,7 +51,7 @@ or maintainer permission is claimed from successful reads.
 
 The v1 [PR limit file](https://github.com/NVIDIA/NemoClaw/blob/v1/.github/pr-limits.json)
 read during bootstrap specifies 10 for {{you.github}} and 5 by default. The shared
-Starfighter registry currently configures 10 for NemoClaw. This is one repository
+Warp Speed registry currently configures 10 for NemoClaw. This is one repository
 queue across main/v1, not an additional allowance. Recheck live limits and count
 all authored-open PRs before writing.
 
@@ -69,14 +69,14 @@ These demonstrate accepted focused fixes, not a universal review/signing rule.
 Closed-unmerged records were observed, but closure reasons were not established;
 do not classify them as rejected designs without comments or replacement evidence.
 
-Local bootstrap verification covers Starfighter adapter validation, local links,
+Local bootstrap verification covers Warp Speed adapter validation, local links,
 branch-adapter discovery isolation, and application checks. It does not prove
 NemoClaw builds, deployment, readiness, inference, GPU support, or successful
 publication. Qualify those boundaries during the first actual contribution.
 
 ## Discovery and refresh
 
-Starfighter web discovery keys project identity by repository. A second normal
+Warp Speed web discovery keys project identity by repository. A second normal
 NemoClaw entry would replace the current dashboard adapter. The explicit
 chat-only marker keeps this v1 adapter independently addressable by the chat
 router without altering the dashboard or adding an all-project queue. Branch

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Comments posted on GitHub describe only what is on GitHub: no local paths and no work that exists only on this machine.
 const LOCAL_PATH=/(?:^|[\s`'"(])(?:~\/|\/Users\/|\/home\/|\/private\/var\/|\/var\/folders\/|[A-Z]:\\Users\\)\S*/;
 const LOCAL_WORK=/\b(?:uncommitted|unpushed|not (?:yet )?pushed|saved locally|local (?:logs?|worktree|checkout|repair|changes?|commits?)|worktrees?)\b/i;

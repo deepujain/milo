@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {assignedQuery,normalizeAssigned,mainPR,assignedStatus,mentionedRefs,refsQuery,onLine,refIssues} from '../public/assigned-issues.js';

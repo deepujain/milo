@@ -1,20 +1,23 @@
 #!/usr/bin/env node
-/* Stands in front of docker, git and heavy local tools on an agent's PATH during a Starfighter run.
-   docker: labels what it builds, runs and creates with starfighter.run=<run>, and records images, containers,
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+/* Stands in front of docker, git and heavy local tools on an agent's PATH during a Warp Speed run.
+   docker: labels what it builds, runs and creates with warpspeed.run=<run>, and records images, containers,
      volumes and compose projects in the run's manifest. Builds and pulls check the disk floor first.
    git: a clone or worktree on the internal drive is refused unless it is the PR's own checkout; one on the external
      drive is recorded and removed when the run ends.
    heavy tools and installs: check the disk floor, then run through run-bounded.sh at low priority under the run's
-     limit. A command that hits the limit is recorded, and Starfighter stops the run instead of retrying.
-   Without STARFIGHTER_MANIFEST every command passes straight through. */
+     limit. A command that hits the limit is recorded, and Warp Speed stops the run instead of retrying.
+   Without WARPSPEED_MANIFEST every command passes straight through. */
 import {spawn,spawnSync} from 'node:child_process';
 import {accessSync,appendFileSync,constants,realpathSync,statSync,statfsSync} from 'node:fs';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 
 const [name,...args]=process.argv.slice(2);
-const env=process.env,shimDir=env.STARFIGHTER_SHIMS||dirname(process.argv[1]);
-const manifest=env.STARFIGHTER_MANIFEST,run=env.STARFIGHTER_RUN||'';
-const say=text=>process.stderr.write(`Starfighter: ${text}\n`);
+const env=process.env,shimDir=env.WARPSPEED_SHIMS||dirname(process.argv[1]);
+const manifest=env.WARPSPEED_MANIFEST,run=env.WARPSPEED_RUN||'';
+const say=text=>process.stderr.write(`Warp Speed: ${text}\n`);
 
 function real(cmd){
  const own=(()=>{try{return realpathSync(shimDir);}catch{return shimDir;}})();
@@ -27,23 +30,23 @@ function real(cmd){
 }
 function record(entry){if(!manifest)return;try{appendFileSync(manifest,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}catch{}}
 function exec(bin,argv,{bounded=false}={}){
- const bound=bounded&&env.STARFIGHTER_RUN_BOUNDED&&env.STARFIGHTER_BOUND_MINUTES;
- const [file,list]=bound?[env.STARFIGHTER_RUN_BOUNDED,[env.STARFIGHTER_BOUND_MINUTES,bin,...argv]]:[bin,argv];
+ const bound=bounded&&env.WARPSPEED_RUN_BOUNDED&&env.WARPSPEED_BOUND_MINUTES;
+ const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[env.WARPSPEED_BOUND_MINUTES,bin,...argv]]:[bin,argv];
  const child=spawn(file,list,{stdio:'inherit',env});
  if(bound)record({kind:'heavy',pid:child.pid,cmd:[basename(bin),...argv].join(' ').slice(0,300)});
  for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{try{child.kill(s);}catch{}});
  child.on('error',e=>{say(`${basename(bin)} could not start: ${e.message}`);process.exit(127);});
  child.on('exit',(code,signal)=>{
-  if(bound){record({kind:'heavyDone',pid:child.pid});if(code===124)record({kind:'timeout',cmd:[basename(bin),...argv].join(' ').slice(0,300),minutes:Number(env.STARFIGHTER_BOUND_MINUTES)});}
-  if(bound&&code===124)say(`${basename(bin)} hit its ${env.STARFIGHTER_BOUND_MINUTES}-minute limit and was stopped with its child processes. Do not retry it; leave heavy validation to upstream CI and report it.`);
+  if(bound){record({kind:'heavyDone',pid:child.pid});if(code===124)record({kind:'timeout',cmd:[basename(bin),...argv].join(' ').slice(0,300),minutes:Number(env.WARPSPEED_BOUND_MINUTES)});}
+  if(bound&&code===124)say(`${basename(bin)} hit its ${env.WARPSPEED_BOUND_MINUTES}-minute limit and was stopped with its child processes. Do not retry it; leave heavy validation to upstream CI and report it.`);
   process.exit(signal?128+({SIGINT:2,SIGTERM:15,SIGKILL:9,SIGHUP:1}[signal]||1):code??1);
  });
 }
 function freeGB(path){try{const s=statfsSync(path);return Number(s.bavail)*Number(s.bsize)/2**30;}catch{return Infinity;}}
 function floor(what){
- const min=Number(env.STARFIGHTER_DISK_FLOOR_GB||0);if(!manifest||!min)return;
+ const min=Number(env.WARPSPEED_DISK_FLOOR_GB||0);if(!manifest||!min)return;
  const free=Math.min(freeGB('/'),freeGB(process.cwd()));
- if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Starfighter skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
+ if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Warp Speed skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
 }
 const target=name==='docker'?'docker':name;
 const bin=real(target);
@@ -57,7 +60,7 @@ function docker(){
  const valued=new Set(['--config','-c','--context','-H','--host','-l','--log-level','--tlscacert','--tlscert','--tlskey']);
  let i=0;while(i<args.length&&args[i].startsWith('-')){i+=valued.has(args[i])?2:1;}
  const sub=args[i],grp=['container','image','volume','buildx','builder','compose'].includes(sub)?args[i+1]:null,at=grp?i+2:i+1;
- const verb=grp?`${sub} ${grp}`:sub,label=['--label',`starfighter.run=${run}`,...(env.STARFIGHTER_PR?['--label',`starfighter.pr=${env.STARFIGHTER_PR}`]:[])];
+ const verb=grp?`${sub} ${grp}`:sub,label=['--label',`warpspeed.run=${run}`,...(env.WARPSPEED_PR?['--label',`warpspeed.pr=${env.WARPSPEED_PR}`]:[])];
  const inject=extra=>[...args.slice(0,at),...extra,...args.slice(at)];
  const rest=args.slice(at);
  const values=(flags)=>{const out=[];for(let k=0;k<rest.length;k++){const a=rest[k];for(const f of flags){if(a===f&&rest[k+1])out.push(rest[k+1]);else if(a.startsWith(f+'='))out.push(a.slice(f.length+1));}}return out;};
@@ -119,10 +122,10 @@ function git(){
  }
  if(!path)return exec(bin,args);
  const where=physical(path);
- const homes=String(env.STARFIGHTER_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
+ const homes=String(env.WARPSPEED_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
  if(kind==='worktree'&&homes.includes(dirname(where))&&/^(pr|issue)-\d+$/.test(basename(where))){record({kind:'checkout',path:where});return exec(bin,args);}
  if(internal(where)){
-  const ext=env.STARFIGHTER_EXTERNAL_ROOT;
+  const ext=env.WARPSPEED_EXTERNAL_ROOT;
   say(`a ${kind==='clone'?'clone':'worktree'} at ${where} would copy a checkout onto the internal drive, which is not allowed. Reuse the PR's checkout${ext?`, or add a baseline with git worktree add under ${ext}/.scratch and remove it in this run`:'; the external drive is not connected, so no baseline copy can be made'}.`);
   process.exit(1);
  }

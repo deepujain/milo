@@ -1,7 +1,7 @@
 # Continuous Learning Playbook
 
 Use this playbook after meaningful PR outcomes, during a project sweep, or when
-the user asks Starfighter to improve a project adapter.
+the user asks Warp Speed to improve a project adapter.
 
 1. Read the last project learning record and current project skill before
    scanning. State the decision the scan should improve.
@@ -21,8 +21,8 @@ the user asks Starfighter to improve a project adapter.
    the reason prevents repeated bad inference.
 5. Update the narrowest correct layer. A correction a command can catch becomes
    a check in the project's `checks.json` (a preflight command or title rule that
-   Starfighter runs before every push) instead of a sentence of guidance. Otherwise
-   use the project skill for local facts, shared Starfighter guidance for
+   Warp Speed runs before every push) instead of a sentence of guidance. Otherwise
+   use the project skill for local facts, shared Warp Speed guidance for
    cross-project method, or the source PR/issue for transient status.
 6. Validate the modified skill collection and verify the new rule against its
    cited source before claiming the system improved.

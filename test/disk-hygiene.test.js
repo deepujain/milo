@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,realpath,symlink,chmod} from 'node:fs/promises';
@@ -101,7 +104,7 @@ test('a hanging turbo is killed at its limit with no stray child processes, and 
  await writeFile(join(bin,'turbo'),`#!/bin/sh\nexport SFMARK=${marker}\nsleep 300 &\nsleep 301\n`);await chmod(join(bin,'turbo'),0o755);
  const ix=await openManifest({dataDir,run:{id:'run-hang'},scratchRoot:join(dataDir,'scratch')});
  const shims=join(root,'shims');await mkdir(shims,{recursive:true});
- const env={...process.env,PATH:`${shims}:${bin}:${process.env.PATH}`,STARFIGHTER_SHIMS:shims,STARFIGHTER_MANIFEST:ix.file,STARFIGHTER_RUN:'run-hang',STARFIGHTER_RUN_BOUNDED:BOUNDED,STARFIGHTER_BOUND_MINUTES:'3s'};
+ const env={...process.env,PATH:`${shims}:${bin}:${process.env.PATH}`,WARPSPEED_SHIMS:shims,WARPSPEED_MANIFEST:ix.file,WARPSPEED_RUN:'run-hang',WARPSPEED_RUN_BOUNDED:BOUNDED,WARPSPEED_BOUND_MINUTES:'3s'};
  const started=Date.now();
  const code=await new Promise(ok=>spawn(process.execPath,[SHIM,'turbo','run','build'],{env,stdio:'ignore'}).on('exit',ok));
  assert.equal(code,124);assert.ok(Date.now()-started<20000);
@@ -117,10 +120,10 @@ test('docker builds are labelled and recorded; a clone onto the internal drive i
  const ix=await openManifest({dataDir,run:{id:'run-shim'},scratchRoot:join(dataDir,'scratch')});
  const shims=join(root,'shims');await mkdir(shims,{recursive:true});
  const home=join(root,'worktrees','o','r');await mkdir(home,{recursive:true});
- const env={...d.env,PATH:`${shims}:${d.env.PATH}`,STARFIGHTER_SHIMS:shims,STARFIGHTER_MANIFEST:ix.file,STARFIGHTER_RUN:'run-shim',STARFIGHTER_PR:'o/r#5',STARFIGHTER_CHECKOUT_HOMES:home};
+ const env={...d.env,PATH:`${shims}:${d.env.PATH}`,WARPSPEED_SHIMS:shims,WARPSPEED_MANIFEST:ix.file,WARPSPEED_RUN:'run-shim',WARPSPEED_PR:'o/r#5',WARPSPEED_CHECKOUT_HOMES:home};
  const shim=(name,args,cwd=root)=>new Promise(ok=>{let err='';const c=spawn(process.execPath,[SHIM,name,...args],{env,cwd});c.stderr.on('data',b=>err+=b);c.on('exit',code=>ok({code,err}));});
  assert.equal((await shim('docker',['build','-t','app:pr5','.'])).code,0);
- assert.ok((await d.calls()).includes('build --label starfighter.run=run-shim --label starfighter.pr=o/r#5 -t app:pr5 .'));
+ assert.ok((await d.calls()).includes('build --label warpspeed.run=run-shim --label warpspeed.pr=o/r#5 -t app:pr5 .'));
  const refused=await shim('git',['clone','https://github.com/o/r',join(root,'r-base')]);
  assert.equal(refused.code,1);assert.match(refused.err,/internal drive, which is not allowed/);
  assert.equal(existsSync(join(root,'r-base')),false);
@@ -150,7 +153,7 @@ test('merging a PR deletes its checkouts and images within one sweep',async t=>{
  assert.deepEqual(out.checkouts,[wt]);
 });
 
-test('Starfighter scratch goes after a week untouched, unless a file inside changed or it is the live temp folder',async t=>{
+test('Warp Speed scratch goes after a week untouched, unless a file inside changed or it is the live temp folder',async t=>{
  const {root,dataDir}=await fixture(t);
  const ws=join(root,'.ws-tmp'),stale=join(ws,'recover-1'),fresh=join(ws,'native-2'),tmp=join(ws,'tmp');
  for(const p of [stale,fresh,tmp])await mkdir(p,{recursive:true});
@@ -167,7 +170,7 @@ test('Starfighter scratch goes after a week untouched, unless a file inside chan
 test('the latest Spark image, links into the external drive and a live run folder all survive a sweep',async t=>{
  const {root,dataDir}=await fixture(t);
  const d=await fakeDocker(root,{rows:{images:'sparkimg\\tdead\\t\\nother\\tdead\\t\\n'}});
- const worktrees=join(root,'worktrees'),ext=join(root,'Volumes','TimeMachine','Starfighter');
+ const worktrees=join(root,'worktrees'),ext=join(root,'Volumes','TimeMachine','Warp Speed');
  await mkdir(join(ext,'o','far','pr-1'),{recursive:true});await writeFile(join(ext,'o','far','pr-1','.git'),'gitdir: /nowhere/.git/worktrees/pr-1\n');
  await mkdir(join(worktrees,'o'),{recursive:true});await symlink(join(ext,'o','far'),join(worktrees,'o','far'),'dir');
  const liveTree=join(worktrees,'o','near','pr-2'),orphan=join(worktrees,'o','near','pr-3');

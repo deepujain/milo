@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
@@ -58,7 +61,7 @@ test('only a user-started file copy holds a reload; cleanup scans never do',()=>
  assert.match(source,/const storageBusy=Boolean\(storageMoving\);/);
 });
 
-test('Starfighter never moves a project on its own, and finishing a started move does not wait for the reload',()=>{
+test('Warp Speed never moves a project on its own, and finishing a started move does not wait for the reload',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(source,/autoStorageTick/,'agents run from whichever disk holds the checkout');
  assert.match(source,/externalStorage=\{\.\.\.await configureExternal\(data\.volume\),autoCold:false\}/);
@@ -216,16 +219,16 @@ test('a real SIGKILL restarts the child without a source change',async()=>{
 });
 
 test('dev file filters ignore state, tests, dependencies and editor temp files',()=>{
- for(const f of ['.starfighter/state.json','test/dev.test.js','node_modules/x/index.js','lib/.store.js.swp','lib/store.js~','lib/4913','lib/.#store.js','public/styles.css.tmp'])assert.ok(ignoredPath(f),f);
+ for(const f of ['.warpspeed/state.json','test/dev.test.js','node_modules/x/index.js','lib/.store.js.swp','lib/store.js~','lib/4913','lib/.#store.js','public/styles.css.tmp'])assert.ok(ignoredPath(f),f);
  assert.ok(serverFile('server.js'));assert.ok(serverFile('lib/store.js'));assert.ok(serverFile('public/run-progress.js',['public/run-progress.js']));
- for(const f of ['public/app.js','README.md','test/x.js','.starfighter/state.json','lib/store.js.swp','lib/notes.md'])assert.equal(serverFile(f,['public/run-progress.js']),false,f);
+ for(const f of ['public/app.js','README.md','test/x.js','.warpspeed/state.json','lib/store.js.swp','lib/notes.md'])assert.equal(serverFile(f,['public/run-progress.js']),false,f);
  assert.equal(busyCount({runs:0,batch:'b1'}),1);assert.equal(busyCount({runs:3}),3);
  assert.deepEqual(JSON.parse(reloadEvent(['styles.css']).split('data: ')[1]),{files:['styles.css'],css:true});
  assert.equal(JSON.parse(reloadEvent(['app.js','styles.css']).split('data: ')[1]).css,false);
 });
 
 test('public watcher debounces changes and skips temp files',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-dev-'));const batches=[];
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-dev-'));const batches=[];
  const w=watchPublic({dir,debounceMs:80,onChange:f=>batches.push(f)});
  try{
   await sleep(50);
@@ -236,17 +239,17 @@ test('public watcher debounces changes and skips temp files',async()=>{
 });
 
 async function startServer(env){
- const temp=await mkdtemp(join(tmpdir(),'starfighter-dev-server-'));
+ const temp=await mkdtemp(join(tmpdir(),'warpspeed-dev-server-'));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const base={...process.env};delete base.STARFIGHTER_DEV;
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),STARFIGHTER_SETUP:'off',STARFIGHTER_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
+ const base={...process.env};delete base.WARPSPEED_DEV;
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
- await until(()=>output.includes('Starfighter is ready'),3000);
+ await until(()=>output.includes('Warp Speed is ready'),3000);
  const firstEvents=async()=>{const ac=new AbortController();const r=await fetch(`http://127.0.0.1:${port}/api/events`,{signal:ac.signal});const reader=r.body.getReader();let text='';const end=Date.now()+300;while(Date.now()<end){const t=setTimeout(()=>ac.abort(),300);try{const {value,done}=await reader.read();clearTimeout(t);if(done)break;text+=new TextDecoder().decode(value);}catch{break;}}ac.abort();return text;};
  return {port,firstEvents,output:()=>output,stop:async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill('SIGTERM');await new Promise(r=>child.once('close',r));}await rm(temp,{recursive:true,force:true});},child};
 }
 
-test('dev endpoint and dev events are absent without STARFIGHTER_DEV',async()=>{
+test('dev endpoint and dev events are absent without WARPSPEED_DEV',async()=>{
  const s=await startServer({});
  try{
   const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,404);
@@ -257,7 +260,7 @@ test('dev endpoint and dev events are absent without STARFIGHTER_DEV',async()=>{
 });
 
 test('reload requests drain the dev server without turning its busy status read into a drain',async()=>{
- const s=await startServer({STARFIGHTER_DEV:'1'});
+ const s=await startServer({WARPSPEED_DEV:'1'});
  const base=`http://127.0.0.1:${s.port}`;
  const post=(path,data={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  try{
@@ -294,7 +297,7 @@ test('a new supervisor can read the busy state of a server without a drain endpo
 });
 
 test('dev mode exposes the busy endpoint and a boot id on the event stream',async()=>{
- const s=await startServer({STARFIGHTER_DEV:'1'});
+ const s=await startServer({WARPSPEED_DEV:'1'});
  try{
   const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,200);
   assert.deepEqual(await r.json(),{busy:false,runs:0,reloading:false,batch:null});
@@ -308,6 +311,6 @@ test('dev mode exposes the busy endpoint and a boot id on the event stream',asyn
 test('the server gets enough file threads that a slow external drive cannot stall every request',()=>{
  const dev=readFileSync(new URL('../scripts/dev.js',import.meta.url),'utf8'),pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
  assert.match(dev,/export const SERVER_THREADPOOL='32';/);
- assert.match(dev,/env:\{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,\.\.\.process\.env,STARFIGHTER_DEV:'1'\}/);
+ assert.match(dev,/env:\{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,\.\.\.process\.env,WARPSPEED_DEV:'1'\}/);
  assert.match(pkg.scripts.start,/^UV_THREADPOOL_SIZE=\$\{UV_THREADPOOL_SIZE:-32\} node server\.js$/);
 });

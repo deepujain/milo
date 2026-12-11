@@ -8,7 +8,7 @@ States are `running`, `waiting`, `scheduled`, `external`, `paused`, `ready` and 
 
 The watchdog reconciles records on startup and once per minute. Each pass handles at most the existing Shepherd per-tick limit, ordered by project priority. Refreshes and hosted waits read GitHub; saved Goals and publication attempts use their existing recovery controllers; other actionable PRs enter Shepherd diagnosis. Recovery reserves its retry before awaiting I/O. Repeated state reads do not move the deadline. The existing PR ownership, project pause, spending, provider quota, disk, publication and signature guards still apply. The normal Shepherd sweep remains responsible for review follow-up.
 
-`GET /api/execution` reads current records. `POST /api/execution/reconcile` runs a bounded recovery pass. State and delta responses include the same records for both clients. Fixture servers using `STARFIGHTER_DATA_DIR` require the explicit POST instead of automatic watchdog dispatch.
+`GET /api/execution` reads current records. `POST /api/execution/reconcile` runs a bounded recovery pass. State and delta responses include the same records for both clients. Fixture servers using `WARPSPEED_DATA_DIR` require the explicit POST instead of automatic watchdog dispatch.
 
 An explicit user grant can persist standing Repair approval through `POST /api/settings` with `repairAuthority: {projectId, enabled}`. The stored record includes the grant time and existing reviewed PR heads. Repair, Shepherd and the independent publication reviewer receive the same scoped instruction on subsequent turns. The grant does not expand a run without publication permission, authorize new issue work or merges, waive technical checks, or establish human review of future diffs. Setting `enabled: false` revokes it.
 
@@ -21,11 +21,11 @@ When a previous repair stopped on missing pinned submodule sources, host prepara
 Examples, from a project worktree:
 
 ```sh
-node /path/to/starfighter/scripts/ws-check.mjs <project> list
-node /path/to/starfighter/scripts/ws-check.mjs <project> doctor --station "<check>"
-node /path/to/starfighter/scripts/ws-check.mjs <project> preflight
-node /path/to/starfighter/scripts/ws-check.mjs <project> station "<check>" --tests path/to/test
-node /path/to/starfighter/scripts/ws-check.mjs <project> compare "<check>" \
+node /path/to/warpspeed/scripts/ws-check.mjs <project> list
+node /path/to/warpspeed/scripts/ws-check.mjs <project> doctor --station "<check>"
+node /path/to/warpspeed/scripts/ws-check.mjs <project> preflight
+node /path/to/warpspeed/scripts/ws-check.mjs <project> station "<check>" --tests path/to/test
+node /path/to/warpspeed/scripts/ws-check.mjs <project> compare "<check>" \
   --before /path/to/baseline --after /path/to/candidate \
   --tests path/to/test --output /private/path/comparison.json --json
 ```

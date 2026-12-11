@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,7 +9,7 @@ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const commands=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8');
 
 test('agents that publish are told not to post test evidence as a PR comment of their own',()=>{
- assert.match(commands,/Never post a before and after test or other test evidence as a PR comment: Starfighter keeps the PR\\'s one test comment current/);
+ assert.match(commands,/Never post a before and after test or other test evidence as a PR comment: Warp Speed keeps the PR\\'s one test comment current/);
 });
 
 test('a PR keeps one before and after comment: a later head edits it instead of posting another',()=>{

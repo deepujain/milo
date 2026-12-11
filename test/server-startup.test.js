@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,readFile,readdir,rm} from 'node:fs/promises';
@@ -13,7 +16,7 @@ test('a duplicate server exits before changing running agents or storage checkpo
  await new Promise(r=>listener.listen(0,'127.0.0.1',r));
  const initial=JSON.stringify({projects:[],prs:[],runs:[{id:'live',status:'running'}],settings:{},storageMoves:{'a/cold':{phase:'copying'}}});
  await writeFile(join(dir,'state.json'),initial);
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(listener.address().port),STARFIGHTER_SETUP:'off',STARFIGHTER_DATA_DIR:dir,PATH:'/usr/bin:/bin'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(listener.address().port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:dir,PATH:'/usr/bin:/bin'},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  try{
   const [code]=await once(child,'close');assert.equal(code,PORT_IN_USE_EXIT);
@@ -31,7 +34,7 @@ test('a duplicate dev launcher exits once without retrying or touching the exist
  await new Promise(r=>listener.listen(0,'127.0.0.1',r));
  const initial=JSON.stringify({projects:[],prs:[],runs:[{id:'live',status:'running'}],settings:{}});
  await writeFile(join(dir,'state.json'),initial);
- const child=spawn(process.execPath,['scripts/dev.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(listener.address().port),STARFIGHTER_SETUP:'off',STARFIGHTER_DATA_DIR:dir,PATH:'/usr/bin:/bin'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['scripts/dev.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(listener.address().port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:dir,PATH:'/usr/bin:/bin'},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  const timeout=setTimeout(()=>child.kill('SIGTERM'),6000);
  try{

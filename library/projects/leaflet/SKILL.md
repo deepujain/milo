@@ -62,7 +62,7 @@ use live required-review and CI state for RFM without implying merge authority.
   API comment changes, but do not commit the generated reference HTML.
 - Report security vulnerabilities privately as directed by `SECURITY.md`.
 - No repository DCO, CLA, or commit-signing requirement was found in the
-  contributor docs or workflows at this snapshot. The shared Starfighter workflow
+  contributor docs or workflows at this snapshot. The shared Warp Speed workflow
   still requires signed, signed-off commits when the local identity supports it.
 
 ## Architecture map

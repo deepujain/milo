@@ -1,33 +1,115 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import vm from 'node:vm';
-import {pngSize,readTesting,retryAutoTest,savedTestingComparison,savedTestingPlan,settleTesting,testingDir,TESTING_IMAGE} from '../lib/testing.js';
+import {autoTestIdle,pngSize,readTesting,retryAutoTest,savedTestingComparison,savedTestingPlan,settleTesting,testedHead,testingDir,TESTING_IMAGE} from '../lib/testing.js';
 
-test('failed testing setup is retried after cooldown without retrying completed, stopped or running tests',()=>{
+test('a failed test waits for a new head or a manual start; only a test a restart cut short starts again',()=>{
  const now=Date.parse('2026-11-26T18:00:00Z'),head='a'.repeat(40);
  const pr={id:'pr',headRefOid:head,autoTest:{head,runId:'failed'}};
- const run={id:'failed',intent:'testing',prIds:['pr'],head,status:'failed',error:'ENOSPC creating testing-next',startedAt:new Date(now-3600000).toISOString(),finishedAt:new Date(now-3500000).toISOString()};
- assert.equal(retryAutoTest(pr,[run],now),true,'a test that never reached its agent is not completed evidence');
- for(const status of ['completed','running','queued','stopped'])assert.equal(retryAutoTest(pr,[{...run,status}],now),false,status);
- const cut={...run,status:'interrupted',error:'Starfighter restarted. Start a new run to continue.',finishedAt:new Date(now-60000).toISOString()};
- assert.equal(retryAutoTest(pr,[cut],now),true,'a test a restart cut short starts again at once');
- assert.equal(retryAutoTest(pr,[{...cut,resumeTest:true}],now),false,'a test paused for quota resumes itself');
- assert.equal(retryAutoTest(pr,[run,{...cut,id:'cut1'},{...cut,id:'cut2'}],now),true,'restarts do not spend failure attempts');
- assert.equal(retryAutoTest(pr,[{...run,finishedAt:new Date(now-60000).toISOString()}],now),false,'a crash must not create a tight retry loop');
- assert.equal(retryAutoTest(pr,[{...run,prIds:['another']}],now),false,'another PR cannot authorize a retry');
- assert.equal(retryAutoTest({...pr,headRefOid:'b'.repeat(40)},[run],now),false,'a new head has its own eligibility');
- assert.equal(retryAutoTest({...pr,autoTest:{head,covered:true}},[run],now),false,'a verified coverage stamp is retained');
- const attempts=[run,{...run,id:'second'},{...run,id:'third'}];
- assert.equal(retryAutoTest(pr,attempts,now),false,'three attempts in a day is the limit');
- assert.equal(retryAutoTest(pr,[...attempts.slice(0,2),{...run,id:'old',startedAt:new Date(now-2*86400000).toISOString()}],now),true,'old attempts expire');
- assert.equal(retryAutoTest(pr,[run,{...run,id:'other-head',head:'b'.repeat(40)},{...run,id:'other-pr',prIds:['another']}],now),true);
+ const run={id:'failed',intent:'testing',prIds:['pr'],head,status:'failed',error:'Your access token could not be refreshed',startedAt:new Date(now-3600000).toISOString(),finishedAt:new Date(now-3500000).toISOString()};
+ assert.equal(retryAutoTest(pr,[run]),false,'a failed test is not retried on the same head, however long ago it failed');
+ for(const status of ['completed','running','queued','stopped'])assert.equal(retryAutoTest(pr,[{...run,status}]),false,status);
+ const cut={...run,status:'interrupted',error:'Warp Speed restarted. Start a new run to continue.',finishedAt:new Date(now-60000).toISOString()};
+ assert.equal(retryAutoTest(pr,[cut]),true,'a test a restart cut short starts again at once');
+ assert.equal(retryAutoTest(pr,[{...cut,resumeTest:true}]),false,'a test paused for quota resumes itself');
+ assert.equal(retryAutoTest(pr,[{...cut,prIds:['another']}]),false,'another PR cannot authorize a retry');
+ assert.equal(retryAutoTest({...pr,headRefOid:'b'.repeat(40)},[cut]),false,'a new head has its own eligibility');
+ assert.equal(retryAutoTest({...pr,autoTest:{head,covered:true}},[cut]),false,'a verified coverage stamp is retained');
+});
+
+test('a test that ended on this head, started by hand or not, is never started again on it',async()=>{
+ const {testedHead}=await import('../lib/testing.js');
+ const head='a'.repeat(40),pr={id:'pr',headRefOid:head},run=(id,status,extra={})=>({id,intent:'testing',prIds:['pr'],status,prHeads:{pr:head},...extra});
+ for(const status of ['completed','failed','stopped'])assert.equal(testedHead(pr,[run('t',status)])?.id,'t',status);
+ for(const status of ['interrupted','running','queued'])assert.equal(testedHead(pr,[run('t',status)]),null,status);
+ assert.equal(testedHead(pr,[run('t','failed',{prHeads:{pr:'b'.repeat(40)}})]),null,'a test of another head does not count');
+ assert.equal(testedHead(pr,[run('t','failed',{prIds:['other']})]),null);
+ assert.equal(testedHead(pr,[{...run('t','failed'),intent:'testing-proof'}]),null);
+ assert.equal(testedHead(pr,[run('new','interrupted'),run('old','failed')]),null,'the newest test of the head decides');
+});
+
+test('idle time for the test: ready for review, waiting on review or a maintainer; a draft only at a maintainer approval',async()=>{
+ const {autoTestIdle}=await import('../lib/testing.js');
+ const head='a'.repeat(40),pr={id:'pr',headRefOid:head,readiness:{head,state:'blocked'}},approval={kind:'ci-approval'};
+ assert.equal(autoTestIdle(pr),false);
+ assert.equal(autoTestIdle({...pr,readiness:{head,state:'handoff'}}),true);
+ assert.equal(autoTestIdle({...pr,readiness:{head:'old',state:'handoff'}}),false,'readiness of another head says nothing');
+ for(const owner of ['reviewers','maintainer'])assert.equal(autoTestIdle(pr,{entry:{state:'waiting',owner}}),true,owner);
+ assert.equal(autoTestIdle(pr,{entry:{state:'waiting',owner:'you'}}),false);
+ assert.equal(autoTestIdle(pr,{approval}),true);
+ assert.equal(autoTestIdle(pr,{approvalWait:()=>true}),true);
+ const draft={...pr,isDraft:true};
+ assert.equal(autoTestIdle(draft,{approval}),true,'a draft parked at a maintainer approval has nothing else to do');
+ assert.equal(autoTestIdle({...draft,readiness:{head,state:'handoff'}},{entry:{state:'waiting',owner:'maintainer'},approvalWait:()=>true}),false,'any other draft still has its own work');
+});
+
+const scheduler=async(context)=>{
+ const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const {autoTestIdle,testedHead}=await import('../lib/testing.js');
+ Object.assign(context,{testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,retryAutoTest,processes:new Map(),maxAgents:()=>10,cleanDiagnostic:String,...context});
+ vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+'\nglobalThis.invoke=autoTest;',context);
+ return context;
+};
+test('automatic testing uses a draft parked at a maintainer approval and never restarts a test that failed on the same head',async()=>{
+ const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',isDraft:true,readiness:{head,state:'blocked'}},runs=[],starts=[];
+ const context=await scheduler({dataDir:'/nowhere',shuttingDown:false,store:{state:{prs:[pr],runs,monitor:{prs:{pr:{state:'waiting',owner:'maintainer'}}}},save(){}},
+  githubIdentity:async()=>'',prProject:()=>({id:'project'}),savedTestingPlan:async()=>null,e2eCovered:()=>false,testingCovered:()=>false,
+  event(){},startCommand:async(...a)=>{starts.push(a);return {id:`t${starts.length}`};}});
+ await context.invoke();
+ assert.equal(starts.length,0,'a draft that only waits on a maintainer in the monitor is still being worked on');
+ context.maintainerApprovalRequired=p=>p.id==='pr'?{kind:'ci-approval'}:null;
+ runs.unshift({id:'manual',intent:'testing',prIds:['pr'],status:'failed',prHeads:{pr:head},error:'Your access token could not be refreshed',finishedAt:new Date().toISOString()});
+ await context.invoke();
+ assert.equal(starts.length,0,'a test that failed on this head waits for a new head or a manual start');
+ assert.deepEqual([pr.autoTest.head,pr.autoTest.runId],[head,'manual']);
+ await context.invoke();
+ assert.equal(starts.length,0,'and stays waiting');
+ pr.headRefOid='b'.repeat(40);pr.readiness.head=pr.headRefOid;
+ runs.unshift({id:'repair',action:'goal',prIds:['pr'],status:'running'});
+ await context.invoke();
+ assert.equal(starts.length,0,'never alongside another agent on the same PR');
+ runs[0].status='completed';
+ await context.invoke();
+ assert.equal(starts.length,1,'a new head gets its test in the idle time');
+ assert.deepEqual([starts[0][0].intent,[...starts[0][0].prIds],starts[0][0].publish,starts[0][0].origin],['testing',['pr'],false,undefined]);
+ assert.equal(pr.autoTest.runId,'t1');
+});
+
+test('an automatic test waits while its agent needs signing in again; a test started from the page does not',async()=>{
+ const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/if\(spec\.testing&&data\.origin!=='page'\)\{const sick=await currentProviderHealth\(hostRun\(spec\)\?'codex':data\.agent\|\|projectAgent\(spec\.scope\[0\]\?\.id\)\);if\(sick\?\.kind==='authentication'\)throw busyError\(sick\.message\);\}/);
+ const auto=/async function scheduleAutoTests\(\) \{[\s\S]*?\n\}/.exec(server)[0];
+ assert.match(auto,/pr\.autoTest = \{head,at,runId:run\.id\}; delete pr\.testingStartError;/,'a start clears the reason an earlier one could not start');
+});
+
+test('a failed test keeps its error where testing shows until a later test replaces it',async()=>{
+ const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=/function testingError\(pr\)\{[\s\S]*?\n\}/.exec(app)[0],now=Date.parse('2026-12-11T18:40:00Z');
+ const c={runs:[],running:null,saved:null,Date:class extends Date{static now(){return now;}}};
+ vm.runInNewContext(`${source}\nglobalThis.check=testingError;`,Object.assign(c,{
+  evidenceRun:()=>c.running,lastTesting:()=>c.runs.filter(r=>r.finishedAt).sort((a,b)=>b.finishedAt.localeCompare(a.finishedAt))[0],currentTestingCache:()=>c.saved&&{data:{at:c.saved}}}));
+ const head='a'.repeat(40),pr={id:'pr',headRefOid:head};
+ assert.equal(c.check(pr),null);
+ c.runs.push({status:'failed',error:'Error: Your access token could not be refreshed. Please log out and sign in again.',startedAt:'2026-12-11T18:33:01Z',finishedAt:'2026-12-11T18:34:24Z'});
+ assert.deepEqual({...c.check(pr)},{failed:true,text:'Your access token could not be refreshed. Please log out and sign in again.',at:'2026-12-11T18:34:24Z'});
+ c.saved='2026-12-11T18:20:00Z';assert.equal(c.check(pr).failed,true,'pictures saved before the failure do not hide it');
+ c.running={status:'running'};assert.equal(c.check(pr),null,'a later test that is running replaces it');c.running=null;
+ c.runs.push({status:'completed',startedAt:'2026-12-11T18:36:00Z',finishedAt:'2026-12-11T18:39:00Z'});assert.equal(c.check(pr),null,'and so does one that finished');
+ c.runs.length=0;c.saved=null;
+ pr.testingStartError={head,at:'2026-12-11T18:38:00Z',reason:'Codex sign-in needs attention. Reconnect in Settings.'};
+ assert.deepEqual({...c.check(pr)},{failed:false,text:'Codex sign-in needs attention. Reconnect in Settings.',at:'2026-12-11T18:38:00Z'});
+ assert.equal(c.check({...pr,headRefOid:'b'.repeat(40)}),null,'a start error belongs to its head');
+ assert.equal(c.check({...pr,testingStartError:{...pr.testingStartError,at:'2026-12-11T18:00:00Z'}}),null,'the scheduler retries every five minutes, so an old start error is not current');
 });
 
 test('a testing run without pictures keeps the pictures an earlier run saved, and one with pictures replaces them', async()=>{
- const root=await mkdtemp(join(tmpdir(),'starfighter-settle-')),dir=join(root,'testing'),next=join(root,'testing-next');
+ const root=await mkdtemp(join(tmpdir(),'warpspeed-settle-')),dir=join(root,'testing'),next=join(root,'testing-next');
  await mkdir(dir);await writeFile(join(dir,'1-before.png'),'x');await writeFile(join(dir,'comment.md'),'old');
  await mkdir(next);await writeFile(join(next,'problem.md'),'blocked');
  assert.equal(await settleTesting(next,dir),false);
@@ -43,7 +125,7 @@ test('a testing run without pictures keeps the pictures an earlier run saved, an
 });
 
 test('testing evidence lists before before after, keeps the problem and the comment, and ignores other files', async()=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-testing-'));
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-testing-'));
  for(const n of ['14049-after.png','14049-before.png','notes.txt','extra.jpg'])await writeFile(join(dir,n),'x');
  await writeFile(join(dir,'comment.md'),'Before and after.\n');
  await writeFile(join(dir,'problem.md'),'Calls fail and the docs do not say why.\n');
@@ -55,12 +137,12 @@ test('testing evidence lists before before after, keeps the problem and the comm
 });
 
 test('a PR with no testing folder has no evidence', async()=>{
- const t=await readTesting(join(tmpdir(),'starfighter-testing-missing-'+Date.now()));
+ const t=await readTesting(join(tmpdir(),'warpspeed-testing-missing-'+Date.now()));
  assert.deepEqual([t.images,t.problem,t.comment,t.at],[[],'','',null]);
 });
 
 test('saved testing comments use the same format in the API as copying and publication',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'starfighter-testing-format-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const dir=await mkdtemp(join(tmpdir(),'warpspeed-testing-format-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const original='> AI-assisted local testing ran the same case.\n>\n> Before (base of this PR): failed.\n>\n> After (this PR): returned the expected value.\n';
  await writeFile(join(dir,'comment.md'),original);await writeFile(join(dir,'problem.md'),'The real problem.\n');
  const saved=await readTesting(dir);
@@ -70,7 +152,7 @@ test('saved testing comments use the same format in the API as copying and publi
 });
 
 test('a saved comparison uses only a complete pair belonging to this PR and exact head',async()=>{
- const root=await mkdtemp(join(tmpdir(),'starfighter-testing-evidence-'));
+ const root=await mkdtemp(join(tmpdir(),'warpspeed-testing-evidence-'));
  const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head},id='run';
  const before=Buffer.alloc(24);before.writeUInt32BE(0x89504e47,0);before.write('IHDR',12);before.writeUInt32BE(40,16);before.writeUInt32BE(20,20);
  const after=Buffer.from(before);after[23]=19;
@@ -95,7 +177,7 @@ test('a saved comparison uses only a complete pair belonging to this PR and exac
 });
 
 test('automatic testing reuses a same-head app comparison and regression and scopes a partial follow-up',async t=>{
- const root=await mkdtemp(join(tmpdir(),'starfighter-auto-test-'));
+ const root=await mkdtemp(join(tmpdir(),'warpspeed-auto-test-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
  const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',readiness:{head,state:'handoff'}};
  const repro={command:'test hover',before:'Failed: ordinary hover returned the wrong cursor.',after:'Passed: 1 test, 0 failures.'};
@@ -107,6 +189,7 @@ test('automatic testing reuses a same-head app comparison and regression and sco
  const before=[launch],starts=[],source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const context={dataDir:root,shuttingDown:false,store:{state:{prs:[pr],runs:before},save(){}},
   githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan,e2eCovered:()=>false,testingCovered:()=>false,
+  testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
   event(){},startCommand:async (...args)=>{starts.push(args);return {id:'new-test'};}};
  vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+
   '\nglobalThis.invoke=autoTest;',context);
@@ -213,6 +296,7 @@ test('a paused project starts no automatic testing or testing explanation',async
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const context={dataDir:'/nowhere',shuttingDown:false,store:{state:{prs:[pr],runs:[],monitor:{pausedProjects:['project']}},save(){}},
   githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan:async()=>null,e2eCovered:()=>true,testingCovered:()=>false,
+  testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
   explainTesting:p=>explained.push(p.id),event(){},startCommand:async(...a)=>{starts.push(a);return {id:'t'};}};
  vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+'\nglobalThis.invoke=autoTest;',context);
  await context.invoke();

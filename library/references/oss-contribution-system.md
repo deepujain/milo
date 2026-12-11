@@ -1,13 +1,13 @@
-# How Starfighter Produces an OSS Contribution
+# How Warp Speed Produces an OSS Contribution
 
-Starfighter is the shared operating layer. A project skill is the local adapter.
+Warp Speed is the shared operating layer. A project skill is the local adapter.
 Together they let the same engineering method travel across repositories
 without pretending that every community, test suite, contributor policy, or
 release process is the same.
 
 ```mermaid
 flowchart LR
-  A["Requested OSS outcome"] --> B["Starfighter router"]
+  A["Requested OSS outcome"] --> B["Warp Speed router"]
   B --> C["Project skill"]
   B --> D["Decision system"]
   B --> E["Selected playbook"]
@@ -26,7 +26,7 @@ flowchart LR
 | Layer | Owns | Does not invent |
 | --- | --- | --- |
 | User outcome | Product need, scope, and constraints | Repository commands or proof claims |
-| Starfighter router | Work mode, playbook choice, task plan, evidence gate, and delegation boundary | Project-specific policy or stale runtime facts |
+| Warp Speed router | Work mode, playbook choice, task plan, evidence gate, and delegation boundary | Project-specific policy or stale runtime facts |
 | Decision system | Reasoning quality: ownership, compatibility, failure design, security, verification, and delivery | A universal implementation recipe |
 | Playbook library | Ordered work moves for the dominant uncertainty | Exact commands, branch names, or maintainer customs |
 | Project skill | Current contribution rules, file layout, validation, identity, issue and PR workflow | Shared principles duplicated in every repository |
@@ -35,7 +35,7 @@ flowchart LR
 
 ## A contribution is assembled, not merely prompted
 
-1. **Route the request.** Starfighter turns an outcome into an observable finish
+1. **Route the request.** Warp Speed turns an outcome into an observable finish
    condition, preserved behavior, risk posture, and a selected playbook.
 2. **Load local facts.** The project skill supplies live upstream conventions:
    issue overlap checks, current code locations, commands, commit policy, PR
@@ -46,7 +46,7 @@ flowchart LR
 4. **Perform bounded work.** One integrator owns the change. Independent agents
    may investigate, compare designs, review, or verify, but writers use isolated
    worktrees and return a defined artifact or evidence receipt.
-5. **Verify the product boundary.** Starfighter pairs focused tests with the closest
+5. **Verify the product boundary.** Warp Speed pairs focused tests with the closest
    realistic CLI, API, storage, process, UI, or workflow check the project can
    run. A limitation stays visible rather than being converted into a green
    claim.
@@ -62,5 +62,5 @@ a deliverable, and a verification rule. The lead integrates serially after
 checking the evidence and final diff.
 
 That is the difference between parallelism and a swarm of competing edits.
-Starfighter earns trust through partitioning, real verification, and accountable
+Warp Speed earns trust through partitioning, real verification, and accountable
 integration. It never asks users to trust a model's confidence alone.

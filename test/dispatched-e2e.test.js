@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readiness,dispatchMembers} from '../public/readiness.js';
 import {dispatchedWorkflows,dispatchJobs,jobPhase,dispatchSelection,runJobs,isTestJob} from '../lib/ci-evidence.js';
@@ -84,7 +87,7 @@ test('the readiness banner reports review state, qualification, approval and mer
   evidence:{head:H,linked:[],workflows:[],dispatched:dispatchJobs(runs)}};
  assert.deepEqual(readiness(pr,facts).summary.facets.map(f=>f.label),['Qualification failed','Approval pending','Merge blocked']);
  const clear=readiness({...pr,evidence:{head:H,linked:[],workflows:[]}},facts).summary;
- assert.match(clear.detail,/^Every gate Starfighter read passed on this head/);
+ assert.match(clear.detail,/^Every gate Warp Speed read passed on this head/);
  assert.equal(clear.facets[0].label,'Qualification unverified','no E2E found is not a pass');
 });
 

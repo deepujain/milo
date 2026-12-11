@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # One-project 30-minute loop. Prefer sweep-continuation-loop-all.sh for IDE monitoring.
 set -euo pipefail
 

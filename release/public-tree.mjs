@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-/* Builds the public Starfighter tree from committed HEAD: excluded paths go, templates replace private files, the
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+/* Builds the public Warp Speed tree from committed HEAD: excluded paths go, templates replace private files, the
    canonical repository is rewritten, and nothing ships while any line still names a person, machine or internal host.
    The result is one fresh signed commit in a new repository; this repository and its history stay private. */
 import {execFileSync} from 'node:child_process';
@@ -11,7 +14,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const config=JSON.parse(readFileSync(join(root,'release/config.json'),'utf8'));
 const binary=buf=>buf.subarray(0,8192).includes(0);
 
-export const bundleFor=repo=>`com.${repo.split('/')[0].toLowerCase().replace(/[^a-z0-9]/g,'')}.starfighter.mac`;
+export const bundleFor=repo=>`com.${repo.split('/')[0].toLowerCase().replace(/[^a-z0-9]/g,'')}.warpspeed.mac`;
 export const publicPath=(path,cfg=config)=>!cfg.exclude.some(p=>p.endsWith('/')?path.startsWith(p):path===p)&&!(path in cfg.replace)&&path!==cfg.registry.path;
 // Each shipped project keeps its name and public upstream cap, and starts paused; this machine's own decisions stay here.
 export function publicRegistry(registry,template,cfg=config){
@@ -34,8 +37,11 @@ export function problems(path,text,cfg=config){
  return out;
 }
 
+// OSRB requires each third-party dependency users install to be named, with its license, in the notices file.
+export const unnoticed=(pkg,notices)=>Object.keys({...pkg.dependencies,...pkg.optionalDependencies,...pkg.peerDependencies}).filter(name=>!new RegExp(`^## ${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s*$`,'m').test(notices));
+
 // The working tree's tracked files, as they would ship, so a leak is caught before it is committed.
-export function checkTree(repo='OWNER/starfighter'){
+export function checkTree(repo='OWNER/warpspeed'){
  const files=execFileSync('git',['-C',root,'ls-files','-z'],{encoding:'utf8'}).split('\0').filter(f=>f&&publicPath(f));
  const hits=[];
  for(const f of files){
@@ -58,6 +64,8 @@ export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
  for(const p of config.exclude)rmSync(join(out,p),{recursive:true,force:true});
  for(const [to,text] of replacements){mkdirSync(dirname(join(out,to)),{recursive:true});writeFileSync(join(out,to),text);}
  const pkg=JSON.parse(readFileSync(join(out,'package.json'),'utf8'));
+ const missing=unnoticed(pkg,existsSync(join(out,'THIRD-PARTY-NOTICES.md'))?readFileSync(join(out,'THIRD-PARTY-NOTICES.md'),'utf8'):'');
+ if(missing.length)throw new Error(`THIRD-PARTY-NOTICES.md does not attribute: ${missing.join(', ')}.`);
  for(const name of Object.keys(pkg.scripts||{}))if(name.startsWith('release:'))delete pkg.scripts[name];
  writeFileSync(join(out,'package.json'),JSON.stringify(pkg,null,2)+'\n');
  const hits=[];let files=0;
@@ -70,7 +78,7 @@ export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
  if(hits.length)throw new Error(`The public tree still names private details:\n${hits.join('\n')}`);
  if(commit){
   const git=args=>execFileSync('git',['-C',out,...args],{stdio:'inherit'});
-  git(['init','-q','-b','main']);git(['add','-A']);git(['commit','-q','-S','-s','-m','Initial public release of Starfighter']);
+  git(['init','-q','-b','main']);git(['add','-A']);git(['commit','-q','-S','-s','-m','Initial public release of Warp Speed']);
  }
  return {files};
 }

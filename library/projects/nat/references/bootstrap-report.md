@@ -13,7 +13,7 @@ It requires issue-first work, a claim comment before coding, tests, license
 headers, DCO sign-off, the PR template, and develop as the target branch.
 New features require design discussion and agreement. No numeric author cap was
 found in this guide, AGENTS.md, or the inspected .github policy files.
-The configured Starfighter target/cap is 5, not an upstream assertion.
+The configured Warp Speed target/cap is 5, not an upstream assertion.
 
 [AGENTS.md](https://github.com/NVIDIA/NeMo-Agent-Toolkit/blob/develop/AGENTS.md)
 routes to flat skills under skills/. Read nat-user-rules first. Avoid unrelated
@@ -94,7 +94,7 @@ Sources: [root manifest](https://github.com/NVIDIA/NeMo-Agent-Toolkit/blob/devel
 - copy-pr-bot and maintainer /ok to test gate external fork CI. Label Checker,
   Branch Checker, DCO, CodeRabbit and human code-owner review are separate gates.
 
-Environment proof: source clone, JSON policy queries, Python parsing, Starfighter
+Environment proof: source clone, JSON policy queries, Python parsing, Warp Speed
 structural/receipt validation are exercised by this run. The default python3 is
 3.14.7, outside the project's supported range, and uv is not on PATH in this
 shell. No application dependency install or NAT tests were run because no source

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {measureContext,classify} from '../lib/run-context.js';
@@ -13,7 +16,7 @@ const output=(id,parts)=>item({type:'custom_tool_call_output',call_id:id,output:
 const session=()=>[
  JSON.stringify({timestamp:at(),type:'session_meta',payload:{}}),
  item({type:'message',role:'user',content:[{type:'input_text',text:'p'.repeat(4000)}]}),
- call('a',[['cat library/starfighter/SKILL.md',5000],['gh pr view 1 --json body',5000]]),
+ call('a',[['cat library/warpspeed/SKILL.md',5000],['gh pr view 1 --json body',5000]]),
  output('a',[[3000,700],[1000,250]]),
  tokens(3000,100),
  call('b',[['npm run typecheck',2000]]),
@@ -30,7 +33,7 @@ test('a command output is charged to the request that first carries it, split by
  const c=measureContext(session());
  assert.equal(c.window,100000);
  assert.deepEqual(c.boot,{codex:2000,prompt:1000});
- assert.deepEqual(c.steps[0].by,{starfighter:3000,github:1000,agent:100});
+ assert.deepEqual(c.steps[0].by,{warpspeed:3000,github:1000,agent:100});
  assert.deepEqual(c.steps[1].by,{checks:5000,agent:200});
  assert.equal(c.steps.length,3,'a repeated token count for the same request is ignored');
  assert.equal(c.peak,12300);
@@ -46,7 +49,7 @@ test('cuts and repeated commands are reported',()=>{
 
 test('commands are classified by what they read',()=>{
  assert.equal(classify('cat library/projects/nemoclaw/SKILL.md'),'adapter');
- assert.equal(classify('sed -n 1,80p library/references/commands.md'),'starfighter');
+ assert.equal(classify('sed -n 1,80p library/references/commands.md'),'warpspeed');
  assert.equal(classify('cat repo/AGENTS.md'),'project');
  assert.equal(classify('gh api repos/o/r/pulls/1'),'github');
  assert.equal(classify('npx tsc --noEmit'),'checks');

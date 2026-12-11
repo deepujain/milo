@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -49,7 +52,7 @@ test('the research board lists each issue once, from its latest run, and folds c
 test('issue discovery has no duplicate progress banner or footer',()=>{
  assert.doesNotMatch(source,/Searching for eligible issues/);
  assert.doesNotMatch(source,/Results will appear when this run finishes/);
- assert.doesNotMatch(source,/starfighter · Every step in sight/);
+ assert.doesNotMatch(source,/warpspeed · Every step in sight/);
  assert.match(source,/class="button amber compact" data-command-stop/);
 });
 

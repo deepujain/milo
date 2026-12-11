@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {lineQualifiers,issueLabel} from '../lib/projects.js';
@@ -7,7 +10,7 @@ import {assignedQuery} from '../public/assigned-issues.js';
 const main={id:'o--r',repo:'o/r'},v1={id:'o--r--v1',repo:'o/r',branch:'v1',branchOf:'o--r',issueLabel:'v1'},projects=[main,v1];
 
 test('a branch project searches its own branch and issue label; the main project leaves both out',()=>{
- assert.equal(issueLabel('Target branch: `v1`\nstarfighter issue label: `v1`\n'),'v1');
+ assert.equal(issueLabel('Target branch: `v1`\nwarpspeed issue label: `v1`\n'),'v1');
  assert.equal(issueLabel('no line'),undefined);
  assert.deepEqual(lineQualifiers(v1,projects),{pr:'base:v1',issue:'label:v1'});
  assert.deepEqual(lineQualifiers(main,projects),{pr:'-base:v1',issue:'-label:v1'});

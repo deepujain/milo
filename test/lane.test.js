@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,13 +9,13 @@ import {checkFactory} from '../lib/factory.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const now=Date.parse('2026-11-14T15:00:00Z'),since=Date.parse('2026-11-14T00:00:00Z'),ago=ms=>new Date(now-ms).toISOString();
-const project={id:'ws',name:'Starfighter',repo:'me/starfighter'};
+const project={id:'ws',name:'Warp Speed',repo:'me/warpspeed'};
 const cfg={...LANE_DEFAULT.own,auto:true};
-const triage=(issues,at=ago(36e5))=>({id:'t',scope:['me/starfighter'],issueTask:'discover',status:'completed',startedAt:at,finishedAt:at,issueShortlist:{issues}});
+const triage=(issues,at=ago(36e5))=>({id:'t',scope:['me/warpspeed'],issueTask:'discover',status:'completed',startedAt:at,finishedAt:at,issueShortlist:{issues}});
 const base={project,cfg,prs:[],now,since,free:1};
 
 test('a repository is the own lane when the account owns or maintains it',()=>{
- assert.equal(laneOf({repo:'MonaLisa/starfighter',login:'monalisa'}),'own');
+ assert.equal(laneOf({repo:'MonaLisa/warpspeed',login:'monalisa'}),'own');
  assert.equal(laneOf({repo:'org/ts-mono',login:'monalisa',role:'maintain'}),'own');
  assert.equal(laneOf({repo:'org/ts-mono',login:'monalisa',role:'admin'}),'own');
  assert.equal(laneOf({repo:'NVIDIA/NemoClaw',login:'monalisa',role:''}),'upstream');
@@ -21,15 +24,15 @@ test('a repository is the own lane when the account owns or maintains it',()=>{
 });
 
 test('ready today counts each PR once whose Goal reached ready for review since midnight',()=>{
- const runs=[{scope:['me/starfighter'],prIds:['a'],goal:{end:{kind:'rfr'}},finishedAt:ago(36e5)},{scope:['me/starfighter'],prIds:['a'],goal:{end:{kind:'rfr'}},finishedAt:ago(2e6)},
-  {scope:['me/starfighter'],prIds:['b'],goal:{end:{kind:'rfr'}},finishedAt:ago(20*36e5)},{scope:['me/starfighter'],prIds:['c'],goal:{end:{kind:'blocked'}},finishedAt:ago(1e5)},{scope:['o/x'],prIds:['d'],goal:{end:{kind:'rfr'}},finishedAt:ago(1e5)}];
- assert.equal(readyToday(runs,'ME/starfighter',since),1);
+ const runs=[{scope:['me/warpspeed'],prIds:['a'],goal:{end:{kind:'rfr'}},finishedAt:ago(36e5)},{scope:['me/warpspeed'],prIds:['a'],goal:{end:{kind:'rfr'}},finishedAt:ago(2e6)},
+  {scope:['me/warpspeed'],prIds:['b'],goal:{end:{kind:'rfr'}},finishedAt:ago(20*36e5)},{scope:['me/warpspeed'],prIds:['c'],goal:{end:{kind:'blocked'}},finishedAt:ago(1e5)},{scope:['o/x'],prIds:['d'],goal:{end:{kind:'rfr'}},finishedAt:ago(1e5)}];
+ assert.equal(readyToday(runs,'ME/warpspeed',since),1);
 });
 
 test('the own lane launches a ready issue, skips one already taken, closed by a PR or dropped, and triages when none is left',()=>{
- const issues=[{url:'https://github.com/me/starfighter/issues/1',status:'ready'},{url:'https://github.com/me/starfighter/issues/2',status:'ready'},{url:'https://github.com/me/starfighter/issues/3',status:'ready'},{url:'https://github.com/me/starfighter/issues/4',status:'needs-assessment'},{url:'https://github.com/me/starfighter/issues/5',status:'ready'}];
- const taken={scope:['me/starfighter'],issueTask:'implement',status:'completed',issueUrls:[issues[0].url]};
- const prs=[{repo:'me/starfighter',state:'MERGED',closingIssuesReferences:[{number:2}]}];
+ const issues=[{url:'https://github.com/me/warpspeed/issues/1',status:'ready'},{url:'https://github.com/me/warpspeed/issues/2',status:'ready'},{url:'https://github.com/me/warpspeed/issues/3',status:'ready'},{url:'https://github.com/me/warpspeed/issues/4',status:'needs-assessment'},{url:'https://github.com/me/warpspeed/issues/5',status:'ready'}];
+ const taken={scope:['me/warpspeed'],issueTask:'implement',status:'completed',issueUrls:[issues[0].url]};
+ const prs=[{repo:'me/warpspeed',state:'MERGED',closingIssuesReferences:[{number:2}]}];
  assert.deepEqual(laneNext({...base,prs,runs:[triage(issues),taken],dropped:{[issues[2].url]:{}}}),{launch:issues[4].url});
  assert.deepEqual(laneNext({...base,runs:[triage([issues[3]])]}),{wait:'The last triage found no ready issue; it triages again within 2 hours'});
  assert.deepEqual(laneNext({...base,runs:[triage([issues[3]],ago(LANE_TRIAGE_MS.own+1))]}),{triage:true});
@@ -43,9 +46,9 @@ test('the own lane waits when it is off, paused, busy, full or at the day\'s tar
  assert.match(laneNext({...base,runs,project:{...project,contributionPaused:true}}).wait,/paused/);
  assert.match(laneNext({...base,runs,project:{...project,repairOnly:true}}).wait,/Repair only/);
  assert.match(laneNext({...base,runs,free:0}).wait,/kept for repairs/);
- assert.match(laneNext({...base,runs:[...runs,{scope:['me/starfighter'],issueTask:'implement',status:'running'}]}).wait,/running/);
- assert.match(laneNext({...base,runs,prs:Array.from({length:10},()=>({repo:'me/starfighter',state:'OPEN'}))}).wait,/10 open PRs, the lane's cap of 10/);
- assert.match(laneNext({...base,runs:[...runs,...Array.from({length:20},(_,i)=>({scope:['me/starfighter'],prIds:[`p${i}`],goal:{end:{kind:'rfr'}},finishedAt:ago(1000)}))]}).wait,/20 ready for review today/);
+ assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'implement',status:'running'}]}).wait,/running/);
+ assert.match(laneNext({...base,runs,prs:Array.from({length:10},()=>({repo:'me/warpspeed',state:'OPEN'}))}).wait,/10 open PRs, the lane's cap of 10/);
+ assert.match(laneNext({...base,runs:[...runs,...Array.from({length:20},(_,i)=>({scope:['me/warpspeed'],prIds:[`p${i}`],goal:{end:{kind:'rfr'}},finishedAt:ago(1000)}))]}).wait,/20 ready for review today/);
 });
 
 test('the factory checks lane settings, and the server ticks the own lane and reports both lanes on Tokenomics',()=>{
@@ -78,7 +81,7 @@ test('the upstream lane launches only quick wins, quickest first, within the pro
  assert.match(laneNext({...args,project:{...up,repo:'kubernetes/kubernetes'},runs:[]}).wait,/Excluded from automatic contributions by lane settings/);
  assert.match(laneNext({...args,project:{...up,repo:'kubernetes-sigs/gateway-api'},cfg:{...ucfg,exclude:['kubernetes-sigs/gateway-api']},runs:[]}).wait,/Excluded from automatic contributions by lane settings/);
  assert.equal(laneCap('upstream',ucfg,{contributionLimit:2}),2);assert.equal(laneCap('own',{open:10},{contributionLimit:2}),10);
- const own=laneNext({...base,runs:[{...t,scope:['me/starfighter'],issueShortlist:{issues:[{url:'a',status:'ready'},{url:'b',status:'ready',quick:{rounds:1}}]}}]});
+ const own=laneNext({...base,runs:[{...t,scope:['me/warpspeed'],issueShortlist:{issues:[{url:'a',status:'ready'},{url:'b',status:'ready',quick:{rounds:1}}]}}]});
  assert.deepEqual(own,{launch:'b',quick:1},'the own lane takes any ready issue, quick wins first');
  const server=read('server.js');
  assert.match(server,/\|\|String\(lane\[a\.id\]\?\.startedAt\|\|''\)\.localeCompare/,'the project that started least recently goes first');
@@ -109,12 +112,12 @@ test('a failed triage waits a day instead of failing again every pass',()=>{
  assert.match(laneNext({...base,runs:[failed]}).wait,/last triage failed.*issues are disabled/);
  assert.deepEqual(laneNext({...base,runs:[{...failed,startedAt:new Date(now-25*36e5).toISOString()}]}),{triage:true},'it tries again after a day');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/run\.screenEnough\|\|\/\\\[STARFIGHTER_ISSUE\\\]\\s\*\\\{\/\.test\(run\.output\|\|''\)\?liveShortlist/,'issues the agent reported one by one count when the final list is missing');
+ assert.match(server,/run\.screenEnough\|\|\/\\\[WARPSPEED_ISSUE\\\]\\s\*\\\{\/\.test\(run\.output\|\|''\)\?liveShortlist/,'issues the agent reported one by one count when the final list is missing');
 });
 
 test('lines sharing one repository split its cap: a line at its share leaves the next slot to a sibling that wants one',()=>{
- const open=n=>Array.from({length:n},(_,i)=>({repo:'me/starfighter',state:'OPEN',number:i+1}));
- const issues=[{url:'https://github.com/me/starfighter/issues/1',status:'ready'}],runs=[triage(issues)];
+ const open=n=>Array.from({length:n},(_,i)=>({repo:'me/warpspeed',state:'OPEN',number:i+1}));
+ const issues=[{url:'https://github.com/me/warpspeed/issues/1',status:'ready'}],runs=[triage(issues)];
  assert.deepEqual(laneNext({...base,runs,prs:open(5),repoOpen:6,shared:{share:5,waiting:'NemoClaw v1'}}),{wait:"5 open PRs, this line's share of the 10 it shares; the next free slot goes to NemoClaw v1"});
  assert.deepEqual(laneNext({...base,runs,prs:open(5),repoOpen:6,shared:{share:5,waiting:''}}),{launch:issues[0].url},'a sibling with nothing to launch leaves the slot to use');
  assert.deepEqual(laneNext({...base,runs,prs:open(1),repoOpen:9,shared:{share:5,waiting:''}}),{launch:issues[0].url},'the line below its share takes the free slot');

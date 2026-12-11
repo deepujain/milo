@@ -1,11 +1,11 @@
 # Pydantic AI contribution queue policy
 
-Target healthy open contributions: 5 (Starfighter default from
+Target healthy open contributions: 5 (Warp Speed default from
 references/contribution-queues.md). Contributions active by user decision
 2026-11-19; Repair, Launch and Train are authorized.
 Repository or contributor maximum: unknown; no numeric per-author cap found in
 `CONTRIBUTING.md`, `AGENTS.md`, the PR template or the PR workflows (2026-11-19)
-Configured by: Starfighter default; the registry row is the current decision.
+Configured by: Warp Speed default; the registry row is the current decision.
 Refresh trigger: before every Launch/Train run and immediately before
 publication; whenever upstream policy changes
 

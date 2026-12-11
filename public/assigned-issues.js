@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 /* Open issues assigned to you or addressed by your PRs, each with the PR that addresses it and where that PR stands. GitHub links a PR to an
    issue through a closing keyword or the Development sidebar; both appear as closedByPullRequestsReferences. A PR that
    only mentions the issue ("Part of #12589") is not linked, so your own PRs that mention it count too, marked as

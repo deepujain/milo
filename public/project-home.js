@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Home identity is shared by allowance protection, repair focus and project ranking.
 export const DEFAULT_PRIORITY_PROJECTS=['nvidia--nemoclaw','nvidia--nemoclaw--v1'];
 export function quotaSettings(settings={}){
