@@ -73,7 +73,7 @@ import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HAN
 import {launchBranch,launchBase,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
-import {reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
+import {addReviewers,noReviewRights,reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
@@ -3961,7 +3961,7 @@ server.on('request',async(req,res)=>{
       if(local)return json(res,400,{error:`The comment mentions something that is only on this machine ("${local}"). Remove it, then post.`});
       // Reviewers first: a failed request leaves nothing posted, and the user can choose to post the comment alone.
       if(!commentOnly)try{await gh(['pr','edit',String(pr.number),'-R',pr.repo,...reviewers.flatMap(r=>['--add-reviewer',r])]);}catch(e){
-        if(/permission|forbidden|not authorized|403/i.test(String(e.stderr||e.message)))return json(res,403,{error:manualGitHubMessages(pr.repo)?'You cannot request reviewers on this repository.': 'You cannot request reviewers on this repository. Post the comment instead.',noReviewRights:true});
+        if(noReviewRights(e))return json(res,403,{error:manualGitHubMessages(pr.repo)?'You cannot request reviewers on this repository.': 'You cannot request reviewers on this repository. Post the comment instead.',noReviewRights:true});
         throw e;
       }
       if(comment)await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment]);
@@ -5669,8 +5669,8 @@ async function monitorReviewAction(m,pr,e,cls,d){
   const held=approval?'':reviewGate(pr)||reviewNoteHeld({pr,entry:e});if(held){monitorLog(m,`#${pr.number} is not ready for review, so Shepherd asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
   const author=String(pr.author?.login||'').toLowerCase(),asked=(pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean);
   const add=(approval||reviewGate(pr)?[]:await recommendFor(pr).catch(()=>[])).filter(r=>r.toLowerCase()!==author&&!asked.includes(r));
-  if(add.length)await gh(['pr','edit',String(pr.number),'-R',pr.repo,...add.flatMap(r=>['--add-reviewer',r])]);
-  const reviewers=[...asked,...add],at=new Date().toISOString();
+  const added=await addReviewers(gh,pr,add);if(added.length<add.length)monitorLog(m,`Starfighter cannot request reviewers on ${pr.repo}, so only its note asks for review.`,pr);
+  const reviewers=[...asked,...added],at=new Date().toISOString();
   if(manual){delete e.pingDraft;monitorLog(m,approval?`#${pr.number} needs a maintainer to approve its workflow runs.`:`#${pr.number} is waiting for review.`,pr);}
   else if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Shepherd page.`,pr);}
   else{const url=String(await gh(['pr','comment',String(pr.number),'-R',pr.repo,'--body',comment])).trim().split('\n').pop();

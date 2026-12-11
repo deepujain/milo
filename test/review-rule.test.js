@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText,launchTurns,planSignal} from '../lib/review-rule.js';
+import {addReviewers,checkReviewers,readyOnHead,reviewSteps,reviewersFor,launchCandidates,triageHead,markFired,inReview,inFlight,waitText,launchTurns,planSignal} from '../lib/review-rule.js';
 import {checkSchedule,scheduleData,dueSchedules,setPaused,SCHEDULE_KINDS,liveTriage} from '../lib/schedules.js';
 import {topUpSkip} from '../lib/top-up.js';
 import {commandSpec} from '../lib/commands.js';
@@ -150,4 +150,15 @@ test('every project you can request reviewers on gets the review rule with its r
  assert.match(server,/p\.maintainer&&!own\.has\(p\.id\)/);
  assert.match(server,/for\(const rule of \[\.\.\.active,\.\.\.autoReviewRules\(active\)\]\)/);
  assert.match(server,/reviewers:\[\],history:\[\],fired:\[\],auto:true/);
+});
+
+test('a repository that denies reviewer requests leaves the review note to go out alone',async()=>{
+ const calls=[],pr={number:7,repo:'NVIDIA/SkillSpector'},deny=async a=>{calls.push(a.join(' '));throw Object.assign(new Error('Command failed'),{stderr:'GraphQL: deepujain does not have the correct permissions to execute `RequestReviewsByLogin`'});};
+ assert.deepEqual(await addReviewers(deny,pr,['rng1995']),[]);
+ assert.deepEqual(calls,['pr edit 7 -R NVIDIA/SkillSpector --add-reviewer rng1995']);
+ assert.deepEqual(await addReviewers(async()=>'',pr,['a','b']),['a','b']);
+ assert.deepEqual(await addReviewers(deny,pr,[]),[]);assert.equal(calls.length,1,'no one to add, no call');
+ await assert.rejects(addReviewers(async()=>{throw new Error('network down');},pr,['a']),/network down/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/async function monitorReviewAction[\s\S]*?await addReviewers\(gh,pr,add\)[\s\S]*?reviewers=\[\.\.\.asked,\.\.\.added\]/,'Shepherd posts its note when it cannot request reviewers');
 });
