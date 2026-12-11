@@ -486,3 +486,8 @@ test('a Goal blocked because this machine cannot sign the commit waits on you in
  const c=classify({pr:pr(),runs:[g]});assert.equal(c.state,'waiting');assert.equal(c.owner,'you');assert.match(c.key,/signer$/);
  assert.equal(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[g]}).state,'stalled','a new head is carried again');
 });
+
+test('a Shepherd block with an escape JSON does not allow still parses',()=>{
+ const d=parseMonitor('```starfighter-monitor\n{"action":"goal","direction":"Document \\`decompose_complex_add\\` in the PR body; keep C:\\\\path and \\"quotes\\".","why":"x"}\n```');
+ assert.equal(d.action,'goal');assert.equal(d.direction,'Document `decompose_complex_add` in the PR body; keep C:\\path and "quotes".');
+});
