@@ -1864,7 +1864,7 @@ function prWorkspace(p){
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
  const closedReady=closedLoaded(p);
  const groups=groupPRs(open,{next:prNext});
- const mineNow=open.filter(needsYou),waiting=open.filter(pr=>workflowOf(pr).key==='approval'),states=openPRStates(open),stalled=open.filter(pr=>states.get(pr.id)==='queued');
+ const mineNow=open.filter(needsYou),waiting=open.filter(pr=>prStatus(pr).key==='approval'),states=openPRStates(open),stalled=open.filter(pr=>states.get(pr.id)==='queued');
  const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='stalled'?stalled:ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  // Open PRs share one table; the group a PR falls in is its Next column and the default order.
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=rows.length>0;
@@ -1884,7 +1884,7 @@ function prWorkspace(p){
  return `<section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
-   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',open.filter(pr=>states.get(pr.id)==='approval').length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
+   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
    <span class="toolbar-spacer"></span>
    ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair or explain them</span>`:''}
    ${rows.length?SHOT_BUTTON:''}
@@ -6788,7 +6788,7 @@ function jlTimeline(pr,run=null){
   return out;};
  // The head's row counts what the head's stations count now.
  const headTally=r=>{const out=new Map();r.units={};r.rabbitOid=pr.headRefOid;r.advice=hs.stations.rabbit.advice;r.unreviewed=hs.stations.rabbit.state==='unreviewed';
-  for(const k of HEAD_STATIONS){const st=hs.stations[k];if(!st.state||k==='rabbit'&&r.unreviewed)continue;out.set(k,st.state==='failed'?Math.max(1,st.n):0);r.units[k]=st.unit;}
+  for(const k of HEAD_STATIONS){const st=hs.stations[k];if(!st.state||st.state==='running'||k==='rabbit'&&r.unreviewed)continue;out.set(k,st.state==='failed'?Math.max(1,st.n):0);r.units[k]=st.unit;}
   return out;};
  const tallies=new Map(rows.map(r=>[r,head(r)&&hs?headTally(r):tally(r)]));
  // The latest round on the head reads CodeRabbit as it stands now; an earlier round on the same push keeps what it found.

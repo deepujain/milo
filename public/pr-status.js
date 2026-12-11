@@ -488,6 +488,7 @@ export function prStatus(pr){
  if(pr.reviewDecision==='CHANGES_REQUESTED')return disposition==='addressed'?make('rereview','The follow-up on this head answers the requested changes; that reviewer has not re-reviewed yet.'):
   make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes, and nothing yet shows the follow-up answers them.');
  if(disposition==='actionable')return make('changes','Review comments are waiting to be addressed.');
+ if((pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[]).some(r=>r.id==='findings'&&['failed','advisory'].includes(r.state)))return make('changes','Review findings on this head are waiting to be addressed.');
  if(!ci.pending&&!ci.approvalRequired&&!approval&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
  if(approval)return make('approval',approval.detail);
  if(ci.awaitingOkToTest)return make('approval','A project member must approve CI with /ok-to-test.');

@@ -71,6 +71,17 @@ test('workflows awaiting approval show Maintainer Approval Required even when an
  assert.equal(prStatus(pr).label,'Maintainer Approval Required');
 });
 
+test('open review findings on this head ask for changes before an E2E run waits for approval',()=>{
+ const workflows=[{name:'E2E',status:'completed',conclusion:'action_required'}];
+ const pr=open({evidence:{head,ci:{},workflows}});
+ pr.readiness={head,state:'blocked',rows:[{id:'findings',kind:'findings',state:'failed'},{id:'checks:ci',kind:'checks',state:'blocked'}]};pr.readiness.key=agentStateKey(pr);
+ const s=prStatus(pr);
+ assert.equal(s.label,'Changes requested');
+ assert.match(s.detail,/findings on this head/);
+ pr.readiness.head='b'.repeat(40);
+ assert.equal(prStatus(pr).label,'Maintainer Approval Required','findings read on another head do not count');
+});
+
 test('a failed check still wins over a ready handoff and over an approval',()=>{
  const failed=[{__typename:'CheckRun',name:'lint',workflowName:'CI',status:'COMPLETED',conclusion:'FAILURE'}];
  assert.equal(prStatus(handedOff(open({statusCheckRollup:failed,reviewDecision:'APPROVED'}))).label,'Checks failed');

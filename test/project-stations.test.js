@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {readiness,tagE2E,hostedStation} from '../public/readiness.js';
+import {readiness,tagE2E,hostedStation,headState} from '../public/readiness.js';
 import {imageBuilds} from '../lib/projects.js';
 import {journeyTrouble,readinessStation,stationApplies} from '../public/pr-status.js';
 
@@ -98,4 +98,24 @@ test('CPU architecture names are CI, not evidence of a container Images station'
  }
  assert.equal(hostedStation(check('build linux/arm64 image')),'images','actual image build jobs retain their station');
  assert.equal(hostedStation(check('managed startup (amd64)')),'images','the existing managed-image activation station remains intact');
+});
+
+test('an E2E suite that skipped or waits for approval is not a pass, whatever its summary status says',()=>{
+ const e2e=(name,conclusion)=>({...check(name,conclusion),workflowName:'Branch E2E Checks'});
+ const summary={__typename:'StatusContext',context:'Org / E2E',state:'SUCCESS',targetUrl:'https://github.com/o/r/pull/1'};
+ const skipped=[check('lint'),e2e('Resolve PR metadata','SUCCESS'),e2e('kubernetes-e2e','SKIPPED'),e2e('Core E2E result','SKIPPED'),summary];
+ const at=(p,f)=>readiness({url:'https://github.com/o/r/pull/1',...p},f).rows.find(r=>r.id==='checks:e2e');
+ const row=at(pr(skipped),facts(['lint','Org / E2E']));
+ assert.equal(row.state,'skipped','setup jobs and a summary status do not stand in for suites that never ran');
+ assert.equal(at(pr(skipped.map(c=>c.name==='kubernetes-e2e'?{...c,conclusion:'SUCCESS'}:c)),facts(['lint','Org / E2E'])).state,'passed');
+ const outside={__typename:'StatusContext',context:'jenkins e2e',state:'SUCCESS',targetUrl:'https://ci.example.com/job/1'};
+ assert.equal(at(pr([...skipped,outside]),facts(['lint'])).state,'passed','an outside CI that reports its own E2E did run');
+ const held={...pr(skipped),evidence:{head:'h',dispatched:[],workflows:[{name:'Branch E2E Checks',status:'completed',conclusion:'action_required',url:'https://github.com/o/r/actions/runs/9'}]}};
+ const waiting=at(held,facts(['lint','Org / E2E']));
+ assert.equal(waiting.state,'blocked');
+ assert.equal(waiting.reason,'Branch E2E Checks awaits workflow approval');
+ const r=readiness({url:'https://github.com/o/r/pull/1',...held},facts(['lint','Org / E2E']));
+ const hs=headState({pr:{...held,readiness:{...r,head:'h'}},rows:r.rows,rabbit:null});
+ assert.notEqual(hs.stations.e2e.state,'failed','a held suite waits on the approval');
+ assert.notEqual(hs.stations.e2e.state,'passed');
 });

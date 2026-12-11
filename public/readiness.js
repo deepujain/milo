@@ -60,6 +60,10 @@ const BAD=['failed','blocked','missing','stale'],WAIT=['running','pending','need
 export const gateName=n=>String(n||'').split(/\s+(?:PR\s+)?#\d/)[0].trim();
 const short=s=>String(s||'').slice(0,7);
 
+/* Jobs that only pick or prepare what runs, and commit statuses a workflow publishes to sum up its jobs (linking the PR
+   or an Actions run rather than an outside CI), pass even when every suite they lead to was skipped. */
+const SETUP=/\b(?:metadata|resolve|select(?:ion)?|setup|prepare|detect|changes|filter|version|matrix|plan)\b/i;
+const summaryStatus=(pr,c)=>(c.__typename==='StatusContext'||c.context&&!c.name&&!c.workflowName)&&(!c.targetUrl||String(c.targetUrl).startsWith(pr.url||'\u0000')||/^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\//.test(c.targetUrl));
 // Every logical check on the head once, with earlier attempts of the same check kept as history.
 function checkMembers(pr,required){
  // Prow's merge pool is read by the review and branch protection rows, not as a test.
@@ -67,7 +71,7 @@ function checkMembers(pr,required){
  const key=c=>`${c.workflowName||''}\u0000${c.name||c.context||''}`;
  return heldGates(pr,latestChecks(all)).map(c=>({
   name:c.name||c.context||'check',workflow:c.workflowName||'',state:checkState(c),url:c.detailsUrl||c.targetUrl||'',at:c.completedAt||c.startedAt||'',
-  required:required?required.has(c.name||c.context):null,category:category(c),
+  required:required?required.has(c.name||c.context):null,category:category(c),...(summaryStatus(pr,c)?{summary:true}:c.workflowName&&SETUP.test(c.name||'')?{setup:true}:{}),
   history:all.filter(o=>key(o)===key(c)&&!(o.startedAt===c.startedAt&&checkState(o)===checkState(c))).map(o=>({state:checkState(o),url:o.detailsUrl||o.targetUrl||'',at:realDate(o.completedAt)||o.startedAt||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),
  }));
 }
@@ -82,16 +86,21 @@ function checkRows(pr,facts){
  const required=Array.isArray(facts.required)?new Set(facts.required):null;
  const members=checkMembers(pr,required),seen=new Set(members.map(m=>m.name));
  for(const name of required||[])if(!seen.has(name))members.push({name,workflow:'',state:approvalHeld(pr)?'blocked':'missing',url:'',at:'',required:true,category:category({name}),history:[]});
+ // A workflow whose run on this head waits for approval has not run its jobs, whatever a status summing it up says.
+ const evidence=pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null;
+ for(const w of evidence?.workflows||[])if(w.conclusion==='action_required'&&w.name)
+  members.push({name:w.name,workflow:w.name,state:'blocked',url:w.url||'',at:w.updatedAt||w.startedAt||'',required:null,held:true,category:category({workflowName:w.name,name:w.name}),history:[]});
  return CATEGORIES.map(([id,name])=>{
   const list=members.filter(m=>m.category[0]===id);if(!list.length)return null;
-  const req=list.filter(m=>m.required),gating=required?req:list;
+  const req=list.filter(m=>m.required),gating=required?list.filter(m=>m.required||m.held):list;
   // Runtime and image qualification decides whether the change works, so it gates after promotion even where branch
   // rules do not require it. A draft can still be marked ready while it runs.
   const applicability=!required?'assumed':req.length?'required':QUALIFY.has(id)?'qualification':'advisory';
   // Required jobs that passed do not make the category done while another of its jobs still runs on this head.
   const others=required?list.filter(m=>!m.required&&['running','pending'].includes(m.state)):[];
-  const gated=rollUp(gating.length?gating:list),state=gated==='passed'&&others.length?'running':gated;
-  const failing=list.filter(m=>BAD.includes(m.state)),running=list.filter(m=>m.state==='running'),advisoryBad=required?list.filter(m=>!m.required&&BAD.includes(m.state)):[];
+  const suites=list.filter(m=>m.workflow&&!m.summary&&!m.setup&&!m.held),unrun=suites.length&&suites.every(m=>m.state==='skipped')&&!list.some(m=>!m.workflow&&!m.summary&&m.state==='passed');
+  const rolled=rollUp(gating.length?gating:list),gated=rolled==='passed'&&unrun?'skipped':rolled,state=gated==='passed'&&others.length?'running':gated;
+  const failing=list.filter(m=>BAD.includes(m.state)),running=list.filter(m=>m.state==='running'),advisoryBad=required?list.filter(m=>!m.required&&!m.held&&BAD.includes(m.state)):[];
   const n=s=>list.filter(m=>m.state===s).length;
   const counts=[`${n('passed')} passed`,n('skipped')&&`${n('skipped')} skipped`,n('pending')&&`${n('pending')} pending`].filter(Boolean).join(', ');
   const waitText=others.length?`Required checks passed; ${others.map(m=>m.name).slice(0,3).join(', ')}${others.length>3?` and ${others.length-3} more`:''} still running · ${counts}`:'';
@@ -498,11 +507,12 @@ export function headState({pr,rows,rabbit}){
   const own=checks.filter(c=>hostedStation(c)===k),mine=rows.filter(x=>rowStation(x)===k&&x.id!=='dispatch');
   const runs=k==='e2e'?members:[],failed=own.filter(c=>!held(c)&&H_BAD.has(checkState(c))).length+runs.filter(m=>H_BAD.has(m.state)).length;
   // A check that has not reported while its workflow is held is waiting on the approval too, whichever station it is in.
-  const heldRow=x=>gated&&x.state==='missing';
+  const heldRow=x=>gated&&(x.state==='missing'||x.kind==='checks'&&x.state==='blocked');
   const n=Math.max(failed,!approval&&mine.some(x=>H_ROW_BAD.has(x.state)&&!heldRow(x))?1:0);
   const busy=approval||mine.some(heldRow)||own.some(c=>H_BUSY.has(checkState(c)))||runs.some(m=>H_BUSY.has(m.state))||mine.some(x=>x.state==='running');
-  const ran=own.length||runs.length||mine.some(x=>x.state==='passed');
-  stations[k]={state:n?'failed':busy?'running':ran?'passed':null,n,unit:k==='e2e'&&runs.length&&!own.length?'jobs':'checks',...(approval&&!n&&{approval:true})};
+  // The station's check rows decide whether it ran; a station whose checks all skipped did not pass.
+  const ran=runs.length||mine.some(x=>x.state==='passed')||!mine.some(x=>x.kind==='checks')&&own.some(c=>checkState(c)==='passed');
+  stations[k]={state:n?'failed':busy?'running':ran?'passed':null,n,unit:k==='e2e'&&runs.length&&!own.length?'jobs':'checks',...((approval||mine.some(heldRow))&&!n&&{approval:true})};
  }
  const gates=rows.filter(x=>rowStation(x)==='advisor'),bad=gates.filter(x=>H_ROW_BAD.has(x.state));
  stations.advisor={state:bad.length?'failed':gates.some(x=>H_BUSY.has(x.state))?'running':gates.some(x=>x.state==='passed')?'passed':null,n:bad.reduce((s,x)=>s+(Number(x.tally?.blocking)||1),0),unit:'findings'};
