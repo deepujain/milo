@@ -1000,6 +1000,9 @@ test('a held workflow whose status links its workflow file is not a running chec
  const held={id:7,name:'Branch Checks',workflow:'branch-checks.yml',status:'completed',conclusion:'action_required'};
  assert.deepEqual(pendingChecks({...pr,evidence:{head:'h',workflows:[held]}}),[]);
  assert.deepEqual(pendingChecks({...pr,evidence:{head:'old',workflows:[held]}}),['OpenShell / Branch Checks'],'evidence of another head does not count');
+ const {latestWorkflows}=await import('../lib/ci-evidence.js');
+ const run={id:8,workflow_id:3,event:'pull_request',name:'Branch Checks',path:'.github/workflows/branch-checks.yml',head_sha:'h',status:'completed',conclusion:'action_required',html_url:'https://github.com/o/r/actions/runs/8'};
+ assert.deepEqual(pendingChecks({...pr,evidence:{head:'h',workflows:latestWorkflows([run],'h')}}),[],'evidence read from GitHub names the workflow file');
 });
 
 test('a fork approval hand-back becomes a wait for the exact run IDs while independent work still proceeds',async()=>{
