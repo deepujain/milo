@@ -4661,9 +4661,9 @@ const JOURNEY_MODES={
    git runs inside a commit are lanes at Commit. A problem at any station from Push on loops back to Repair. */
 /* Every station failure reads the same: "<Station> failed - <what>. Next: <step>." Next is left out when there is none. */
 const failLine=(station,what,next='')=>`${station} failed - ${String(what).replace(/\.$/,'').replace(/^./,c=>c.toLowerCase())}.${next?` Next: ${next}.`:''}`;
-const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['gauge','Lean','smallest fix'],['user','Approval','people and merge rules'],['merge','Land','']];
+const JOURNEY_STATIONS=[['search','Issue','origin'],['wrench','Repair','local + checks'],['gauge','Lean','smallest fix'],['commit','Commit','local + hooks'],['up','Push','pre-push hooks'],['github','CI','hosted'],['layers','Images','build + activation'],['eye','PR Advisor','after CI'],['pr','Exit draft','once per PR'],['scan','CodeRabbit','after ready'],['rocket','E2E','selected per PR'],['user','Approval','people and merge rules'],['merge','Land','']];
 // A push starts CI and Images together; the Advisor follows CI, and leaving draft starts CodeRabbit, beside which the dispatched E2E runs.
-const JS={issue:0,change:1,local:1,commit:2,push:3,ci:4,images:5,review:6,ready:7,rabbit:8,e2e:9,lean:10,queue:11,main:12},PARALLEL=[JS.ci,JS.images];
+const JS={issue:0,change:1,local:1,lean:2,commit:3,push:4,ci:5,images:6,review:7,ready:8,rabbit:9,e2e:10,queue:11,main:12},PARALLEL=[JS.ci,JS.images];
 // The stations drawn in one box because they run at once: a push starts CI and Images, and the dispatched E2E runs beside
 // CodeRabbit's review instead of waiting for it.
 const JL_GROUPS=[[PARALLEL,n=>`A push starts ${n} at the same time.`],[[JS.rabbit,JS.e2e],n=>`${n} run at the same time: E2E is dispatched without waiting for CodeRabbit.`]];
@@ -7556,9 +7556,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|^no Warp Speed evidence|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
   const LOCAL=said(JS.local,'changed and checked locally','local checks failed','local checks running','changed locally'),E2E=said(JS.e2e,'through E2E','E2E failed','E2E running','no E2E found');
   const IMAGES=said(JS.images,'images built','images failed','images building','no image checks');
-  const FIRST={[JS.issue]:'issue researched',[JS.change]:LOCAL,[JS.commit]:'committed',[JS.push]:'PR opened',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'reviewed',[JS.review]:'reviewed',[JS.e2e]:E2E,[JS.queue]:'with reviewers',[JS.main]:'landed'};
+  const FIRST={[JS.issue]:'issue researched',[JS.change]:LOCAL,[JS.lean]:'size checked',[JS.commit]:'committed',[JS.push]:'PR opened',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'reviewed',[JS.review]:'reviewed',[JS.e2e]:E2E,[JS.queue]:'with reviewers',[JS.main]:'landed'};
   const TROUBLE={[JS.push]:'merge conflict',[JS.ci]:'CI failed',[JS.images]:'images failed',[JS.rabbit]:'CodeRabbit findings',[JS.review]:'review findings',[JS.e2e]:'E2E failed',[JS.queue]:'changes requested'};
-  const LAP={[JS.change]:'repaired',[JS.commit]:'committed',[JS.push]:'pushed',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'back in review',[JS.review]:'back in review',[JS.e2e]:E2E,[JS.queue]:'back to reviewers'};
+  const LAP={[JS.change]:'repaired',[JS.lean]:'size checked',[JS.commit]:'committed',[JS.push]:'pushed',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'back in review',[JS.review]:'back in review',[JS.e2e]:E2E,[JS.queue]:'back to reviewers'};
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz&&i<=f.loop?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};

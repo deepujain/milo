@@ -196,7 +196,7 @@ test('Commit and Push stations carry the hooks git runs at each, with no PR stat
   assert.match(app,/const arcs=isLive\?\[\]:m\.arcs;/,'Live draws no arrows back to Repair; the demos keep theirs');
   assert.doesNotMatch(app,/\['pr','PR','pushed'\]/,'there is no PR station');
   assert.doesNotMatch(app,/'Pre-commit','checks/,'local checks are lanes at Repair, not a station of their own');
-  assert.match(app,/const JS=\{issue:0,change:1,local:1,commit:2,/);
+  assert.match(app,/const JS=\{issue:0,change:1,local:1,lean:2,commit:3,/);
   assert.match(app,/const locals=onHead\(localRecord\(pr\)\?\.run\)\?localLanes\(last,pr\)\.filter\(l=>l\.word!=='no record'\)/,'checks Warp Speed has no record of are left out of Live');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/hooks:facts\.hooks\?\?null/,'the stored readiness carries the hook config to the browser');
