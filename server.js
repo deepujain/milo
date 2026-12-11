@@ -49,7 +49,7 @@ import {postReview,PostError} from './lib/review-post.js';
 import {pollSignature,goalReadDue,goalDecision,touchedLines,promoteNow,dependencyComment,dependencyFrom,goalOnly,crashedOnly,caseFile,proven,goalPrewait,pendingChecks,failedChecks,SHARED_MIN,resumePrompt,e2eSplit,e2eBrief,GOAL_FIRST,LAUNCH_GOAL,GOAL_MAX_ROUNDS,PR_ROUND_BUDGET,GOAL_WAIT_MS,GOAL_BASE_WAIT_MS,GOAL_POLL_MS,GOAL_SETTLE_MS} from './lib/goal.js';
 import {parkStatuses,unsignedCla,assignedToAuthor,refreshFailures,matchingFailures,preserveGoalWait,dependencyLanded,codeRabbitReceipt,dependencies,savedPublicationDecision,savedPublicationHold,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from './lib/goal.js';
 import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untestedStop} from './lib/goal.js';
-import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,verifyHookToolchain} from './lib/git-hooks.js';
+import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,signerMissing,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
@@ -5179,7 +5179,8 @@ async function carryOnGoals({only=null}={}) {
     const atSaved=!publicationHold&&recovery&&(!publicationEnd||repairSaved||hookSaved||verifySaved)&&!mine.some(r=>r.savedRepairRecovery===recovery);
     if(!atSaved&&!publicationHold&&(candidate||publicationEnd)){diagnosePublication(last);continue;}
     // Give a previously blocked host publication one attempt using the supported hook environment, even if earlier runs used the repair allowance.
-    const hostBlocked=r=>r.goal?.end?.head===pr.headRefOid&&[r.goal.end.reason,r.prNext?.[pr.number]?.reason].some(hostPublicationBlocked);
+    // A host with no Git author or signing key fails the same way again; that one waits on the user.
+    const hostBlocked=r=>r.goal?.end?.head===pr.headRefOid&&[r.goal.end.reason,r.prNext?.[pr.number]?.reason].some(t=>hostPublicationBlocked(t)&&!signerMissing.test(t||''));
     const atHost=!candidate&&!publicationEnd&&last?.status!=='stopped'&&last?.goal?.end?.kind==='blocked'&&last.goal.end.head===pr.headRefOid&&last.permissions?.publish&&
       !mine.some(r=>r.hostPublicationRecovery===pr.headRefOid)&&
       (hostBlocked(last)||/^(?:The retry budget is exhausted|The automatic CI retry limit is reached)\b/.test(last.goal.end.reason||'')&&mine.some(hostBlocked));
