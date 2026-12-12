@@ -5678,7 +5678,31 @@ function e2eLanes(pr,now=Date.now()){
    come first so the caption over the top lane heads them; workflows that start on push follow, each tagged so. */
 const planCaption=cats=>{const plan=c=>/^dispatch-(?!none)/.test(c.id)&&!c.stale;if(!cats.some(plan))return cats;
  return [...cats.filter(plan),...cats.filter(c=>!plan(c))].map((c,k)=>k?c:{...c,caption:"Dispatched tests: chosen by the PR's risk plan"});};
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
+const prIslands=pr=>({[JS.lean]:leanLanes(pr),[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
+// Two lanes for the Lean station: 1) Fitness check (ranks the head), 2) Slim down (fixes bloat when Bloated).
+function leanLanes(pr){
+ const runs=runsForPR(pr),ranking=runs.some(r=>r.intent==='lean'&&r.status==='running');
+ const lean=pr.lean?.head===pr.headRefOid?pr.lean:null;
+ if(!lean&&!ranking)return [];
+ const rankWord=lean?.rank?{lean:'Lean',fit:'Fit',bloated:'Bloated'}[lean.rank]||lean.rank:'';
+ const sizeBits=[lean?.prod?.actual!=null&&lean?.prod?.minimal!=null&&`prod ${lean.prod.actual}/${lean.prod.minimal}`,lean?.tests?.actual!=null&&lean?.tests?.minimal!=null&&`tests ${lean.tests.actual}/${lean.tests.minimal}`].filter(Boolean).join(', ');
+ const fitState=ranking?'run':lean?.failed?'warn':lean?.rank==='bloated'?'fail':'pass';
+ const fitWord=ranking?'ranking':lean?.failed?'not ranked':sizeBits?`${rankWord} · ${sizeBits}`:rankWord;
+ const fitLane=plainLane('lean:fitness','Fitness check','gauge',fitState,fitWord,[lean?.reason,sizeBits&&`Lines (actual/minimal): ${sizeBits}.`].filter(Boolean).join('\n')||'Checks whether the fix is minimal, efficient and performant.');
+ const slimRuns=runs.filter(r=>r.leanTrim||lean?.slimRunId&&r.id===lean.slimRunId);
+ const slimRunning=slimRuns.some(r=>r.status==='running');
+ const wasBloated=runs.some(r=>r.intent==='lean'&&r.lean?.rank==='bloated');
+ let fixState='skip',fixWord='not needed',fixReason='Head is already Lean or Fit; no slim-down needed.';
+ if(lean?.rank==='bloated'){
+  if(slimRunning){fixState='run';fixWord='slimming';fixReason='A slim-down Repair round is trimming this head.';}
+  else if(pr.leanSlims){fixState='fail';fixWord=`not fixed (${pr.leanSlims} ${pr.leanSlims===1?'round':'rounds'})`;fixReason=`Ran ${plural(pr.leanSlims,'slim-down round')} on ${pr.headRefOid.slice(0,7)}, but no trimmed commit reached GitHub yet.`;}
+  else{fixState='warn';fixWord='waiting';fixReason='Waiting for a slim-down Repair round to start.';}
+ }else if(lean&&!lean.failed&&(wasBloated||slimRuns.length)){
+  fixState='pass';fixWord='fixed';fixReason='Slim-down trims landed and this head passed the fitness check.';
+ }
+ const fixLane=plainLane('lean:fix','Slim down','wrench',fixState,fixWord,fixReason);
+ return [fitLane,fixLane];
+}
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
