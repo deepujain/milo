@@ -2605,7 +2605,6 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-rg-cell.head{background-image:linear-gradient(color-mix(in srgb,var(--amethyst) 6%,transparent),color-mix(in srgb,var(--amethyst) 6%,transparent))}
 .jl-rg-name{display:flex;align-items:center;gap:6px;padding:0 8px;font-size:11.5px;font-weight:600;color:var(--ink-2,var(--ink));border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);min-height:26px}
 .jl-rg-name svg{width:12px;height:12px;flex:none;color:var(--tl-c,var(--amethyst))}
-.jl-rg-name.k-bloat{font-size:11px;font-weight:500}.jl-rg-name.k-bloat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jl-rg-name.k-bloat.fixed svg{color:var(--emerald)}.jl-rg-name.k-bloat.open svg{color:var(--ruby)}
 .jl-rg-cell{position:relative;min-height:max(28px,calc(var(--n,1) * 17px + 11px));border-left:1px solid var(--line);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}
 .jl-rg .jl-tl-seg{top:calc(6px + var(--lane,0) * 17px);height:15px;padding:0;border-radius:5px;container-type:inline-size}
 .jl-rg-push{position:absolute;top:50%;width:9px;height:9px;margin:-5px 0 0 -5px;transform:rotate(45deg);background:var(--surface);border:2px solid var(--topaz);box-sizing:border-box;z-index:3}

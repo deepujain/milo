@@ -5678,42 +5678,7 @@ function e2eLanes(pr,now=Date.now()){
    come first so the caption over the top lane heads them; workflows that start on push follow, each tagged so. */
 const planCaption=cats=>{const plan=c=>/^dispatch-(?!none)/.test(c.id)&&!c.stale;if(!cats.some(plan))return cats;
  return [...cats.filter(plan),...cats.filter(c=>!plan(c))].map((c,k)=>k?c:{...c,caption:"Dispatched tests: chosen by the PR's risk plan"});};
-const prIslands=pr=>({[JS.lean]:leanLanes(pr),[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
-function leanLanes(pr){
- const runs=runsForPR(pr),ranking=runs.some(r=>r.intent==='lean'&&r.status==='running');
- const revs=[...runs.filter(r=>r.intent==='lean'&&r.lean&&r.status==='completed').map(r=>({at:Date.parse(r.finishedAt||r.startedAt)||0,head:r.leanHead||r.lean.head||'',rank:r.lean.rank,reason:r.lean.reason||'',prod:r.lean.prod,tests:r.lean.tests,flags:r.lean.flags||[],trims:r.lean.trims||[],runId:r.id})),...(pr.lean?.rank&&!runs.some(r=>r.intent==='lean'&&r.id===pr.lean.runId)?[{at:Date.parse(pr.lean.at)||0,head:pr.lean.head||'',rank:pr.lean.rank,reason:pr.lean.reason||'',prod:pr.lean.prod,tests:pr.lean.tests,flags:pr.lean.flags||[],trims:pr.lean.trims||[],runId:pr.lean.runId||''}]:[])].sort((a,b)=>a.at-b.at);
- const latest=revs.at(-1);
- if(ranking&&!latest)return [plainLane('lean:running','Ranking head','gauge','run','ranking','The Lean station is checking size, efficiency and performance on this head.')];
- if(!latest)return pr.lean?.failed?[plainLane('lean:failed','Lean review','gauge','warn','not ranked','The Lean review did not return a rank on this head.')]:[];
- const slimRunning=runs.some(r=>r.status==='running'&&(r.leanTrim||r.id===pr.lean?.slimRunId));
- const slimPushed=runs.some(r=>(r.leanTrim||r.id===pr.lean?.slimRunId)&&r.status==='completed'&&r.head&&r.head!==latest.head);
- const map=new Map(),shortAt=w=>String(w||'').trim().split('/').pop()||'';
- for(const rev of revs){
-  const major=rev.flags.filter(f=>f.serious);
-  for(const f of major.length?major:rev.flags){
-   const k=`${f.kind||'bloat'}:${String(f.where||'').trim()}`;
-   if(!map.has(k))map.set(k,{k,kind:f.kind||'bloat',serious:Boolean(f.serious),where:f.where||'',file:String(f.where||'').split(':')[0],detail:f.detail||'',foundAt:rev.at,foundHead:rev.head,fixed:false});
-  }
- }
- for(const b of map.values()){
-  for(const rev of revs){
-   if(rev.at<=b.foundAt)continue;
-   const still=rev.flags.some(f=>f.kind===b.kind&&((f.where||'')===b.where||(b.file&&String(f.where||'').split(':')[0]===b.file&&f.serious)));
-   b.fixed=!still;
-  }
- }
- const rankWord={lean:'Lean',fit:'Fit',bloated:'Bloated'}[latest.rank]||latest.rank;
- const sizeBits=[latest.prod?.actual!=null&&latest.prod?.minimal!=null&&`prod ${latest.prod.actual}/${latest.prod.minimal}`,latest.tests?.actual!=null&&latest.tests?.minimal!=null&&`tests ${latest.tests.actual}/${latest.tests.minimal}`].filter(Boolean).join(', ');
- const summary=plainLane('lean:rank',`Rank: ${rankWord}`,'gauge',ranking?'run':latest.rank==='bloated'?'fail':'pass',ranking?'ranking':sizeBits||rankWord.toLowerCase(),[latest.reason,sizeBits&&`Lines (actual/minimal): ${sizeBits}.`].filter(Boolean).join('\n'));
- const bloatItems=[...map.values()].slice(0,12).map((b,i)=>{
-  const st=b.fixed?'pass':slimRunning?'run':slimPushed?'pass':b.serious?'fail':'warn';
-  const word=b.fixed?'fixed':slimRunning?'slimming':slimPushed?'leaned':b.serious?'bloated':'minor';
-  const title=b.detail||`${b.kind}${b.where?` at ${shortAt(b.where)}`:''}`;
-  return {...plainLane(`lean:bloat:${i}`,title,st==='pass'?'check':st==='run'?'gauge':'alert',st,word,[`${b.kind}${b.where?` at ${b.where}`:''}`,b.detail,b.fixed?'Cleared in a subsequent Lean review.':slimRunning?'Slim-down round running.':slimPushed?'Trimmed; awaiting Lean re-rank.':'Open on this head.'].filter(Boolean).join('\n')),
-   label:title.length>52?`${title.slice(0,51)}…`:title,finding:true,where:shortAt(b.where),whereNote:b.where||''};
- });
- return [summary,...bloatItems];
-}
+const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
@@ -6907,47 +6872,10 @@ function jlTimeline(pr,run=null){
    const tip=`At the end of this round, against the round before:\n${fails.map(f=>`${f.name}: ${f.n} failed${r.units?.[f.k]?` ${r.units[f.k]}`:''}, ${f.n-f.d} the round before`).join('\n')}`;
    return `<strong>${r.round?`Repair Round: ${r.round.no}${r.round.cont?', continued':''}`:esc(roundName(r))}</strong>${r.round?`<small class="jl-rg-work" title="${esc([fixed&&`Fixing what the round before left failing: ${fixed}`,work].filter(Boolean).join('\n'))}">${r.round.cont?'Checks':'Repair'}: ${esc(repair||'no failures to fix')}</small>`:r.outside?(p=>p?`<small class="jl-rg-work" title="${esc(r.pushes.filter(q=>q.l.oid).map(q=>`${q.l.oid.slice(0,7)} ${q.l.title||''}`).join('\n'))}">Pushed: ${esc(`${p.l.oid.slice(0,7)} ${p.l.title||''}`.trim())}</small>`:'')(r.pushes.filter(q=>q.l.oid).at(-1)):''}${st?`<small class="jl-rg-fail"${fails.length?` title="${esc(tip)}"`:''}>Status: <em class="end-${st[0]}">${esc(st[1])}</em>${fails.length?` · ${failList(fails)}`:''}${clear.passed.length?` · <span class="ok">Passed: ${esc(clear.passed.join(', '))}</span>`:''}${clear.running.length?` · <span class="run">Running: ${esc(clear.running.join(', '))}</span>`:''}${r.advice&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: ${r.advice} minor</span>`:''}${r.unreviewed&&!clear.running.includes(name('rabbit'))?` · <span class="wait">${esc(name('rabbit'))}: not reviewed</span>`:''}</small>`:''}`;};
   const label=(i,k,j)=>`<div class="jl-rg-name k-${k} ${j%2?'alt':''}">${icon(JOURNEY_STATIONS[i][0])}${esc(k==='agent'?'Repair':JOURNEY_STATIONS[i][1])}</div>`;
-  // Major bloat lanes: one row per serious Lean finding on this PR, showing where it was flagged, slimmed or fixed.
-  const leanRevs=pr.issue?[]:[...runsForPR(pr).filter(r=>r.intent==='lean'&&r.lean&&r.status==='completed').map(r=>({at:Date.parse(r.finishedAt||r.startedAt)||now,a:Date.parse(r.startedAt)||now,head:r.leanHead||r.lean.head||'',rank:r.lean.rank,flags:r.lean.flags||[],runId:r.id})),...(pr.lean?.rank&&!runsForPR(pr).some(r=>r.intent==='lean'&&r.id===pr.lean.runId)?[{at:Date.parse(pr.lean.at)||now,a:Date.parse(pr.lean.at)||now,head:pr.lean.head||'',rank:pr.lean.rank,flags:pr.lean.flags||[],runId:pr.lean.runId||''}]:[])].sort((p,q)=>p.at-q.at);
-  const bloatMap=new Map(),shortWhere=w=>String(w||'').trim().split('/').pop()||'';
-  for(const rev of leanRevs){
-   const major=rev.flags.filter(f=>f.serious);
-   for(const f of major.length?major:rev.rank==='bloated'?rev.flags:[]){
-    const k=`${f.kind||'bloat'}:${String(f.where||'').trim()}`;
-    if(!bloatMap.has(k))bloatMap.set(k,{k,kind:f.kind||'bloat',where:f.where||'',file:String(f.where||'').split(':')[0],detail:f.detail||'',label:[f.kind,shortWhere(f.where)].filter(Boolean).join(' · ')||'Major bloat',foundAt:rev.at,foundA:rev.a,foundHead:rev.head,fixedAt:null,fixedHead:null,events:[]});
-   }
-  }
-  const bloats=[...bloatMap.values()].slice(0,10);
-  for(const b of bloats){
-   for(const rev of leanRevs){
-    if(rev.at<b.foundAt)continue;
-    const same=rev.flags.some(f=>f.kind===b.kind&&((f.where||'')===b.where||(b.file&&String(f.where||'').split(':')[0]===b.file&&f.serious)));
-    if(same){b.events.push({a:rev.a,b:rev.at,tone:'fail',text:'Bloated',head:rev.head});}
-    else if(!b.fixedAt){b.fixedAt=rev.at;b.fixedHead=rev.head;b.events.push({a:rev.a,b:rev.at,tone:'pass',text:'Fixed',head:rev.head});}
-   }
-  }
-  const bloatRow=(b,j)=>{
-   const fixed=Boolean(b.fixedAt)||rows.some(r=>(r.round?.run?.leanTrim||r.round?.run?.id===pr.lean?.slimRunId)&&r.to>=b.foundAt&&r.pushes.some(p=>p.l.oid&&p.l.oid!==b.foundHead));
-   const nameTip=`${b.kind}${b.where?` at ${b.where}`:''}${b.detail?`\n${b.detail}`:''}\nStatus: ${b.fixedAt?'Fixed (verified by Lean)':fixed?'Leaned (awaiting re-rank)':'Open'}`;
-   const cells=rows.map(r=>{
-    const segs=[];
-    for(const ev of b.events){if(within(ev.b)===r)segs.push({a:Math.max(r.from,ev.a),b:Math.min(r.end,ev.b),tone:ev.tone,text:ev.text,tip:`${b.label}: ${ev.text}${ev.head?` on ${ev.head.slice(0,7)}`:''}\n${tlClock(ev.b)}${b.detail?`\n${b.detail}`:''}`});}
-    const run=r.round?.run,isSlim=Boolean(run&&(run.leanTrim||run.id===pr.lean?.slimRunId));
-    if(isSlim&&r.to>=b.foundAt&&(!b.fixedAt||r.from<b.fixedAt)){
-     const ag=r.cells.agent.filter(s=>s.run===run&&s.tone!=='wait'),a=ag[0]?.a??r.from,end=ag.at(-1)?.b??r.end;
-     if(run.status==='running')segs.push({a,b:end,tone:'run',open:true,text:'Slimming',tip:`Slimming ${b.label}\n${tlClock(a)} to now`});
-     else if(r.pushes.some(p=>p.l.oid&&p.l.oid!==b.foundHead))segs.push({a,b:end,tone:'pass',text:'Leaned',tip:`Leaned ${b.label} in this round\n${tlClock(a)} to ${tlClock(end)}`});
-    }
-    const items=pack(r,segs),n=Math.max(1,...items.map(s=>s.lane+1));
-    return `<div class="jl-rg-cell ${head(r)?'head':''} ${j%2?'alt':''}" style="--n:${n}">${items.map(({s,l,w,lane})=>`<i class="jl-tl-seg tone-${s.tone} ${s.open?'open':''} k-bloat" style="left:${l}%;width:${w}%;--lane:${lane}" title="${esc(s.tip)}"><b class="jl-rg-bar">${icon(s.tone==='pass'?'check':'gauge')}<span>${esc(s.text)}</span></b></i>`).join('')}</div>`;
-   }).join('');
-   return `<div class="jl-rg-name k-bloat ${fixed?'fixed':'open'} ${j%2?'alt':''}" title="${esc(nameTip)}">${icon(fixed?'check':'gauge')}<span>${esc(b.label)}</span></div>${cells}`;
-  };
   return `<div class="jl-rg-scroll" data-rg="${esc(pr.id)}" data-cols="${rows.length}" tabindex="0" aria-label="Rounds. Scroll, drag or use the arrow keys to move through earlier rounds."><div class="jl-rg" style="--cols:${rows.length};--vis:${vis}">
    <div class="jl-rg-corner">${earlier?`<small title="${esc(`${plural(earlier,"earlier round")} before ${done?`the last ${plural(vis,'round')}`:`the last ${span/36e5}h`}. Scroll or drag left to see ${earlier>1?"them":"it"}.`)}">${icon("left")}${earlier} earlier</small>`:""}</div>${rows.map(r=>{const end=endOf(r);return `<div class="jl-rg-round ${head(r)?'head':''}" title="${esc(`${roundName(r)}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}, ${tlDur(r.to-r.from)}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}`)}">${roundHead(r,end)}</div>`;}).join('')}
    ${keys.map(([i,k],j)=>label(i,k,j)+rows.map(r=>cell(r,k,j)).join('')).join('')}
-   ${bloats.map((b,bi)=>bloatRow(b,keys.length+bi)).join('')}
-   ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${(keys.length+bloats.length)%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,(keys.length+bloats.length)%2)).join('')}`:''}
+   ${rows.some(r=>r.idle.length)?`<div class="jl-rg-name k-idle ${keys.length%2?'alt':''}">${icon('moon')}Idle</div>${rows.map(r=>idleCell(r,keys.length%2)).join('')}`:''}
    <div class="jl-rg-corner"></div>${rows.map(r=>`<div class="jl-rg-time">${tlClock(r.from)}<small>${tlDur(r.to-r.from)}</small></div>`).join('')}
   </div></div>`;};
  return `<section class="jl-tl ${play?'playing':''}" aria-label="Agent timeline of this PR's pushes" data-tl-id="${esc(pr.id)}"${fit&&gameOn()?' data-game="1"':''} data-play="${esc(JSON.stringify([...shown].reverse().map(r=>[x(r.from),x(Math.min(r.to,now))])))}">

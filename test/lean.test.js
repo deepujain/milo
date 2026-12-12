@@ -90,12 +90,8 @@ test('a slim-down round blocked by the sandbox index lock hands its change to Wa
  assert.match(p,/Warp Speed clears the lock, stages the whole change, makes the signed commit with every hook and pushes it/);
 });
 
-test('retried Repairs on a Bloated head carry the Lean trims, and the timeline draws a lane per major bloat',()=>{
+test('retried Repairs on a Bloated head carry the Lean trims',()=>{
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/if\(pr\?\.lean\?\.head===pr\.headRefOid&&pr\.lean\.rank==='bloated'&&!pr\.lean\.asked&&\(pr\.leanSlims\|\|0\)<=LEAN_SLIMS\)data=\{\.\.\.data,leanTrim:pr\.lean\};/);
  assert.match(s,/if\(spec\.leanTrim\)\{run\.leanTrim=selected\?\.headRefOid\|\|true;if\(selected\?\.lean\)selected\.lean\.slimRunId=run\.id;\}/);
- const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/const bloatRow=\(b,j\)=>/);
- assert.match(app,/jl-rg-name k-bloat/);
- assert.match(app,/bloats\.map\(\(b,bi\)=>bloatRow\(b,keys\.length\+bi\)\)\.join\(''\)/);
 });
