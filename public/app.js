@@ -1104,8 +1104,9 @@ function projectsPage(){
 }
 const HOME_BATCH=['repair','learn','topup'];
 const repairsOn=p=>projectMode(p)!=='paused'&&!shepherdPaused(p);
+const projectRunning=p=>state.runs.some(r=>r.status==='running'&&runInProject(r,p));
 // Each instruction acts only on the selected projects it would change, so a mixed selection never turns a paused project's contributions on.
-const GROUP_FOR={stop:repairsOn,start:p=>!repairsOn(p),repair:p=>repairsOn(p)&&projectMode(p)==='contribute',contribute:p=>repairsOn(p)&&projectMode(p)==='repair'};
+const GROUP_FOR={halt:projectRunning,stop:repairsOn,start:p=>!repairsOn(p),repair:p=>repairsOn(p)&&projectMode(p)==='contribute',contribute:p=>repairsOn(p)&&projectMode(p)==='repair'};
 const HOME_RUN_FOR={repair:p=>projectHasOpenPRs(p),learn:()=>true,topup:()=>true};
 // The dashboard's action bar offers only what applies to the selected projects.
 function homeDock(chosen){
@@ -3635,12 +3636,13 @@ function batchDock(chosen,actions,primary=actions[ui.tab==='prs'?1:0],extra=''){
 /* One instruction for the selected projects. Stop holds Shepherd and launches and stops their running agents; Start lets
    each project go again as its mode says, repairing only or also contributing. */
 const GROUP_ACTS=[
+ ['halt','stop','Stop Agents','Stop every running agent in the selected projects without pausing them'],
  ['stop','pause','Pause Repairs','Pause repairs and contributions: the agents running in the selected projects stop, and nothing new starts there until Resume'],
  ['start','play','Resume Repairs','Resume repairs on the PRs that need them, and contributions where they are on. One agent per project when it works one PR at a time'],
  ['repair','wrench','Pause Contributions','Keep repairing open PRs, and open no new ones'],
  ['contribute','plus','Resume Contributions','Repair open PRs and open new ones until the slots are full'],
 ];
-const GROUP_DONE={stop:'Paused repairs on',start:'Resumed repairs on',repair:'Paused contributions on',contribute:'Resumed contributions on'};
+const GROUP_DONE={halt:'Stopped agents on',stop:'Paused repairs on',start:'Resumed repairs on',repair:'Paused contributions on',contribute:'Resumed contributions on'};
 const HOME_SHOW={active:projectHasOpenPRs,repairs:p=>openPRs(p).some(pr=>['failed','changes','conflict'].includes(prStatus(pr).key)),paused:p=>projectMode(p)==='paused'||shepherdPaused(p),repair:p=>projectMode(p)==='repair'&&!shepherdPaused(p),contribute:p=>projectMode(p)==='contribute'&&!shepherdPaused(p),local:p=>!runsThere(p),remote:p=>Boolean(runsThere(p))};
 const HOME_SHOW_LABEL={active:'With open PRs',repairs:'Needs repair',paused:'Paused',repair:'Repair only',contribute:'Active',local:'Local',remote:'Remote'};
 const homeShown=()=>state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));

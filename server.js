@@ -3551,10 +3551,11 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/projects/group'&&req.method==='POST'){
       const {projectIds,act}=await body(req),chosen=store.state.projects.filter(p=>(projectIds||[]).includes(p.id));
       if(!chosen.length)return json(res,400,{error:'Choose projects first.'});
-      if(!['stop','start','repair','contribute'].includes(act))return json(res,400,{error:'Choose Pause Repairs, Resume Repairs, Pause Contributions or Resume Contributions.'});
+      if(!['stop','start','repair','contribute','halt'].includes(act))return json(res,400,{error:'Choose Stop Agents, Pause Repairs, Resume Repairs, Pause Contributions or Resume Contributions.'});
       const m=monitorState(),held=new Set(m.pausedProjects||[]),file=join(root,'library','references','project-contribution-limits.md');
       let text=null,stopped=0;const skipped=[];
       for(const p of chosen){
+        if(act==='halt'){stopped+=stopProjectRuns(p);continue;}
         if(act==='stop'){held.add(p.id);stopped+=stopProjectRuns(p);continue;}
         const mode=p.contributionPaused?'paused':p.repairOnly?'repair':'contribute';
         if(act==='start')held.delete(p.id);
@@ -3567,7 +3568,7 @@ server.on('request',async(req,res)=>{
       m.pausedProjects=[...held];
       if(text!==null){await writeFile(file,text);await discover();}
       const names=chosen.map(p=>p.name).join(', ');
-      event('project',`${names}: ${{stop:'paused',start:'resumed',repair:'contributions paused',contribute:'contributions resumed'}[act]}${stopped?`; ${stopped} running agent${stopped===1?'':'s'} stopped`:''}.`);
+      event('project',`${names}: ${{halt:'stopped running agents',stop:'paused',start:'resumed',repair:'contributions paused',contribute:'contributions resumed'}[act]}${stopped?`; ${stopped} running agent${stopped===1?'':'s'} stopped`:''}.`);
       if(['stop','start'].includes(act))monitorLog(m,`Shepherd ${act==='stop'?'paused':'resumed'} for ${names}.`);
       store.save();broadcast();
       if(act==='start')void monitorTick({retry:true}).catch(err=>console.error('Shepherd:',err.message));
