@@ -5678,7 +5678,42 @@ function e2eLanes(pr,now=Date.now()){
    come first so the caption over the top lane heads them; workflows that start on push follow, each tagged so. */
 const planCaption=cats=>{const plan=c=>/^dispatch-(?!none)/.test(c.id)&&!c.stale;if(!cats.some(plan))return cats;
  return [...cats.filter(plan),...cats.filter(c=>!plan(c))].map((c,k)=>k?c:{...c,caption:"Dispatched tests: chosen by the PR's risk plan"});};
-const prIslands=pr=>({[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
+const prIslands=pr=>({[JS.lean]:leanLanes(pr),[JS.commit]:gateLanes(pr,JS.commit),[JS.push]:gateLanes(pr,JS.push),[JS.ci]:[...hostedLanes(pr,false),...gateLanes(pr,JS.ci)],[JS.images]:hostedLanes(pr,true),[JS.ready]:gateLanes(pr,JS.ready),[JS.rabbit]:gateLanes(pr,JS.rabbit),[JS.review]:gateLanes(pr,JS.review),[JS.e2e]:planCaption(byArea(e2eLanes(pr)??(h=>h.length&&!dispatchMembers(pr).length?h:[...h,...dispatchLanes(pr)])(hostedE2ELanes(pr)))),[JS.queue]:gateLanes(pr,JS.queue)});
+function leanLanes(pr){
+ const runs=runsForPR(pr),ranking=runs.some(r=>r.intent==='lean'&&r.status==='running');
+ const revs=[...runs.filter(r=>r.intent==='lean'&&r.lean&&r.status==='completed').map(r=>({at:Date.parse(r.finishedAt||r.startedAt)||0,head:r.leanHead||r.lean.head||'',rank:r.lean.rank,reason:r.lean.reason||'',prod:r.lean.prod,tests:r.lean.tests,flags:r.lean.flags||[],trims:r.lean.trims||[],runId:r.id})),...(pr.lean?.rank&&!runs.some(r=>r.intent==='lean'&&r.id===pr.lean.runId)?[{at:Date.parse(pr.lean.at)||0,head:pr.lean.head||'',rank:pr.lean.rank,reason:pr.lean.reason||'',prod:pr.lean.prod,tests:pr.lean.tests,flags:pr.lean.flags||[],trims:pr.lean.trims||[],runId:pr.lean.runId||''}]:[])].sort((a,b)=>a.at-b.at);
+ const latest=revs.at(-1);
+ if(ranking&&!latest)return [plainLane('lean:running','Ranking head','gauge','run','ranking','The Lean station is checking size, efficiency and performance on this head.')];
+ if(!latest)return pr.lean?.failed?[plainLane('lean:failed','Lean review','gauge','warn','not ranked','The Lean review did not return a rank on this head.')]:[];
+ const slimRunning=runs.some(r=>r.status==='running'&&(r.leanTrim||r.id===pr.lean?.slimRunId));
+ const slimPushed=runs.some(r=>(r.leanTrim||r.id===pr.lean?.slimRunId)&&r.status==='completed'&&r.head&&r.head!==latest.head);
+ const map=new Map(),shortAt=w=>String(w||'').trim().split('/').pop()||'';
+ for(const rev of revs){
+  const major=rev.flags.filter(f=>f.serious);
+  for(const f of major.length?major:rev.flags){
+   const k=`${f.kind||'bloat'}:${String(f.where||'').trim()}`;
+   if(!map.has(k))map.set(k,{k,kind:f.kind||'bloat',serious:Boolean(f.serious),where:f.where||'',file:String(f.where||'').split(':')[0],detail:f.detail||'',foundAt:rev.at,foundHead:rev.head,fixed:false});
+  }
+ }
+ for(const b of map.values()){
+  for(const rev of revs){
+   if(rev.at<=b.foundAt)continue;
+   const still=rev.flags.some(f=>f.kind===b.kind&&((f.where||'')===b.where||(b.file&&String(f.where||'').split(':')[0]===b.file&&f.serious)));
+   b.fixed=!still;
+  }
+ }
+ const rankWord={lean:'Lean',fit:'Fit',bloated:'Bloated'}[latest.rank]||latest.rank;
+ const sizeBits=[latest.prod?.actual!=null&&latest.prod?.minimal!=null&&`prod ${latest.prod.actual}/${latest.prod.minimal}`,latest.tests?.actual!=null&&latest.tests?.minimal!=null&&`tests ${latest.tests.actual}/${latest.tests.minimal}`].filter(Boolean).join(', ');
+ const summary=plainLane('lean:rank',`Rank: ${rankWord}`,'gauge',ranking?'run':latest.rank==='bloated'?'fail':'pass',ranking?'ranking':sizeBits||rankWord.toLowerCase(),[latest.reason,sizeBits&&`Lines (actual/minimal): ${sizeBits}.`].filter(Boolean).join('\n'));
+ const bloatItems=[...map.values()].slice(0,12).map((b,i)=>{
+  const st=b.fixed?'pass':slimRunning?'run':slimPushed?'pass':b.serious?'fail':'warn';
+  const word=b.fixed?'fixed':slimRunning?'slimming':slimPushed?'leaned':b.serious?'bloated':'minor';
+  const title=b.detail||`${b.kind}${b.where?` at ${shortAt(b.where)}`:''}`;
+  return {...plainLane(`lean:bloat:${i}`,title,st==='pass'?'check':st==='run'?'gauge':'alert',st,word,[`${b.kind}${b.where?` at ${b.where}`:''}`,b.detail,b.fixed?'Cleared in a subsequent Lean review.':slimRunning?'Slim-down round running.':slimPushed?'Trimmed; awaiting Lean re-rank.':'Open on this head.'].filter(Boolean).join('\n')),
+   label:title.length>52?`${title.slice(0,51)}…`:title,finding:true,where:shortAt(b.where),whereNote:b.where||''};
+ });
+ return [summary,...bloatItems];
+}
 /* Lanes for the other stations, each showing something the PR, CI and Review stations do not: the project's own
    contribution policy and related work at Issue, a changelog entry at PR, the repair's proof and the local check groups
    at Checks, and reviewer follow-up, base drift and branch protection at Queue. */
