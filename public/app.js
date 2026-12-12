@@ -322,6 +322,7 @@ const ui={
  projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','local','remote','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('warpspeed-project-sort')),
  nudgePeriod:localStorage.getItem('warpspeed-nudge-period')||'week',
  nudgeFilter:'watching',
+ nudgeSort:{key:'',dir:1},
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('warpspeed-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('warpspeed-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
@@ -4394,19 +4395,23 @@ function monitorWorkspace(){
  const pausedRows=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&shepherdPaused(projectOf(pr))&&inProject(pr,pr)).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>String(a.repo||'').localeCompare(String(b.repo||''))||(b.number||0)-(a.number||0));
  const mergedRows=Object.entries(m.prs||{}).map(([id,saved])=>toRow(state.prs.find(x=>x.id===id),{id,...saved})).filter(e=>e.state==='merged'&&(e.nudges?.length||e.done)&&inProject(e.pr,e)).sort((a,b)=>(Date.parse(b.pr?.mergedAt||b.seenAt||0)||0)-(Date.parse(a.pr?.mergedAt||a.seenAt||0)||0));
  const filter=['watching','paused','merged'].includes(ui.nudgeFilter)?ui.nudgeFilter:'watching';
- const shown=filter==='paused'?pausedRows:filter==='merged'?mergedRows:watchingRows;
+ const sort=ui.nudgeSort||{key:'',dir:1};
+ const base=filter==='paused'?pausedRows:filter==='merged'?mergedRows:watchingRows;
+ const cmp={project:(a,b)=>projectName(a.repo).localeCompare(projectName(b.repo)),pr:(a,b)=>(a.number||0)-(b.number||0),state:(a,b)=>order.indexOf(a.state)-order.indexOf(b.state),why:(a,b)=>String(a.reason||'').localeCompare(String(b.reason||'')),restarts:(a,b)=>(a.nudges?.length||0)-(b.nudges?.length||0)};
+ const shown=sort.key&&cmp[sort.key]?[...base].sort((a,b)=>cmp[sort.key](a,b)*sort.dir||(b.number||0)-(a.number||0)):base;
+ const th=(k,label)=>`<th aria-sort="${sort.key===k?(sort.dir>0?'ascending':'descending'):'none'}"><button type="button" class="mh-sort th-sort ${sort.key===k?'on':''}" data-do="nudgeSort" data-k="${k}">${esc(label)}${sort.key===k?icon(sort.dir>0?'up':'down'):''}</button></th>`;
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
  const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(watchingRows.filter(e=>e.pingDraft&&!e.done));
  const tabs=segmented('nudgeFilter',[['watching','Watching',watchingRows.length],['paused','Paused',pausedRows.length],['merged','Merged',mergedRows.length]],filter);
  const row=e=>{const last=(e.nudges||[]).at(-1);
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
-   <td>${badge(e.workflow.label,e.workflow.tone)}${(pt=>pt?`<br><span class="nudge-points${pt>0?' is-earned':' is-spent'}">${pt>0?'+':'−'}${Math.abs(pt)} pts</span>`:'')((e.nudges||[]).reduce((a,n)=>a+(nudgePoints(n)||0),0))}</td>
+   <td>${badge(e.workflow.label,e.workflow.tone)}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}${e.retryAt?` Eligible again: ${esc(when(e.retryAt))}.`:''}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
  const emptyText=filter==='paused'?'No paused PRs.':filter==='merged'?'No Shepherd-pushed merged PRs yet.':'No PRs being watched right now.';
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
-  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Restarts</th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
+  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr>${th('project','Project')}${th('pr','Pull request')}${th('state','State')}${th('why','Why')}${th('restarts','Restarts')}</tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
 </section>`;
 }
 function fxSchedules(p,panel){
@@ -8326,6 +8331,7 @@ const actions={
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus({preventScroll:true});},
  nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('warpspeed-nudge-period',ui.nudgePeriod);render();},
  nudgeFilter:t=>{ui.nudgeFilter=t.dataset.value;render();},
+ nudgeSort:t=>{const k=t.dataset.k,s=ui.nudgeSort||{},first=k==='restarts'||k==='pr'?-1:1;ui.nudgeSort=s.key!==k?{key:k,dir:first}:s.dir===first?{key:k,dir:-first}:{key:'',dir:1};render();},
  projectSort:t=>setProjectSort(t.dataset.value),
  onboardingOpen:()=>openOnboarding(),
  onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
