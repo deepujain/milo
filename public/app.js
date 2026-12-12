@@ -1219,14 +1219,15 @@ function workflowOf(pr){
  if(renderReads)(renderReads.workflow||=new WeakMap()).set(pr,workflow);
  return workflow;
 }
+const shepherdWatching=(p=null)=>state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&!shepherdPaused(projectOf(pr))&&!runsThere(projectOf(pr))&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
 function shepherdTiles(p){
  const mine=state.prs.filter(pr=>!pr.watch&&projectOf(pr)&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
- const open=mine.filter(pr=>pr.state==='OPEN'),groups=openPRStates(open);
+ const open=mine.filter(pr=>pr.state==='OPEN'),groups=openPRStates(open),watching=shepherdWatching(p);
  const icons={queued:'clock',building:'wrench',repairing:'wrench',testing:'camera',checks:'github',approval:'clock',ready:'check',paused:'pause'};
  const tones={queued:'sapphire',building:'amethyst',repairing:'amethyst',testing:'amethyst',checks:'sapphire',approval:'topaz',ready:'emerald',paused:'muted'};
- const tiles=PR_WORKFLOW.filter(([k])=>!['merged','closed'].includes(k)).map(([k,label])=>[k,tones[k],icons[k],label,open.filter(pr=>groups.get(pr.id)===k),'',pr=>workflowOf(pr).detail]);
+ const tiles=[['watching','emerald','eye','Watching',watching,'until landed',pr=>workflowOf(pr).detail],...PR_WORKFLOW.filter(([k])=>!['merged','closed'].includes(k)).map(([k,label])=>[k,tones[k],icons[k],label,open.filter(pr=>groups.get(pr.id)===k),'',pr=>workflowOf(pr).detail])];
  tiles.push(['merged','emerald','merge','Merged',mine.filter(landed),'',null]);
- return `<div class="pr-flow shepherd-flow">${flowRow(tiles.filter(t=>t[4].length))}</div>`;
+ return `<div class="pr-flow shepherd-flow">${flowRow(tiles.filter(t=>t[0]==='watching'||t[4].length))}</div>`;
 }
 // The same mutually exclusive workflow states drive every current-PR summary.
 const OPEN_STATES_SHOWN=PR_WORKFLOW.filter(([k])=>!['merged','closed'].includes(k)).map(([k,label,tone])=>[k,label,{green:'var(--emerald)',amber:'var(--topaz)',purple:'var(--amethyst)',muted:'var(--ink-2)'}[tone]]);
@@ -4144,7 +4145,7 @@ function activityPage(){
  const spaces=[...state.projects].map(q=>({q,t:tally(q)})).sort((a,b)=>(b.t.running>0)-(a.t.running>0)||(b.t.all>0)-(a.t.all>0)||a.q.name.localeCompare(b.q.name));
  const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'agent')} working">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
  const working=activeRuns().filter(agentExecuting),waiting=activeRuns().filter(r=>!agentExecuting(r)),nudge=state.monitor;
- const watched=Object.values(nudge?.prs||{}).filter(e=>!e.done&&!e.paused).length;
+ const watched=shepherdWatching().length;
  const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Shepherd and its points"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Shepherd</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
