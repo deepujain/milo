@@ -3550,7 +3550,7 @@ a.nudge-item{text-decoration:none}
 .mon-ready h4{color:var(--green,#16a34a)}
 .mon-table th:nth-child(1){width:9%}.mon-table th:nth-child(2){width:34%}.mon-table th:nth-child(3){width:12%}.mon-table th:nth-child(5){width:14%}.mon-table .mon-why{max-width:none}
 
-.mon-prs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:flex-end;padding:0 16px 8px}
+.mon-prs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:8px 16px}
 
 .overnight{display:grid;gap:10px;margin:-8px 0 22px}
 .overnight header{display:flex;align-items:center;gap:10px}

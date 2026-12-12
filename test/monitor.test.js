@@ -371,26 +371,26 @@ test('Shepherd moves what used to park: a maintainer step where you maintain, an
   for(const t of [pingText({pr:p}),pingText({pr:p,kind:'approval'}),pingText({pr:p,kind:'rereview'})])assert.doesNotMatch(t,/\u2014|maintainer of/);
 });
 
-test('the Shepherd page uses shared workflow sections and keeps its project filter in the URL', ()=>{
+test('the Shepherd page uses one single filterable table and keeps its project filter in the URL', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const MONITOR_STATES=Object.fromEntries\(PR_WORKFLOW/);
-  assert.match(app,/const NUDGE_SECTIONS=PR_WORKFLOW/);
+  assert.match(app,/segmented\('nudgeFilter',\[\['watching','Watching',watchingRows\.length\],\['paused','Paused',pausedRows\.length\],\['merged','Merged',mergedRows\.length\]\],filter\)/);
   assert.match(app,/badge\(e.workflow.label,e.workflow.tone\)/);
   assert.doesNotMatch(app,/\['stalled','Stalled'|\['held','Held'|\['waiting','Waiting on others'/);
   assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
   assert.match(app,/case 'nudge':return pageHeader\('Shepherd','Shepherds every open PR until it lands\.',projectSelect\('nudge-project'\)\+shepherdPause\(\)\)/);
 });
 
-test('a closed PR leaves the Shepherd page, and a landed one shows Shepherd is done with it', ()=>{
+test('a closed PR leaves the Shepherd page, and a landed one shows under Merged', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/\.filter\(e=>e\.state!=='closed'&&/);
+  assert.match(app,/mergedRows=Object\.entries\(m\.prs\|\|\{\}\)\.map\(\(\[id,saved\]\)=>toRow\(state\.prs\.find\(x=>x\.id===id\),\{id,\.\.\.saved\}\)\)\.filter\(e=>e\.state==='merged'/);
   assert.doesNotMatch(app,/\['closed','Closed',''\]/);
   assert.match(app,/state:workflow.key,reason:workflow.detail/);
 });
 
 test('the Shepherd table has the same Screenshot button as the Pull requests table', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/<div class="mon-prs-bar">\$\{tally\}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs"/);
+  assert.match(app,/<div class="mon-prs-bar">\$\{tabs\}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs"/);
   assert.match(app,/nudgeShot:t=>\{const panel=t\.closest\('\.mon-prs'\);if\(panel\)shoot\(t,panel,'Shepherd','nudge'\);\}/);
 });
 

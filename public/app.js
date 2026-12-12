@@ -321,6 +321,7 @@ const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
  projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','local','remote','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('warpspeed-project-sort')),
  nudgePeriod:localStorage.getItem('warpspeed-nudge-period')||'week',
+ nudgeFilter:'watching',
  hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('warpspeed-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('warpspeed-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
@@ -4378,32 +4379,34 @@ function fxMemory(mem,p,panel){
 // Scheduled runs for the project: what runs when, what each time did, and a pause switch.
 const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs'],['review','Launch next issue']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MONITOR_STATES=Object.fromEntries(PR_WORKFLOW.map(([k,label,tone])=>[k,[label,tone]]));
-/* The Shepherd page's sections, in the order the work flows: progress first, then what Shepherd is acting on, then waits. */
-const NUDGE_SECTIONS=PR_WORKFLOW.filter(([k])=>k!=='closed').map(([k,label])=>[k,label,`PRs currently ${label.toLowerCase()}.`]);
 const shepherdPaused=q=>Boolean(q&&(state.monitor?.pausedProjects||[]).includes(q.id));
 function shepherdPause(p=project()){
  if(!p)return '';const on=shepherdPaused(p);
  return `<button type="button" class="button ${on?'primary':'amber'} compact" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="${on?'':'1'}" title="${esc(on?`Shepherd ${p.name}'s PRs again`:`Stop Shepherd reading and restarting ${p.name}'s PRs`)}">${icon(on?'play':'pause')}${on?'Resume':'Pause'}</button>`;
 }
 function monitorWorkspace(){
- const m=state.monitor||{prs:{},log:[]},order=Object.keys(MONITOR_STATES),week=7*864e5;
+ const m=state.monitor||{prs:{},log:[]},order=Object.keys(MONITOR_STATES);
  const projectName=repo=>state.projects?.find(p=>p.repo===repo&&!p.branchOf)?.name||String(repo||'').split('/').pop();
  const p=project();
- const rows=Object.entries(m.prs||{}).map(([id,saved])=>{const pr=state.prs.find(x=>x.id===id),q=pr&&projectOf(pr),e=pr?.state==='OPEN'?shepherdView(pr):saved;const workflow=pr?workflowOf(pr):{key:'queued',label:'Queued',tone:'muted',detail:e.reason};return {id,...e,pr,q,workflow,state:workflow.key,reason:workflow.detail||e.reason,ready:workflow.key==='ready'};})
-  .filter(e=>e.state!=='closed'&&(!e.done||Date.now()-Date.parse(e.seenAt||0)<week)&&(!p||(e.q?e.q.id===p.id:e.repo===p.repo))).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
+ const inProject=(pr,e)=>!p||(pr?projectOf(pr)?.id===p.id||pr.repo===p.repo:e.repo===p.repo);
+ const toRow=(pr,saved={})=>{const q=pr&&projectOf(pr),e=pr?.state==='OPEN'?shepherdView(pr):{...saved,repo:pr?.repo||saved.repo,number:pr?.number||saved.number,title:pr?.title||saved.title};const workflow=pr?workflowOf(pr):{key:saved.done?'merged':'queued',label:saved.done?'Merged':'Queued',tone:saved.done?'green':'muted',detail:e.reason};return {id:pr?.id||saved.id,...e,pr,q,workflow,state:workflow.key,reason:workflow.detail||e.reason,ready:workflow.key==='ready'};};
+ const watchingRows=shepherdWatching(p).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
+ const pausedRows=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&shepherdPaused(projectOf(pr))&&inProject(pr,pr)).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>String(a.repo||'').localeCompare(String(b.repo||''))||(b.number||0)-(a.number||0));
+ const mergedRows=Object.entries(m.prs||{}).map(([id,saved])=>toRow(state.prs.find(x=>x.id===id),{id,...saved})).filter(e=>e.state==='merged'&&(e.nudges?.length||e.done)&&inProject(e.pr,e)).sort((a,b)=>(Date.parse(b.pr?.mergedAt||b.seenAt||0)||0)-(Date.parse(a.pr?.mergedAt||a.seenAt||0)||0));
+ const filter=['watching','paused','merged'].includes(ui.nudgeFilter)?ui.nudgeFilter:'watching';
+ const shown=filter==='paused'?pausedRows:filter==='merged'?mergedRows:watchingRows;
  const when=at=>at?`${dayLabel(at)} ${clock(at)}`:'';
- const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(rows.filter(e=>e.pingDraft&&!e.done));
- const readyN=rows.filter(r=>r.ready).length;
- const tally=(readyN?badge(`${readyN} ready for review`,'green'):'')+order.map(s=>[s,rows.filter(r=>r.state===s&&!r.ready).length]).filter(([,n])=>n).map(([s,n])=>badge(`${n} ${MONITOR_STATES[s][0].toLowerCase()}`,MONITOR_STATES[s][1])).join('');
- const row=e=>{const [label,tone]=MONITOR_STATES[e.state]||[e.state,'muted'],last=(e.nudges||[]).at(-1);
+ const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(watchingRows.filter(e=>e.pingDraft&&!e.done));
+ const tabs=segmented('nudgeFilter',[['watching','Watching',watchingRows.length],['paused','Paused',pausedRows.length],['merged','Merged',mergedRows.length]],filter);
+ const row=e=>{const last=(e.nudges||[]).at(-1);
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${badge(e.workflow.label,e.workflow.tone)}${(pt=>pt?`<br><span class="nudge-points${pt>0?' is-earned':' is-spent'}">${pt>0?'+':'−'}${Math.abs(pt)} pts</span>`:'')((e.nudges||[]).reduce((a,n)=>a+(nudgePoints(n)||0),0))}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}${e.retryAt?` Eligible again: ${esc(when(e.retryAt))}.`:''}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
+ const emptyText=filter==='paused'?'No paused PRs.':filter==='merged'?'No Shepherd-pushed merged PRs yet.':'No PRs being watched right now.';
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
-  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}${rows.length?`<div class="mon-prs"><div class="mon-prs-bar">${tally}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${NUDGE_SECTIONS.map(([k,title,meaning])=>{const xs=rows.filter(e=>e.state===k);
-   return xs.length?`<section class="mon-section mon-${k}"><h4 title="${esc(meaning)}">${esc(title)} <span class="count">${xs.length}</span></h4><div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Restarts</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div></section>`:'';}).join('')}</div>`:'<p class="hint pad">No PRs yet; the first check runs shortly.</p>'}
+  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr><th>Project</th><th>Pull request</th><th>State</th><th>Why</th><th>Restarts</th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
 </section>`;
 }
 function fxSchedules(p,panel){
@@ -8322,6 +8325,7 @@ const actions={
  mapRefresh:()=>{const p=project();if(p){const cm=mapEntry(p);delete cm.sets.open;cm.error='';loadCodemap(p,true);}render();},
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus({preventScroll:true});},
  nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('warpspeed-nudge-period',ui.nudgePeriod);render();},
+ nudgeFilter:t=>{ui.nudgeFilter=t.dataset.value;render();},
  projectSort:t=>setProjectSort(t.dataset.value),
  onboardingOpen:()=>openOnboarding(),
  onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
