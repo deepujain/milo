@@ -403,7 +403,13 @@ const screenedText=run=>{const ready=liveReady(run.output,run.scope?.[0]),quick=
 function endScreening(run,why){if(run.screenEnough)return;run.screenEnough=why;store.save();broadcast();
  const kill=()=>{if(run.status==='running')processes.get(run.id)?.kill('SIGTERM');};
  if(why==='user')kill();else setTimeout(kill,SCREEN_GRACE_MS).unref();}
-function event(type, message, id, extra) { store.event(type, message, id, extra); broadcast(); }
+const logStamp=()=>new Date().toTimeString().slice(0,8);
+const logInfo=(tag,msg)=>console.info(`${logStamp()} [info] [${tag}] ${String(msg||'').replace(/\s+/g,' ').trim()}`);
+const logError=(tag,msg)=>console.error(`${logStamp()} [error] [${tag}] ${String(msg||'').replace(/\s+/g,' ').trim()}`);
+function event(type, message, id, extra) {
+ if(type==='error'||/fail|error/i.test(String(type)))logError(type,message);else logInfo(type,message);
+ store.event(type, message, id, extra); broadcast();
+}
 const issueQaCache=new Map();
 const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
@@ -1815,6 +1821,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(spec.testing&&testingFollowUp&&testingFollowUp.head===selected?.headRefOid)run.testingFollowUp=testingFollowUp;
  if(spec.lean)run.leanHead=selected?.headRefOid;
  if(spec.leanTrim){run.leanTrim=selected?.headRefOid||true;if(selected?.lean)selected.lean.slimRunId=run.id;}
+ logInfo('run',`started ${run.command||run.id.slice(0,8)}`);
  const continuationMessage=data.continuationMessage||(run.advisorStrategy?advisorStrategyDirection(run.advisorStrategy.attempts[0][0]):'');
 
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';let readDir=!scratch&&spec.readOnly&&['cursor','claude'].includes(worker.agent)?join(dataDir,'reads',run.id):'';
@@ -2200,7 +2207,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status}`);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
@@ -4304,14 +4311,20 @@ server.on('request',async(req,res)=>{
       const data=await body(req),m=monitorState();
       if(fromPage(req))for(const id of [data.check,data.release].filter(Boolean))humanTouch(String(id),data.release?'nudge-release':'nudge-check');
       // Restart: forget every wait, hold and failed read, and read every open PR now.
-      if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Shepherd restarted: reading every open PR again.');}
-      if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Shepherd.`);}}
+      if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Shepherd restarted: reading every open PR again.');logInfo('shepherd','restarted: reading every open PR again.');}
+      if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Shepherd.`);logInfo('shepherd',`#${e.number} handed back to Shepherd.`);}}
       if(data.pause){const q=store.state.projects.find(x=>x.id===String(data.pause));if(!q)return json(res,404,{error:'Project not found.'});
         const s=new Set(m.pausedProjects||[]);if(data.paused===false)s.delete(q.id);else s.add(q.id);m.pausedProjects=[...s];
-        monitorLog(m,`Shepherd ${data.paused===false?'resumed':'paused'} for ${q.name}.`);}
+        monitorLog(m,`Shepherd ${data.paused===false?'resumed':'paused'} for ${q.name}.`);logInfo('shepherd',`${data.paused===false?'resumed':'paused'} for ${q.name}.`);}
       store.save();broadcast();
       if(data.check||data.restart===true)void monitorTick({only:data.check?String(data.check):null,retry:true}).catch(err=>console.error('Shepherd:',err.message));
       return json(res,200,{monitor:{on:true}});
+    }
+    if(url.pathname==='/api/client-log'&&req.method==='POST'){
+      const {level,tag,message}=await body(req);
+      const text=String(message||'').slice(0,400),who=String(tag||'ui').slice(0,30);
+      if(text)(level==='error'?logError:logInfo)(who,text);
+      return json(res,200,{ok:true});
     }
     if(url.pathname==='/api/schedules'&&req.method==='GET')return json(res,200,{schedules:store.state.schedules||[]});
     if(url.pathname==='/api/schedules'&&req.method==='POST'){
@@ -4558,7 +4571,7 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   updatePR(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
   store.save();if(changed)broadcast();
   // Reaching ready for review starts its before and after test now, not at the next five-minute pass.
-  if(r.summary.state==='handoff'&&!wasReady)setTimeout(()=>{void autoTest();},2000).unref();
+  if(r.summary.state==='handoff'&&!wasReady){logInfo('rfr',`${latest.repo}#${latest.number} reached RFR (${r.head.slice(0,7)})`);setTimeout(()=>{void autoTest();},2000).unref();}
   const current=store.state.prs.find(p=>p.id===pr.id)||latest;
   return {pr:{...current},readiness:current.state!==view.state||current.headRefOid!==view.headRefOid?readiness(current,current.readinessFacts||{}):r};
 }

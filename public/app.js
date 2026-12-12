@@ -8193,8 +8193,9 @@ async function shoot(t,el,what,name){
   catch(e){toast(`Could not capture the ${what.toLowerCase()}: ${e.message||'the image could not be drawn.'}`,'error');}}
  finally{t.disabled=false;}
 }
+const serverLog=(level,tag,message)=>{try{fetch('/api/client-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level,tag,message}),keepalive:true}).catch(()=>{});}catch{}};
 function toast(message,tone='default'){
- if(tone==='error')console.error('[Warp Speed]',message);
+ if(tone==='error'){console.error('[Warp Speed]',message);serverLog('error','ui',message);}
  else console.info('[Warp Speed]',message);
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
@@ -8875,7 +8876,7 @@ document.addEventListener('click',async e=>{
  if(ui.projectMenu&&!e.target.closest('.project-pick'))closeProjectMenu();
  for(const m of document.querySelectorAll('details.row-menu[open]'))if(!m.contains(e.target)||e.target.closest('[role="menuitem"]')){m.open=false;detailsState.set(m.dataset.key,false);}
  const t=e.target.closest('[data-do]');
- if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();const meta=[t.dataset.act,t.dataset.action,t.dataset.value,t.dataset.id].filter(Boolean);console.info('[Warp Speed] action:',t.dataset.do,...meta);await actions[t.dataset.do](t,e);return;}
+ if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();const meta=[t.dataset.act,t.dataset.action,t.dataset.value,t.dataset.id].filter(Boolean);console.info('[Warp Speed] action:',t.dataset.do,...meta);if(['groupAct','batchAction','batchClear','shepherdPause','monitorRestart','monitorRelease','stopRun','stopRuns','stopBatch','liveMarkReady','watchPR','hideProjects','unhideProjects'].includes(t.dataset.do))serverLog('info','ui',[t.dataset.do,...meta].join(' '));await actions[t.dataset.do](t,e);return;}
  // A PR table row opens its details; the links, buttons and tick box inside it keep their own clicks.
  const row=!t&&e.target.closest('[data-row-detail]');
  if(row&&!e.target.closest('a,button,input,label,summary,details,[data-tpick]')&&!String(getSelection?.()||'')){prDetail(row.dataset.rowDetail);return;}
@@ -8940,7 +8941,7 @@ const changes={
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{
- const name=e.target.dataset?.change,fn=changes[name];if(fn){console.info('[Warp Speed] change:',name,e.target.type==='checkbox'?e.target.checked:e.target.value);fn(e.target);return;}
+ const name=e.target.dataset?.change,fn=changes[name];if(fn){const val=e.target.type==='checkbox'?e.target.checked:e.target.value;console.info('[Warp Speed] change:',name,val);if(['selectAll','bulkAll','batchAll','pickRetryAll','homeAction','batchProject','selectPR','bulkPR'].includes(name))serverLog('info','ui',`${name} ${val}`);fn(e.target);return;}
  const form=e.target.closest('#action-form');
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
