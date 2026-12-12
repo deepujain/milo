@@ -648,6 +648,7 @@ function notifyErrors(next){
  const fresh=keys.filter(([k])=>!notified.has(k));
  fresh.forEach(([k])=>notified.add(k));
  const shown=fresh.filter(([,,pid])=>!pid||pid===ui.projectId);
+ for(const [k,msg] of fresh)if(shown.length!==1||shown[0][0]!==k)console.error('[Warp Speed]',msg);
  if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error');
 }
 
@@ -8174,6 +8175,7 @@ async function shoot(t,el,what,name){
  finally{t.disabled=false;}
 }
 function toast(message,tone='default'){
+ if(tone==='error')console.error('[Warp Speed]',message);
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
  clearTimeout(toastTimer);
