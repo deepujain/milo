@@ -88,7 +88,7 @@ import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
 import {retryAutoTest,testedHead,autoTestIdle,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,parseProofReply,proofNeedsAttempt,proofPublishable,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
-import {LEAN_SLIMS,leanHolds,leanStep,parseLean,recordLean} from './lib/lean.js';
+import {LEAN_SLIMS,leanHolds,leanStep,localLeanMessage,localLeanPrompt,parseLean,recordLean} from './lib/lean.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues,maintainerApprovalRequired} from './public/pr-status.js';
@@ -2793,6 +2793,27 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      pack.review=receipts.review={ran:false,limit:true,findings:0,specialists:0};
      addProgress(run,'review',`${head.slice(0,7)} follows ${LOCAL_PASSES} local reviews of ${pr.headRefOid.slice(0,7)}, so Warp Speed pushes it and the review gates on GitHub decide.`);store.save();broadcast();
     }
+    const leanPasses=store.state.runs.reduce((n,r)=>n+(r.goal?.localLeanPasses?.[passKey]||0),0);
+    if(worker&&needsValidation&&leanPasses<LEAN_SLIMS){
+     run.phase='Checking PR leanness before pushing';
+     addProgress(run,'review',`Warp Speed is running the Lean fitness check on ${head.slice(0,7)} before pushing it (local lean check ${leanPasses+1} of ${LEAN_SLIMS}).`);store.save();broadcast();
+     const release=await agentSlot(run,stopped,'checks');if(!release)return;
+     let leanOut;try{leanOut=await readOnlyTurn({run,worker,dir:work,stopped,localOnly:true,prompt:localLeanPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,commit:head,root})});}finally{release();}
+     if(stopped())return;
+     const leanFound=leanOut==null?null:parseLean(leanOut);
+     pack.lean=receipts.lean=leanFound?{ran:true,rank:leanFound.rank}:{ran:false};
+     if(leanFound?.rank==='bloated'){
+      run.goal.localLeanPasses={...run.goal.localLeanPasses,[passKey]:(run.goal.localLeanPasses?.[passKey]||0)+1};
+      run.goal.localLean={...run.goal.localLean,[head]:leanFound};
+      addProgress(run,'review',`The local Lean check ranked ${head.slice(0,7)} Bloated, so it is not pushed: ${leanFound.reason||'diff exceeds minimal fix'}.`);store.save();broadcast();
+      return {lean:leanFound,commit:head,pass:leanPasses+1};
+     }
+     if(leanFound){recordLean(pr,{head,result:leanFound,runId:run.id});addProgress(run,'review',`The local Lean check ranked ${head.slice(0,7)} ${leanFound.rank==='lean'?'Lean':'Fit'}.`);store.save();broadcast();}
+     else{addProgress(run,'review',`The local Lean check of ${head.slice(0,7)} gave no result, so Warp Speed pushes it.`);store.save();broadcast();}
+    }else if(worker&&needsValidation&&leanPasses>=LEAN_SLIMS&&!receipts.lean){
+     pack.lean=receipts.lean={ran:false,limit:true};
+     addProgress(run,'review',`${head.slice(0,7)} follows ${LEAN_SLIMS} local Lean slim-down rounds, so Warp Speed pushes it.`);store.save();broadcast();
+    }
     const reviewed=Boolean(receipts.review?.ran||receipts.review?.limit||receipts.review?.noRules);
     if(verifiedBase&&!hostPush&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
     if(await git(work,['rev-parse','HEAD']).catch(()=>'')!==head)return {publication:{commit:head,code:'worktree-head',blocked:'The validated worktree changed. The saved commit was not pushed.'}};
@@ -3161,9 +3182,9 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    run.goal.state='done';run.goal.end={kind:'blocked',reason:`The preflight (${names}) failed ${PREFLIGHT_TRIES} times in a row on the agent's commits, so nothing was pushed.`,head:pr.headRefOid};finalizeGoalReport(run,pr);
    addProgress(run,'result',run.goal.end.reason);store.save();broadcast();return;
   }
-  if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){
+  if(local?.findings||local?.tests||local?.pushFailed||local?.preflight||local?.lean){
    if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
-   const lw=routedWorker(worker,factory,'local',{resumed:threadRoute(run)}),sig=`local ${local.pushFailed?'push':local.preflight?'preflight':local.tests?'tests':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`;
+   const lw=routedWorker(worker,factory,'local',{resumed:threadRoute(run)}),sig=`local ${local.pushFailed?'push':local.preflight?'preflight':local.tests?'tests':local.lean?'lean':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`;
    const onHead=headLocalRounds(run.goal.rounds,pr.headRefOid);
    if(sameLocalRounds(run.goal.rounds,sig)>=LOCAL_REPEAT_MAX||onHead>=LOCAL_HEAD_MAX){
     run.goal.state='done';run.goal.end={kind:'blocked',reason:`${onHead>=LOCAL_HEAD_MAX?`Local steps failed ${onHead} rounds on ${String(pr.headRefOid).slice(0,7)} without a push (last: ${sig})`:`The same local step (${sig}) failed ${LOCAL_REPEAT_MAX} rounds in a row`}, so the Goal stopped instead of asking the agent again.${local.pushFailed?.output?` Last output: ${String(local.pushFailed.output).split('\n').filter(Boolean).at(-1)?.slice(0,200)||''}`:''}`,head:pr.headRefOid};
@@ -3171,11 +3192,11 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    }
    run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:sig,local:true,route:lw.route,at:new Date().toISOString()});
    run.goal.state='working';store.save();broadcast();
-   const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.preflight?preflightMessage({commit:local.commit,...local.preflight}):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,max:cap,message:message+githubMessageGuidance([pr.repo]),local:true});
+   const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.preflight?preflightMessage({commit:local.commit,...local.preflight}):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):local.lean?localLeanMessage({commit:local.commit,lean:local.lean,pass:local.pass,root}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,max:cap,message:message+githubMessageGuidance([pr.repo]),local:true});
    appendRunLog(dataDir,run.id,'prompt',prompt);
    if(await spent())return;
    const release=await agentSlot(run,stopped);if(!release)return;
-   let code;try{code=await once(run.threadId?agentResumeCommand({agent:lw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:lw.model,effort:lw.effort,prompt}):fresh(prompt,lw),`Round ${run.goal.round} of ${cap}: ${worker.label} fixes what ${local.pushFailed?'stopped Warp Speed\'s push of':`the local ${local.preflight?'preflight':local.tests?'test run':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);}finally{release();}
+   let code;try{code=await once(run.threadId?agentResumeCommand({agent:lw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:lw.model,effort:lw.effort,prompt}):fresh(prompt,lw),`Round ${run.goal.round} of ${cap}: ${worker.label} ${local.lean?'slims':'fixes'} what ${local.pushFailed?'stopped Warp Speed\'s push of':`the local ${local.preflight?'preflight':local.tests?'test run':local.lean?'Lean check':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);}finally{release();}
    if(stopped())return;
    run.exitCode=code;
    if(code!==0&&run.spendStop&&await spent())return;

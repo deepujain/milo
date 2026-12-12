@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {LEAN_SLIMS,leanHolds,leanStep,parseLean,recordLean} from '../lib/lean.js';
+import {LEAN_SLIMS,leanHolds,leanStep,localLeanMessage,localLeanPrompt,parseLean,recordLean} from '../lib/lean.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 import {missingFinal} from '../lib/final-resume.js';
 
@@ -97,4 +97,16 @@ test('retried Repairs on a Bloated head carry the Lean trims',()=>{
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/if\(pr\?\.lean\?\.head===pr\.headRefOid&&pr\.lean\.rank==='bloated'&&!pr\.lean\.asked&&\(pr\.leanSlims\|\|0\)<=LEAN_SLIMS\)data=\{\.\.\.data,leanTrim:pr\.lean\};/);
  assert.match(s,/if\(spec\.leanTrim\)\{run\.leanTrim=selected\?\.headRefOid\|\|true;if\(selected\?\.lean\)selected\.lean\.slimRunId=run\.id;\}/);
+});
+
+test('pre-push Lean check runs locally before push and rejects Bloated commits back to the agent',()=>{
+ const p=localLeanPrompt({repo:'owner/a',number:7,base:'main',baseRef:'abc1234',commit:H,root:'/lib'});
+ assert.match(p,/Pre-push Lean fitness check for owner\/a #7/);assert.match(p,/abc1234\.\.\.a{40}/);assert.match(p,/warpspeed-lean/);
+ const m=localLeanMessage({commit:H,lean:bloated,pass:1,root:'/lib'});
+ assert.match(m,/pre-push Lean check ranked commit aaaaaaa Bloated, so it was not pushed \(local lean check 1 of 2\)/);
+ assert.match(m,/Slim this commit locally in the worktree/);
+ const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(s,/Warp Speed is running the Lean fitness check on \$\{head\.slice\(0,7\)\} before pushing it/);
+ assert.match(s,/return \{lean:leanFound,commit:head,pass:leanPasses\+1\};/);
+ assert.match(s,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\|\|local\?\.lean\)/);
 });

@@ -6123,7 +6123,9 @@ function liveFrame(pr,run,local,worktree=local){
    return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   /* Warp Speed reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
      orb is at Commit, the same place the timeline draws it, not at the hosted gate whose finding the round repairs. */
-  const last=run.progress?.at(-1),pre=!sent&&WARPSPEED_PREPUSH.test(String(last?.text||''))?last:null;
+  const last=run.progress?.at(-1),preLean=!sent&&WARPSPEED_PRELEAN.test(String(last?.text||''))?last:null,pre=!sent&&!preLean&&WARPSPEED_PREPUSH.test(String(last?.text||''))?last:null;
+  if(preLean){const ahead=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=JS.lean));
+   return {...base,subs:ahead({...runSubs,[JS.lean]:'ranking'}),subTones:ahead(base.subTones),stationTitles:ahead(base.stationTitles),islands:ahead(base.islands),draftEvent:'',diff,station:JS.lean,loop:null,round:pr.headRefOid,status:'checking lean before push',tone:'amethyst',caption:String(preLean.text).replace(/\.$/,''),detail:`Started ${relative(preLean.at)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(pre){const ahead=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=JS.commit));
    return {...base,subs:ahead(runSubs),subTones:ahead(base.subTones),stationTitles:ahead(base.stationTitles),islands:ahead(base.islands),draftEvent:'',diff,station:JS.commit,loop:null,round:pr.headRefOid,status:'checking before push',tone:'amethyst',caption:String(pre.text).replace(/ on this machine against [^ ]+ review-gate rules/,'').replace(/\.$/,''),detail:`Started ${relative(pre.at)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(sent)return {...base,subs:runSubs,diff,station,loop,status:'watching GitHub CI',tone:'amethyst',caption:checks.pending?`Waiting on ${plural(checks.pending,'GitHub check')}`:own.failed?`${plural(own.failed,'GitHub check')} failing`:checks.failed?gateCaption(pr):'GitHub checks done',detail:caption,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
@@ -6580,6 +6582,7 @@ function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
 // Warp Speed's own checks on the agent's commit before it pushes: its local review or its rerun of the tests CI failed.
+const WARPSPEED_PRELEAN=/^Warp Speed is running the Lean fitness check on /;
 const WARPSPEED_PREPUSH=/^Warp Speed is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
 // The stretch of a turn spent in commit and push hooks: from the first message that says they are running to the push
 // they let through, or to the message that says they failed. Warp Speed's checks before its push are drawn after them.
