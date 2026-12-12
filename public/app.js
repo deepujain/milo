@@ -1221,14 +1221,15 @@ function workflowOf(pr){
  if(renderReads)(renderReads.workflow||=new WeakMap()).set(pr,workflow);
  return workflow;
 }
-const shepherdWatching=(p=null)=>state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&!shepherdPaused(projectOf(pr))&&!runsThere(projectOf(pr))&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
+const shepherdWatching=(p=null)=>state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&workflowOf(pr).key!=='paused'&&!shepherdPaused(projectOf(pr))&&!runsThere(projectOf(pr))&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
 function shepherdTiles(p){
  const mine=state.prs.filter(pr=>!pr.watch&&projectOf(pr)&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
  const open=mine.filter(pr=>pr.state==='OPEN'),groups=openPRStates(open),watching=shepherdWatching(p);
  const icons={queued:'clock',building:'wrench',repairing:'wrench',testing:'camera',checks:'github',approval:'clock',ready:'check',paused:'pause'};
  const tones={queued:'sapphire',building:'amethyst',repairing:'amethyst',testing:'amethyst',checks:'sapphire',approval:'topaz',ready:'emerald',paused:'muted'};
- const tiles=[['watching','emerald','eye','Watching',watching,'until landed',pr=>workflowOf(pr).detail],...PR_WORKFLOW.filter(([k])=>!['merged','closed'].includes(k)).map(([k,label])=>[k,tones[k],icons[k],label,open.filter(pr=>groups.get(pr.id)===k),'',pr=>workflowOf(pr).detail])];
- tiles.push(['merged','emerald','merge','Merged',mine.filter(landed),'',null]);
+ const tiles=[['watching','emerald','eye','Watching',watching,'until landed',null,'',String(watching.length)],...PR_WORKFLOW.filter(([k])=>!['merged','closed'].includes(k)).map(([k,label])=>{const list=open.filter(pr=>groups.get(pr.id)===k);return [k,tones[k],icons[k],label,list,'',null,'',String(list.length)];})];
+ const merged=mine.filter(landed);
+ tiles.push(['merged','emerald','merge','Merged',merged,'',null,'',String(merged.length)]);
  return `<div class="pr-flow shepherd-flow">${flowRow(tiles.filter(t=>t[0]==='watching'||t[4].length))}</div>`;
 }
 // The same mutually exclusive workflow states drive every current-PR summary.
@@ -4392,7 +4393,7 @@ function monitorWorkspace(){
  const inProject=(pr,e)=>!p||(pr?projectOf(pr)?.id===p.id||pr.repo===p.repo:e.repo===p.repo);
  const toRow=(pr,saved={})=>{const q=pr&&projectOf(pr),e=pr?.state==='OPEN'?shepherdView(pr):{...saved,repo:pr?.repo||saved.repo,number:pr?.number||saved.number,title:pr?.title||saved.title};const workflow=pr?workflowOf(pr):{key:saved.done?'merged':'queued',label:saved.done?'Merged':'Queued',tone:saved.done?'green':'muted',detail:e.reason};return {id:pr?.id||saved.id,...e,pr,q,workflow,state:workflow.key,reason:workflow.detail||e.reason,ready:workflow.key==='ready'};};
  const watchingRows=shepherdWatching(p).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
- const pausedRows=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&shepherdPaused(projectOf(pr))&&inProject(pr,pr)).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>String(a.repo||'').localeCompare(String(b.repo||''))||(b.number||0)-(a.number||0));
+ const pausedRows=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&workflowOf(pr).key==='paused'&&inProject(pr,pr)).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>String(a.repo||'').localeCompare(String(b.repo||''))||(b.number||0)-(a.number||0));
  const mergedRows=Object.entries(m.prs||{}).map(([id,saved])=>toRow(state.prs.find(x=>x.id===id),{id,...saved})).filter(e=>e.state==='merged'&&(e.nudges?.length||e.done)&&inProject(e.pr,e)).sort((a,b)=>(Date.parse(b.pr?.mergedAt||b.seenAt||0)||0)-(Date.parse(a.pr?.mergedAt||a.seenAt||0)||0));
  const filter=['watching','paused','merged'].includes(ui.nudgeFilter)?ui.nudgeFilter:'watching';
  const sort=ui.nudgeSort||{key:'',dir:1};
@@ -4404,14 +4405,16 @@ function monitorWorkspace(){
  const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(watchingRows.filter(e=>e.pingDraft&&!e.done));
  const tabs=segmented('nudgeFilter',[['watching','Watching',watchingRows.length],['paused','Paused',pausedRows.length],['merged','Merged',mergedRows.length]],filter);
  const row=e=>{const last=(e.nudges||[]).at(-1);
+  const action=e.state==='paused'?`<button type="button" class="button primary small" data-do="shepherdResume" data-id="${esc(e.id)}" data-project="${esc(e.q?.id||'')}" title="Resume watching this project and check this PR now">${icon('play')}Resume watching</button>`:e.state!=='merged'&&!['building','repairing','testing'].includes(e.state)?`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}" title="Read this PR now and take the next action">${icon('refresh')}Check now</button>`:'';
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${badge(e.workflow.label,e.workflow.tone)}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}${e.retryAt?` Eligible again: ${esc(when(e.retryAt))}.`:''}</small>`:''}</td>
-   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td></tr>`;};
+   <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td>
+   <td class="mon-act">${action}</td></tr>`;};
  const emptyText=filter==='paused'?'No paused PRs.':filter==='merged'?'No Shepherd-pushed merged PRs yet.':'No PRs being watched right now.';
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
-  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${nudgeBoard(m,p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr>${th('project','Project')}${th('pr','Pull request')}${th('state','State')}${th('why','Why')}${th('restarts','Restarts')}</tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
+  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr>${th('project','Project')}${th('pr','Pull request')}${th('state','State')}${th('why','Why')}${th('restarts','Restarts')}<th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
 </section>`;
 }
 function fxSchedules(p,panel){
@@ -8586,6 +8589,10 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
   try{await api('/api/monitor',{pause:t.dataset.id,paused:want});await load();
    if(shepherdPaused(q)!==want)toast('The local server is older than this page and did not change the pause. Restart the server, then try again.','error');
    else toast(`Shepherd ${want?'paused':'resumed'} for ${q?.name||'this project'}.`);}catch(e){toast(e.message,'error');}render();},
+ shepherdResume:async t=>{const id=t.dataset.id,q=state.projects.find(x=>x.id===t.dataset.project),pr=state.prs.find(x=>x.id===id);
+  try{if(q?.contributionPaused)await api(`/api/projects/${encodeURIComponent(q.id)}/settings`,{mode:'repair',cap:Math.min(q.upstreamCap||20,q.contributionLimit||5)});
+   await api('/api/monitor',{...(q?{pause:q.id,paused:false}:{}),release:id,check:id});
+   await load();toast(`Resumed watching ${pr?`#${pr.number}`:'PR'}${q?` (${q.name})`:''} — Shepherd is checking it now.`);}catch(e){toast(e.message,'error');}render();},
  monitorRestart:async()=>{try{await api('/api/monitor',{restart:true});toast('Shepherd restarted: it is reading every open PR again.');await load();}catch(e){toast(e.message,'error');}render();},
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
  nudgeJourney:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),q=pr&&projectOf(pr);if(q)setProject(q.id);jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();go('workspace');},
