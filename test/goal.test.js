@@ -970,7 +970,7 @@ test('a Goal that stopped on an untested head is taken up again once tests run o
 
 test('a hand-back waiting for review does not wait on checks of a head that conflicts with its base', ()=>{
   const src=readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8');
-  assert.match(src,/const busy=pr\?\.mergeable==='CONFLICTING'\?'':busyOn\(\);/);
+  assert.match(src,/const busy=hasConflict\(pr\)\?'':busyOn\(\);/);
 });
 
 test('a status a finished workflow left pending is parked: the Goal reads past it to the conflict', async()=>{

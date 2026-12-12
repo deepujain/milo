@@ -1867,7 +1867,8 @@ function projectWorkspace(p){
  const notices=[
   p.contributionPaused&&['topaz','alert','Contributions are paused for this project.','You can still browse PRs and fetch their status.',`<button type="button" class="button small primary" data-do="resumeContributions" data-id="${esc(p.id)}">${icon('play')}Resume contributions</button>`],
   runsThere(p)&&['sapphire','eye',`Runs on ${esc(placeText(runsThere(p)))}.`,`${(state.testsHere||[]).includes(p.id)?'Warp Speed there runs its agents. Here you see its PRs on GitHub, and only their before and after tests run.':'Warp Speed there runs its agents. Here you see its PRs on GitHub, and nothing runs.'}${state.driverOffline?.[p.id]!==undefined?` ${placeTitle(runsThere(p))} is offline${state.driverOffline[p.id]?` since ${exactTime(state.driverOffline[p.id])}`:''}; this one still runs nothing.`:''}`],
-  p.repairOnly&&['sapphire','wrench','Repair only.','Existing PRs can be repaired; new contributions is paused.'],
+  shepherdPaused(p)&&['topaz','pause','Repairs are paused for this project.','Shepherd will not start automatic repairs until you resume it.',`<button type="button" class="button small primary" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="">${icon('play')}Resume repairs</button>`],
+  !shepherdPaused(p)&&p.repairOnly&&['sapphire','wrench','Repair only.','Existing PRs can be repaired; new contributions is paused.'],
   p.provider==='gitlab'&&['muted','alert','GitLab tracking is not connected.','Project skills are available, but live PR tracking is GitHub-only.'],
   p.error&&['ruby','alert','Refresh failed.',esc(p.error)]
  ].filter(Boolean);

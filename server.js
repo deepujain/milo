@@ -411,13 +411,13 @@ function event(type, message, id, extra) {
  store.event(type, message, id, extra); broadcast();
 }
 const issueQaCache=new Map();
-const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
+const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOid,baseRefOid,headRefName,baseRefName,author,reviewDecision,mergeable,mergeStateStatus,mergedAt,closedAt,additions,deletions,changedFiles,statusCheckRollup,updatedAt,createdAt,body,labels,reviews,reviewRequests';
 // One PR's view also reads its comments, files and merge state: whether each reviewer was answered, whether the change
 // carries a changelog entry, and whether it is behind its base.
 const COMMENT_READS_PER_SYNC=10;
 export const commentsStale=(pr,row)=>!pr.commentsAt||(Date.parse(row.updatedAt||0)||0)>(Date.parse(pr.commentsAt)||0);
 async function fetchPR(pr) {
- const result=JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json',`${fields},comments,files,mergeStateStatus`]));
+ const result=JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json',`${fields},comments,files`]));
  const refs=await refPRs(pr.repo,result),latest=store.state.prs.find(p=>p.id===pr.id)||pr;
  const next=mergePR(latest,{...result,commentsAt:result.updatedAt,refPRs:refs,dependsOn:keptDependency(latest,result)});
  return {...next,summary:summarizePR(next),observedAt:next===latest?latest.observedAt:new Date().toISOString(),error:null};
@@ -1889,7 +1889,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    if(!waited&&!resumed&&worker.agent==='cursor'){
     const pr=spec.command==='goal'&&spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
     const kind=spec.issueTask==='discover'?'triage':spec.command==='launch'?'build':spec.command==='goal'||spec.command==='repair'&&!spec.testing?'repair':'';
-    const trouble=pr?.mergeable==='CONFLICTING'?'conflict':pr&&failedChecks(pr).length?'ci':'';
+    const trouble=pr?.mergeable==='CONFLICTING'||pr?.mergeStateStatus==='DIRTY'?'conflict':pr&&failedChecks(pr).length?'ci':'';
     const s=kind?startModel((await loadFactory(root,spec.scope[0]?.id||'')).config,{kind,trouble,runId:run.id}):{};
     if(s.model)worker.model=s.model;if(s.trial)run.trial={...s.trial,base:s.trial.arm==='base'?worker.model:''};
    }
@@ -4627,7 +4627,7 @@ async function sweepReadiness(){
   readinessSweeping=true;
   try{
     // GitHub answers mergeability lazily, so a snapshot taken while it was computing is stale once the sync sees an answer.
-    const settledMerge=pr=>['MERGEABLE','CONFLICTING'].includes(pr.mergeable)&&pr.readiness?.rows?.some(x=>x.id==='merge'&&x.state==='pending');
+    const settledMerge=pr=>((['MERGEABLE','CONFLICTING'].includes(pr.mergeable)||pr.mergeStateStatus==='DIRTY')&&pr.readiness?.rows?.some(x=>x.id==='merge'&&x.state==='pending'));
     // Snapshots from before rows carried counts refresh once so the journey can show them.
     const uncounted=pr=>pr.readiness?.rows?.some(x=>(x.id==='promotion'||x.kind==='gate'&&x.state==='failed')&&!x.tally);
     /* A settled PR is read again only once something happened on it: GitHub moved its updatedAt (a comment, review,
@@ -5769,7 +5769,7 @@ async function monitorAskReview(m,pr,e,cls,now){
   const project=repoProject(pr.repo),policy=heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
   const own=policy.some(l=>l.id==='ai-no-replies');
   if(own&&e.pingDraft?.head===pr.headRefOid)return;
-  const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
+  const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
   const ask=reviewPing({pr:live,entry:e,cls,now});if(!ask)return;
   // Approving fork workflow runs is how CI goes green, so only that ask goes out before the PR is ready.
   if(ask.kind!=='approval'&&reviewGate(live))return;

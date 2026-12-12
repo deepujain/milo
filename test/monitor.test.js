@@ -505,3 +505,12 @@ test('a failed or interrupted Shepherd look on the same head keeps how long the 
  waitClock(e,{state:'stalled'},{headRefOid:'h2'});assert.deepEqual(e,{},'a new head stalled restarts it');
  waitClock(e,wait,pr);waitClock(e,{state:'waiting',owner:'ci'},pr);assert.deepEqual(e,{},'a wait on CI is not a wait on people');
 });
+
+test('Shepherd treats mergeable UNKNOWN with mergeStateStatus DIRTY as a merge conflict',()=>{
+ const head='a'.repeat(40),g=goal({kind:'rfr',head});
+ const dirty=pr({headRefOid:head,mergeable:'UNKNOWN',mergeStateStatus:'DIRTY'});
+ const c=classify({pr:dirty,runs:[g]});
+ assert.equal(c.state,'stalled');
+ assert.match(c.reason,/conflicts with/);
+ assert.match(c.key,/\|CONFLICTING\|/);
+});
