@@ -6071,7 +6071,7 @@ function liveFrame(pr,run,local,worktree=local){
  base.unused=unused;
  const handoff=handoffLane(pr,base.islands,own);if(handoff)base.islands[JS.queue]=[handoff,...base.islands[JS.queue]];
  // Approval keeps its verdict (changes requested, approved by) as its label; its lanes hold the threads and reviews behind it.
- for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
+ for(const [i,cats] of Object.entries(base.islands))if(cats?.length&&!(Number(i)===JS.queue&&subs[i])&&!(Number(i)===JS.e2e&&subs[i]==='not needed')&&!(Number(i)===JS.lean&&subs[i])){subs[i]=laneCaption(cats);const t=laneTone(cats);if(t)subTones[i]=t;else delete subTones[i];}
  // Sets still failed from an earlier head keep E2E red: nothing newer says they pass.
  if(e2eFailedEarlier(base.islands[JS.e2e]))subTones[JS.e2e]='fail';
  for(const i of unused){delete base.islands[i];delete subs[i];delete subTones[i];delete stationTitles[i];}
@@ -7620,8 +7620,9 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   // Images and CodeRabbit start with CI on the same push, so once they finish they show their result ahead of the orb.
   const groupTone=isLive&&!before&&i>node&&PARALLEL.includes(node)&&PARALLEL.includes(i)&&!busy(i)&&f.islands?.[i]?.length?laneTone(f.islands[i]):null;
   const ahead=isLive&&!before&&i>node&&(i===JS.review||e2eDone(i))?f.subTones?.[i]||(i===JS.rabbit?laneTone(f.islands[i]):null):groupTone==='pass'||groupTone==='fail'?groupTone:null;
-  el.classList.toggle('done',!before&&i!==node&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
-  el.classList.toggle('ahead-fail',ahead==='fail');el.classList.toggle('tone-amethyst',isLive&&i===node&&lanesRunning(f.islands?.[i]));
+  const leanFail=isLive&&!before&&i===JS.lean&&f.subTones?.[i]==='fail';
+  el.classList.toggle('done',!before&&i!==node&&!leanFail&&(i<=litTo&&(i<node||f.loop!=null)||ahead==='pass')&&!busy(i));el.classList.toggle('active',i===node&&!(par&&busy(i)));
+  el.classList.toggle('ahead-fail',ahead==='fail'||leanFail);el.classList.toggle('tone-amethyst',isLive&&i===node&&lanesRunning(f.islands?.[i]));
   const side=(i!==node||par)&&busy(i),with_=[JS.change,...PARALLEL].filter(k=>k!==i&&busy(k)).map(k=>JOURNEY_STATIONS[k][1]);el.classList.toggle('parallel',side);
   caption(el,i===JS.change&&f.localWork&&i!==node&&!f.round?'repairing':fact(i),i);
   el.title=[f.stationTitles?.[i]||'',busy(i)&&with_.length?`Running at the same time as ${nameList(with_)}.${i===JS.change?'':' Click to see its lanes.'}`:''].filter(Boolean).join('\n');
@@ -7647,10 +7648,10 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   // Words for local checks and E2E come from what was read for them; with no record the replay says so.
   const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|^no Warp Speed evidence|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
   const LOCAL=said(JS.local,'changed and checked locally','local checks failed','local checks running','changed locally'),E2E=said(JS.e2e,'through E2E','E2E failed','E2E running','no E2E found');
-  const IMAGES=said(JS.images,'images built','images failed','images building','no image checks');
-  const FIRST={[JS.issue]:'issue researched',[JS.change]:LOCAL,[JS.lean]:'size checked',[JS.commit]:'committed',[JS.push]:'PR opened',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'reviewed',[JS.review]:'reviewed',[JS.e2e]:E2E,[JS.queue]:'with reviewers',[JS.main]:'landed'};
+  const IMAGES=said(JS.images,'images built','images failed','images building','no image checks'),LEAN=said(JS.lean,'efficient & performant','bloated','ranking','lean checked');
+  const FIRST={[JS.issue]:'issue researched',[JS.change]:LOCAL,[JS.lean]:LEAN,[JS.commit]:'committed',[JS.push]:'PR opened',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'reviewed',[JS.review]:'reviewed',[JS.e2e]:E2E,[JS.queue]:'with reviewers',[JS.main]:'landed'};
   const TROUBLE={[JS.push]:'merge conflict',[JS.ci]:'CI failed',[JS.images]:'images failed',[JS.rabbit]:'CodeRabbit findings',[JS.review]:'review findings',[JS.e2e]:'E2E failed',[JS.queue]:'changes requested'};
-  const LAP={[JS.change]:'repaired',[JS.lean]:'size checked',[JS.commit]:'committed',[JS.push]:'pushed',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'back in review',[JS.review]:'back in review',[JS.e2e]:E2E,[JS.queue]:'back to reviewers'};
+  const LAP={[JS.change]:'repaired',[JS.lean]:LEAN,[JS.commit]:'committed',[JS.push]:'pushed',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'back in review',[JS.review]:'back in review',[JS.e2e]:E2E,[JS.queue]:'back to reviewers'};
   const showDiff=d=>{rp.diff=d;jlDiff(R(),d,`${f.num}:replay`);};
   const arrive=(i,lap)=>{rp.at=i;rp.done.add(i);if(lap||f.loop==null)rp.caps.set(i,fact(i));const el=stations()[i];if(el){el.classList.add('done');caption(el,rp.caps.get(i)||'',i);}const broke=!lap&&i===f.loop&&TROUBLE[i];tone(broke?'ruby':'amethyst');const sz=f.loop!=null&&f.sizes,d=lap?(i===JS.change?sz?.repair||rp.diff:i>=JS.push?f.diff:rp.diff):i>=JS.push?(sz&&i<=f.loop?sz.before:f.diff):null;
    if(d){showDiff(d);if(!rp.diffOn){rp.diffOn=true;R().querySelector('.jl-stage').classList.add('diff-on');}}say(lap?LAP[i]||FIRST[i]:broke||FIRST[i]);};
