@@ -1743,6 +1743,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  }
  // Resume continues the stopped launch's own agent conversation, so it keeps what the agent already read and built.
  const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
+ // While a head ranked Bloated has slim-down rounds left, every automatic Repair on it, a retry included, slims it with the Lean review as input.
+ if(data.origin!=='page'&&!data.leanTrim&&!data.intent&&['goal','repair'].includes(data.command)&&data.publish&&(data.prIds||[]).length===1){
+  const pr=store.state.prs.find(p=>p.id===data.prIds[0]);
+  if(pr?.lean?.head===pr.headRefOid&&pr.lean.rank==='bloated'&&!pr.lean.asked&&(pr.leanSlims||0)<=LEAN_SLIMS)data={...data,leanTrim:pr.lean};
+ }
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  const spec=commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
  // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
@@ -1809,6 +1814,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(proofContinuation){run.intent='testing-proof';run.proofContinuation=proofContinuation;}
  if(spec.testing&&testingFollowUp&&testingFollowUp.head===selected?.headRefOid)run.testingFollowUp=testingFollowUp;
  if(spec.lean)run.leanHead=selected?.headRefOid;
+ if(spec.leanTrim){run.leanTrim=selected?.headRefOid||true;if(selected?.lean)selected.lean.slimRunId=run.id;}
  const continuationMessage=data.continuationMessage||(run.advisorStrategy?advisorStrategyDirection(run.advisorStrategy.attempts[0][0]):'');
 
  const scratch=spec.reviewTask?join(dataDir,'reviews',run.id):'';let readDir=!scratch&&spec.readOnly&&['cursor','claude'].includes(worker.agent)?join(dataDir,'reads',run.id):'';
