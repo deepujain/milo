@@ -651,6 +651,24 @@ function notifyErrors(next){
  for(const [k,msg] of fresh)if(shown.length!==1||shown[0][0]!==k)console.error('[Warp Speed]',msg);
  if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error');
 }
+const seenPRState=new Map();let prTransitionsInitialized=false;
+function notifyPRTransitions(next){
+ const list=next?.prs||[];
+ if(!prTransitionsInitialized){
+  prTransitionsInitialized=true;
+  for(const pr of list)seenPRState.set(pr.id,{rfr:prReady(pr),state:pr.state,lean:pr.lean?.rank?`${pr.lean.head}:${pr.lean.rank}`:''});
+  return;
+ }
+ for(const pr of list){
+  const prev=seenPRState.get(pr.id),rfr=prReady(pr),lean=pr.lean?.rank?`${pr.lean.head}:${pr.lean.rank}`:'';
+  if(prev){
+   if(rfr&&!prev.rfr)console.info('[Warp Speed] PR reached RFR:',`${pr.repo}#${pr.number}`,pr.title||'');
+   if(pr.state==='MERGED'&&prev.state==='OPEN')console.info('[Warp Speed] PR merged:',`${pr.repo}#${pr.number}`,pr.title||'');
+   if(lean&&lean!==prev.lean)console.info('[Warp Speed] PR lean rank:',`${pr.repo}#${pr.number}`,pr.lean.rank,(pr.lean.head||'').slice(0,7));
+  }
+  seenPRState.set(pr.id,{rfr,state:pr.state,lean});
+ }
+}
 
 /* After the first load the page asks only for what changed since the revision it holds; unchanged runs and PRs keep
    their objects, so the work cached against them stays. A server restart, or a change that cannot be merged, takes the
@@ -678,6 +696,7 @@ async function load(background=false){
   if(!next){if(!background)render();return;}
   next.batches||=[];
   notifyErrors(next);
+  notifyPRTransitions(next);
   const firstLoad=!loaded;served=next;state=projectLines.onboardedView(next);loaded=true;if(firstLoad)resumeQueue.wake();
   if(state.projects?.some(p=>p.e2e||p.images===false))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
@@ -8176,6 +8195,7 @@ async function shoot(t,el,what,name){
 }
 function toast(message,tone='default'){
  if(tone==='error')console.error('[Warp Speed]',message);
+ else console.info('[Warp Speed]',message);
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
  clearTimeout(toastTimer);
@@ -8855,7 +8875,7 @@ document.addEventListener('click',async e=>{
  if(ui.projectMenu&&!e.target.closest('.project-pick'))closeProjectMenu();
  for(const m of document.querySelectorAll('details.row-menu[open]'))if(!m.contains(e.target)||e.target.closest('[role="menuitem"]')){m.open=false;detailsState.set(m.dataset.key,false);}
  const t=e.target.closest('[data-do]');
- if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();await actions[t.dataset.do](t,e);return;}
+ if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();const meta=[t.dataset.act,t.dataset.action,t.dataset.value,t.dataset.id].filter(Boolean);console.info('[Warp Speed] action:',t.dataset.do,...meta);await actions[t.dataset.do](t,e);return;}
  // A PR table row opens its details; the links, buttons and tick box inside it keep their own clicks.
  const row=!t&&e.target.closest('[data-row-detail]');
  if(row&&!e.target.closest('a,button,input,label,summary,details,[data-tpick]')&&!String(getSelection?.()||'')){prDetail(row.dataset.rowDetail);return;}
@@ -8920,7 +8940,7 @@ const changes={
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{
- const fn=changes[e.target.dataset?.change];if(fn){fn(e.target);return;}
+ const name=e.target.dataset?.change,fn=changes[name];if(fn){console.info('[Warp Speed] change:',name,e.target.type==='checkbox'?e.target.checked:e.target.value);fn(e.target);return;}
  const form=e.target.closest('#action-form');
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
