@@ -5695,7 +5695,8 @@ function leanLanes(pr){
  let fixState='skip',fixWord='not needed',fixReason='Head is already Lean or Fit; no slim-down needed.';
  if(lean?.rank==='bloated'){
   if(slimRunning){fixState='run';fixWord='slimming';fixReason='A slim-down Repair round is trimming this head.';}
-  else if(pr.leanSlims){fixState='fail';fixWord=`not fixed (${pr.leanSlims} ${pr.leanSlims===1?'round':'rounds'})`;fixReason=`Ran ${plural(pr.leanSlims,'slim-down round')} on ${pr.headRefOid.slice(0,7)}, but no trimmed commit reached GitHub yet.`;}
+  else if(pr.leanSlims){fixState='fail';fixWord=`not fixed (${pr.leanSlims} ${pr.leanSlims===1?'round':'rounds'})`;fixReason=`Ran ${plural(pr.leanSlims,'slim-down round')} on ${pr.headRefOid.slice(0,7)}, and this head is still Bloated.`;}
+  else if(lean.slimAttempts){fixState='warn';fixWord=`retrying (${lean.slimAttempts} ${lean.slimAttempts===1?'try':'tries'})`;fixReason=`${plural(lean.slimAttempts,'slim-down attempt')} ended without pushing a new commit; Warp Speed will retry.`;}
   else{fixState='warn';fixWord='waiting';fixReason='Waiting for a slim-down Repair round to start.';}
  }else if(lean&&!lean.failed&&(wasBloated||slimRuns.length)){
   fixState='pass';fixWord='fixed';fixReason='Slim-down trims landed and this head passed the fitness check.';

@@ -2207,7 +2207,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status}`);if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status}`);if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
@@ -5393,19 +5393,19 @@ async function leanTick(){
       if(me&&String(pr.author?.login||'').toLowerCase()!==me.toLowerCase())continue;
       const runs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id));
       if(runs.some(r=>['running','queued'].includes(r.status)))continue;
-      // A slim-down round that ended on the ranked head pushed nothing, so the next one, if any is left, starts from it.
-      if(pr.lean?.slimRunId&&pr.lean.head===pr.headRefOid)delete pr.lean.slimRunId;
+      // A slim-down round that ended on the ranked head pushed nothing: free the slot for a retry without burning leanSlims.
+      if(pr.lean?.slimRunId&&pr.lean.head===pr.headRefOid){delete pr.lean.slimRunId;pr.lean.slimAttempts=(pr.lean.slimAttempts||0)+1;}
       const ended=runs.find(r=>r.intent==='lean'&&r.leanHead===pr.headRefOid&&['completed','failed','stopped'].includes(r.status));
       if(ended&&pr.lean?.head!==pr.headRefOid){recordLean(pr,{head:pr.headRefOid,runId:ended.id});store.save();broadcast();continue;}
       const core=leanCore(pr);
       const step=leanStep(pr,{core,idle:!core&&autoTestIdle(pr,{entry:m[pr.id],approval:maintainerApprovalRequired(pr),
         approvalWait:()=>approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)}))})});
-      if(step==='ask'){pr.lean.asked=true;store.save();event('lean',`#${pr.number} is still Bloated on ${pr.headRefOid.slice(0,7)} after ${LEAN_SLIMS} slim-down rounds. Split it, or keep it as it is.`,pr.id);continue;}
+      if(step==='ask'){pr.lean.asked=true;store.save();event('lean',`#${pr.number} is still Bloated on ${pr.headRefOid.slice(0,7)} after ${pr.leanSlims||pr.lean.slimAttempts||LEAN_SLIMS} slim-down attempts. Split it, or keep it as it is.`,pr.id);continue;}
       if(!step||step==='review'&&running>=LEAN_AT_ONCE)continue;
       try{
         if(step==='review'){await startCommand({command:'repair',intent:'lean',target:project.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:false,workspace:''});running++;}
         else{const run=await startCommand({command:'goal',target:project.id,prIds:[pr.id],prUrls:'',publish:true,fullAccess:true,workspace:'',leanTrim:pr.lean});
-          pr.lean.slimRunId=run.id;pr.leanSlims=(pr.leanSlims||0)+1;event('lean',`Warp Speed started slimming #${pr.number}: the Lean station ranked ${pr.headRefOid.slice(0,7)} Bloated.`,pr.id);}
+          pr.lean.slimRunId=run.id;event('lean',`Warp Speed started slimming #${pr.number}: the Lean station ranked ${pr.headRefOid.slice(0,7)} Bloated.`,pr.id);}
         store.save();broadcast();
       }catch(error){if(processes.size>=maxAgents()||/rate limit/i.test(error.message))return;}
     }

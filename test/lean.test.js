@@ -43,7 +43,9 @@ test('a Bloated head is slimmed with its review, twice at most, then the user de
  const fixed={headRefOid:G,leanSlims:2};recordLean(fixed,{head:G,result:{...bloated,rank:'fit'},runId:'r2'});
  assert.equal(fixed.leanSlims,undefined,'a head that is no longer Bloated resets the slim-down count');
  const failed={headRefOid:G};recordLean(failed,{head:G,runId:'r3'});
- assert.equal(failed.lean.failed,true);assert.equal(leanStep(failed,{idle:true}),null,'a review that could not run waits for a new head');
+ assert.equal(failed.lean.failed,true);assert.equal(leanStep(failed,{idle:true}),'review','a failed review retries once on the same head');
+ recordLean(failed,{head:G,runId:'r4'});
+ assert.equal(leanStep(failed,{idle:true}),null,'after two failed reviews it waits for a new head');
 });
 
 test('a core draft leaves draft only once its head is Lean or Fit, or its review could not run',()=>{
@@ -79,7 +81,8 @@ test('the server schedules the Lean station, records its rank and holds core dra
  assert.match(s,/failedChecks\(pr\)\.length \|\| leanHolds\(pr, leanCore\(pr\)\)/,'automatic draft exit waits for the rank');
  assert.match(s,/d=leanHolds\(pr,leanCore\(pr\)\)\?\{stop:'rfr'/,'a Goal ends at green instead of leaving draft unranked');
  assert.match(s,/recordLean\(pr,\{head:run\.leanHead\|\|result\.head\|\|pr\.headRefOid,result,runId:run\.id\}\)/);
- assert.match(s,/if\(pr\.lean\?\.slimRunId&&pr\.lean\.head===pr\.headRefOid\)delete pr\.lean\.slimRunId;/,'a slim-down round that pushed nothing does not end slimming');
+ assert.match(s,/if\(pr\.lean\?\.slimRunId&&pr\.lean\.head===pr\.headRefOid\)\{delete pr\.lean\.slimRunId;pr\.lean\.slimAttempts=\(pr\.lean\.slimAttempts\|\|0\)\+1;\}/,'a slim-down round that pushed nothing retries without burning leanSlims');
+ assert.match(s,/if\(lp&&lp\.headRefOid&&typeof run\.leanTrim==='string'&&lp\.headRefOid!==run\.leanTrim\)\{lp\.leanSlims=\(lp\.leanSlims\|\|0\)\+1;/,'leanSlims counts only rounds that pushed a new head');
  assert.match(s,/if\(lock&&\(await stat\(lock\)\.catch\(\(\)=>null\)\)\?\.size===0\)await rm\(lock,\{force:true\}\);\n\s*await git\(d,\['add','-A'\]\)/,'a message the sandbox could not stage is staged outside it');
 });
 
