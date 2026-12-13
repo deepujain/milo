@@ -52,7 +52,7 @@ test('idle time for the test: ready for review, waiting on review or a maintaine
 const scheduler=async(context)=>{
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const {autoTestIdle,testedHead}=await import('../lib/testing.js');
- Object.assign(context,{testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,retryAutoTest,processes:new Map(),maxAgents:()=>10,cleanDiagnostic:String,...context});
+ Object.assign(context,{devDraining:()=>false,testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,retryAutoTest,processes:new Map(),maxAgents:()=>10,cleanDiagnostic:String,...context});
  vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+'\nglobalThis.invoke=autoTest;',context);
  return context;
 };
@@ -187,7 +187,7 @@ test('automatic testing reuses a same-head app comparison and regression and sco
  await mkdir(dir,{recursive:true});
  await Promise.all(kept.map((name,i)=>writeFile(join(dir,name),Buffer.from([i]))));
  const before=[launch],starts=[],source=await readFile(new URL('../server.js',import.meta.url),'utf8');
- const context={dataDir:root,shuttingDown:false,store:{state:{prs:[pr],runs:before},save(){}},
+ const context={dataDir:root,shuttingDown:false,devDraining:()=>false,store:{state:{prs:[pr],runs:before},save(){}},
   githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan,e2eCovered:()=>false,testingCovered:()=>false,
   testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
   event(){},startCommand:async (...args)=>{starts.push(args);return {id:'new-test'};}};
@@ -294,7 +294,7 @@ test('a passing E2E stands in for Testing only when the check says it reaches th
 test('a paused project starts no automatic testing or testing explanation',async()=>{
  const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',readiness:{head,state:'handoff'}},starts=[],explained=[];
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
- const context={dataDir:'/nowhere',shuttingDown:false,store:{state:{prs:[pr],runs:[],monitor:{pausedProjects:['project']}},save(){}},
+ const context={dataDir:'/nowhere',shuttingDown:false,devDraining:()=>false,store:{state:{prs:[pr],runs:[],monitor:{pausedProjects:['project']}},save(){}},
   githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan:async()=>null,e2eCovered:()=>true,testingCovered:()=>false,
   testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
   explainTesting:p=>explained.push(p.id),event(){},startCommand:async(...a)=>{starts.push(a);return {id:'t'};}};
@@ -303,4 +303,22 @@ test('a paused project starts no automatic testing or testing explanation',async
  assert.deepEqual([explained,starts],[[],[]]);
  context.store.state.monitor.pausedProjects=[];await context.invoke();
  assert.deepEqual(explained,['pr']);
+});
+
+test('autoTest and leanTick skip devDraining and contributionPaused projects unless tested here for another machine',async()=>{
+ const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',readiness:{head,state:'handoff'}},starts=[];
+ let draining=true,paused=true,here=false;
+ const context=await scheduler({dataDir:'/nowhere',shuttingDown:false,devDraining:()=>draining,store:{state:{prs:[pr],runs:[],monitor:{pausedProjects:[]}},save(){}},
+  githubIdentity:async()=>'',prProject:()=>({id:'project',contributionPaused:paused}),savedTestingPlan:async()=>null,e2eCovered:()=>false,testingCovered:()=>false,
+  testsHere:()=>here,event(){},startCommand:async(...a)=>{starts.push(a);return {id:`t${starts.length}`};}});
+ await context.invoke();
+ assert.equal(starts.length,0,'devDraining blocks automatic testing');
+ draining=false;
+ await context.invoke();
+ assert.equal(starts.length,0,'contributionPaused blocks automatic testing on local PRs');
+ here=true;
+ await context.invoke();
+ assert.equal(starts.length,1,'remote testsHere PRs still test even when local contributions are paused');
+ const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(source,/async function leanTick\(\)\{\n\s*if\(shuttingDown\|\|leanBusy\|\|devDraining\(\)\)return;/);
 });

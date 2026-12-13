@@ -5355,7 +5355,7 @@ setInterval(() => { void promoteGreenDrafts(); }, 120000).unref();
 const AUTO_TESTS_AT_ONCE = 2;
 let autoTesting=false;
 async function autoTest() {
-  if (shuttingDown||autoTesting) return;
+  if (shuttingDown||autoTesting||devDraining()) return;
   autoTesting=true;
   try{await scheduleAutoTests();}finally{autoTesting=false;}
 }
@@ -5364,14 +5364,14 @@ async function scheduleAutoTests() {
   const testing = r => r.intent === 'testing';
   let running = store.state.runs.filter(r => testing(r) && ['running', 'queued'].includes(r.status)).length;
   for (const pr of store.state.prs) {
-    if (running >= AUTO_TESTS_AT_ONCE) return;
+    if (shuttingDown || devDraining() || running >= AUTO_TESTS_AT_ONCE) return;
     if (pr.state !== 'OPEN' || pr.watch&&!testsHere(pr) || pr.issue || !pr.headRefOid || !prProject(pr)) continue;
     // Another place runs this project's before and after tests, or none can and the Testing station says so.
     if (store.state.testedBy?.[prProject(pr).id]) continue;
     const noTester = store.state.noTester?.[prProject(pr).id];
     if (noTester) { if (pr.autoTest?.head !== pr.headRefOid || pr.autoTest.noTester !== noTester) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), noTester }; store.save(); broadcast(); } continue; }
     // A paused project starts no agents, the testing explanation included, unless this machine tests it for another place.
-    if ((store.state.monitor?.pausedProjects || []).includes(prProject(pr).id) && !testsHere(pr)) continue;
+    if (((store.state.monitor?.pausedProjects || []).includes(prProject(pr).id) || prProject(pr).contributionPaused) && !testsHere(pr)) continue;
     if (me && String(pr.author?.login || '').toLowerCase() !== me.toLowerCase()) continue;
     const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
     if (retryAutoTest(pr, runs)) delete pr.autoTest;
@@ -5408,14 +5408,14 @@ const LEAN_AT_ONCE=2;
 const leanCore=pr=>projectPriority(prProject(pr)||{repo:pr.repo},store.state).tier==='home';
 let leanBusy=false;
 async function leanTick(){
-  if(shuttingDown||leanBusy)return;
+  if(shuttingDown||leanBusy||devDraining())return;
   leanBusy=true;
   try{
     const me=await githubIdentity().catch(()=>''),m=store.state.monitor?.prs||{},paused=store.state.monitor?.pausedProjects||[];
     let running=store.state.runs.filter(r=>r.intent==='lean'&&r.status==='running').length;
     for(const pr of store.state.prs){
       const project=prProject(pr);
-      if(shuttingDown||pr.state!=='OPEN'||pr.watch||pr.issue||!pr.headRefOid||!project||store.state.runsOn?.[project.id]||paused.includes(project.id)||projectAutomationHeld(project))continue;
+      if(shuttingDown||devDraining()||pr.state!=='OPEN'||pr.watch||pr.issue||!pr.headRefOid||!project||store.state.runsOn?.[project.id]||paused.includes(project.id)||projectAutomationHeld(project))continue;
       if(me&&String(pr.author?.login||'').toLowerCase()!==me.toLowerCase())continue;
       const runs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id));
       if(runs.some(r=>['running','queued'].includes(r.status)))continue;
