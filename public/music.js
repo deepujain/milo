@@ -66,19 +66,6 @@ export const LOOPS={
 
 // Aura is Normal's calm keys, a touch brighter, under its glass.
 LOOPS.aura={...LOOPS.normal,title:'Glass keys',bpm:80,filter:3400};
-// Factory: steady 120 BPM mechanical assembly-line pulse.
-LOOPS.factory={title:'Assembly line',bpm:120,steps:64,swing:0,filter:4800,tracks:[
-  {voice:'kick',gain:.5,hits:bars('x...x...x...x...',4)},
-  {voice:'block',gain:.22,hits:bars('....x.......x...',4)},
-  {voice:'hat',gain:.14,hits:bars('..x...x...x..xx.',4)},
-  {voice:'sub',gain:.52,notes:[[0,45,3],[4,45,3],[8,48,3],[12,43,3],[16,41,3],[20,41,3],[24,43,3],[28,45,3],
-    [32,45,3],[36,45,3],[40,50,3],[44,48,3],[48,43,3],[52,43,3],[56,45,3],[60,40,3]]},
-  {voice:'pluck',gain:.24,notes:[
-    [at(0,0),57,2],[at(0,4),60,2],[at(0,8),64,2],[at(0,12),60,2],
-    [at(1,0),53,2],[at(1,4),57,2],[at(1,8),60,2],[at(1,12),57,2],
-    [at(2,0),55,2],[at(2,4),59,2],[at(2,8),62,2],[at(2,12),59,2],
-    [at(3,0),57,2],[at(3,4),60,2],[at(3,8),64,2],[at(3,12),67,2]]}
-]};
 export const MUSIC_STYLES=Object.keys(LOOPS);
 // The cat's sounds are part of the music: short phrases on the playing style's own lead and tap voices, in its scale,
 // starting on the next sixteenth of the beat, and kept light. They only sound while the music plays.
@@ -87,8 +74,7 @@ export const CUES={
   crayon:{lead:'toy',tap:'block',scale:[72,74,76,79,81,84,86,88]},
   halloween:{lead:'harpsi',tap:'bone',scale:[69,72,74,76,79,81,84,86]},
   normal:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]},
-  aura:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]},
-  factory:{lead:'pluck',tap:'block',scale:[57,60,62,64,67,69,72,76]}
+  aura:{lead:'keys',tap:'brush',scale:[65,69,72,74,76,77,81,84]}
 };
 // [sixteenths after the first, scale degree ('h' picks it from the height asked for, 'tap' is the tap voice), length in
 // sixteenths, gain].
