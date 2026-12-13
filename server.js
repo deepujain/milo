@@ -4760,8 +4760,6 @@ async function autoReview(items){
 setInterval(()=>{void syncReviewRequests();},180000).unref();
 setInterval(()=>{void readRateLimit();},60000).unref();setTimeout(()=>{void liveActivity().catch(()=>{});},1500).unref();setTimeout(()=>{void readRateLimit();},2000).unref();
 setTimeout(()=>{void syncReviewRequests();for(const r of store.state.runs.filter(r=>r.kind==='review').slice(0,30))void recordReviewAuthors(r);},5000).unref();
-let nextBackgroundSync=Date.now()+10*60000;
-setInterval(()=>{if(!store.state.prs.length)return;const retry=Date.parse(store.state.syncStatus?.retryAt);if(retry?Date.now()>=retry:Date.now()>=nextBackgroundSync){nextBackgroundSync=Date.now()+10*60000;refresh(true);}},30000).unref();
 
 // A Goal waiting on GitHub holds no agent process, so a restart loses nothing it cannot pick up again.
 // A Launch waits on the PR it opened in the same Goal rounds, so it carries on after a restart too.
