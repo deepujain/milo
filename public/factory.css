@@ -4,19 +4,19 @@
  */
 
 /* ── Factory style ──────────────────────────────────────
-   <html data-style="factory">: an industrial engineering workshop & live PR assembly line.
+   <html data-style="factory">: an industrial engineering workshop & software factory floor.
    Factory Light is brushed aluminum & blueprint steel with safety-amber accents;
    Factory Dark is a gunmetal control room with carbon steel plates, molten amber LEDs, and a subtle drafting grid.
-   Data tables, PR lists, and logs keep crisp sans-serif text and AA contrast. */
+   Data tables, PR lists, Journey layout, and logs keep crisp sans-serif text, intact geometry, and AA contrast. */
 
-.jl-cart{display:none}
+.jl-cart,.fc-dept{display:none}
 .sm-icon.is-factory{background:linear-gradient(135deg,#f59e0b,#d97706);color:#181c20;border-radius:7px;box-shadow:inset 0 0 0 1px #0003}
 .sm-icon.is-factory svg{width:17px;height:17px}
 
 [data-style="factory"]{
  --fc-mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
  --fc-amber:#d97706;--fc-amber-hi:#f59e0b;--fc-amber-soft:#f59e0b1f;--fc-amber-ink:#92400e;
- --fc-steel:#cbd5e1;--fc-rivet:#94a3b8;
+ --fc-rivet:#94a3b8;
  --bg:#e8edf2;--bg-glow:#fef3c7;
  --surface:#f8fafc;--surface-2:#eef2f6;--surface-3:#e2e8f0;
  --line:#cbd5e1;--line-strong:#94a3b8;
@@ -34,7 +34,7 @@
 
 [data-style="factory"][data-theme="dark"]{
  --fc-amber:#f59e0b;--fc-amber-hi:#fbbf24;--fc-amber-soft:#f59e0b26;--fc-amber-ink:#fcd34d;
- --fc-steel:#334155;--fc-rivet:#64748b;
+ --fc-rivet:#64748b;
  --bg:#111519;--bg-glow:#271e0d;
  --surface:#181e24;--surface-2:#1f2730;--surface-3:#27313c;
  --line:#2d3845;--line-strong:#475569;
@@ -58,7 +58,6 @@
   radial-gradient(900px 420px at 12% -10%,color-mix(in srgb,var(--fc-amber-hi) 18%,transparent),transparent 60%),
   radial-gradient(760px 380px at 95% 0%,color-mix(in srgb,var(--sapphire) 12%,transparent),transparent 60%);
  background-size:28px 28px,28px 28px,auto,auto;
- padding-bottom:44px;
 }
 
 /* Safety hazard stripe along the top of the control bar */
@@ -78,7 +77,7 @@
 [data-style="factory"] .nav-live{background:var(--fc-amber-hi)}
 [data-style="factory"] .avatar{background:linear-gradient(135deg,#d97706,#92400e);border-radius:6px;font-family:var(--fc-mono)}
 
-/* Machined steel panels & cards with subtle rivet accents */
+/* Machined steel panels & cards with subtle corner rivets */
 [data-style="factory"] :is(.panel,.run-card,.hero-gem,.project-card,.api-meter){
  border:1px solid var(--line-strong);
  border-radius:var(--radius);
@@ -92,7 +91,7 @@
   radial-gradient(circle 2px at calc(100% - 4px) 4px,var(--fc-rivet) 99%,transparent),
   radial-gradient(circle 2px at 4px calc(100% - 4px),var(--fc-rivet) 99%,transparent),
   radial-gradient(circle 2px at calc(100% - 4px) calc(100% - 4px),var(--fc-rivet) 99%,transparent);
- opacity:.55;
+ opacity:.5;
 }
 [data-style="factory"] .panel-head{
  border-bottom:1px solid var(--line-strong);
@@ -107,9 +106,15 @@
  box-shadow:0 0 0 1px color-mix(in srgb,var(--fc-amber) 45%,transparent),var(--shadow);
 }
 
-/* Industrial monospace counters, badges, and buttons */
+/* Industrial monospace counters, badges, department placards, and buttons */
 [data-style="factory"] :is(.hero-gem strong,.project-card-stats b,.badge,.count,.pill){
  font-family:var(--fc-mono);
+}
+[data-style="factory"] .fc-dept{
+ display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:2px 8px;
+ border-radius:4px;border:1px solid color-mix(in srgb,var(--fc-amber) 45%,transparent);
+ background:var(--fc-amber-soft);color:var(--fc-amber-ink);
+ font:700 10px/1.3 var(--fc-mono);letter-spacing:.06em;text-transform:uppercase;vertical-align:middle;
 }
 [data-style="factory"] .hero h1 span{
  background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--fc-amber-ink);
@@ -132,34 +137,22 @@
 [data-style="factory"] .sm-item:is(:hover,:focus-visible){background:var(--fc-amber-soft);box-shadow:inset 0 0 0 1.5px var(--fc-amber)}
 [data-style="factory"] .sm-check{color:var(--fc-amber-ink)}
 
-/* Active workspace tab: moving conveyor-belt tread underline */
+/* Active workspace tab: crisp industrial safety-stripe underline */
 [data-style="factory"] .tabs [role="tab"][aria-selected="true"]::after{
- height:4px;
+ height:3px;
  background:repeating-linear-gradient(90deg,var(--fc-amber-hi) 0 8px,var(--ink) 8px 12px);
- background-size:24px 100%;
- animation:fc-tread-move .9s linear infinite;
 }
 
-/* ── PR Journey = Assembly Line Floor ─────────────────── */
+/* PR Journey: subtle blueprint floor + robotic PR cart riding the existing rail without altering geometry */
 [data-style="factory"] .jl-stage{
  background:
-  repeating-linear-gradient(90deg,color-mix(in srgb,var(--line) 35%,transparent) 0 1px,transparent 1px 32px),
-  linear-gradient(180deg,color-mix(in srgb,var(--surface-2) 70%,transparent),var(--surface));
- border:1px solid var(--line-strong);
- border-radius:var(--radius);
-}
-[data-style="factory"] .jl-track{
- height:8px !important;
- border-radius:2px;
- background:repeating-linear-gradient(90deg,var(--line-strong) 0 6px,var(--surface-3) 6px 12px) !important;
- background-size:24px 100% !important;
- border:1px solid var(--line-strong);
- animation:fc-tread-move 1.2s linear infinite;
+  repeating-linear-gradient(90deg,color-mix(in srgb,var(--line) 32%,transparent) 0 1px,transparent 1px 32px),
+  linear-gradient(180deg,color-mix(in srgb,var(--surface-2) 65%,transparent),var(--surface));
 }
 [data-style="factory"] .jl-orb :is(.jl-orb-core,.jl-orb-star,.jl-orb-ring){display:none}
 [data-style="factory"] .jl-cart{
- display:block;position:absolute;left:-28px;top:-30px;width:56px;height:38px;
- filter:drop-shadow(0 2px 4px #00000040);
+ display:block;position:absolute;left:-26px;top:-28px;width:52px;height:36px;
+ filter:drop-shadow(0 2px 4px #00000038);
 }
 [data-style="factory"] .jl-cart svg{display:block;width:100%;height:100%;overflow:visible}
 [data-style="factory"] .jl-orb.rev .jl-cart{transform:scaleX(-1)}
@@ -172,118 +165,3 @@
 [data-style="factory"] .fc-wheel{fill:#1e293b;stroke:#94a3b8;stroke-width:1.5}
 [data-style="factory"] .fc-hub{fill:#fbbf24}
 [data-style="factory"] .jl-trail i{background:#fbbf24;box-shadow:0 0 6px #f59e0b}
-
-/* ── Live Bottom Assembly Line Conveyor Strip ─────────── */
-.ws-conveyor{display:none}
-[data-style="factory"] .ws-conveyor{
- position:fixed;left:0;right:0;bottom:0;z-index:25;height:36px;
- display:flex;align-items:center;gap:0;
- pointer-events:none;user-select:none;
- background:linear-gradient(180deg,var(--surface-2),var(--surface-3));
- border-top:2px solid var(--line-strong);
- box-shadow:0 -3px 12px #00000018;
- overflow:hidden;
-}
-[data-style="factory"][data-theme="dark"] .ws-conveyor{
- background:linear-gradient(180deg,#1a212a,#101419);
- border-top-color:#334155;
- box-shadow:0 -4px 18px #00000066;
-}
-@media (max-width:1023px){
- [data-style="factory"] .ws-conveyor{bottom:calc(62px + env(safe-area-inset-bottom))}
- [data-style="factory"] body{padding-bottom:104px}
- [data-style="factory"] .fc-stations,[data-style="factory"] .fc-mgr{display:none}
-}
-[data-style="factory"] .fc-stations{
- flex:0 0 auto;height:100%;display:flex;align-items:center;gap:10px;padding:0 12px;
- background:var(--surface-3);border-right:1px solid var(--line-strong);z-index:2;
- font:700 10px/1 var(--fc-mono);letter-spacing:.05em;color:var(--muted);
-}
-[data-style="factory"] .fc-stat{display:inline-flex;align-items:center;gap:4px}
-[data-style="factory"] .fc-stat em{font-style:normal}
-[data-style="factory"] .fc-stat b{color:var(--ink);font-size:11px}
-[data-style="factory"] .fc-mgr{
- flex:0 0 auto;height:100%;display:flex;align-items:center;gap:5px;padding:0 12px;
- background:var(--surface-3);border-left:1px solid var(--line-strong);z-index:2;
- font:700 10px/1 var(--fc-mono);letter-spacing:.06em;color:var(--emerald-ink);
-}
-[data-style="factory"] .fc-dot{width:6px;height:6px;border-radius:50%;display:inline-block}
-[data-style="factory"] .fc-dot.is-amber{background:var(--fc-amber-hi);box-shadow:0 0 5px var(--fc-amber-hi)}
-[data-style="factory"] .fc-dot.is-purple{background:#a855f7;box-shadow:0 0 5px #a855f7}
-[data-style="factory"] .fc-dot.is-green{background:var(--emerald);box-shadow:0 0 6px var(--emerald)}
-[data-style="factory"] .fc-dept{
- display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:2px 8px;
- border-radius:4px;border:1px solid color-mix(in srgb,var(--fc-amber) 45%,transparent);
- background:var(--fc-amber-soft);color:var(--fc-amber-ink);
- font:700 10px/1.3 var(--fc-mono);letter-spacing:.06em;text-transform:uppercase;vertical-align:middle;
-}
-.fc-dept{display:none}
-[data-style="factory"] .fc-roller{
- flex:0 0 34px;height:100%;display:grid;place-items:center;
- background:var(--surface-3);border-right:1px solid var(--line-strong);
- color:var(--fc-amber);z-index:2;
-}
-[data-style="factory"] .fc-roller.is-right{border-right:0;border-left:1px solid var(--line-strong)}
-[data-style="factory"] .fc-roller-gear{width:20px;height:20px;animation:fc-spin 3.6s linear infinite}
-[data-style="factory"] .fc-track{position:relative;flex:1;height:100%;overflow:hidden;display:flex;align-items:center}
-[data-style="factory"] .fc-tread{
- position:absolute;left:0;right:0;bottom:0;height:7px;
- background:repeating-linear-gradient(90deg,var(--line-strong) 0 10px,var(--surface) 10px 16px);
- background-size:32px 100%;
- border-top:1px solid var(--line-strong);
- animation:fc-tread-move .7s linear infinite;
-}
-[data-style="factory"] .fc-belt{
- display:flex;align-items:center;gap:64px;padding-bottom:5px;
- width:max-content;
- animation:fc-belt-scroll 22s linear infinite;
-}
-[data-style="factory"] .fc-item{
- display:inline-flex;align-items:center;gap:5px;
- padding:2px 8px;height:20px;
- border-radius:3px;border:1.5px solid var(--line-strong);
- background:var(--surface);
- font:700 10px/1 var(--fc-mono);letter-spacing:.06em;color:var(--ink);
- box-shadow:0 2px 0 color-mix(in srgb,var(--line-strong) 70%,transparent);
-}
-[data-style="factory"] .fc-item-led{width:6px;height:6px;border-radius:50%;background:var(--fc-amber-hi);box-shadow:0 0 5px var(--fc-amber-hi)}
-[data-style="factory"] .fc-item.is-green{border-color:var(--emerald)}
-[data-style="factory"] .fc-item.is-green .fc-item-led{background:var(--emerald);box-shadow:0 0 6px var(--emerald)}
-[data-style="factory"] .fc-item.is-cyan{border-color:var(--sapphire)}
-[data-style="factory"] .fc-item.is-cyan .fc-item-led{background:var(--sapphire);box-shadow:0 0 6px var(--sapphire)}
-[data-style="factory"] .fc-item.is-purple{border-color:#a855f7}
-[data-style="factory"] .fc-item.is-purple .fc-item-led{background:#a855f7;box-shadow:0 0 6px #a855f7}
-[data-style="factory"] .fc-item.is-amber{border-color:var(--fc-amber)}
-
-/* Robotic inspection gantry over the conveyor center */
-[data-style="factory"] .fc-gantry{
- position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:3;
- width:34px;height:14px;display:flex;flex-direction:column;align-items:center;
-}
-[data-style="factory"] .fc-arm{
- width:28px;height:6px;border-radius:0 0 4px 4px;
- background:repeating-linear-gradient(-45deg,#f59e0b 0 5px,#181c20 5px 10px);
- border:1px solid var(--line-strong);border-top:0;
-}
-[data-style="factory"] .fc-spark{
- width:4px;height:4px;border-radius:50%;margin-top:1px;
- background:#22c55e;box-shadow:0 0 6px #22c55e;
- animation:fc-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes fc-tread-move{from{background-position:0 0}to{background-position:32px 0}}
-@keyframes fc-belt-scroll{from{transform:translateX(-50%)}to{transform:translateX(0)}}
-@keyframes fc-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-@keyframes fc-pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
-
-[data-style="factory"] .ws-conveyor.is-still *,
-[data-style="factory"] .ws-conveyor.is-still .fc-belt{animation-play-state:paused !important}
-
-@media (prefers-reduced-motion:reduce){
- [data-style="factory"] .tabs [role="tab"][aria-selected="true"]::after,
- [data-style="factory"] .jl-track,
- [data-style="factory"] .fc-roller-gear,
- [data-style="factory"] .fc-tread,
- [data-style="factory"] .fc-belt,
- [data-style="factory"] .fc-spark{animation:none !important}
-}

@@ -33,7 +33,7 @@ import {treemap} from './treemap.js';
 import {breakdownStrip} from 'orbit/charts';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'orbit/crayon';
-import {startFactory,CART_SVG,FACTORY_DEPARTMENTS} from './factory.js';
+import {CART_SVG,FACTORY_DEPARTMENTS} from './factory.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
 import {capturePage} from './share-shot.js';
@@ -156,13 +156,10 @@ import('orbit/record').then(({startRecord})=>{pageRecord=startRecord({script:rec
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 // orbit dresses the marked header parts while Crayon is on and takes them away when another style is chosen.
-let crayon=null,factory=null;
+let crayon=null;
 const syncCrayon=()=>{const on=pageStyle()==='crayon';
  if(on&&!crayon)crayon=startCrayon({reducedMotion,anchor:()=>document.querySelector('[data-wordmark]')});
- else if(!on&&crayon){crayon.stop();crayon=null;}
- const fac=pageStyle()==='factory';
- if(fac&&!factory)factory=startFactory({reducedMotion,getState:()=>state});
- else if(!fac&&factory){factory.stop();factory=null;}};
+ else if(!on&&crayon){crayon.stop();crayon=null;}};
 window.warpspeedCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
 syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
 // Crayon flies its own plane round the wordmark, so the warpspeed stays docked there. Loaded softly: a server started
@@ -826,7 +823,7 @@ app.addEventListener('scroll',event=>{
   if(pane.scrollTop>0)scrolledPanes.add(pane);else scrolledPanes.delete(pane);
  }
 },true);
-function render(){withRunDetails('page',()=>withRenderReads(drawPage));factory?.update();}
+function render(){withRunDetails('page',()=>withRenderReads(drawPage));}
 function drawPage(){
  if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
  const scrolled=[...scrolledPanes].filter(e=>app.contains(e)&&e.scrollTop>0).map(e=>[scrollPath(e),e.scrollTop]);
