@@ -3752,7 +3752,11 @@ server.on('request',async(req,res)=>{
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
-      if(data.workerPool!==undefined){store.state.settings.workerPool=normalizeWorkerPool(data.workerPool,store.state.settings.workerPool);schedulePoolRefill();}
+      if(data.workerPool!==undefined){
+       const wp=store.state.settings.workerPool=normalizeWorkerPool(data.workerPool,store.state.settings.workerPool);
+       logInfo('pool',`Worker pool updated: ${wp.schedule?`Day/Night schedule ON (${wp.dayAgents} day / ${wp.nightAgents} night, active cap ${maxAgents()})`:`Day/Night schedule OFF (fixed cap ${maxAgents()})`}, borrow paused ${wp.borrowPaused?'ON':'OFF'}, reserved launch ${wp.reservedLaunchDay}/${wp.reservedLaunchNight}, heavy slots ${wp.heavySlots}, loop breaker ${wp.loopBreakerLimit} (${processes.size}/${maxAgents()} running now).`);
+       schedulePoolRefill();
+      }
       if(data.worktreeRoot!==undefined){const dir=String(data.worktreeRoot||'').trim().replace(/\/+$/,'');if(dir!==worktreeBase()&&Object.keys(store.state.settings.projectStorage||{}).length)throw Error('Move external projects back before changing the internal worktree folder.');if(!dir.startsWith('/')||!safePath(dir))throw new Error('Enter the worktree folder as a full path, like /Users/you/oss/worktrees.');
        if(!await stat(dir).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${dir} does not exist. Create it first, or pick another.`);store.state.settings.worktreeRoot=dir;}
       if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
