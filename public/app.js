@@ -8126,6 +8126,7 @@ function settingsPage(){
    ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
   ${workerPoolPanel()}
+  ${capacityPlannerPanel()}
   ${quotaSettingsPanel()}
  `:`
   <div id="settings-you">${profileCard()}</div>
@@ -8162,7 +8163,7 @@ function plannerSummaryText(plan){
  return `Hypothetical capacity: ${est.dayAgents} day${diff(est.dayAgents,base?.dayAgents)} · ${est.nightAgents} night${diff(est.nightAgents,base?.nightAgents)} · ${est.heavySlots} heavy test/build slots · Bottleneck: ${est.bottleneck}`;
 }
 function workerPoolPanel(){
- const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended,plan=plannerState();
+ const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended;
  const hourLabel=h=>h===0?'12 AM':h<12?`${h} AM`:h===12?'12 PM':`${h-12} PM`;
  const status=p.schedule
   ?`Active now: ${night?'Night':'Day'} cap (${cap} agents) · switches to ${night?p.dayAgents:p.nightAgents} at ${hourLabel(night?p.dayStartHour:p.nightStartHour)}`
@@ -8179,10 +8180,15 @@ function workerPoolPanel(){
   ${row('Heavy test / build slots','Max concurrent local test, typecheck, and build rounds across all agents (1–16).',`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
   ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
   <label class="setting-row switch-setting"><span><strong>Borrow paused projects when idle</strong><small>When active projects have no work left and workers sit idle, temporarily unpause a paused project (respecting its upstream Open PR cap) and restore its paused state once its work reaches a terminal state.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
-  <div class="setting-row"><span><strong>Capacity planner (what-if)</strong><small id="pool-planner-result">${esc(plannerSummaryText(plan))}</small></span><button type="button" class="button ghost small" data-do="poolPlanReset">Reset to this machine</button></div>
-  <div class="setting-row project-activity-setting"><label for="pool-plan-cpu"><strong>CPU cores</strong><small>Slide to test upgrading CPU cores (does not change live limits).</small></label><div class="project-activity-range"><input id="pool-plan-cpu" type="range" min="4" max="64" step="2" value="${plan.cores}"><output for="pool-plan-cpu" id="pool-plan-cpu-val">${plan.cores} cores</output></div></div>
-  <div class="setting-row project-activity-setting"><label for="pool-plan-ram"><strong>Memory (RAM)</strong><small>Slide to test adding unified / system memory.</small></label><div class="project-activity-range"><input id="pool-plan-ram" type="range" min="8" max="256" step="8" value="${plan.ramGB}"><output for="pool-plan-ram" id="pool-plan-ram-val">${plan.ramGB} GB</output></div></div>
-  <div class="setting-row project-activity-setting"><label for="pool-plan-disk"><strong>Free disk</strong><small>Slide to test internal or external drive headroom (50 GB floor + ~15 GB/agent).</small></label><div class="project-activity-range"><input id="pool-plan-disk" type="range" min="60" max="2000" step="20" value="${plan.diskGB}"><output for="pool-plan-disk" id="pool-plan-disk-val">${plan.diskGB} GB</output></div></div>
+ </section>`;
+}
+function capacityPlannerPanel(){
+ const plan=plannerState();
+ return `<section class="panel" id="settings-planner"><header class="panel-head"><h3>Capacity planner</h3><button type="button" class="button ghost small" data-do="poolPlanReset">Reset to this machine</button></header>
+  <div class="setting-row"><span><strong>What-if estimate</strong><small id="pool-planner-result">${esc(plannerSummaryText(plan))}</small></span><span class="hint">Simulation only</span></div>
+  <div class="setting-row project-activity-setting"><label for="pool-plan-cpu"><strong>CPU cores</strong><small>Slide to test upgrading CPU cores (does not change live limits).</small></label><div class="project-activity-range"><input id="pool-plan-cpu" type="range" min="4" max="64" step="2" value="${plan.cores}"><output for="pool-plan-cpu" id="pool-plan-cpu-val" style="min-width:6.5ch">${plan.cores} cores</output></div></div>
+  <div class="setting-row project-activity-setting"><label for="pool-plan-ram"><strong>Memory (RAM)</strong><small>Slide to test adding unified / system memory.</small></label><div class="project-activity-range"><input id="pool-plan-ram" type="range" min="8" max="256" step="8" value="${plan.ramGB}"><output for="pool-plan-ram" id="pool-plan-ram-val" style="min-width:6.5ch">${plan.ramGB} GB</output></div></div>
+  <div class="setting-row project-activity-setting"><label for="pool-plan-disk"><strong>Free disk</strong><small>Slide to test internal or external drive headroom (50 GB floor + ~15 GB/agent).</small></label><div class="project-activity-range"><input id="pool-plan-disk" type="range" min="60" max="2000" step="20" value="${plan.diskGB}"><output for="pool-plan-disk" id="pool-plan-disk-val" style="min-width:6.5ch">${plan.diskGB} GB</output></div></div>
  </section>`;
 }
 
