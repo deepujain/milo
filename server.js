@@ -31,7 +31,7 @@ import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
-import {normalizeWorkerPool,effectivePoolCap,repairSlotCap,heavyTestSlots,loopBreakerLimit} from './lib/worker-pool.js';
+import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,heavyTestSlots,loopBreakerLimit} from './lib/worker-pool.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
@@ -3370,7 +3370,7 @@ setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick()
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
-const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
+const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
   if(executionReady&&reconcilePRExecutions())store.save();
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;

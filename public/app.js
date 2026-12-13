@@ -536,7 +536,7 @@ function diskMap(){
 function diskForget(removed){ui.disk=forgetStorage(ui.disk,removed);}
 const sizeText=b=>!b?'0 GB':b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round(b/2**20))} MB`;
 const WORKER_POOL_DEFAULT={schedule:false,dayAgents:8,nightAgents:12,dayStartHour:7,nightStartHour:22,reservedLaunchDay:1,reservedLaunchNight:2,heavySlots:3,loopBreakerLimit:3};
-const workerPool=()=>({...WORKER_POOL_DEFAULT,...(state.settings?.workerPool||{})});
+const workerPool=()=>({...WORKER_POOL_DEFAULT,...(state.hostMachine?.recommended||{}),...(state.settings?.workerPool||{})});
 const poolIsNight=(p=workerPool(),now=new Date())=>{const h=now.getHours();return p.nightStartHour>p.dayStartHour?h>=p.nightStartHour||h<p.dayStartHour:h>=p.nightStartHour&&h<p.dayStartHour;};
 const maxAgents=()=>{const p=workerPool();if(p.schedule)return poolIsNight(p)?p.nightAgents:p.dayAgents;return Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;};
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
@@ -8141,16 +8141,19 @@ function settingsPage(){
 }
 
 function workerPoolPanel(){
- const p=workerPool(),night=poolIsNight(p),cap=maxAgents();
+ const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended;
  const hourLabel=h=>h===0?'12 AM':h<12?`${h} AM`:h===12?'12 PM':`${h-12} PM`;
  const status=p.schedule
   ?`Active now: ${night?'Night':'Day'} cap (${cap} agents) · switches to ${night?p.dayAgents:p.nightAgents} at ${hourLabel(night?p.dayStartHour:p.nightStartHour)}`
   :`Fixed cap: ${cap} agents (turn on Day / Night schedule for automatic ${p.dayAgents} day / ${p.nightAgents} night limits)`;
+ const hostLine=hm?`${hm.cpuModel} · ${hm.cores} cores · ${hm.ramGB} GB RAM${hm.hostname?` (${hm.hostname})`:''}`:'Detecting host machine…';
+ const recLine=rec?`Recommended for this machine: ${rec.dayAgents} day · ${rec.nightAgents} night · ${rec.heavySlots} heavy test/build slots · ${rec.reservedLaunchDay}/${rec.reservedLaunchNight} reserved launch slots`:'';
  const row=(label,hint,ctrl)=>`<div class="setting-row"><span><strong>${label}</strong><small>${hint}</small></span>${ctrl}</div>`;
  return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)}</small></header>
+  ${row('Running on',esc(`${hostLine}${recLine?` — ${recLine}`:''}`),rec?`<button type="button" class="button ghost small" data-do="poolRecommended">Use recommended</button>`:'')}
   <label class="setting-row switch-setting"><span><strong>Day / Night schedule</strong><small>Automatically raise concurrency overnight (${hourLabel(p.nightStartHour)}–${hourLabel(p.dayStartHour)}, aligned with HODL) and keep daytime interactive.</small></span><input type="checkbox" role="switch" data-change="poolSchedule" ${p.schedule?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   ${row(`Day agents (${hourLabel(p.dayStartHour)} – ${hourLabel(p.nightStartHour)})`,'Max concurrent agents during working hours.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolDayAgents" value="${p.dayAgents}" aria-label="Day agents">`)}
-  ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when the MacBook is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
+  ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when this machine is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
   ${row('Heavy test / build slots','Max concurrent local test, typecheck, and build rounds across all agents (1–16).',`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
   ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
@@ -8888,6 +8891,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
+ poolRecommended:async t=>{const rec=state.hostMachine?.recommended;if(!rec)return;t.disabled=true;try{state.settings=await api('/api/settings',{workerPool:{...rec,schedule:true}});render();toast(`Applied recommended Worker pool for ${state.hostMachine.cpuModel} (${rec.dayAgents} day / ${rec.nightAgents} night).`,'success');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  closeModal:()=>modal.close(),
  projectMenu:t=>{
   const id=t.dataset.menu;if(ui.projectMenu===id){closeProjectMenu(true);return;}
