@@ -41,6 +41,9 @@ test('quota is an account failure, distinct from project budgets and transient c
  assert.equal(agentHealth([signedOut],'cursor',then,{verifiedAt:'2026-12-01T18:59:45Z'}),null,'a sign-in verified after the failure clears it');
  assert.equal(agentHealth([signedOut],'cursor',then,{verifiedAt:'2026-12-01T18:20:00Z'}).kind,'authentication','a sign-in verified before the failure does not');
  assert.equal(agentHealth([{...failed,finishedAt:'2026-12-01T18:29:00Z'}],'cursor',then,{verifiedAt:'2026-12-01T18:59:45Z'}).kind,'quota','a verified sign-in does not restore an exhausted allowance');
+ const ghAuth={id:'gh',agent:'cursor',status:'failed',finishedAt:'2026-12-13T22:42:23Z',error:'GitHub connection failed: gh is not signed in. Sign in to GitHub in Settings, then retry.'};
+ assert.equal(providerFailure(ghAuth.error),null,'a GitHub CLI auth error is not a Cursor/Codex provider sign-in failure');
+ assert.equal(agentHealth([ghAuth],'cursor',Date.parse('2026-12-13T22:45:00Z')),null,'a transient gh sign-in error does not flag Cursor as signed out');
 });
 test('a refresh token the provider already spent is a sign-in failure that only a newer saved sign-in clears',()=>{
  const spent='Error: Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.';
