@@ -893,7 +893,7 @@ test('a saved repair the agent did not push is pushed by Warp Speed, even when t
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/\['local','tooling','blocked','nothing-to-fix'\]\.includes\(entry\.outcome\)/);
  assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)\{reject\('push-limit',[^;]+;continue;\}/);
- assert.match(server,/const agentSlots=async\(\)=>\(await loadFactory\(root,''\)\)\.config\.compute\?\.maxAgents\|\|2;/,'and only a few agent rounds run their builds and hooks at once');
+ assert.match(server,/const agentSlots=async\(\)=>heavyTestSlots\(store\.state\.settings,\(await loadFactory\(root,''\)\)\.config\.compute\?\.maxAgents\|\|2\);/,'and only a few agent rounds run their builds and hooks at once');
  assert.equal(JSON.parse(readFileSync(new URL('../factory/default.json',import.meta.url),'utf8')).compute.maxAgents,2);
  assert.match(server,/const release=await agentSlot\(run,stopped\);if\(!release\)return;\n  const newPublication=[^\n]+;[\s\S]*?code=await once\(command,/);
  assert.match(server,/\}finally\{release\(\);\}/);

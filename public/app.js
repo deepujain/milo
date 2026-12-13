@@ -535,7 +535,10 @@ function diskMap(){
 // Drops deleted folders from the last measurement so the map matches what is on disk.
 function diskForget(removed){ui.disk=forgetStorage(ui.disk,removed);}
 const sizeText=b=>!b?'0 GB':b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round(b/2**20))} MB`;
-const maxAgents=()=>Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;
+const WORKER_POOL_DEFAULT={schedule:false,dayAgents:8,nightAgents:12,dayStartHour:7,nightStartHour:22,reservedLaunchDay:1,reservedLaunchNight:2,heavySlots:3,loopBreakerLimit:3};
+const workerPool=()=>({...WORKER_POOL_DEFAULT,...(state.settings?.workerPool||{})});
+const poolIsNight=(p=workerPool(),now=new Date())=>{const h=now.getHours();return p.nightStartHour>p.dayStartHour?h>=p.nightStartHour||h<p.dayStartHour:h>=p.nightStartHour&&h<p.dayStartHour;};
+const maxAgents=()=>{const p=workerPool();if(p.schedule)return poolIsNight(p)?p.nightAgents:p.dayAgents;return Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;};
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
 let herdrInfo=null,herdrAsked=false;
 function herdrRow(){
@@ -8122,6 +8125,7 @@ function settingsPage(){
    ${herdrRow()}
    ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
+  ${workerPoolPanel()}
   ${quotaSettingsPanel()}
  `:`
   <div id="settings-you">${profileCard()}</div>
@@ -8134,6 +8138,23 @@ function settingsPage(){
    <p class="hint pad settings-foot">Skills and project guidance that agents and chat commands share.</p>
   </section>`}
  </div>`;
+}
+
+function workerPoolPanel(){
+ const p=workerPool(),night=poolIsNight(p),cap=maxAgents();
+ const hourLabel=h=>h===0?'12 AM':h<12?`${h} AM`:h===12?'12 PM':`${h-12} PM`;
+ const status=p.schedule
+  ?`Active now: ${night?'Night':'Day'} cap (${cap} agents) · switches to ${night?p.dayAgents:p.nightAgents} at ${hourLabel(night?p.dayStartHour:p.nightStartHour)}`
+  :`Fixed cap: ${cap} agents (turn on Day / Night schedule for automatic ${p.dayAgents} day / ${p.nightAgents} night limits)`;
+ const row=(label,hint,ctrl)=>`<div class="setting-row"><span><strong>${label}</strong><small>${hint}</small></span>${ctrl}</div>`;
+ return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)}</small></header>
+  <label class="setting-row switch-setting"><span><strong>Day / Night schedule</strong><small>Automatically raise concurrency overnight (${hourLabel(p.nightStartHour)}–${hourLabel(p.dayStartHour)}, aligned with HODL) and keep daytime interactive.</small></span><input type="checkbox" role="switch" data-change="poolSchedule" ${p.schedule?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  ${row(`Day agents (${hourLabel(p.dayStartHour)} – ${hourLabel(p.nightStartHour)})`,'Max concurrent agents during working hours.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolDayAgents" value="${p.dayAgents}" aria-label="Day agents">`)}
+  ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when the MacBook is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
+  ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
+  ${row('Heavy test / build slots','Max concurrent local test, typecheck, and build rounds across all agents (1–16).',`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
+  ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
+ </section>`;
 }
 
 /* ───────────────────────── Modal, toast, celebration ───────────────────────── */
@@ -8929,6 +8950,13 @@ const changes={
  repairFocus:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.value!=='off',priorityRepairScope:t.value==='all'?'all':t.value==='hot'?'hot':'home'});render();toast(t.value==='off'?'All eligible work can run.':`${repairFocusLabel(state.settings)} enabled.`);}catch(e){toast(e.message,'error');render();}},
  quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
+ poolSchedule:async t=>{try{state.settings=await api('/api/settings',{workerPool:{schedule:t.checked}});render();toast(t.checked?`Day / Night schedule on (${workerPool().dayAgents} day / ${workerPool().nightAgents} night).`:`Day / Night schedule off (using ${maxAgents()} agents at once).`);}catch(e){toast(e.message,'error');render();}},
+ poolDayAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{dayAgents:Number(t.value)}});render();toast(`Day cap set to ${workerPool().dayAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
+ poolNightAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{nightAgents:Number(t.value)}});render();toast(`Night cap set to ${workerPool().nightAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
+ poolReserveDay:async t=>{try{state.settings=await api('/api/settings',{workerPool:{reservedLaunchDay:Number(t.value)}});render();toast(`Day reserved launch slots set to ${workerPool().reservedLaunchDay}.`);}catch(e){toast(e.message,'error');render();}},
+ poolReserveNight:async t=>{try{state.settings=await api('/api/settings',{workerPool:{reservedLaunchNight:Number(t.value)}});render();toast(`Night reserved launch slots set to ${workerPool().reservedLaunchNight}.`);}catch(e){toast(e.message,'error');render();}},
+ poolHeavySlots:async t=>{try{state.settings=await api('/api/settings',{workerPool:{heavySlots:Number(t.value)}});render();toast(`Heavy test / build slots set to ${workerPool().heavySlots}.`);}catch(e){toast(e.message,'error');render();}},
+ poolLoopBreaker:async t=>{try{state.settings=await api('/api/settings',{workerPool:{loopBreakerLimit:Number(t.value)}});render();toast(workerPool().loopBreakerLimit?`PR loop breaker set to ${workerPool().loopBreakerLimit} non-progress attempts.`:'PR loop breaker turned off.');}catch(e){toast(e.message,'error');render();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),

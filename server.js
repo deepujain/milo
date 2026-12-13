@@ -31,6 +31,7 @@ import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
+import {normalizeWorkerPool,effectivePoolCap,repairSlotCap,heavyTestSlots,loopBreakerLimit} from './lib/worker-pool.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
@@ -1025,7 +1026,10 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
 // How many agents run at once, from Settings; AGENT_LIMITS bounds what Settings accepts.
 const AGENT_LIMITS={min:1,max:50,default:10};
-const maxAgents=()=>Number.isInteger(store.state.settings.maxAgents)?store.state.settings.maxAgents:AGENT_LIMITS.default;
+const maxAgents=()=>effectivePoolCap(store.state.settings,new Date(),AGENT_LIMITS.default);
+const activeLaunchCount=()=>store.state.runs.filter(r=>r.status==='running'&&processes.has(r.id)&&['assess','implement'].includes(r.issueTask)).length;
+const launchesWaiting=()=>Object.values(store.state.lane||{}).some(l=>Boolean(l&&(l.launch||/agent slot/.test(l.wait||''))));
+const repairSlots=()=>repairSlotCap(store.state.settings,{launchesWaiting:launchesWaiting(),activeLaunches:activeLaunchCount()});
 const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start this when one finishes.`;
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});
@@ -1315,7 +1319,7 @@ function drainPRQueue(){
   start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,standing:item.standing,next:true},null,{fromQueue:true}),
   held:item=>{const project=store.state.projects.find(p=>p.id===item.projectId)||{repo:item.repo};const hold=quotaBlock(store.state,[project],selectedAgent(store.state.settings));if(hold)item.reason=hold.message;else if(item.reason?.startsWith('Quota protection:'))delete item.reason;return projectAutomationHeld(project);},
   post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
-  full:()=>processes.size>=maxAgents(),save:()=>{store.save();broadcast();void noteQueueReport().catch(()=>{});},
+  full:()=>processes.size>=repairSlots(),save:()=>{store.save();broadcast();void noteQueueReport().catch(()=>{});},
   wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||store.state.prQueue!==queue,
  }).catch(e=>console.error('PR queue stopped:',e.message)).finally(()=>{prQueueDrain=null;if(store.state.prQueue!==queue)drainPRQueue();});
 }
@@ -1543,7 +1547,15 @@ async function closeRun(run){
  }catch(e){
   run.cleanup={line:`Cleanup: 🔴 cleanup did not finish (${cleanDiagnostic(e.message)}); the next sweep retries`,icon:'🔴',left:[{what:'run manifest',why:e.message}]};
   addProgress(run,'result',run.cleanup.line);return null;
+ }finally{
+  schedulePoolRefill();
  }
+}
+let poolRefillTimer=null;
+function schedulePoolRefill(){
+ if(shuttingDown||devDraining()||poolRefillTimer)return;
+ poolRefillTimer=setTimeout(()=>{poolRefillTimer=null;if(shuttingDown||devDraining())return;void laneTick().catch(()=>{});drainPRQueue();},1500);
+ poolRefillTimer.unref();
 }
 let sweeping=null,lastSweepAt=0,floorNoticeAt=0;
 function sweepNow(reason='scheduled'){
@@ -3084,7 +3096,7 @@ function remoteFor(run,spec,worker,worktree,compute){
  if(!remotes.has(key))remotes.set(key,remoteExecutor({host:r.host,root:r.root},{warpspeedRoot:root,worktree:r.worktree}));
  return {host:r.host,x:remotes.get(key)};
 }
-const agentSlots=async()=>(await loadFactory(root,'')).config.compute?.maxAgents||2;
+const agentSlots=async()=>heavyTestSlots(store.state.settings,(await loadFactory(root,'')).config.compute?.maxAgents||2);
 /* Agent rounds share maxAgents slots. The read-only review and test rerun before a push have one slot of their own, so a
    finished commit is not held behind another PR's round, which can run for hours. */
 async function agentSlot(run,stopped,kind='rounds'){
@@ -3692,6 +3704,7 @@ server.on('request',async(req,res)=>{
       if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
+      if(data.workerPool!==undefined){store.state.settings.workerPool=normalizeWorkerPool(data.workerPool,store.state.settings.workerPool);schedulePoolRefill();}
       if(data.worktreeRoot!==undefined){const dir=String(data.worktreeRoot||'').trim().replace(/\/+$/,'');if(dir!==worktreeBase()&&Object.keys(store.state.settings.projectStorage||{}).length)throw Error('Move external projects back before changing the internal worktree folder.');if(!dir.startsWith('/')||!safePath(dir))throw new Error('Enter the worktree folder as a full path, like /Users/you/oss/worktrees.');
        if(!await stat(dir).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${dir} does not exist. Create it first, or pick another.`);store.state.settings.worktreeRoot=dir;}
       if(data.testKeys!==undefined){if(!TEST_KEY_SOURCES.includes(data.testKeys))throw new Error('Choose the Keychain or Warp Speed\'s environment.');store.state.settings.testKeys=data.testKeys;}
@@ -5662,11 +5675,11 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(!manualGitHubMessages(pr.repo)&&reviewFollowUps()&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
-      const plan=only&&!recovery&&!strategy?{act:'diagnose'}:nudgePlan({entry:e,cls,now});
+      const plan=only&&!recovery&&!strategy?{act:'diagnose'}:nudgePlan({entry:e,cls,now,loopLimit:loopBreakerLimit(store.state.settings)});
       if(plan.retryAt)e.retryAt=plan.retryAt;else delete e.retryAt;
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
-      if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||processes.size>=maxAgents()||!backgroundReads(store.state.rateLimit))continue;
+      if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||processes.size>=repairSlots()||!backgroundReads(store.state.rateLimit))continue;
       if(devDraining())break;
       // The project's one agent slot is taken: a diagnosis now could not start its Repair, so the PR keeps its turn.
       if(onePR(pr.repo)&&projectBusy(pr.repo.toLowerCase())){e.hold=`${project?.name||pr.repo} works on one PR at a time and an agent is working there now, so Shepherd starts this when it finishes.`;delete e.error;continue;}
