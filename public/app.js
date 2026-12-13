@@ -33,7 +33,7 @@ import {treemap} from './treemap.js';
 import {breakdownStrip} from 'orbit/charts';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'orbit/crayon';
-import {CART_SVG,FACTORY_DEPARTMENTS} from './factory.js';
+import {CART_SVG} from './factory.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
 import {capturePage} from './share-shot.js';
@@ -934,7 +934,7 @@ function pageBody(){
   default:return projectsPage();
  }
 }
-function pageHeader(title,subtitle,actions=''){const dept=FACTORY_DEPARTMENTS[ui.page];return `<header class="page-header"><div><h1>${esc(title)}${dept?`<span class="fc-dept">${esc(dept)}</span>`:''}</h1>${subtitle?`<p>${subtitle}</p>`:''}</div>${actions?`<div class="page-header-actions">${actions}</div>`:''}</header>`;}
+function pageHeader(title,subtitle,actions=''){return `<header class="page-header"><div><h1>${esc(title)}</h1>${subtitle?`<p>${subtitle}</p>`:''}</div>${actions?`<div class="page-header-actions">${actions}</div>`:''}</header>`;}
 function loadingBlock(text){return `<div class="loading-block" role="status"><span class="spinner" aria-hidden="true"></span><p>${esc(text)}</p></div>`;}
 function emptyState(ic,title,text,action=''){return `<div class="empty-state">${icon(ic)}<h3>${esc(title)}</h3><p>${text}</p>${action}</div>`;}
 function projectSelect(id,allLabel='All projects'){
