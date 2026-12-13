@@ -33,6 +33,7 @@ import {treemap} from './treemap.js';
 import {breakdownStrip} from 'orbit/charts';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
 import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'orbit/crayon';
+import {startFactory,CART_SVG} from './factory.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
 import {capturePage} from './share-shot.js';
@@ -155,10 +156,13 @@ import('orbit/record').then(({startRecord})=>{pageRecord=startRecord({script:rec
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});
 // orbit dresses the marked header parts while Crayon is on and takes them away when another style is chosen.
-let crayon=null;
+let crayon=null,factory=null;
 const syncCrayon=()=>{const on=pageStyle()==='crayon';
  if(on&&!crayon)crayon=startCrayon({reducedMotion,anchor:()=>document.querySelector('[data-wordmark]')});
- else if(!on&&crayon){crayon.stop();crayon=null;}};
+ else if(!on&&crayon){crayon.stop();crayon=null;}
+ const fac=pageStyle()==='factory';
+ if(fac&&!factory)factory=startFactory({reducedMotion});
+ else if(!fac&&factory){factory.stop();factory=null;}};
 window.warpspeedCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
 syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
 // Crayon flies its own plane round the wordmark, so the warpspeed stays docked there. Loaded softly: a server started
@@ -3296,7 +3300,7 @@ function rjMarkup(key,entries,{title,text,level,demo=false,cfg=RJ_REVIEW}){
    <ol class="jl-stations">${cfg.stations.map(([ic,label,sub],i)=>`<li class="jl-station go ${i===last?'crown':''} ${i===cfg.checks?'has-island':''}" style="left:${i*step}%;top:${Y}px" data-do="rjStationGo" data-key="${esc(key)}" data-station="${i}"><span class="jl-gem">${icon(ic)}</span><span class="jl-label"><strong>${label}</strong><small data-sub="${esc(sub)}">${esc(sub)}</small></span>${i===cfg.ignite?'<i class="tj-flame" aria-hidden="true"><b></b></i>':''}</li>`).join('')}</ol>
    ${cfg.checks>=0?`<div class="jl-island" style="left:${cfg.checks*step}%;top:${Y+ISLAND.top}px" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes"></ol><span class="jl-island-dots"></span></div>`:''}
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
-   <span class="jl-orb" style="left:0%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
+   <span class="jl-orb" style="left:0%;top:${Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span><span class="jl-cart">${CART_SVG}</span></span>
    <i class="jl-pin" style="left:0%" aria-hidden="true"></i>
    <div class="jl-rider" style="--x:0"><article class="jl-ticket"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><strong class="jl-title"></strong><footer><span class="rj-foot"></span></footer></div></article></div>
   </div></div>
@@ -7035,7 +7039,7 @@ function jlTrack({key,arcs,at,chain=false,extra=''}){
    <i class="jl-event" style="left:${(jlFrac(JS.review)+jlFrac(JS.rabbit))*50}%;top:${Y}px" hidden><b></b></i>${extra}
    <div class="jl-island ${io?`open ${ist.flip?"flip":""} ${LANES_SHOWN.includes(ist.phase)?"ready":""} ${SPLIT.includes(ist.phase)?"split":""}`:""}" ${io?`data-num="${esc(ist.num)}" data-built="1"`:""} style="left:${stationX(io?ist.station:JS.ci)};top:${Y+ISLAND.top}px;${io?`--n:${ist.cats.length};--tw:${ist.tw}px;--room:${ist.room||210}px`:""}" aria-hidden="true"><i class="jl-island-stem"></i><div class="jl-island-pill"></div><i class="jl-island-spine"></i><ol class="jl-island-lanes">${io?islandLanes(ist):""}</ol><span class="jl-island-dots">${io?islandDots(ist):""}</span></div>
    <span class="jl-trail" aria-hidden="true">${'<i></i>'.repeat(8)}</span>
-   <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span></span>
+   <span class="jl-orb ${io?`jl-diving ${SPLIT.includes(ist.phase)?"jl-split":""}`:""} ${jlRoots.get(key)?.peek&&!jlRoots.get(key)?.flight?"peeking":""}" style="left:${io?`calc(${stationX(ist.station)} + ${io.x}px)`:stationX(at)};top:${io?io.y:Y}px" aria-hidden="true"><i class="jl-orb-ring"></i><i class="jl-orb-ring late"></i><i class="jl-orb-star"></i><i class="jl-orb-core"></i><span class="jl-witch">${WITCH_SVG}</span><span class="jl-plane">${PLANE_SVG}</span><span class="jl-cart">${CART_SVG}</span></span>
    <i class="jl-pin" style="left:${stationX(at)}" aria-hidden="true"></i>
    <div class="jl-rider" style="--x:${jlFrac(at)*100}"><article class="jl-ticket ${chain?'stacked':''}"><div class="jl-stub"><span class="jl-ticket-gem"></span><span class="jl-num"></span></div><div class="jl-ticket-body"><span class="jl-status"></span><span class="jl-parrows">${jlRoots.get('guide')?.par?.rows||''}</span><strong class="jl-title"></strong><footer><span class="jl-findings"></span><span class="jl-commits"></span><span class="jl-diff" hidden><b class="add"></b><b class="del"></b><span class="jl-diffbar" aria-hidden="true">${'<i></i>'.repeat(5)}</span><small></small></span>${chain?'<span class="jl-layers"><i></i><i></i><i></i><i></i><i></i></span>':''}</footer></div></article></div>
   </div></div>`;
@@ -8127,7 +8131,7 @@ function settingsPage(){
   <div id="settings-you">${profileCard()}</div>
   <section class="panel" id="settings-appearance"><header class="panel-head"><h3>Appearance</h3></header>
    ${row('Theme','Auto is light from 7 AM to 7 PM. Saved on this device.',segmented('themeChoice',[['auto','Auto'],['light','Light'],['dark','Dark']],document.documentElement.dataset.themeMode||theme))}
-   ${row('Page style','Crayon looks hand drawn. Whiskers adds the cat.',segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle()))}
+   ${row('Page style','Crayon looks hand drawn. Whiskers adds the cat. Factory turns on the assembly line.',segmented('styleChoice',Object.entries(STYLE_NAMES),pageStyle()))}
    <label class="setting-row switch-setting"><span><strong>Reduce motion</strong><small>Calmer animations and a still merge celebration.</small></span><input type="checkbox" role="switch" data-change="reducedMotion" ${state.settings.reducedMotion?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   </section>
   <section class="panel" id="settings-skills"><header class="panel-head"><h3>Skill library</h3><button class="button ghost small" data-do="nav" data-page="skills">${icon('book')}Browse skills</button></header>

@@ -101,8 +101,8 @@ test('Record is a button, not a style: a saved Record style reads, and is saved 
   assert.doesNotMatch(css,/data-style="record"/,'no rule changes the look');
 });
 
-test('the menu offers Normal, Aura, Crayon and Game as radio items with only the current one checked',()=>{
-  assert.deepEqual(STYLES,['normal','aura','crayon','game'],'Halloween is out of season, and Record is a button');
+test('the menu offers Normal, Aura, Crayon, Game and Factory as radio items with only the current one checked',()=>{
+  assert.deepEqual(STYLES,['normal','aura','crayon','game','factory'],'Halloween is out of season, and Record is a button');
   for(const current of STYLES){
     const html=menuMarkup(current);
     const items=[...html.matchAll(/<button[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*data-choice="(\w+)"/g)].map(m=>[m[2],m[1]]);
@@ -115,9 +115,11 @@ test('the menu offers Normal, Aura, Crayon and Game as radio items with only the
   assert.match(menuMarkup('normal'),/sm-icon is-crayon/);
   assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-halloween/,'Halloween is not offered');
   assert.match(menuMarkup('normal'),/sm-icon is-game/);
+  assert.match(menuMarkup('normal'),/sm-icon is-factory/);
   assert.doesNotMatch(menuMarkup('normal'),/sm-icon is-record/,'Record is not a style');
   assert.doesNotMatch(menuMarkup('crayon'),/data-style=/,'items must not match the root [data-style] palette selectors');
   assert.equal(normalizeStyle('classic'),'normal');
+  assert.equal(normalizeStyle('factory'),'factory');
 });
 
 test('arrow keys, Home and End move focus through the menu and wrap; opening focuses the checked item',()=>{

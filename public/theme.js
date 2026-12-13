@@ -5,11 +5,11 @@
 // Styles: Normal (the default, no data-style), Aura and Crayon (also data-orbit, for orbit's themes) and Game. Retired values saved under the same key
 // ("varsity", "classic", "sketchbook", "halloween" out of season, "record" now that Record is a button, the old on and off toggle) are read, and saved again, as "normal".
 (() => {
-  const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'aura', 'crayon', 'game'], root = document.documentElement;
+  const STYLE_KEY = 'warpspeed-style', STYLES = ['normal', 'aura', 'crayon', 'game', 'factory'], root = document.documentElement;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const normalize = value => (STYLES.includes(value) ? value : 'normal');
-  const META = { normal: { light: '#f6f5fb', dark: '#0b0d14' }, halloween: { light: '#f7ecd8', dark: '#150b21' }, aura: { light: '#f4f4f6', dark: '#111113' }, crayon: { light: '#fbf6ea', dark: '#1c3a2f' }, game: { light: '#f1eeff', dark: '#120e24' } };
+  const META = { normal: { light: '#f6f5fb', dark: '#0b0d14' }, halloween: { light: '#f7ecd8', dark: '#150b21' }, aura: { light: '#f4f4f6', dark: '#111113' }, crayon: { light: '#fbf6ea', dark: '#1c3a2f' }, game: { light: '#f1eeff', dark: '#120e24' }, factory: { light: '#e8edf2', dark: '#111519' } };
   const get = () => normalize(root.dataset.style);
   const paintMeta = () => {
     const meta = document.querySelector('meta[name="theme-color"]');
