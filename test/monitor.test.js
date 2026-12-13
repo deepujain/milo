@@ -441,7 +441,7 @@ test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox th
  const fn=server.slice(server.indexOf('async function preparePRTree'),server.indexOf('// A Cursor launch'));
  assert.match(fn,/'fetch','--quiet','--no-recurse-submodules','origin',`pull\/\$\{pr\.number\}\/head`\],SLOW_GIT_MS/);
  assert.match(fn,/'worktree','add','--quiet',\.\.\.\(named\?\['-b',pr\.headRefName,path,pr\.headRefOid\]:\['--detach',path,pr\.headRefOid\]\)/);
- assert.match(fn,/existsSync\(path\)\)return/,'an existing worktree is left as it is');
+  assert.match(fn,/existsSync\(path\)&&existsSync\(join\(path,'\.git'\)\)\)\)return/,'an existing valid worktree is left as it is and a broken .git-less directory is recreated');
  assert.match(server,/\['repair','goal'\]\.includes\(spec\.command\)&&!spec\.reviewTask\)for\(const \[i,p\] of spec\.scope\.entries\(\)\)if\(dirs\[i\]\)/);
 });
 

@@ -1891,7 +1891,7 @@ function prWorkspace(p){
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
  const closedReady=closedLoaded(p);
  const groups=groupPRs(open,{next:prNext});
- const mineNow=open.filter(needsYou),waiting=open.filter(pr=>prStatus(pr).key==='approval'),ready=open.filter(pr=>prStatus(pr).key==='ready'),stalled=open.filter(pr=>prStatus(pr).key==='queued');
+ const mineNow=open.filter(needsYou),waiting=open.filter(pr=>tableStatus(pr).key==='approval'),ready=open.filter(pr=>tableStatus(pr).key==='ready'),stalled=open.filter(pr=>tableStatus(pr).key==='queued');
  const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='stalled'?stalled:ui.prFilter==='waiting'?waiting:ui.prFilter==='ready'?ready:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  // Open PRs share one table; the group a PR falls in is its Next column and the default order.
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=rows.length>0;
@@ -7288,11 +7288,18 @@ function prColumns(pr,gid,order){
    sorts by; null sorts last either way. */
 const PR_COLS={pr:['Pull request'],project:['Project'],status:['Status'],station:['Station'],round:['Rounds','num'],time:['Duration','num'],updated:['Updated','num'],test:['Testing']};
 const PRS_COLS=['pr','project','status','station','round','time','updated','test'],WS_COLS=PRS_COLS.filter(k=>k!=='project');
+function tableStatus(pr){
+ const st=workflowOf(pr);
+ if(['building','repairing','testing'].includes(st.key))return {key:st.key,label:st.label,tone:st.tone,rank:6.5,detail:st.detail};
+ const lean=pr.state==='OPEN'&&pr.lean?.head===pr.headRefOid?pr.lean:null;
+ if(lean?.rank==='bloated'&&!lean.asked)return {key:'bloated',label:lean.slimRunId?'Slimming':'Bloated',tone:lean.slimRunId?'purple':'red',rank:4.5,detail:lean.reason||'Lean ranked this PR Bloated.'};
+ return prStatus(pr);
+}
 function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
  const c=pr.state==='OPEN'?prColumns(pr,gid,order):null,st=workflowOf(pr),home=projectOf(pr),none='<span class="mc-none">–</span>';
  const known=v=>v==null||v<0?null:v;
  const when=pr.state==='OPEN'?pr.updatedAt||pr.observedAt:pr.mergedAt||pr.closedAt||pr.updatedAt,done=!c&&roundCount(prStarts(pr));
- const ps=prStatus(pr);
+ const ps=tableStatus(pr);
  const keys={pr:pr.number,project:home?.name||pr.repo,status:ps.rank,station:c?known(c.keys.station):null,
   round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:c?known(c.keys.test):null,next:order};
  const cell={
