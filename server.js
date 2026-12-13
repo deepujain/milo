@@ -31,7 +31,7 @@ import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
-import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,heavyTestSlots,loopBreakerLimit} from './lib/worker-pool.js';
+import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,heavyTestSlots,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate} from './lib/worker-pool.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
@@ -1554,8 +1554,56 @@ async function closeRun(run){
 let poolRefillTimer=null;
 function schedulePoolRefill(){
  if(shuttingDown||devDraining()||poolRefillTimer)return;
- poolRefillTimer=setTimeout(()=>{poolRefillTimer=null;if(shuttingDown||devDraining())return;void laneTick().catch(()=>{});drainPRQueue();},1500);
+ poolRefillTimer=setTimeout(()=>{poolRefillTimer=null;if(shuttingDown||devDraining())return;void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(()=>{});},1500);
  poolRefillTimer.unref();
+}
+function projectHasStalledPR(project){
+ const m=store.state.monitor?.prs||{};
+ return store.state.prs.some(pr=>pr.state==='OPEN'&&!pr.watch&&inProject(pr,project)&&m[pr.id]?.state==='stalled'&&!m[pr.id]?.hold);
+}
+async function borrowPausedTick(){
+ if(shuttingDown||devDraining()||activeBatch)return;
+ const borrowed=store.state.borrowedPaused||={};
+ const m=monitorState(),pausedSet=new Set(m.pausedProjects||[]);
+ let changed=false;
+ // 1. Restore any borrowed project whose work has reached a terminal state (no active runs, no stalled PRs, no pending launch).
+ for(const [pid,record] of Object.entries(borrowed)){
+  const project=store.state.projects.find(p=>p.id===pid);
+  if(!project){delete borrowed[pid];changed=true;continue;}
+  const hasRunning=store.state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&sameLine(r,project));
+  const laneEntry=store.state.lane?.[pid];
+  const wantsLaunch=Boolean(laneEntry&&(laneEntry.launch||laneEntry.triage));
+  if(shouldRestoreBorrow({record,hasRunning,hasStalledPR:projectHasStalledPR(project),wantsLaunch})){
+   if(record.hadContributionPaused)project.contributionPaused=true;
+   if(record.hadMonitorPaused)pausedSet.add(pid);
+   delete borrowed[pid];changed=true;
+   event('pool',`Restored paused state for ${project.name} after idle worker borrow finished.`);
+  }
+ }
+ if(changed){m.pausedProjects=[...pausedSet];store.save();broadcast();}
+ // 2. If enabled and workers are idle with no active project work waiting, borrow one paused project that has work under its cap.
+ if(!store.state.settings.workerPool?.borrowPaused)return;
+ if(processes.size>=maxAgents()||launchesWaiting()||(store.state.prQueue?.items||[]).some(i=>i.status==='queued'))return;
+ const openCountOf=p=>store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,p)).length;
+ const capOf=p=>Number.isInteger(p.contributionLimit)&&p.contributionLimit>0?p.contributionLimit:5;
+ const pick=pickBorrowCandidate({
+  projects:orderProjects(store.state.projects,store.state),
+  pausedMonitorIds:pausedSet,
+  borrowed,
+  openCountOf,
+  capOf,
+  hasStalledPR:projectHasStalledPR,
+  blocked:p=>Boolean(quotaBlock(store.state,[p],selectedAgent(store.state.settings))),
+ });
+ if(!pick)return;
+ borrowed[pick.id]={at:new Date().toISOString(),hadContributionPaused:Boolean(pick.contributionPaused),hadMonitorPaused:pausedSet.has(pick.id)};
+ pick.contributionPaused=false;
+ pausedSet.delete(pick.id);
+ m.pausedProjects=[...pausedSet];
+ event('pool',`Temporarily unpaused ${pick.name} for idle workers; paused state will be restored once its work reaches a terminal state.`);
+ store.save();broadcast();
+ void monitorTick().catch(()=>{});
+ void laneTick().catch(()=>{});
 }
 let sweeping=null,lastSweepAt=0,floorNoticeAt=0;
 function sweepNow(reason='scheduled'){
@@ -3370,7 +3418,7 @@ setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick()
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
-const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
+const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
   if(executionReady&&reconcilePRExecutions())store.save();
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;
@@ -4847,6 +4895,7 @@ async function laneTick(){
     }catch(e){lane[project.id].error=e.message;}
   }
   store.save();broadcast();
+  void borrowPausedTick().catch(()=>{});
 }
 setInterval(()=>{void laneTick().catch(()=>{});},LANE_EVERY_MS).unref();
 setTimeout(()=>{void laneTick().catch(()=>{});},90000).unref();

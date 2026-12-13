@@ -15,6 +15,9 @@ import {
   repairSlotCap,
   heavyTestSlots,
   loopBreakerLimit,
+  BORROW_GRACE_MS,
+  shouldRestoreBorrow,
+  pickBorrowCandidate,
 } from '../lib/worker-pool.js';
 import { nudgePlan } from '../lib/monitor.js';
 
@@ -134,4 +137,46 @@ test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU, RA
   assert.ok(host.ramGB >= 1);
   assert.ok(host.cpuModel.length > 0);
   assert.deepEqual(HOST_MACHINE.recommended, recommendWorkerPool({ cores: HOST_MACHINE.cores, ramGB: HOST_MACHINE.ramGB, diskGB: HOST_MACHINE.diskFreeGB }));
+});
+
+test('pickBorrowCandidate picks a paused project with work under its cap, and shouldRestoreBorrow restores once terminal', () => {
+  const projects = [
+    { id: 'active', provider: 'github', contributionPaused: false, repairOnly: false },
+    { id: 'full-paused', provider: 'github', contributionPaused: true, repairOnly: false },
+    { id: 'ready-paused', provider: 'github', contributionPaused: true, repairOnly: false },
+    { id: 'stalled-repair-only', provider: 'github', contributionPaused: true, repairOnly: true },
+  ];
+  const pick = pickBorrowCandidate({
+    projects,
+    pausedMonitorIds: new Set(['full-paused', 'ready-paused']),
+    borrowed: {},
+    openCountOf: p => (p.id === 'full-paused' ? 5 : 2),
+    capOf: () => 5,
+    hasStalledPR: p => p.id === 'stalled-repair-only',
+  });
+  assert.equal(pick?.id, 'ready-paused');
+
+  // If ready-paused is already borrowed, picks stalled-repair-only next.
+  const pick2 = pickBorrowCandidate({
+    projects,
+    pausedMonitorIds: new Set(['full-paused', 'ready-paused']),
+    borrowed: { 'ready-paused': { at: new Date().toISOString() } },
+    openCountOf: p => (p.id === 'full-paused' ? 5 : 2),
+    capOf: () => 5,
+    hasStalledPR: p => p.id === 'stalled-repair-only',
+  });
+  assert.equal(pick2?.id, 'stalled-repair-only');
+
+  const now = Date.now();
+  const recent = { at: new Date(now - 30_000).toISOString(), hadContributionPaused: true, hadMonitorPaused: true };
+  const older = { at: new Date(now - BORROW_GRACE_MS - 1000).toISOString(), hadContributionPaused: true, hadMonitorPaused: true };
+
+  // Within grace window or still running / stalled -> keep borrowed.
+  assert.equal(shouldRestoreBorrow({ record: recent, hasRunning: false, hasStalledPR: false, wantsLaunch: false, now }), false);
+  assert.equal(shouldRestoreBorrow({ record: older, hasRunning: true, hasStalledPR: false, wantsLaunch: false, now }), false);
+  assert.equal(shouldRestoreBorrow({ record: older, hasRunning: false, hasStalledPR: true, wantsLaunch: false, now }), false);
+  assert.equal(shouldRestoreBorrow({ record: older, hasRunning: false, hasStalledPR: false, wantsLaunch: true, now }), false);
+
+  // Once work reached terminal state past grace window -> restore original pause state.
+  assert.equal(shouldRestoreBorrow({ record: older, hasRunning: false, hasStalledPR: false, wantsLaunch: false, now }), true);
 });
