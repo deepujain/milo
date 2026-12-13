@@ -88,37 +88,50 @@ test('nudgePlan loop breaker pauses auto-repair after N consecutive attempts on 
   assert.equal(disabled.act, 'diagnose');
 });
 
-test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU and RAM', () => {
-  // Apple M4: 10 cores, 24 GB RAM
-  assert.deepEqual(recommendWorkerPool({ cores: 10, ramGB: 24 }), {
+test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU, RAM, and disk', () => {
+  // Apple M4: 10 cores, 24 GB RAM, 373 GB free disk
+  assert.deepEqual(recommendWorkerPool({ cores: 10, ramGB: 24, diskGB: 373 }), {
     dayAgents: 8,
     nightAgents: 12,
     reservedLaunchDay: 1,
     reservedLaunchNight: 2,
     heavySlots: 3,
     loopBreakerLimit: 3,
+    bottleneck: 'balanced',
   });
-  // 8-core, 16 GB laptop
-  assert.deepEqual(recommendWorkerPool({ cores: 8, ramGB: 16 }), {
+  // 8-core, 16 GB laptop -> RAM-bound at night (cpuNight 10 vs ramNight 8)
+  assert.deepEqual(recommendWorkerPool({ cores: 8, ramGB: 16, diskGB: 300 }), {
     dayAgents: 5,
     nightAgents: 8,
     reservedLaunchDay: 1,
     reservedLaunchNight: 1,
     heavySlots: 2,
     loopBreakerLimit: 3,
+    bottleneck: 'ram',
   });
-  // 16-core, 64 GB workstation
-  assert.deepEqual(recommendWorkerPool({ cores: 16, ramGB: 64 }), {
+  // 16-core, 64 GB workstation -> CPU-bound at night (cpuNight 19 vs ramNight 32)
+  assert.deepEqual(recommendWorkerPool({ cores: 16, ramGB: 64, diskGB: 1000 }), {
     dayAgents: 12,
     nightAgents: 19,
     reservedLaunchDay: 2,
     reservedLaunchNight: 3,
     heavySlots: 5,
     loopBreakerLimit: 3,
+    bottleneck: 'cpu',
+  });
+  // Tight disk (120 GB free) -> Disk-bound (floor 50 GB -> 70/15 = 4 agents)
+  assert.deepEqual(recommendWorkerPool({ cores: 16, ramGB: 64, diskGB: 120 }), {
+    dayAgents: 4,
+    nightAgents: 4,
+    reservedLaunchDay: 1,
+    reservedLaunchNight: 1,
+    heavySlots: 2,
+    loopBreakerLimit: 3,
+    bottleneck: 'disk',
   });
   const host = detectHostMachine();
   assert.ok(host.cores >= 1);
   assert.ok(host.ramGB >= 1);
   assert.ok(host.cpuModel.length > 0);
-  assert.deepEqual(HOST_MACHINE.recommended, recommendWorkerPool({ cores: HOST_MACHINE.cores, ramGB: HOST_MACHINE.ramGB }));
+  assert.deepEqual(HOST_MACHINE.recommended, recommendWorkerPool({ cores: HOST_MACHINE.cores, ramGB: HOST_MACHINE.ramGB, diskGB: HOST_MACHINE.diskFreeGB }));
 });

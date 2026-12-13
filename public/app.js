@@ -8140,13 +8140,34 @@ function settingsPage(){
  </div>`;
 }
 
+function planCapacity({cores=8,ramGB=16,diskGB=250}={}){
+ const c=Math.max(1,Number(cores)||1),g=Math.max(2,Number(ramGB)||8),d=Math.max(0,Number(diskGB)||0);
+ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+ const diskCap=Math.max(1,Math.floor(Math.max(0,d-50)/15));
+ const cpuDay=Math.max(1,Math.floor(c*0.8)),ramDay=Math.max(1,Math.floor(g/3));
+ const cpuNight=Math.max(cpuDay,Math.round(c*1.2)),ramNight=Math.max(ramDay,Math.floor(g/2));
+ const dayAgents=clamp(Math.min(cpuDay,ramDay,diskCap),diskCap>=2?2:1,50);
+ const nightAgents=clamp(Math.min(cpuNight,ramNight,diskCap),dayAgents,50);
+ const heavySlots=clamp(Math.min(Math.floor(c/3),Math.floor(g/8),Math.max(1,Math.floor(diskCap/2))),1,16);
+ const bottleneck=diskCap<Math.min(cpuNight,ramNight)?'Free disk — add storage or an external drive':ramNight<cpuNight?'Memory (RAM) — adding RAM unlocks more agents':cpuNight<ramNight?'CPU cores — more cores unlock more agents':'CPU and RAM are balanced';
+ return {dayAgents,nightAgents,heavySlots,bottleneck};
+}
+function plannerState(){
+ const hm=state.hostMachine||{};
+ return ui.capacityPlan||={cores:hm.cores||10,ramGB:hm.ramGB||24,diskGB:Math.min(2000,Math.max(100,hm.diskFreeGB||373))};
+}
+function plannerSummaryText(plan){
+ const est=planCapacity(plan),base=state.hostMachine?.recommended;
+ const diff=(a,b)=>{if(b==null)return '';const d=a-b;return d===0?'':` (${d>0?'+':''}${d})`;};
+ return `Hypothetical capacity: ${est.dayAgents} day${diff(est.dayAgents,base?.dayAgents)} · ${est.nightAgents} night${diff(est.nightAgents,base?.nightAgents)} · ${est.heavySlots} heavy test/build slots · Bottleneck: ${est.bottleneck}`;
+}
 function workerPoolPanel(){
- const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended;
+ const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended,plan=plannerState();
  const hourLabel=h=>h===0?'12 AM':h<12?`${h} AM`:h===12?'12 PM':`${h-12} PM`;
  const status=p.schedule
   ?`Active now: ${night?'Night':'Day'} cap (${cap} agents) · switches to ${night?p.dayAgents:p.nightAgents} at ${hourLabel(night?p.dayStartHour:p.nightStartHour)}`
   :`Fixed cap: ${cap} agents (turn on Day / Night schedule for automatic ${p.dayAgents} day / ${p.nightAgents} night limits)`;
- const hostLine=hm?`${hm.cpuModel} · ${hm.cores} cores · ${hm.ramGB} GB RAM${hm.hostname?` (${hm.hostname})`:''}`:'Detecting host machine…';
+ const hostLine=hm?`${hm.cpuModel} · ${hm.cores} cores · ${hm.ramGB} GB RAM${hm.diskFreeGB!=null?` · ${hm.diskFreeGB} GB free`:''}${hm.hostname?` (${hm.hostname})`:''}`:'Detecting host machine…';
  const recLine=rec?`Recommended for this machine: ${rec.dayAgents} day · ${rec.nightAgents} night · ${rec.heavySlots} heavy test/build slots · ${rec.reservedLaunchDay}/${rec.reservedLaunchNight} reserved launch slots`:'';
  const row=(label,hint,ctrl)=>`<div class="setting-row"><span><strong>${label}</strong><small>${hint}</small></span>${ctrl}</div>`;
  return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)}</small></header>
@@ -8157,6 +8178,10 @@ function workerPoolPanel(){
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
   ${row('Heavy test / build slots','Max concurrent local test, typecheck, and build rounds across all agents (1–16).',`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
   ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
+  <div class="setting-row"><span><strong>Capacity planner (what-if)</strong><small id="pool-planner-result">${esc(plannerSummaryText(plan))}</small></span><button type="button" class="button ghost small" data-do="poolPlanReset">Reset to this machine</button></div>
+  <div class="setting-row project-activity-setting"><label for="pool-plan-cpu"><strong>CPU cores</strong><small>Slide to test upgrading CPU cores (does not change live limits).</small></label><div class="project-activity-range"><input id="pool-plan-cpu" type="range" min="4" max="64" step="2" value="${plan.cores}"><output for="pool-plan-cpu" id="pool-plan-cpu-val">${plan.cores} cores</output></div></div>
+  <div class="setting-row project-activity-setting"><label for="pool-plan-ram"><strong>Memory (RAM)</strong><small>Slide to test adding unified / system memory.</small></label><div class="project-activity-range"><input id="pool-plan-ram" type="range" min="8" max="256" step="8" value="${plan.ramGB}"><output for="pool-plan-ram" id="pool-plan-ram-val">${plan.ramGB} GB</output></div></div>
+  <div class="setting-row project-activity-setting"><label for="pool-plan-disk"><strong>Free disk</strong><small>Slide to test internal or external drive headroom (50 GB floor + ~15 GB/agent).</small></label><div class="project-activity-range"><input id="pool-plan-disk" type="range" min="60" max="2000" step="20" value="${plan.diskGB}"><output for="pool-plan-disk" id="pool-plan-disk-val">${plan.diskGB} GB</output></div></div>
  </section>`;
 }
 
@@ -8892,6 +8917,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
  poolRecommended:async t=>{const rec=state.hostMachine?.recommended;if(!rec)return;t.disabled=true;try{state.settings=await api('/api/settings',{workerPool:{...rec,schedule:true}});render();toast(`Applied recommended Worker pool for ${state.hostMachine.cpuModel} (${rec.dayAgents} day / ${rec.nightAgents} night).`,'success');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
+ poolPlanReset:()=>{delete ui.capacityPlan;render();},
  closeModal:()=>modal.close(),
  projectMenu:t=>{
   const id=t.dataset.menu;if(ui.projectMenu===id){closeProjectMenu(true);return;}
@@ -8982,6 +9008,14 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
  if(e.target.id==='project-activity-days'){ui.projectActivityDays=Number(e.target.value);const text=`${e.target.value} days`;e.target.setAttribute('aria-valuetext',text);document.getElementById('project-activity-value').textContent=text;return;}
+ if(['pool-plan-cpu','pool-plan-ram','pool-plan-disk'].includes(e.target.id)){
+  const plan=plannerState(),v=Number(e.target.value);
+  if(e.target.id==='pool-plan-cpu'){plan.cores=v;const o=document.getElementById('pool-plan-cpu-val');if(o)o.textContent=`${v} cores`;}
+  if(e.target.id==='pool-plan-ram'){plan.ramGB=v;const o=document.getElementById('pool-plan-ram-val');if(o)o.textContent=`${v} GB`;}
+  if(e.target.id==='pool-plan-disk'){plan.diskGB=v;const o=document.getElementById('pool-plan-disk-val');if(o)o.textContent=`${v} GB`;}
+  const res=document.getElementById('pool-planner-result');if(res)res.textContent=plannerSummaryText(plan);
+  return;
+ }
  if(e.target.dataset?.reviewEdit!==undefined){reviewEdits.set(e.target.id,e.target.value);return;}
  if(e.target.dataset?.steer){steerDrafts.set(e.target.dataset.steer,e.target.value);return;}
  const key=e.target.dataset?.input;if(!key)return;
