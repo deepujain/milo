@@ -4982,7 +4982,7 @@ async function resumeGoals({only=null}={}) {
     const draftExit = Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn);
     const markReady = run.goal?.approvalWait ? draftExit&&run.goal.approvalWait.markReady===true : run.action==='launch' ? draftExit : run.permissions?.markReady;
     try { await startCommand({ command: 'goal', target, prIds: run.prIds, prUrls: '', publish: run.permissions?.publish, merge: run.permissions?.merge, markReady, fullAccess: run.permissions?.fullAccess, standing: run.standing, direction: run.direction, continueGoal: run.id }); }
-    catch (e) { if (shuttingDown) return; if(e.busy)continue; if(!run.goal?.approvalWait?.released)run.resumeGoal=undefined; run.error = `Repair could not carry on automatically: ${e.message}`; store.save(); broadcast(); }
+    catch (e) { if (shuttingDown) return; if(e.busy)continue; if(!run.goal?.approvalWait?.released)run.resumeGoal=undefined; const projName=store.state.projects.find(p=>p.id===target)?.name||run.scope?.[0]||target||'unknown project'; run.error = `Repair could not carry on automatically (${projName}): ${e.message}`; logError('goal', run.error); store.save(); broadcast(); }
   }
 }
 setTimeout(() => { void resumeGoals(); }, 8000).unref();

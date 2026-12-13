@@ -292,3 +292,11 @@ test('Research receives current Contribute slots without gaining permission to i
  assert.match(prompt,/"repo":"owner\/photo","mode":"Contribute","openPRTarget":5/);
  assert.match(prompt,/supersede stale local bootstrap text/);assert.equal(spec.readOnly,true);assert.equal(spec.publish,false);
 });
+
+test('excluded project error and automatic repair continuation name the project in both UI error and log',()=>{
+ const paused=[{id:'n',name:'NemoClaw',repo:'NVIDIA/NemoClaw',contributionPaused:true}];
+ assert.throws(()=>commandSpec({command:'goal',target:'n'},paused,''),/NemoClaw is untracked or does not allow new contributions\./);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/Repair could not carry on automatically \(\$\{projName\}\): \$\{e\.message\}/);
+ assert.match(server,/logError\('goal', run\.error\)/);
+});
