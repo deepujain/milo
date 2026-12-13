@@ -4820,7 +4820,7 @@ async function laneTick(){
     const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
     const sibs=siblings(project),share=sibs.length?Math.ceil(laneCap(kind,cfg,project)/(sibs.length+1)):0,behind=sibs.find(q=>lineOpen(q)<share&&wantsSlot(q));
-    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size});
+    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size,onePR:onePR(project.repo)});
     const wasIdle=/found no ready issue/.test(lane[project.id]?.wait||''),rescreenAt=lane[project.id]?.rescreenAt;
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...(rescreenAt?{rescreenAt}:{}),...next};
     // When this line found nothing ready, its next triage screens old verdicts again, once a day.

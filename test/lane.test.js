@@ -46,7 +46,12 @@ test('the own lane waits when it is off, paused, busy, full or at the day\'s tar
  assert.match(laneNext({...base,runs,project:{...project,contributionPaused:true}}).wait,/paused/);
  assert.match(laneNext({...base,runs,project:{...project,repairOnly:true}}).wait,/Repair only/);
  assert.match(laneNext({...base,runs,free:0}).wait,/kept for repairs/);
- assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'implement',status:'running'}]}).wait,/running/);
+ assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'implement',status:'running'}],onePR:true}).wait,/running/);
+ assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'discover',status:'running'}]}).wait,/running/);
+ // When One PR at a time is off, a running launch does not block launching the next ready candidate while slots remain.
+ const two=[triage([{url:'u/1',status:'ready'},{url:'u/2',status:'ready'}]),{scope:['me/warpspeed'],issueTask:'implement',status:'running',issueUrls:['u/1']}];
+ assert.deepEqual(laneNext({...base,project:{...project,contributionLimit:5},lane:'upstream',cfg:{...LANE_DEFAULT.upstream,quickOnly:false},runs:two,prs:Array.from({length:3},()=>({repo:'me/warpspeed',state:'OPEN'}))}),{launch:'u/2'});
+ assert.match(laneNext({...base,project:{...project,contributionLimit:4},lane:'upstream',cfg:{...LANE_DEFAULT.upstream,quickOnly:false},runs:two,prs:Array.from({length:3},()=>({repo:'me/warpspeed',state:'OPEN'}))}).wait,/3 open PRs and 1 launching, the lane's cap of 4/);
  assert.match(laneNext({...base,runs,prs:Array.from({length:10},()=>({repo:'me/warpspeed',state:'OPEN'}))}).wait,/10 open PRs, the lane's cap of 10/);
  assert.match(laneNext({...base,runs:[...runs,...Array.from({length:20},(_,i)=>({scope:['me/warpspeed'],prIds:[`p${i}`],goal:{end:{kind:'rfr'}},finishedAt:ago(1000)}))]}).wait,/20 ready for review today/);
 });
