@@ -2016,9 +2016,12 @@ function actionDock(p,selected){
  const r=isBusy(undefined,ids)?busyRun(undefined,ids):null,pr=r&&state.prs.find(x=>x.id===(r.prId||r.prIds?.[0]));
  const held=r?`${busyShort(undefined,ids)}. Stop it first.`:'';
  const run=r?`${pr?`<button class="dock-action" data-do="prDetail" data-id="${esc(pr.id)}" title="${esc(busyText(undefined,ids))}">${icon('activity')}<span>Live log</span></button>`:''}<button class="dock-action" data-do="stopRun" data-id="${esc(r.id)}" title="Stop ${esc(busyShort(undefined,ids))}">${icon('stop')}<span>Stop</span></button>`:'';
+ const repairDone=selected.every(s=>['approval','ready','merged','closed'].includes(tableStatus(s).key));
+ const dockActions=repairDone?PR_ACTIONS.filter(a=>a!=='repair'):PR_ACTIONS;
+ const primary=!r&&(repairDone?'testing':'repair');
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
-  <div class="dock-actions">${run}${PR_ACTIONS.map(a=>{const why=actionAvailability(a,selected,p)||(r&&!['status','explain'].includes(a)?held:'');return `<button class="dock-action ${a==='repair'&&!r?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${run}${dockActions.map(a=>{const why=actionAvailability(a,selected,p)||(r&&!['status','explain'].includes(a)?held:'');return `<button class="dock-action ${a===primary?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
 /* Repair's default direction: the race to ready for review in as few rounds as possible, naming the stations that apply to
