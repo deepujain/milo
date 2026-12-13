@@ -1891,8 +1891,8 @@ function prWorkspace(p){
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
  const closedReady=closedLoaded(p);
  const groups=groupPRs(open,{next:prNext});
- const mineNow=open.filter(needsYou),waiting=open.filter(pr=>prStatus(pr).key==='approval'),states=openPRStates(open),stalled=open.filter(pr=>states.get(pr.id)==='queued');
- const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='stalled'?stalled:ui.prFilter==='waiting'?waiting:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
+ const mineNow=open.filter(needsYou),waiting=open.filter(pr=>prStatus(pr).key==='approval'),ready=open.filter(pr=>prStatus(pr).key==='ready'),stalled=open.filter(pr=>prStatus(pr).key==='queued');
+ const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='stalled'?stalled:ui.prFilter==='waiting'?waiting:ui.prFilter==='ready'?ready:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
  // Open PRs share one table; the group a PR falls in is its Next column and the default order.
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=rows.length>0;
  let items=rows.map((pr,i)=>{const at=place.get(pr.id)||{gid:'',order:1e9+i};return {pr,order:at.order,c:prTableCells(pr,{gid:at.gid,order:at.order,cols:WS_COLS})};});
@@ -1911,7 +1911,7 @@ function prWorkspace(p){
  return `<section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
-   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',waiting.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
+   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',waiting.length],['ready','Ready for review',ready.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
    <span class="toolbar-spacer"></span>
    ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair or explain them</span>`:''}
    ${rows.length?SHOT_BUTTON:''}
@@ -5885,8 +5885,8 @@ const lastTesting=pr=>state.runs.filter(r=>r.intent==='testing'&&r.prIds?.includ
    The scheduler retries a start every five minutes, so an older start error is no longer current. */
 function testingError(pr){
  if(evidenceRun(pr))return null;
- const run=lastTesting(pr),saved=Date.parse(currentTestingCache(pr)?.data?.at||0)||0,text=s=>String(s).replace(/^Error:\s*/,'');
- if(run?.status==='failed'&&run.error&&!(saved>Date.parse(run.finishedAt)))return {failed:true,text:text(run.error),at:run.finishedAt};
+ const run=lastTesting(pr),runHead=run?.head||run?.prHeads?.[pr.id],saved=Date.parse(currentTestingCache(pr)?.data?.at||0)||0,text=s=>String(s).replace(/^Error:\s*/,'');
+ if(run?.status==='failed'&&run.error&&(!runHead||!pr.headRefOid||runHead===pr.headRefOid)&&!(saved>Date.parse(run.finishedAt)))return {failed:true,text:text(run.error),at:run.finishedAt};
  const s=pr.testingStartError;
  if(s?.reason&&s.head===pr.headRefOid&&Date.now()-Date.parse(s.at)<15*60000&&!(Date.parse(run?.startedAt||0)>Date.parse(s.at)))return {failed:false,text:text(s.reason),at:s.at};
  return null;
