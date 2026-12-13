@@ -906,7 +906,9 @@ function quotaBanner(){
 function agentFailureBanner(){
  const agent=selectedAgent(),c=connections[agent],h=agentHealth(state.runs,agent,Date.now(),{verifiedAt:c?.connected&&c.verified!==false&&c.verifiedAt});
  if(!h)return '';
- return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}</p><button type="button" class="button small" data-do="nav" data-page="settings">Open Settings</button></div></div>`;
+ const cmd=h.kind==='authentication'?(c?.loginCommand||(h.agent==='cursor'?'cursor-agent login':'codex login')):'';
+ const how=cmd?` Run <code>${esc(cmd)}</code> in Terminal, then click Check again.`:'';
+ return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}${how}</p><div class="herdr-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}Check again</button>${route.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
@@ -8933,6 +8935,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
+ openConnections:()=>{ui.settingsTab='agents';go('settings');requestAnimationFrame(()=>document.getElementById('settings-connections')?.scrollIntoView({behavior:'smooth',block:'start'}));},
  poolRecommended:async t=>{const rec=state.hostMachine?.recommended;if(!rec)return;t.disabled=true;try{state.settings=await api('/api/settings',{workerPool:{...rec,schedule:true}});render();toast(`Applied recommended Worker pool for ${state.hostMachine.cpuModel} (${rec.dayAgents} day / ${rec.nightAgents} night).`,'success');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  poolPlanReset:()=>{delete ui.capacityPlan;render();},
  closeModal:()=>modal.close(),
