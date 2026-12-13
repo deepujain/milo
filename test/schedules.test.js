@@ -94,27 +94,13 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.deepEqual(a.history,[{at:new Date(now).toISOString(),runId:'run-1'}]);
  assert.equal(b.history[0].waiting,true);assert.equal(Date.parse(b.nextAt),now+300000);
  assert.equal(c.history[0].error,'This project is untracked.');assert.ok(Date.parse(c.nextAt)>now+864e5-60000);
- assert.match(server,/setInterval\(\(\)=>\{void scheduleTick\(\)\.then\(reviewRulesTick\)\.catch/);
+ assert.match(server,/setInterval\(\(\)=>\{void reviewRulesTick\(\)\.catch/);
+ assert.doesNotMatch(server,/setInterval\(\(\)=>\{void scheduleTick\(/,'scheduled runs are retired in favor of Shepherd');
  assert.match(server,/else\{if\(processes.size>=maxAgents\(\)\)throw busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 
-test('the Schedules tab of a project lists each schedule with its next time, last runs and pause switch',()=>{
+test('the Schedules tab is removed from the project workspace UI in favor of Shepherd',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const i=app.indexOf('\nconst SCHED_KINDS='),src=app.slice(i+1,app.indexOf('\n}\n',app.indexOf('function fxSchedules('))+3);
- const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
- const state={runs:[{id:'r1',status:'completed'}],schedules:[{id:'a',projectId:'P',label:'Issue triage',when:'Mondays at 09:00',nextAt:'2026-11-16T17:00:00Z',paused:false,history:[{at:'2026-11-09T17:00:00Z',runId:'r1'},{at:'2026-11-02T17:00:00Z',error:'Contributions are paused for this project.'}]},{id:'b',projectId:'P',label:'Repair open PRs',publish:true,when:'Daily at 02:00',paused:true,history:[]},{id:'z',projectId:'Other',label:'x',when:'y',history:[]}]};
- const ui={schedEvery:'week'};
- const themedPick=({id,change,value})=>`<pick id="${id}" change="${change}" value="${value}">`;
- const {fxSchedules}=new Function('esc','plural','state','ui','runState','gemDot','dayLabel','clock','themedPick','PR_WORKFLOW',src+'return {fxSchedules};')(esc,(n,w)=>`${n} ${n===1?w:w+'s'}`,state,ui,()=>['Completed','green'],t=>`[${t}]`,()=>'Mon',()=>'9:00 AM',themedPick,PR_WORKFLOW);
- const html=fxSchedules({id:'P'},()=>'<section>');
- assert.match(html,/2 schedules/);assert.doesNotMatch(html,/>x</,'another project is not listed');
- assert.match(html,/<strong>Issue triage<\/strong><span>Mondays at 09:00<\/span><small>Next Mon 9:00 AM<\/small>/);
- assert.match(html,/data-act="pause">Pause<\/button>/);assert.match(html,/class="is-paused"><header><strong>Repair open PRs <small>pushes fixes<\/small><\/strong><span>Daily at 02:00<\/span><small>Paused<\/small>/);
- assert.match(html,/data-act="resume">Resume/);assert.match(html,/\[green\]<span>Mon 9:00 AM<\/span><small>Completed<\/small>/);
- assert.match(html,/\[red\]<span>Mon 9:00 AM<\/span><small>Did not start · Contributions are paused for this project\.<\/small>/);
- assert.match(html,/<pick id="sched-day" change="schedPick" value="1">/,'weekly asks for the day, Monday first');assert.doesNotMatch(html,/sched-publish/,'only Repair asks whether to push');
- assert.match(app,/ui\.tab==='schedules'&&p\?fxSchedules\(p,/);assert.match(app,/tabs\.push\(\['schedules','clock','Schedules'/);assert.doesNotMatch(app,/\$\{memory\}\$\{schedules\}/,'not on the Performance page');
- const i2=app.indexOf(' schedPick:t=>'),changes=new Function('ui','render',`return {${app.slice(i2,app.indexOf('\n',i2))}};`);let drawn=0;const u={};const c=changes(u,()=>drawn++);
- c.schedPick({id:'sched-every',value:'week'});c.schedPick({id:'sched-publish',value:'yes'});c.schedPick({id:'other',value:'x'});
- assert.deepEqual([u,drawn],[{schedEvery:'week',schedPublish:'yes'},2],'a choice redraws the form so the fields that depend on it appear');
+ assert.doesNotMatch(app,/tabs\.push\(\['schedules','clock','Schedules'/);
+ assert.doesNotMatch(app,/function fxSchedules\(/);
 });

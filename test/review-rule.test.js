@@ -124,18 +124,12 @@ test('a plan-fit project launches only issues with a public in-plan signal',()=>
  assert.match(adapter,/\*\*Plan-fit gate\.\*\*/,'NemoClaw declares the gate the loader reads');
 });
 
-test('the Schedules tab offers the rule with a reviewers field instead of a time',()=>{
+test('saved reviewers persist in settings and Request review ticks them only when nothing is recommended',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/\['review','Launch next issue'\]/);
- assert.doesNotMatch(app,/may push/,'a rule that always pushes says nothing about it');
- assert.match(app,/id="sched-reviewers"[^>]*data-input="schedReviewers"/);
- assert.match(app,/value="\$\{esc\(ui\.schedReviewers\?\?repoReviewers\(p\.repo\)\.join\(', '\)\)\}"/,'the project\'s reviewers fill the box');
  assert.match(app,/\?\.reviewers\|\|state\.settings\?\.reviewers\?\.\[String\(repo\)\.toLowerCase\(\)\]\|\|\[\]/,'they outlive a deleted rule');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(next\.reviewers&&repo\)\(store\.state\.settings\.reviewers\|\|=\{\}\)\[repo\.toLowerCase\(\)\]=next\.reviewers;/,'saving the rule saves them');
  assert.doesNotMatch(server,/\[pr\.repo\.toLowerCase\(\)\]=reviewers/,'requesting review does not overwrite them');
- assert.match(app,/rule\?'Save reviewers':'Add rule'/,'a project has one rule, edited in place');
- assert.doesNotMatch(app,/'New PRs'/,'no question about pushing: the goal is ready for review');
  assert.match(app,/ruled=rec\.length\?\[\]:projectReviewers\(pr\)/,'Request review ticks the saved reviewers only when nothing is recommended');
 });
 

@@ -728,7 +728,7 @@ function readRoute({startup=false}={}){
  ui.projectId=scope;
  const page=q.get('page');
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
- ui.tab=['assigned','triage','issues','live','review','schedules','receipt','map','settings'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
+ ui.tab=['assigned','triage','issues','live','review','receipt','map','settings'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
  ui.skillDocId=q.get('doc')||'';
  ui.prFilter=PR_FILTERS.includes(q.get('filter'))?q.get('filter'):'open';
@@ -1535,10 +1535,9 @@ function workspaceTabs(prCount,p=null){
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Journey',shown.length||'']);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p&&reviewsOn(p))tabs.push(['review','eye','Review',reviewing?'':asked||'',reviewing&&'reviewing']);
- if(p){const on=(state.schedules||[]).filter(x=>x.projectId===p.id&&!x.paused).length;tabs.push(['schedules','clock','Schedules',on?`${on} on`:'']);}
  tabs.push(['receipt','receipt','Receipts',merged||'']);
  if(p){const o=settingsOwner(p);tabs.push(['settings','settings','Settings',o.contributionPaused?'paused':o.repairOnly?'repair only':'']);}
- const apart=p?(reviewsOn(p)?'review':'schedules'):'receipt';
+ const apart=p?(reviewsOn(p)?'review':'receipt'):'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count,work])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:work?`title="An agent is ${work}" aria-label="${label}, ${work} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${key==='settings'?'':label}${work?'<i class="jl-live-dot tab-orb" aria-hidden="true"></i>':count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 /* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Warp Speed already
@@ -1882,7 +1881,7 @@ function projectWorkspace(p){
  </header>
  ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}`;
  const tabs=workspaceTabs(open.length,p);
- const body=ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'&&(!p||reviewsOn(p))?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='schedules'&&p?fxSchedules(p,(n,c='')=>`<section class="panel ${c}">`):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):ui.tab==='settings'&&p?projectSettings(p):prWorkspace(p);
+ const body=ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'&&(!p||reviewsOn(p))?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):ui.tab==='settings'&&p?projectSettings(p):prWorkspace(p);
  return {header,tabs,body};
 }
 
@@ -4378,8 +4377,6 @@ function fxMemory(mem,p,panel){
  const tidy=facts.length?`<p>${mem.tidying?'Tidying now…':`<button type="button" class="button ghost" data-do="memoryTidy">Tidy now</button> <small>A read-only agent turn merges duplicates and drops stale facts. It runs on its own once a week from 8 facts.</small>`}</p>`:'';
  return `${panel('memory')}${head}<div class="fx-compute">${list}${tidy}${proposals}</div></section>`;
 }
-// Scheduled runs for the project: what runs when, what each time did, and a pause switch.
-const SCHED_KINDS=[['status','Status refresh'],['triage','Issue triage'],['repair','Repair open PRs'],['review','Launch next issue']],WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MONITOR_STATES=Object.fromEntries(PR_WORKFLOW.map(([k,label,tone])=>[k,[label,tone]]));
 const shepherdPaused=q=>Boolean(q&&(state.monitor?.pausedProjects||[]).includes(q.id));
 function shepherdPause(p=project()){
@@ -4416,23 +4413,6 @@ function monitorWorkspace(){
  return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
   ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr>${th('project','Project')}${th('pr','Pull request')}${th('state','State')}${th('why','Why')}${th('restarts','Restarts')}<th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
 </section>`;
-}
-function fxSchedules(p,panel){
- const mine=(state.schedules||[]).filter(s=>s.projectId===p.id),f={kind:ui.schedKind||'status',every:ui.schedEvery||'day',at:ui.schedAt||'09:00',day:ui.schedDay??'1',hours:ui.schedHours||'6',publish:ui.schedPublish||'no'};
- const what=h=>[h.pr&&`#${h.pr}`,h.asked&&`asked ${h.asked.join(', ')} to review`,h.triage&&'triaging for the next issue',h.issue&&`started #${h.issue.split('/').pop()}`].filter(Boolean).join(' · ');
- const past=h=>{const run=h.runId&&state.runs.find(r=>r.id===h.runId),[label,tone]=run?run.status==='running'?['Running','purple']:runState(run):h.asked?['Reviewers requested','green']:h.waiting?[h.error==='No free slots'?'Waiting for a free PR slot':/^Waiting for/.test(h.error||'')?h.error:'Waiting for a free agent','amber']:['Did not start','red'];
-  return `<li title="${esc(h.error||'')}">${gemDot(tone)}<span>${esc(dayLabel(h.at))} ${esc(clock(h.at))}</span><small>${esc(label)}${what(h)?` · ${esc(what(h))}`:''}${h.now?' · run by hand':''}${h.error&&!run&&!h.waiting?` · ${esc(h.error.slice(0,120))}`:''}</small></li>`;};
- const rows=mine.length?`<ul class="fx-schedules">${mine.map(s=>`<li class="${s.paused?'is-paused':''}"><header><strong>${esc(s.kind==='review'?'Launch next issue':s.label)}${s.publish&&s.kind!=='review'?' <small>pushes fixes</small>':''}</strong><span>${esc(s.kind==='review'?'When a PR is ready for review':s.when)}</span><small>${s.paused?'Paused':s.kind==='review'?`Reviewers: ${esc((s.reviewers||[]).join(', '))}`:`Next ${esc(dayLabel(s.nextAt))} ${esc(clock(s.nextAt))}`}</small>
-   <span class="toolbar"><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="${s.paused?'resume':'pause'}">${s.paused?'Resume':'Pause'}</button><button type="button" class="button ghost small" data-do="schedAct" data-id="${esc(s.id)}" data-act="run">Run now</button><button type="button" class="link-button" data-do="schedAct" data-id="${esc(s.id)}" data-act="delete">${ui.schedConfirm===s.id?'Delete it and its history':'Delete'}</button></span></header>
-   ${s.history.length?`<ol class="fx-sched-history">${[...s.history].reverse().slice(0,5).map(past).join('')}</ol>`:'<p class="hint">Not run yet.</p>'}</li>`).join('')}</ul>`:'<p class="hint pad">Nothing scheduled yet.</p>';
- const pick=(key,label,value,options)=>`<div><span>${esc(label)}</span>${themedPick({id:`sched-${key}`,change:'schedPick',label,value,options:options.map(([v,l])=>({value:v,label:l}))})}</div>`;
- const review=f.kind==='review',rule=mine.find(s=>s.kind==='review');
- const form=`<div class="fx-sched-form">${pick('kind','Run',f.kind,SCHED_KINDS)}${review?`<label><span>Reviewers</span><input class="field" id="sched-reviewers" placeholder="login, login" value="${esc(ui.schedReviewers??repoReviewers(p.repo).join(', '))}" data-input="schedReviewers"></label>`:pick('every','How often',f.every,[['day','Every day'],['week','Every week'],['hours','Every few hours']])}
-  ${review?'':f.every==='hours'?`<label><span>Hours</span><input class="field" id="sched-hours" type="number" min="1" max="168" value="${esc(f.hours)}" data-input="schedHours"></label>`:`${f.every==='week'?pick('day','Day',f.day,WEEKDAYS.map((d,i)=>[String(i),d])):''}<label><span>At</span><input class="field" id="sched-at" type="time" value="${esc(f.at)}" data-input="schedAt"></label>`}
-  ${f.kind==='repair'?pick('publish','Push fixes',f.publish,[['no','No, leave them local'],['yes','Yes, push and update the PR']]):''}
-  <button type="button" class="button primary" data-do="schedAdd"${review&&rule?` data-id="${esc(rule.id)}"`:''}>${review?rule?'Save reviewers':'Add rule':'Add schedule'}</button></div>
-  ${review?`<p class="hint">PR ready → ask these reviewers → launch the next issue.</p>`:''}`;
- return `${panel('schedules')}<header class="panel-head fx-sched-head"><h3>Schedules and rules</h3><small>${(n=>`${plural(mine.length-n,'schedule')}${n?` · ${plural(n,'rule')}`:''}`)(mine.filter(s=>s.kind==='review').length)}</small></header><div class="fx-compute">${rows}${form}</div></section>`;
 }
 function factoryPage(){
  if(!loaded)return loadingBlock('Loading Tokenomics…');
@@ -8598,9 +8578,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
- schedAdd:async t=>{const p=project();if(!p)return;const every=ui.schedEvery||'day';
-  const cadence=every==='hours'?{every,hours:Number(ui.schedHours||6)}:{every,at:ui.schedAt||'09:00',...(every==='week'?{day:Number(ui.schedDay??1)}:{})};
-  try{const s=await api('/api/schedules',{projectId:p.id,kind:ui.schedKind||'status',cadence,publish:ui.schedPublish==='yes',...(ui.schedKind==='review'&&{reviewers:ui.schedReviewers??document.getElementById('sched-reviewers')?.value??'',...(t?.dataset.id&&{id:t.dataset.id})})});ui.schedReviewers=undefined;toast(`${s.label}: ${s.when}.`);await load();}catch(e){toast(e.message,'error');}render();},
  shepherdPause:async t=>{const want=Boolean(t.dataset.paused),q=state.projects.find(x=>x.id===t.dataset.id);
   try{await api('/api/monitor',{pause:t.dataset.id,paused:want});await load();
    if(shepherdPaused(q)!==want)toast('The local server is older than this page and did not change the pause. Restart the server, then try again.','error');
@@ -8613,8 +8590,6 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  monitorCheck:async t=>{try{await api('/api/monitor',{check:t.dataset.id});toast('Checking.');await load();}catch(e){toast(e.message,'error');}render();},
  nudgeJourney:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id),q=pr&&projectOf(pr);if(q)setProject(q.id);jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();go('workspace');},
  monitorRelease:async t=>{try{await api('/api/monitor',{release:t.dataset.id,check:t.dataset.id});toast('Handed back to Shepherd.');await load();}catch(e){toast(e.message,'error');}render();},
- schedAct:async t=>{const act=t.dataset.act;if(act==='delete'&&ui.schedConfirm!==t.dataset.id){ui.schedConfirm=t.dataset.id;render();return;}ui.schedConfirm='';
-  try{await api(`/api/schedules/${encodeURIComponent(t.dataset.id)}/${act}`,{});if(act==='run')toast('Started.');await load();}catch(e){toast(e.message,'error');}render();},
  steerSend:async t=>{const id=t.dataset.run,text=(steerDrafts.get(id)||document.getElementById(`steer-${id}`)?.value||'').trim();if(!text){toast('Write the note first.','error');return;}
   try{const r=await api(`/api/runs/${encodeURIComponent(id)}/note`,{text,now:Boolean(t.dataset.now)});steerDrafts.delete(id);toast(r.cut?'Stopping the current turn to send your note.':'Your note goes to the agent with its next turn.');await load();}catch(e){toast(e.message,'error');}render();},
  memoryForget:async t=>{const p=project();if(!p)return;try{await api(`/api/memory/${encodeURIComponent(p.id)}`,{remove:[t.dataset.id]});}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
@@ -8962,7 +8937,6 @@ const changes={
   try{state.settings=await api('/api/settings',{cursorModels:{[stage]:t.value}});toast(`${name} now starts on ${t.value?modelLabel(t.value):'the default model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
  stageModel:async t=>{const stage=t.id.replace('stage-model-',''),name=stage[0].toUpperCase()+stage.slice(1);
   try{await api('/api/factory/routing',{stage,cursorModel:t.value});factoryCache.delete('/api/factory');toast(`${name} now starts on ${t.value?modelLabel(t.value):'the agent model'}. New runs only.`);}catch(e){toast(e.message,'error');}render();},
- schedPick:t=>{const key={'sched-kind':'schedKind','sched-every':'schedEvery','sched-day':'schedDay','sched-publish':'schedPublish'}[t.id];if(key){ui[key]=t.value;render();}},
  testKeys:async t=>{try{state.settings=await api('/api/settings',{testKeys:t.value});render();toast(t.value==='keychain'?'Testing runs now read their keys from the Keychain.':'Testing runs now read their keys from the environment.');}catch(e){toast(e.message,'error');}},
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };

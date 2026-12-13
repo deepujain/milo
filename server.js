@@ -5066,14 +5066,15 @@ function autoReviewRules(active){
   .map(p=>rules[p.id]||=({id:`auto:${p.id}`,projectId:p.id,kind:'review',reviewers:[],history:[],fired:[],auto:true}));
 }
 async function reviewRulesTick(){
+ if(shuttingDown||devDraining())return;
  const active=(store.state.schedules||[]).filter(s=>SCHEDULE_KINDS[s.kind]?.trigger&&!s.paused);
  for(const rule of [...active,...autoReviewRules(active)]){
-  if(shuttingDown)return;
+  if(shuttingDown||devDraining())return;
   try{await reviewTick(rule);}catch(e){if(!e.busy)reviewNote(rule,{error:String(e.message||e).slice(0,300)});}
   store.save();broadcast();
  }
 }
-setInterval(()=>{void scheduleTick().then(reviewRulesTick).catch(e=>console.error('Schedules:',e.message));},60000).unref();
+setInterval(()=>{void reviewRulesTick().catch(e=>console.error('Review rules:',e.message));},60000).unref();
 // Self-improve runs from before context totals were kept read them back from their PR's timeline.
 void (async()=>{let n=0;for(const r of store.state.runs.filter(r=>r.intent==='self-improve'&&r.selfTimeline?.ledger&&!r.selfTimeline.context)){const pr=store.state.prs.find(p=>r.prIds?.includes(p.id));if(!pr)continue;
  try{const c=JSON.parse(await readFile(join(prArchiveDir(dataDir,pr,store.state.projects),'timeline.json'),'utf8')).context;if(c){r.selfTimeline.context=c;n++;}}catch{}}if(n)store.save();})();
