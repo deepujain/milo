@@ -479,7 +479,8 @@ function noticeOpenedPR(run,text){
    checks and reviews on open PRs; a project with none only has its merged count to update, so the background reads it hourly. */
 const SYNC_IDLE_MS=60*60000;
 // Paused here and not tested here for another place: nothing on this machine reads or acts on its PRs.
-const idleHere=p=>Boolean(p)&&((store.state.monitor?.pausedProjects||[]).includes(p.id)||p.contributionPaused)&&!(store.state.testsHere||[]).includes(p.id);
+const testedForAnotherPlace=p=>Boolean(p)&&(store.state.testsHere||[]).includes(p.id)&&store.state.prs.some(pr=>pr.state==='OPEN'&&pr.watch?.runsOn&&pr.repo.toLowerCase()===p.repo.toLowerCase());
+const idleHere=p=>Boolean(p)&&((store.state.monitor?.pausedProjects||[]).includes(p.id)||p.contributionPaused)&&!testedForAnotherPlace(p);
 function syncDue(main,background){
   if([main,...store.state.projects.filter(b=>b.branchOf===main.id)].every(idleHere))return false;
   if(!background)return true;

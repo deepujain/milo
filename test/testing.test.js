@@ -321,4 +321,6 @@ test('autoTest and leanTick skip devDraining and contributionPaused projects unl
  assert.equal(starts.length,1,'remote testsHere PRs still test even when local contributions are paused');
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  assert.match(source,/async function leanTick\(\)\{\n\s*if\(shuttingDown\|\|leanBusy\|\|devDraining\(\)\)return;/);
+ assert.match(source,/const testedForAnotherPlace=p=>Boolean\(p\)&&\(store\.state\.testsHere\|\|\[\]\)\.includes\(p\.id\)&&store\.state\.prs\.some\(pr=>pr\.state==='OPEN'&&pr\.watch\?\.runsOn&&pr\.repo\.toLowerCase\(\)===p\.repo\.toLowerCase\(\)\);/);
+ assert.match(source,/const idleHere=p=>Boolean\(p\)&&\(\(store\.state\.monitor\?\.pausedProjects\|\|\[\]\)\.includes\(p\.id\)\|\|p\.contributionPaused\)&&!testedForAnotherPlace\(p\);/);
 });
