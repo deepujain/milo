@@ -2390,9 +2390,10 @@ const missingModules=text=>[...new Set([...String(text).matchAll(/Cannot find mo
 /* An agent's sandbox may not write the checkout's .git, so it cannot add a worktree there: a PR's worktree is made here,
    on the PR's head, before the agent starts. Its own branch name is used when the checkout has no branch of that name. */
 async function preparePRTree(run,checkout,pr,path){
- if(!pr?.number||!pr.headRefOid||existsSync(path))return;
+ if(!pr?.number||!pr.headRefOid||(existsSync(path)&&existsSync(join(path,'.git'))))return;
  const git=(args,timeout=180000)=>exec('git',['-C',checkout,...args],{timeout,maxBuffer:8*1024*1024}).catch(error=>{throw gitTimeout(error,args,timeout);});
  try{
+  if(existsSync(path)){await rm(path,{recursive:true,force:true});await git(['worktree','prune']).catch(()=>{});}
   await git(['fetch','--quiet','--no-recurse-submodules','origin',`pull/${pr.number}/head`],SLOW_GIT_MS);
   await git(['fetch','--quiet','--no-recurse-submodules','origin',pr.baseRefName||'main'],SLOW_GIT_MS).catch(()=>{});
   const named=pr.headRefName&&!await git(['rev-parse','--verify','--quiet',`refs/heads/${pr.headRefName}`]).then(()=>true,()=>false);
@@ -2410,11 +2411,13 @@ async function prepareLaunch(run,spec,checkout,placed){
   const n=Number(String(url).split('/').pop()),path=placed.find(x=>x.label===`issue #${n}`)?.path;if(!path)continue;
   try{
    let branch;
-   if(existsSync(path))branch=await git(path,['branch','--show-current']);
-   else{
-    const title=await gh(['issue','view',String(n),'-R',repo,'--json','title','--jq','.title']).then(s=>s.trim()).catch(()=>'');
-    branch=launchBranch(n,title);
-    const known=await git(checkout,['rev-parse','--verify','--quiet',`refs/heads/${branch}`]).then(()=>true,()=>false);
+   if(existsSync(path)&&existsSync(join(path,'.git')))branch=await git(path,['branch','--show-current']).catch(()=>'');
+   if(!branch){
+    if(existsSync(path)){await rm(path,{recursive:true,force:true});await git(checkout,['worktree','prune']).catch(()=>{});}
+    const existing=(await git(checkout,['for-each-ref','--format=%(refname:short)',`refs/heads/fix/${n}-*`]).catch(()=>'')).split('\n').filter(Boolean)[0];
+    const title=existing?'':await gh(['issue','view',String(n),'-R',repo,'--json','title','--jq','.title']).then(s=>s.trim()).catch(()=>'');
+    branch=existing||launchBranch(n,title);
+    const known=Boolean(existing)||await git(checkout,['rev-parse','--verify','--quiet',`refs/heads/${branch}`]).then(()=>true,()=>false);
     await git(checkout,['worktree','add','--quiet',...(known?[path,branch]:['-b',branch,path,`origin/${base}`])]);
     if(existsSync(join(checkout,'node_modules'))&&existsSync(join(path,'package.json')))await cloneModules(checkout,path).catch(()=>{});
    }

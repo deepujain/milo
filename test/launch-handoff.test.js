@@ -41,7 +41,7 @@ test('the server prepares Cursor launches before the prompt and publishes them b
  const pub=/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0];
  for(const gate of [/status','--porcelain','--untracked-files=no'/,/s!=='G'/,/'push',target\.remote,`HEAD:refs\/heads\/\$\{h\.branch\}`/,/'pr','list','-R',repo,'--head',h\.branch/,/'pr','create','-R',repo,'--draft'/,/'ls-files','--others','--exclude-standard','--directory'/,/pr:\{number,action:open\.length\?'continued':'opened'\}/])assert.match(pub,gate);
  const prep=/async function prepareLaunch[\s\S]*?\n}\n/.exec(s)[0];
- assert.match(prep,/if\(existsSync\(path\)\)branch=await git\(path,\['branch','--show-current'\]\);/,'an existing issue worktree is reused');
+ assert.match(prep,/if\(existsSync\(path\)&&existsSync\(join\(path,'\.git'\)\)\)branch=await git\(path,\['branch','--show-current'\]\)\.catch\(\(\)=>''\);/,'an existing valid issue worktree is reused and a broken .git-less directory is recreated');
  assert.match(prep,/\['-b',branch,path,`origin\/\$\{base\}`\]/);
 });
 
@@ -85,7 +85,7 @@ test('a launch whose commit hooks cannot run in the sandbox hands Warp Speed a s
 test('a Goal commits a repair the agent staged because the hooks cannot run in its sandbox, before it pushes', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   const fn=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
-  assert.match(fn,/const msgFile=commitFileFor\(d\);\s*if\(!saved&&existsSync\(msgFile\)&&await git\(d,\['diff','--cached','--name-only'\]\)/);
+  assert.match(fn,/const msgFile=commitFileFor\(d\);[\s\S]*?if\(!saved&&existsSync\(msgFile\)&&await git\(d,\['diff','--cached','--name-only'\]\)/);
   assert.match(fn,/publishGit\(d,\['commit','-S','-F',msgFile\]/,'signed, every hook running');
   assert.match(fn,/exec\('git',\['-C',d,\.\.\.args\],\{timeout,maxBuffer:[^,]+,env:hookToolEnv\(toolDirs\)\}/,'publication runs Git with the worktree hook tools');
   assert.match(fn,/return \{pushFailed:\{commit:before,output\}\};/,'a hook rejection goes back to the agent');
