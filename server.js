@@ -1770,7 +1770,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  }
  const assertEngineWriter=()=>{if(spec.selfApply&&store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))throw busyError('Warp Speed is already applying an improvement. The next fixes stay queued.');};
  const selected=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
- if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!(data.origin==='page'&&spec.direction)){
+ if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!spec.leanTrim&&!(data.origin==='page'&&spec.direction)){
    const parked=approvalWaitOwner(selected,store.state.runs);
    if(parked&&!approvalRepairPending(selected,dispatchRow(selected,{dispatchElsewhere:dispatchElsewhere(selected)})))throw busyError(parked.goal.end.reason);
  }
@@ -5375,6 +5375,7 @@ async function scheduleAutoTests() {
     if (pr.autoTest?.head === pr.headRefOid) continue;
     const ended = testedHead(pr, runs);
     if (ended) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), runId: ended.id }; store.save(); continue; }
+    if (pr.lean?.head === pr.headRefOid && pr.lean.rank === 'bloated' && !pr.lean.asked) continue;
     if (!autoTestIdle(pr, { entry: m[pr.id], approval: maintainerApprovalRequired(pr),
         approvalWait: () => approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})) })) continue;
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
@@ -5429,7 +5430,7 @@ async function leanTick(){
         else{const run=await startCommand({command:'goal',target:project.id,prIds:[pr.id],prUrls:'',publish:true,fullAccess:true,workspace:'',leanTrim:pr.lean});
           pr.lean.slimRunId=run.id;event('lean',`Warp Speed started slimming #${pr.number}: the Lean station ranked ${pr.headRefOid.slice(0,7)} Bloated.`,pr.id);}
         store.save();broadcast();
-      }catch(error){if(processes.size>=maxAgents()||/rate limit/i.test(error.message))return;}
+      }catch(error){if(processes.size>=maxAgents()||/rate limit/i.test(error.message))return;logError('lean',`#${pr.number}: ${error.message}`);}
     }
   }finally{leanBusy=false;}
 }

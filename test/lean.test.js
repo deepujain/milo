@@ -109,4 +109,7 @@ test('pre-push Lean check runs locally before push and rejects Bloated commits b
  assert.match(s,/Warp Speed is running the Lean fitness check on \$\{head\.slice\(0,7\)\} before pushing it/);
  assert.match(s,/return \{lean:leanFound,commit:head,pass:leanPasses\+1\};/);
  assert.match(s,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\|\|local\?\.lean\)/);
+ assert.match(s,/&&!spec\.leanTrim&&!\(data\.origin==='page'&&spec\.direction\)\)/,'a slim-down Goal is not blocked by maintainer workflow approval wait on the old Bloated head');
+ assert.match(s,/if \(pr\.lean\?\.head === pr\.headRefOid && pr\.lean\.rank === 'bloated' && !pr\.lean\.asked\) continue;/,'autoTest defers to slim-down on a Bloated head');
+ assert.match(s,/logError\('lean',`#\$\{pr\.number\}: \$\{error\.message\}`\)/,'leanTick logs start errors instead of silently swallowing them');
 });
