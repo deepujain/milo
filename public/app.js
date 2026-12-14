@@ -908,7 +908,7 @@ function agentFailureBanner(){
  if(!h)return '';
  const cmd=h.kind==='authentication'?(c?.loginCommand||(h.agent==='cursor'?'cursor-agent login':'codex login')):'';
  const how=cmd?` Run <code>${esc(cmd)}</code> in Terminal, then click Check again.`:'';
- return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}${how}</p><div class="herdr-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}Check again</button>${route.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
+ return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}${how}</p><div class="herdr-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}Check again</button>${ui.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
@@ -4178,7 +4178,7 @@ function activityPage(){
   return `${pageHeader('Activity',`What ${esc(agentName(focus))} is doing.`)}
  <div class="activity-layout">
   ${rail}
-  <section class="agent-focus tone-${tone}" data-scroll="${esc(focus.id)}"><header class="agent-focus-head"><span class="timeline-icon tone-${tone}">${icon(ACTIONS[runAction(focus)]?.icon||'sparkles')}</span><strong>${esc(runTitle(focus).replace(/ · .*$/,''))} · ${esc(agentName(focus))}</strong>${badge(label,tone)}${focus.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(focus.id)}">${icon('stop')}Stop</button>`:''}</header>${journeyStrip(focus,{logs:false})}${agentTerminal(focus)}</section>
+  <section class="agent-focus tone-${tone}" data-scroll="${esc(focus.id)}"><header class="agent-focus-head"><span class="timeline-icon tone-${tone}">${icon(ACTIONS[runAction(focus)]?.icon||'sparkles')}</span><div class="agent-focus-title"><strong>${esc(runTitle(focus).replace(/ · .*$/,''))} · ${esc(agentName(focus))}</strong><div>${modelChip(focus)}</div></div>${badge(label,tone)}${focus.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(focus.id)}">${icon('stop')}Stop</button>`:''}</header>${journeyStrip(focus,{logs:false})}${agentTerminal(focus)}</section>
  </div>`;}
  return `${pageHeader('Activity',`Every run, what it did and what it found${p?` in ${esc(p.name)}`:''}.`)}
  <div class="activity-layout">
@@ -8012,7 +8012,7 @@ function projectProviderRows(){
 }
 function codexSelectedModel(stage){
  const saved=state.settings?.codexModels||{},recommended=connections.codex?.recommended||{};
- return saved[stage]||saved.default||recommended[stage]||recommended.default||'gpt-6.2-sol';
+ return saved[stage]||saved.default||recommended[stage]||recommended.default||'gpt-6.3-astra';
 }
 function claudeSelectedModel(stage){
  const recommended=connections.claude?.recommended||{};

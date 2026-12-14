@@ -9,6 +9,22 @@ import {promisify} from 'node:util';
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
+test('state reads use the current projection without rerunning repair reconciliation',()=>{
+ for(const name of ['stateBody','stateDelta']){
+  const body=new RegExp(`function ${name}\\([^)]*\\)\\{[\\s\\S]*?\\n\\}`).exec(server)[0];
+  assert.doesNotMatch(body,/reconcilePRExecutions\(/);
+ }
+ assert.match(server,/updateTimer=setTimeout\(\(\)=>\{if\(executionReady&&reconcilePRExecutions\(\)\)store.save\(\);/,'mutations reconcile once per coalesced notification');
+});
+
+test('a burst of agent progress schedules only one execution reconciliation',()=>{
+ const fn=/function broadcast\(\) \{[\s\S]*?\n\}/.exec(server)[0];
+ let reconciles=0,saves=0,pending;
+ const broadcast=new Function('reconcilePRExecutions','store','clients','setTimeout',`const executionReady=true,UPDATE_GAP=2000;let updateTimer=null,updateAt=0;${fn};return broadcast;`)(()=>{reconciles++;return true;},{save(){saves++;}},[],cb=>{pending=cb;return {unref(){}};});
+ for(let n=0;n<100;n++)broadcast();
+ assert.equal(reconciles,0);pending();assert.equal(reconciles,1);assert.equal(saves,1);
+});
+
 test('the full state is compressed once per version and served gzipped to pages that accept it',async()=>{
  const fn=/function gzippedState\(body\)\{[\s\S]*?\n\}/.exec(server)[0];
  let calls=0;const counted=(text,opts)=>{calls++;return promisify(gzip)(text,opts);};

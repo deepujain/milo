@@ -5,6 +5,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
+test('focused Activity shows the assigned model directly beneath its title',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/<div class="agent-focus-title"><strong>[^\n]+?<\/strong><div>\$\{modelChip\(focus\)\}<\/div>/);
+ const source=/function runModelName\(run\)\{[\s\S]*?\n\}/.exec(app)[0]+'\n'+/function modelChip\(run\)\{[\s\S]*?\n\}/.exec(app)[0];
+ const chip=new Function('connections','AGENT_NAMES','esc','icon','modelLabel','claudeLabel','perplexityLabel',source+'return modelChip;')({codex:{models:[{id:'gpt-6.3-astra',label:'GPT-6.3 Astra'}]}},{codex:'Codex'},s=>String(s),()=>'',s=>s,s=>s,s=>s);
+ assert.match(chip({agent:'codex',model:'gpt-6.3-astra',status:'running',phase:'Preparing project guidance'}),/GPT-6.3 Astra/);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/const made=waited\?null:\{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,/,'identity is available before asynchronous preparation finishes');
+});
+
 test('provider selection stays available before or after a failed connection check',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const rows=app.slice(app.indexOf('function agentRows(){'));

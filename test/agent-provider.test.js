@@ -7,18 +7,35 @@ import {CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCurs
 import {agentHealth,providerFailure} from '../public/agent-health.js';
 import {readAgentReply} from '../lib/read-only-agent.js';
 import {agentCommand,agentResumeCommand} from '../lib/agent-runtime.js';
+import {readFileSync} from 'node:fs';
+
+test('provider warnings render on every page, including their own settings tab',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=/function agentFailureBanner\(\)\{[\s\S]*?\n\}/.exec(app)[0];
+ const ui={page:'projects',settingsTab:'agents'},state={runs:[]},connections={};let selected='cursor';
+ const banner=new Function('state','connections','selectedAgent','agentHealth','ui','AGENT_NAMES','icon','esc',source+'return agentFailureBanner;')(state,connections,()=>selected,agentHealth,ui,{cursor:'Cursor',codex:'Codex'},()=>'',s=>String(s));
+ for(const agent of ['cursor','codex'])for(const error of ['Monthly usage limit reached','Authentication required']){
+  selected=agent;state.runs=[{id:'failed',agent,status:'failed',finishedAt:new Date().toISOString(),error}];
+  for(const page of ['projects','workspace','activity','settings']){
+   ui.page=page;const html=banner();
+   assert.match(html,/account needs attention/);assert.match(html,/Check again/);
+   assert.equal(html.includes('Open Connections'),page!=='settings');
+  }
+ }
+ state.runs=[];assert.equal(banner(),'');
+});
 
 const quota="ActionRequiredError: You've reached your monthly usage limit Request higher limits to continue using Cursor";
 test('Codex stage choices stay separate from saved Cursor choices',()=>{
  const settings={agent:'cursor',model:'claude-sonnet-5-5-high',codexModels:{...CODEX_RECOMMENDED}};
- assert.equal(codexChoices(settings,'repair'),'gpt-6.2-astra');
- assert.equal(codexChoices(settings,'shepherd'),'gpt-6.2-sol');
- const models=updateCodexModels(settings,{repair:'gpt-6.2-sol'});
- assert.equal(codexChoices({...settings,agent:'codex',codexModels:models},'repair'),'gpt-6.2-sol');
+ assert.equal(codexChoices(settings,'repair'),'gpt-6.3-astra');
+ assert.equal(codexChoices(settings,'shepherd'),'gpt-6.3-astra');
+ const models=updateCodexModels(settings,{repair:'gpt-6.3-astra'});
+ assert.equal(codexChoices({...settings,agent:'codex',codexModels:models},'repair'),'gpt-6.3-astra');
  assert.equal(settings.model,'claude-sonnet-5-5-high');
- assert.equal(settings.codexModels.repair,'gpt-6.2-astra');
+ assert.equal(settings.codexModels.repair,'gpt-6.3-astra');
  assert.throws(()=>updateCodexModels(settings,{repair:settings.model}),/supported Codex model/);
- assert.throws(()=>updateCodexModels(settings,{unknown:'gpt-6.2-sol'}),/supported Codex model/);
+ assert.throws(()=>updateCodexModels(settings,{unknown:'gpt-6.3-astra'}),/supported Codex model/);
  for(const stage of Object.keys(CODEX_RECOMMENDED)){
   const model=codexChoices(settings,stage);
   for(const cmd of [agentCommand({cwd:'/tmp',model,readOnly:true,prompt:'x'}),agentResumeCommand({cwd:'/tmp',threadId:'t',model,prompt:'x'})])assert.equal(cmd.args[cmd.args.indexOf('--model')+1],model);
@@ -78,4 +95,19 @@ test('Cursor stages without a factory route keep their own model and fall back t
  assert.throws(()=>updateCursorModels(settings,{build:'gemini-4-neon-high'}),/Research, Shepherd, Learn or Testing/);
  assert.throws(()=>updateCursorModels(settings,{learn:'bad model; rm'}),/Research, Shepherd, Learn or Testing/);
  assert.throws(()=>updateCursorModels(settings,['learn']),/by stage/);
+});
+
+test('every Codex stage defaults to 6.3 and saved 6.2 choices cannot execute',async()=>{
+ const {codexModel}=await import('../lib/agent-models.js');
+ const {routedWorker}=await import('../lib/factory.js');
+ assert.deepEqual(new Set(Object.values(CODEX_RECOMMENDED)),new Set(['gpt-6.3-astra']));
+ for(const old of ['gpt-6.2-sol','gpt-6.2-astra']){
+  assert.equal(codexModel(old),false);
+  assert.throws(()=>updateCodexModels({},{repair:old}),/supported Codex model/);
+  assert.equal(codexChoices({codexModels:{default:old,repair:old}},'repair'),'gpt-6.3-astra');
+  const worker=routedWorker({agent:'codex',model:old},{routes:{ci:{model:old}}},'ci',{resumed:{model:old}});
+  assert.equal(worker.model,'gpt-6.3-astra');
+  for(const command of [agentCommand({agent:'codex',cwd:'/tmp',model:old,prompt:'continue'}),agentResumeCommand({agent:'codex',cwd:'/tmp',model:old,threadId:'saved',prompt:'continue'})])
+   assert.equal(command.args[command.args.indexOf('--model')+1],'gpt-6.3-astra');
+ }
 });

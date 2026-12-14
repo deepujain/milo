@@ -1,16 +1,91 @@
 {
  "version": 1,
- "rounds": {"max": 12},
- "prices": {"*": {"input": 1.25, "cachedInput": 0.125, "output": 10}},
- "routing": {"default": {"effort": "xhigh"}, "conflict": {"effort": "high"}, "local": {"effort": "high"}, "triage": {"cursorModel": "claude-sonnet-5-5-medium"}, "build": {"cursorModel": "claude-opus-5-5-xhigh"}, "repair": {"cursorModel": "claude-opus-5-5-xhigh"}},
- "compute": {"priority": "low", "maxAgents": 2, "remote": null},
- "scorers": {
-  "rules": ["minor-bot-round", "rerun-repeat", "silent-wait", "outside-claim", "ceremony", "round-cap", "cost-heavy"],
-  "judge": {"enabled": false, "sample": 0.1, "maxRuns": 5, "effort": "high"}
+ "rounds": {
+  "max": 12
  },
- "improve": {"afterLand": false, "weekly": false, "prune": false, "autoApply": false},
- "memory": {"use": true, "weekly": true},
- "lane": {"own": {"auto": true, "rfrPerDay": 20, "open": 10}, "upstream": {"rfrPerDay": 20, "quickOnly": false}},
- "secrets": {"real": false},
- "benchmark": {"configs": [{"name": "high", "effort": "high"}, {"name": "xhigh", "effort": "xhigh"}]}
+ "prices": {
+  "*": {
+   "input": 1.25,
+   "cachedInput": 0.125,
+   "output": 10
+  }
+ },
+ "routing": {
+  "default": {
+   "effort": "xhigh"
+  },
+  "conflict": {
+   "effort": "high"
+  },
+  "local": {
+   "effort": "high"
+  },
+  "triage": {
+   "cursorModel": "gemini-4-hydrogen-high"
+  },
+  "build": {
+   "cursorModel": "gemini-4-neon-xhigh"
+  },
+  "repair": {
+   "cursorModel": "gemini-4-neon-xhigh"
+  }
+ },
+ "compute": {
+  "priority": "low",
+  "maxAgents": 2,
+  "remote": null
+ },
+ "scorers": {
+  "rules": [
+   "minor-bot-round",
+   "rerun-repeat",
+   "silent-wait",
+   "outside-claim",
+   "ceremony",
+   "round-cap",
+   "cost-heavy"
+  ],
+  "judge": {
+   "enabled": false,
+   "sample": 0.1,
+   "maxRuns": 5,
+   "effort": "high"
+  }
+ },
+ "improve": {
+  "afterLand": false,
+  "weekly": false,
+  "prune": false,
+  "autoApply": false
+ },
+ "memory": {
+  "use": true,
+  "weekly": true
+ },
+ "lane": {
+  "own": {
+   "auto": true,
+   "rfrPerDay": 20,
+   "open": 10
+  },
+  "upstream": {
+   "rfrPerDay": 20,
+   "quickOnly": false
+  }
+ },
+ "secrets": {
+  "real": false
+ },
+ "benchmark": {
+  "configs": [
+   {
+    "name": "high",
+    "effort": "high"
+   },
+   {
+    "name": "xhigh",
+    "effort": "xhigh"
+   }
+  ]
+ }
 }

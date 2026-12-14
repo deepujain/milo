@@ -106,7 +106,7 @@ test('agent selection defaults to Codex and its explicit model reaches the CLI',
  const {selectedAgent,agentCommand,agentResumeCommand,githubAgentArgs}=await import('../lib/agent-runtime.js');
  assert.equal(selectedAgent({}),'codex');assert.equal(selectedAgent({agent:'unknown'}),'codex');assert.equal(selectedAgent({agent:'cursor'}),'cursor');
  const codex=agentCommand({readOnly:false,cwd:'/root',dirs:['/a','/b'],model:'gpt-6.2-sol',prompt:'task'});
- assert.deepEqual(codex.args,['exec','--ignore-user-config','--json','--model','gpt-6.2-sol',...githubAgentArgs(false),'-c','model_reasoning_effort="xhigh"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
+ assert.deepEqual(codex.args,['exec','--ignore-user-config','--json','--model','gpt-6.3-astra',...githubAgentArgs(false),'-c','model_reasoning_effort="xhigh"','-C','/root','--add-dir','/a','--add-dir','/b','-']);assert.equal(codex.input,'task');
  assert.deepEqual(agentCommand({readOnly:true,cwd:'/w',prompt:'p',ephemeral:true}).args.slice(0,4),['exec','--ignore-user-config','--ephemeral','--json']);
  assert.ok(!agentCommand({readOnly:true,cwd:'/w',prompt:'p'}).args.some(a=>a.startsWith('model_reasoning_effort')));
  assert.ok(agentResumeCommand({threadId:'t',cwd:'/w',prompt:'p'}).args.includes('model_reasoning_effort="xhigh"'));

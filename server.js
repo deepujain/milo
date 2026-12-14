@@ -16,7 +16,7 @@ import {draftExitFailure,draftExitNote} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
 import {authorshipHolds} from './public/authorship.js';
 import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
-import {CODEX_MODELS,CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
+import {CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
 import {perplexityConnection} from './lib/perplexity-bridge.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,driveDataDir,currentName} from './lib/state-dir.js';
@@ -391,9 +391,8 @@ async function gh(args) {
    at most every UPDATE_GAP with the last one always sent. */
 const UPDATE_GAP=2000;let updateAt=0,updateTimer=null;
 function broadcast() {
- if(executionReady&&reconcilePRExecutions())store.save();
  if(updateTimer)return;
- updateTimer=setTimeout(()=>{updateTimer=null;updateAt=Date.now();for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`);},Math.max(0,updateAt+UPDATE_GAP-Date.now()));
+ updateTimer=setTimeout(()=>{if(executionReady&&reconcilePRExecutions())store.save();updateTimer=null;updateAt=Date.now();for (const res of clients) res.write(`data: ${JSON.stringify({ type: 'update' })}\n\n`);},Math.max(0,updateAt+UPDATE_GAP-Date.now()));
  updateTimer.unref();
 }
 /* Ends a triage's screening and keeps what it found: at once when the user asks, and a grace period after it reaches
@@ -1863,6 +1862,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(spec.command==='bootstrap'){const repo=String(spec.repository||'').replace('https://github.com/','').replace(/\/$/,''),closed=await closedProject(repo);if(closed)throw new Error(`${repo} is not accepting contributions, so Warp Speed does not add it. Its contributing guide says: "${closed}"`);}
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
  const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent,agentStage(spec),spec.scope[0]?.id);
+ if(worker.agent==='codex')worker.model=codexExecutionModel(worker.model);
  const improvementBase=improvementKeys.length?(await exec('git',['-C',root,'rev-parse','HEAD'],{timeout:15000})).stdout.trim():'';
  // Reserve disk before preparation, and claim the worker again after asynchronous resource checks.
  const diskRunId=waited?.id||crypto.randomUUID();
@@ -1870,7 +1870,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
  try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else{if(processes.size>=maxAgents())throw busyError(agentLimitMessage());const twin=liveTriage(store.state.runs,processes,spec);if(twin)throw busyError(`Triage is already running for ${spec.scope[0]?.name||'this project'}. Start this when it finishes.`);}if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
  catch(e){diskAdmission.release(diskRunId);throw e;}
- const made=waited?null:{id:diskRunId,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
  if(improvementBase)run.improvementBase=improvementBase;
  if(previous&&data.resumeRequestId)run.resumeRequestTarget=data.target;
@@ -3421,7 +3421,7 @@ setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick()
 let stateCache=null;
 const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
-  if(executionReady&&reconcilePRExecutions())store.save();
+  // Execution reconciles on mutations and its recovery tick; reads serve the saved projection.
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;
   if(fresh&&Date.now()-stateCache.at<5000)return stateCache;
   const base=fresh?store.refresh():store.serialized();
@@ -3437,7 +3437,6 @@ function gzippedState(body){
 }
 // A page holding revision n of this server's state gets only the runs, PRs and keys that changed after it.
 function stateDelta(url){
-  if(executionReady&&reconcilePRExecutions())store.save();
   const since=Number(url.searchParams.get('since'));
   if(url.searchParams.get('epoch')!==store.epoch||!Number.isInteger(since)||since<0||since>store.rev)return undefined;
   return store.delta(since,stateExtras().slice(1,-1));

@@ -36,8 +36,8 @@ export function modelRows(models){
 export const STAGE_MODELS={
  triage:['gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
  research:['gemini-4-neon-high','gemini-4-hydrogen-high','claude-sonnet-5-5-high'],
- build:['gemini-4-neon-xhigh','gemini-4-neon-high','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh','gpt-6.2-sol-high'],
- repair:['gemini-4-neon-xhigh','gemini-4-neon-high','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh','gpt-6.2-sol-high'],
+ build:['gemini-4-neon-xhigh','gemini-4-neon-high','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh'],
+ repair:['gemini-4-neon-xhigh','gemini-4-neon-high','gemini-4-carbon-high','claude-opus-5-5-high','claude-opus-5-5-xhigh'],
  shepherd:['gemini-4-hydrogen-medium','gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
  learn:['gemini-4-hydrogen-high','gemini-4-neon-medium','claude-sonnet-5-5-medium'],
  testing:['gemini-4-neon-high','gemini-4-hydrogen-high','claude-sonnet-5-5-high'],
