@@ -105,3 +105,15 @@ test('restoration accepts only Resume fields, never a general command or client-
  const q=createResumeQueue({...f,send:async data=>{sent.push(data);return {id:'new'};},checkReload:async()=>false});
  q.wake();await f.tick();assert.deepEqual(sent,[request]);
 });
+
+test('a full worker pool defers Resume without treating a busy agent as a failed launch',async()=>{
+ const f=fixture(),sent=[],errors=[],queued=[];
+ const q=createResumeQueue({...f,send:async data=>{
+  sent.push(data);
+  if(sent.length===1)throw Object.assign(new Error('Worker pool full'),{data:{workerCapacity:true}});
+  return {id:'new'};
+ },checkReload:async()=>false,onQueued:(_,reason)=>queued.push(reason),onError:e=>errors.push(e)});
+ await q.enqueue(resume);
+ assert.equal(q.has('saved'),true);assert.deepEqual(queued,['capacity']);
+ await f.tick();assert.deepEqual(sent,[request,request]);assert.equal(q.has('saved'),false);assert.deepEqual(errors,[]);
+});

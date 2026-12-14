@@ -41,7 +41,7 @@ if(name==='gh') {
 } else {
  process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>{
  console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Fixture report: reviewed the current head.'}}));
- },80));
+ },existsSync(join(dirname(process.argv[1]),'slow'))?1800:80));
 }
 `;
  // Node treats extensionless fixture executables as ES modules because of this nearby package.
@@ -50,7 +50,7 @@ if(name==='gh') {
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');
  const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
- await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
+ await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},projects:[{id:'example--repo',name:'Example',repo:'example/repo',provider:'github',queueTracked:true}],runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
  const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
@@ -70,7 +70,7 @@ if(name==='gh') {
  assert.equal(pr.summary.merged,false);
  await request('/api/settings',{workspace});
  for(const action of ['review','deep','fix']){
- const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202);
+ const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202,started.data.error);
  let run;
  for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
  assert.equal(run.status,'completed',run.error);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.equal(run.report,'Fixture report: reviewed the current head.');assert.ok(run.workspace.startsWith(temp));
@@ -99,7 +99,7 @@ if(name==='gh') {
  assert.equal((await request('/api/settings',{model:'bad model; rm'})).status,400);
  const saved=(await request('/api/settings',{agent:'cursor',model:'claude-opus-5.5'})).data;assert.equal(saved.agent,'cursor');assert.equal(saved.model,'claude-opus-5.5');
  for(const action of ['review','fix']){
- const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202);
+ const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202,started.data.error);
  let run;
  for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
  assert.equal(run.status,'completed',run.error);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
@@ -118,12 +118,12 @@ if(name==='gh') {
  await rm(join(bin,'quota'));
  const switched=(await request('/api/settings',{agent:'codex'})).data;
  assert.equal(switched.model,'claude-opus-5.5','Cursor choice is kept for switching back');
- assert.equal(switched.codexModels.repair,'gpt-6.2-astra');
- assert.equal(switched.codexModels.shepherd,'gpt-6.2-sol');
+ assert.equal(switched.codexModels.repair,'gpt-6.3-astra');
+ assert.equal(switched.codexModels.shepherd,'gpt-6.3-astra');
  assert.equal((await request('/api/settings',{codexModels:{repair:'claude-opus-5.5'}})).status,400);
- const custom=(await request('/api/settings',{codexModels:{repair:'gpt-6.2-sol'}})).data;
- assert.equal(custom.codexModels.repair,'gpt-6.2-sol');
- assert.equal(custom.codexModels.shepherd,'gpt-6.2-sol');
+ const custom=(await request('/api/settings',{codexModels:{repair:'gpt-6.1-sol'}})).data;
+ assert.equal(custom.codexModels.repair,'gpt-6.1-sol');
+ assert.equal(custom.codexModels.shepherd,'gpt-6.3-astra');
 
  const stale=(await request('/api/prs',{url:'https://github.com/example/repo/pull/8'})).data;
  const started=await request(`/api/prs/${stale.id}/run`,{action:'review'});
@@ -151,6 +151,70 @@ if(name==='gh') {
  assert.equal(finished.status,'failed','fixture returns invalid PR list: failure is surfaced per project');
  assert.equal(finished.projects[0].status,'failed');assert.ok(finished.projects[0].runId);
  assert.equal((await request('/api/project-runs',{command:'repair',projectIds:['missing']})).status,400);
+ const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
+ const workers=calls.filter(c=>c.name==='codex'&&c.args[0]==='exec');assert.equal(workers.length,3);
+ assert.deepEqual(workers.map(w=>w.args[w.args.indexOf('--model')+1]),['gpt-6.3-astra','gpt-6.3-astra','gpt-6.3-astra'],'review and repair models reach the real worker process argv');
+ assert.ok(calls.some(c=>c.name==='codex'&&c.args[0]==='--version'),'the log header asks the agent its version');
+
+
+ assert.ok(workers[0].args.includes('default_permissions="warpspeed-read"'));
+ assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
+ const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,3);
+ assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
+ assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
+ assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');
+ assert.match(cursors[0].args.at(-1),/Warp Speed review worker/);
+ assert.ok(cursors[0].envKeys.includes('GH_TOKEN'));assert.ok(!cursors[0].envKeys.includes('CALL_LOG'),'Cursor child gets only the allowlisted environment');
+ assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);
+
+ // Use the real admission path with fixture workers only. A full pool
+ // permits one explicit project setup, never a concurrent second setup.
+ const pool=async patch=>(await request('/api/settings',{workerPool:patch})).data.workerPool;
+ assert.equal((await pool({schedule:true,mode:'night',dayAgents:8,nightAgents:12,heavySlots:3})).mode,'night');
+ assert.equal((await request('/api/state')).data.activeHeavySlots,3);
+ const compute=(await request('/api/factory/compute')).data;
+ assert.equal(compute.maxAgents,12);
+ assert.equal(compute.heavy.limit,3);
+ assert.equal((await request('/api/worker/heavy',{})).status,403,'only a live run can claim build capacity');
+ assert.equal((await pool({mode:'day'})).mode,'day');
+ assert.equal((await request('/api/state')).data.activeHeavySlots,2);
+ assert.equal((await pool({mode:'auto'})).mode,'auto');
+ assert.equal((await request('/api/settings',{workerPool:{mode:'other'}})).status,400);
+ const fixed=await request('/api/settings',{maxAgents:1,workerPool:{schedule:false}});
+ assert.equal(fixed.data.maxAgents,1);assert.equal(fixed.data.workerPool.schedule,false);
+ await writeFile(join(bin,'slow'),'hold');
+ const endpoint='/api/commands',pageHeaders={'Sec-Fetch-Site':'same-origin'},add={command:'bootstrap',repository:'https://github.com/example/setup',publish:false,merge:false};
+ const hold=await request(`/api/prs/${pr.id}/run`,{action:'review'},pageHeaders);
+ assert.equal(hold.status,202,JSON.stringify(hold.data.error));
+ const ordinary=await request(endpoint,add,pageHeaders);
+ assert.equal(ordinary.data.workerCapacity,true,JSON.stringify([ordinary.status,ordinary.data.error,output.slice(-500)]));
+ const override={...add,overrideCapacity:true};
+ const setup=await request(endpoint,override,pageHeaders);
+ assert.equal(setup.status,202,JSON.stringify(setup.data.error));assert.equal(setup.data.onboardingOverride,true);
+ assert.equal(setup.data.permissions.publish,false);
+ const twin=await request(endpoint,override,pageHeaders);
+ assert.match(twin.data.error,/being added/);
+ assert.equal((await request(endpoint,{command:'status',target:'all',overrideCapacity:true},pageHeaders)).data.workerCapacity,true);
+
+ await rm(join(bin,'slow'));
+ for(let i=0;i<200;i++){
+  if(!(await request('/api/state')).data.runs.some(r=>[hold.data.id,setup.data.id].includes(r.id)&&!r.finishedAt))break;
+  await sleep(25);
+ }
+ // An explicit triage override is scoped to a single read-only scan.
+ await writeFile(join(bin,'slow'),'hold');
+ const occupied=await request(`/api/prs/${pr.id}/run`,{action:'review'},pageHeaders);
+ assert.equal(occupied.status,202,occupied.data.error);
+ const triage={command:'status',target:project.id,issueTask:'discover',issueUrls:[]};
+ const refused=await request(endpoint,triage,pageHeaders);
+ assert.equal(refused.status,409);assert.equal(refused.data.workerCapacity,true);
+ const scan=await request(endpoint,{...triage,overrideCapacity:true},pageHeaders);
+ assert.equal(scan.status,202,scan.data.error);assert.equal(scan.data.triageOverride,true);
+ assert.equal(scan.data.readOnly,true);assert.equal(scan.data.permissions.publish,false);
+ const duplicate=await request(endpoint,{...triage,overrideCapacity:true},pageHeaders);
+ assert.match(duplicate.data.error,/already running/);assert.equal(duplicate.data.workerCapacity,undefined);
+ await rm(join(bin,'slow'));
+ await request('/api/settings',{maxAgents:10});
  const limited=await request('/api/prs',{url:'https://github.com/example/repo/pull/9'});
  assert.match(limited.data.error,/rate limit/);
  assert.equal((await request('/api/state')).data.syncStatus.retryAt,'2099-01-01T00:00:00.000Z');
@@ -166,21 +230,6 @@ if(name==='gh') {
  const unprotected=(await request('/api/settings',{quotaProtection:{enabled:false}})).data;
  assert.equal(unprotected.quotaProtection.enabled,false);
  assert.equal((await request('/api/quota')).data.active,false);
- const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
- assert.equal(calls.filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
- const workers=calls.filter(c=>c.name==='codex'&&c.args[0]==='exec');assert.equal(workers.length,3);
- assert.deepEqual(workers.map(w=>w.args[w.args.indexOf('--model')+1]),['gpt-6.2-sol','gpt-6.2-sol','gpt-6.2-astra'],'review and repair models reach the real worker process argv');
- assert.ok(calls.some(c=>c.name==='codex'&&c.args[0]==='--version'),'the log header asks the agent its version');
-
-
- assert.ok(workers[0].args.includes('default_permissions="warpspeed-read"'));
- assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
- const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,3);
- assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
- assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
- assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');
- assert.match(cursors[0].args.at(-1),/Warp Speed review worker/);
- assert.ok(cursors[0].envKeys.includes('GH_TOKEN'));assert.ok(!cursors[0].envKeys.includes('CALL_LOG'),'Cursor child gets only the allowlisted environment');
- assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);
+ assert.equal((await readFile(log,'utf8')).trim().split('\n').map(JSON.parse).filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
  }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
 });

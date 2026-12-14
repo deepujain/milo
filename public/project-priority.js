@@ -66,3 +66,16 @@ export function externalStorageCandidates(state={},now=Date.now()){
  });
 }
 export const coldStorageCandidates=externalStorageCandidates;
+
+// Placement belongs to the repository, including its branch projects.
+// A new checkout can start on the drive even when automatic moves are off.
+export function coreRepository(project,state){
+ const repo=project.repo.toLowerCase();
+ return quotaPriority(project,state.settings)||(state.projects||[]).some(p=>p.repo?.toLowerCase()===repo&&quotaPriority(p,state.settings));
+}
+export function projectDisk(project,state){
+ const repo=project.repo.toLowerCase(),s=state.settings||{};
+ if(s.projectStorage?.[repo]?.location==='external')return 'external';
+ if(s.workspaces?.[repo]||!s.externalStorage||coreRepository(project,state))return 'internal';
+ return s.projectDisks?.[repo]||'external';
+}

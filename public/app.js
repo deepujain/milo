@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {orderProjects,projectPriority,projectActivityDays,externalStorageEnabled,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
+import {orderProjects,projectPriority,projectActivityDays,coreRepository,projectDisk,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
 import {authorshipAuthority,authorshipHeld} from './authorship.js';
 import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
 import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from './shepherd-state.js';
-import {agentHealth} from './agent-health.js';
+import {agentHealth,providerFailure} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
@@ -270,7 +270,7 @@ const PR_ACTIONS=['repair','testing','explain'];
 const DOCK_LABEL={testing:'Test'};
 const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
 const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
-const runState=run=>{if(run.quotaHold)return ['Budget paused','topaz'];const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
+const runState=run=>{if(run.launchRetry?.until>Date.now())return ['Retry queued','topaz'];if(run.quotaHold)return ['Budget paused','topaz'];const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
 
 const projectArtwork={
  'kubernetes/kubernetes':'https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.svg',
@@ -535,9 +535,9 @@ function diskMap(){
 // Drops deleted folders from the last measurement so the map matches what is on disk.
 function diskForget(removed){ui.disk=forgetStorage(ui.disk,removed);}
 const sizeText=b=>!b?'0 GB':b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round(b/2**20))} MB`;
-const WORKER_POOL_DEFAULT={schedule:false,borrowPaused:false,dayAgents:8,nightAgents:12,dayStartHour:7,nightStartHour:22,reservedLaunchDay:1,reservedLaunchNight:2,heavySlots:3,loopBreakerLimit:3};
+const WORKER_POOL_DEFAULT={schedule:false,mode:'auto',borrowPaused:false,dayAgents:8,nightAgents:12,dayStartHour:7,nightStartHour:22,reservedLaunchDay:1,reservedLaunchNight:2,heavySlots:3,loopBreakerLimit:3};
 const workerPool=()=>({...WORKER_POOL_DEFAULT,...(state.hostMachine?.recommended||{}),...(state.settings?.workerPool||{})});
-const poolIsNight=(p=workerPool(),now=new Date())=>{const h=now.getHours();return p.nightStartHour>p.dayStartHour?h>=p.nightStartHour||h<p.dayStartHour:h>=p.nightStartHour&&h<p.dayStartHour;};
+const poolIsNight=(p=workerPool(),now=new Date())=>{if(p.schedule&&['day','night'].includes(p.mode))return p.mode==='night';const h=now.getHours();if(p.nightStartHour===p.dayStartHour)return false;return p.nightStartHour>p.dayStartHour?h>=p.nightStartHour||h<p.dayStartHour:h>=p.nightStartHour&&h<p.dayStartHour;};
 const maxAgents=()=>{const p=workerPool();if(p.schedule)return poolIsNight(p)?p.nightAgents:p.dayAgents;return Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;};
 // Herdr shows each Codex or Cursor run live in its own tab; it is a window onto runs, not a third agent.
 let herdrInfo=null,herdrAsked=false;
@@ -560,10 +560,14 @@ function holdsWork(r,want,prIds,issueUrls,issueTask){
  if(r.readOnly||want&&!runRepos(r).some(x=>want.has(x.toLowerCase())))return false;
  return runHolds(r,prIds||[],issueUrls||[],issueTask||'');
 }
+function capacityMessage(runs){
+ const working=runs.filter(agentExecuting).length;
+ return `Worker pool full (${runs.length}/${maxAgents()}). ${working} working, ${runs.length-working} waiting. Actions unlock when capacity returns.`;
+}
 function agentBlocker(repos=viewRepos(),prIds){
  if(batchHolds(repos))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns();
- if(runs.length>=maxAgents())return `${maxAgents()} agents are running, the most Warp Speed runs at once. Actions unlock when one finishes.`;
+ if(runs.length>=maxAgents())return capacityMessage(runs);
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
  const r=runs.find(r=>holdsWork(r,want,prIds));
  if(!r)return '';
@@ -580,7 +584,7 @@ function busyRun(repos=viewRepos(),prIds){
 function busyShort(repos,prIds){
  if(batchHolds(repos))return 'Project run in progress';
  const r=busyRun(repos,prIds);
- if(!r)return `${maxAgents()} agents running`;
+ if(!r)return 'Worker pool full';
  const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))];
  return `${RUN_VERBS[runAction(r)]||'Working'}${nums.length?` ${nums.map(n=>'#'+n).join(', ')}`:''} · ${elapsed(r.startedAt)}`;
 }
@@ -588,14 +592,14 @@ const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
 // Adding a project touches no tracked repository, so only the agent cap and another add hold it.
 function onboardingBlocker(){
  const runs=activeRuns();
- if(runs.length>=maxAgents())return `${maxAgents()} agents are running, the most Warp Speed runs at once. Adding unlocks when one finishes.`;
+ if(runs.length>maxAgents())return 'Waiting for the worker pool to return to its limit.';
  return runs.some(r=>r.action==='bootstrap')?'A project is being added. Add the next one when it finishes.':'';
 }
 // Issue Launches each work in their own worktree, so as on the server they clash only on the same issue.
-function issueBlocker(repo,url,task='implement'){
+function issueBlocker(repo,url,task='implement',checkCapacity=true){
  if(batchHolds([repo]))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns(),want=String(repo).toLowerCase();
- if(runs.length>=maxAgents())return `${maxAgents()} agents are running, the most Warp Speed runs at once. Actions unlock when one finishes.`;
+ if(checkCapacity&&runs.length>=maxAgents())return capacityMessage(runs);
  const r=runs.find(r=>holdsWork(r,new Set([want]),[],url?[url]:[],task));
  if(!r)return '';
  return r.issueTask==='implement'?'A launch for this issue is already running.':`${ACTIONS[runAction(r)]?.label||'An agent'} is running and holds the whole repository, so this unlocks when it finishes.`;
@@ -604,7 +608,7 @@ const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
 // Reviews are read-only in a scratch clone, so as on the server only the agent cap holds them back.
 const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())return null;
  const what=[...new Set(runs.map(r=>r.issueTask==='implement'?`launch #${(r.issueUrls||[]).map(u=>u.split('/').pop()).join(', #')}`:(ACTIONS[runAction(r)]?.label||'agent').toLowerCase()))];
- return {long:`${maxAgents()} agents are running (${what.join(', ')}), the most Warp Speed runs at once. Review unlocks when one finishes.`,short:`${maxAgents()} agents busy`};};
+ return {long:`${capacityMessage(runs)} ${what.join(', ')}`,short:'Worker pool full'};};
 // Runs that never change the PR's code: they are not repair rounds and do not move its journey.
 const sideRun=r=>Boolean(r.readOnly)||['testing','evidence'].includes(r.intent);
 // Ready for review: every gate passed on this head, whether or not a reviewer has been asked yet.
@@ -641,10 +645,23 @@ async function api(path,data){
 // Errors that already existed when the page opened are history, not new failures.
 const notified=new Set();let errorsInitialized=false;
 function errorKeys(next){
- const keys=[];
- for(const b of next.batches||[])for(const item of b.projects||[])if(item.status==='failed'&&item.reason)keys.push([`b:${b.id}:${item.projectId}:${item.reason}`,`${item.name}: ${item.reason}`]);
- for(const r of next.runs||[])if(r.error&&!r.abandonedAt)keys.push([`r:${r.id}:${r.error}`,r.error]);
- for(const p of next.projects||[])if(p.error&&!/rate limit|secondary limit|abuse detection/i.test(p.error))keys.push([`p:${p.id}:${p.error}`,p.error,p.id]);
+ const keys=[],runs=next.runs||[],agents=new Set([next.settings?.agent||'codex']);
+ for(const provider of Object.values(next.settings?.projectProviders||{}))agents.add(PROVIDERS.find(p=>p[0]===provider)?.[2]);
+ // A delayed account failure belongs in history when no work uses that provider.
+ for(const run of runs)if(run.status==='running'||run.status==='queued')agents.add(run.agent);
+ const relevant=(agent,error)=>!agent||agents.has(agent)||!providerFailure(error);
+ const byId=new Map(runs.map(r=>[r.id,r]));
+ // These were controller interruptions. Keep the command in its run log,
+ // never use a shell transcript or local path as a page-wide notification.
+ const timedOut=r=>r?.boundStop?.kind==='timeout';
+ const message=text=>String(text).replace(/\s+/g,' ').trim().slice(0,180);
+ for(const b of next.batches||[])for(const item of b.projects||[]){
+  const run=byId.get(item.runId);
+  if(item.status==='failed'&&item.reason&&!timedOut(run)&&relevant(item.agent||run?.agent,item.reason))
+   keys.push([`b:${b.id}:${item.projectId}:${item.reason}`,`${item.name}: ${message(item.reason)}`,item.projectId]);
+ }
+ for(const r of runs)if(r.error&&!r.abandonedAt&&!timedOut(r)&&relevant(r.agent,r.error))keys.push([`r:${r.id}:${r.error}`,message(r.error),null,r]);
+ for(const p of next.projects||[])if(p.error&&!/rate limit|secondary limit|abuse detection/i.test(p.error))keys.push([`p:${p.id}:${p.error}`,message(p.error),p.id]);
  return keys;
 }
 function notifyErrors(next){
@@ -652,9 +669,22 @@ function notifyErrors(next){
  if(!errorsInitialized){errorsInitialized=true;keys.forEach(([k])=>notified.add(k));return;}
  const fresh=keys.filter(([k])=>!notified.has(k));
  fresh.forEach(([k])=>notified.add(k));
- const shown=fresh.filter(([,,pid])=>!pid||pid===ui.projectId);
- for(const [k,msg] of fresh)if(shown.length!==1||shown[0][0]!==k)console.error('[Warp Speed]',msg);
- if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error');
+ if(!fresh.length)return;
+ const selected=ui.page==='workspace'&&next.projects?.find(p=>p.id===ui.projectId);
+ let lines;
+ const shown=fresh.filter(([,,pid,run])=>{
+  if(pid)return pid===ui.projectId;
+  if(!selected||!run)return true;
+  if(run.projectIds?.length)return run.projectIds.includes(selected.id);
+  const ids=run.prId?[run.prId]:run.prIds||[];
+  if(ids.length){
+   lines??=projectLines.indexProjectLines(next.projects,next.prs||[]);
+   const prs=(next.prs||[]).filter(pr=>ids.includes(pr.id));
+   if(prs.length)return prs.some(pr=>lines.inProject(pr,selected));
+  }
+  return !run.scope?.length||run.scope.some(repo=>projectLines.sameRepo(repo,selected.repo));
+ });
+ if(shown.length)toast(shown.length>1?`${shown.length} new problems. ${shown[0][1]}`:shown[0][1],'error',{fromServer:true});
 }
 const seenPRState=new Map();let prTransitionsInitialized=false;
 function notifyPRTransitions(next){
@@ -827,6 +857,7 @@ app.addEventListener('scroll',event=>{
 },true);
 function render(){withRunDetails('page',()=>withRenderReads(drawPage));}
 function drawPage(){
+ if(ui.page!=='workspace'||ui.tab!=='triage'||triageAttempt?.target!==ui.projectId)triageAttempt=null;
  if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
  const scrolled=[...scrolledPanes].filter(e=>app.contains(e)&&e.scrollTop>0).map(e=>[scrollPath(e),e.scrollTop]);
  scrolledPanes.clear();
@@ -1099,7 +1130,7 @@ function projectsPage(){
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
   <div class="hero-gems">
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
-   ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','')}
+   ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','',activeRuns().length>=maxAgents()?capacityMessage(activeRuns()):'',activeRuns().some(r=>!agentExecuting(r))?`${activeRuns().filter(r=>!agentExecuting(r)).length} waiting`:'')}
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
  </section>
@@ -1477,7 +1508,7 @@ function onboardingStations(run){
  return {pct,failed,html:`<ol class="jl-stations ob-stations">${stations.join('')}</ol>${failed?`<p class="error-text ob-error">${esc(run.error||'Stopped')}</p>`:''}`};
 }
 function onboardingDialog(){
- const blocked=onboardingBlocker(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap');
+ const blocked=onboardingBlocker(),override=!blocked&&activeRuns().length===maxAgents(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap');
  // One thing at a time: the add that is running or that this dialog started, otherwise the form. Earlier adds live on Activity.
  const run=runs.find(r=>r.status==='running')||runs.find(r=>r.id===ui.onboardingRunId);
  if(run){
@@ -1486,16 +1517,16 @@ function onboardingDialog(){
   return `<section class="onboarding onboarding-run">
    <header class="ob-head"><span class="step-icon">${icon(busy?'clock':added?'check':'plus')}</span><h2 id="onboarding-title">${busy?'Adding ':''}${esc(repo||'Onboarding')}</h2>${badge(runState(run)[0],runState(run)[1])}</header>
    ${st.html}
-   <div class="row-actions">${busy?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:`<button class="button ghost" data-do="onboardingAnother">${icon('plus')}Add another</button>${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:`<button class="button primary" data-do="onboardingRetry" data-url="${esc(url)}" ${blocked?`disabled title="${esc(blocked)}"`:''}>${icon('refresh')}Try again</button>`}`}</div>
+   <div class="row-actions">${busy?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:`<button class="button ghost" data-do="onboardingAnother">${icon('plus')}Add another</button>${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:`<button class="button primary" data-do="onboardingRetry" data-url="${esc(url)}" data-override="${override}" ${blocked?`disabled title="${esc(blocked)}"`:''}>${icon('refresh')}${override?'Retry with extra slot':'Try again'}</button>`}`}</div>
   </section>`;
  }
  return `<section class="onboarding">
   <div class="onboarding-form">
    <header><span class="step-icon">${icon('plus')}</span><div><h2 id="onboarding-title">Add a project</h2><p>Warp Speed reads the repository’s contribution policies and sets up its skills. No contributions start. A branch URL adds that branch as its own project.</p></div></header>
-   <form id="onboarding-form">
+   <form id="onboarding-form" data-override="${override}">
     <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
-    <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository, or …/tree/branch" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${blocked?`disabled title="${esc(blocked)}"`:''}>${blocked?'Agent is busy':'Add project'}</button></div>
-    ${blocked?`<p class="hint">${icon('clock')}${esc(blocked)}</p>`:''}
+    <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository, or …/tree/branch" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${blocked?'disabled':''}>${override?'Add anyway':'Add project'}</button></div>
+    ${blocked||override?`<p class="hint">${icon('clock')}<span>${esc(blocked||`All ${maxAgents()} slots are in use. Add anyway uses one extra slot for setup only.`)}</span></p>`:''}
     <p class="hint">${icon('shield')}Uses your local ${AGENT_NAMES[selectedAgent()]} sign-in. Existing project skills are refreshed, not replaced blindly.</p>
     ${ui.onboardingError?`<p class="error-text" role="alert">${esc(ui.onboardingError)}</p>`:''}
    </form>
@@ -1943,6 +1974,9 @@ function prListEmpty(p){
  if(ui.prFilter==='you')return emptyState('check','Nothing needs you','Every open PR is waiting on someone else, or on checks.');
  if(ui.prFilter==='waiting')return emptyState('check','No maintainer approval required','No open PR currently needs a verified maintainer approval or permission.');
  if(ui.prFilter==='stalled')return emptyState('check','Nothing queued','Every open PR is being worked on or has a verified next owner.');
+ if(ui.prFilter==='ready')return emptyState('check','No PRs ready for review','Ready PRs will appear here.');
+ const building=liveTargets(p,true).filter(item=>item.url&&item.running).length;
+ if(building)return emptyState('pr',`Building ${plural(building,'pull request')}`,'Follow progress in Journey. Open PRs will appear here automatically.','<button class="button ghost" data-do="tab" data-value="live">'+icon('activity')+'View Journey</button>');
  return emptyState('pr',p.observedAt?'No open pull requests':'Not synced yet',p.observedAt?'GitHub reports no open PRs authored by you here. Find a new issue to work on.':'Refresh to read this project’s PRs from GitHub.',p.observedAt&&!p.repairOnly?'<button class="button ghost" data-do="tab" data-value="triage">'+icon('search')+'Find new issues</button>':'');
 }
 // Statuses that only restate CI; the CI badge beside them already says it.
@@ -2506,26 +2540,62 @@ async function recheckIssues(p,list){
 function goodToLaunch(p){const all=launchCandidates(p);recheckIssues(p,all);return {checking:all.some(i=>!issueCheck(i.url)),good:all.filter(i=>issueCheck(i.url)&&!issueCheck(i.url).taken)};}
 /* Triage screens issues; its candidate list is the one place to launch what it found: one issue from its own row, the
    ticked ones, or all of them. Issues that need research first start Research from their row. */
+// Bind a capacity refusal to the project and scan the user actually tried.
+// A refresh can change the latest scan while the request is in flight.
+let triageAttempt=null;
+function triageControl(p,triage,more,count,blocked){
+ const latest=triage[0]?.id||'';
+ if(triageAttempt&&(triageAttempt.target!==p.id||triageAttempt.latest!==latest))triageAttempt=null;
+ const pending=triageAttempt?.pending,offer=triageAttempt?.capacity&&!blocked;
+ const label=pending?'Starting…':offer?'Triage Anyway':more?`Find ${TRIAGE_READY} more`:triage.length?'Triage again':'Triage';
+ const title=more&&!offer?`Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready`:'';
+ const button=`<button class="button ${count&&!offer?'ghost':'primary'} small" data-do="findIssues" data-project="${esc(p.id)}" data-latest="${esc(latest)}" data-id="${esc(more?.id||'')}" ${offer?'data-override="true"':''} ${pending||blocked?'disabled':''} ${title?`title="${esc(title)}"`:''}>${icon('search')}${label}</button>`;
+ const error=offer?'<p class="error-text cand-line" role="alert">Worker pool full. Triage Anyway uses one extra slot for this read-only scan.</p>':'';
+ return {button,error};
+}
+async function startTriage(button){
+ const {project:target,latest,id,override}=button.dataset;
+ if(target!==ui.projectId||triageAttempt?.pending)return;
+ const retry=override==='true'&&triageAttempt?.capacity&&triageAttempt.target===target&&triageAttempt.latest===latest;
+ const attempt=triageAttempt={target,latest,pending:true};
+ button.disabled=true;
+ try{
+  const run=await startCommand({command:'status',target,issueTask:'discover',issueUrls:[],
+   ...(id&&{continueRunId:id}),...(retry&&{overrideCapacity:true})},
+   id?'Checking the next issues. Results appear below when the agent finishes.':'Triaging issues. Results appear below when the agent finishes.');
+  expandedIssueRuns.add(run.id);
+ }catch(e){
+  if(e.data?.workerCapacity&&!retry)attempt.capacity=true;
+  else toast(e.message,'error');
+ }finally{
+  attempt.pending=false;
+  if(triageAttempt===attempt){
+   if(!attempt.capacity)triageAttempt=null;
+   render();
+  }
+ }
+}
 const launchTicks=new Map();
 // The candidates a Launch button names, or every one when it names none.
 const launchPick=(good,urls)=>{const want=String(urls||'').split(' ').filter(Boolean);return want.length?good.filter(i=>want.includes(i.url)):good;};
 function triageWorkspace(p){
- const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),busy=issueBlocker(p.repo,'','discover'),block=issueLaunchBlock(p);
+ const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),busy=issueBlocker(p.repo,'','discover',false),block=issueLaunchBlock(p);
  const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null,{good}=goodToLaunch(p);
  const waiting=launchCandidates(p).filter(i=>!issueCheck(i.url)),research=researchableIssues(p);
  const ticks=new Set([...(launchTicks.get(p.id)||[])].filter(u=>good.some(i=>i.url===u)));launchTicks.set(p.id,ticks);
- const off=block||busy?`disabled title="${esc(block||busy)}"`:'';
+ const launchHold=block||busy||issueBlocker(p.repo,'','discover');
+ const off=launchHold?`disabled title="${esc(launchHold)}"`:'';
  const row=(i,kind)=>{const key=`cand-${p.id}-${i.id||i.number}`,open=isOpen(key),err=issueCheck(i.url)?.error,where=p.catalogue?'the catalogue':'GitHub';
   const note=kind==='launch'?(i.plan?'Researched on current main':'Passed every triage check')+(err?` · ${p.catalogue?'Catalogue':'GitHub'} recheck failed, Launch reads it again`:''):kind==='checking'?`Checking on ${where}…`:'Research first: triage could not confirm every check';
   const go=kind==='launch'?`<button class="button primary small" data-do="launchGood" data-urls="${esc(i.url)}" ${off}>${icon('rocket')}Launch</button>`:kind==='research'?`<button class="button ghost small" data-do="ijStart" data-url="${esc(i.url)}" ${off}>${icon('book')}Research</button>`:`<button class="button primary small" disabled>${icon('rocket')}Launch</button>`;
   return `<li class="cand cand-${kind}${ticks.has(i.url)?' selected':''}"><span class="cand-tick">${kind==='launch'?`<input type="checkbox" data-change="tickLaunch" value="${esc(i.url)}" aria-label="Select ${esc(issueRef(i))}" ${ticks.has(i.url)?'checked':''}>`:''}</span><a class="num${i.id?' num-id':''}" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" title="${esc(issueRef(i))}">${esc(issueRef(i))}</a><div class="cand-main"><span class="title" title="${esc(i.title||'')}">${esc(i.title||i.url)}</span><span class="cand-meta">${i.quick?`<span title="${esc(i.quick.why||'Likely ready for review in one or two repair rounds')}">${badge(`Quick win · ${i.quick.rounds===1?'1 round':'1–2 rounds'}`,'green')}</span>`:''}${i.lane?badge(i.lane,/blocker/i.test(i.lane)?'red':'amber'):''}<span class="muted">${esc(note)}</span></span>${gateChecks(i,p.repo)}</div>${i.reason?`<button type="button" class="link-button cand-why" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}">${open?'Hide':'Why'}</button>`:'<span></span>'}${go}${open&&i.reason?`<div class="cand-more"><p class="muted">${esc(i.reason)}</p></div>`:''}</li>`;};
  const rows=[...good.map(i=>row(i,'launch')),...waiting.map(i=>row(i,'checking')),...research.map(i=>row(i,'research'))],count=good.length+waiting.length+research.length;
- const find=more?`<button class="button ${count?'ghost':'primary'} small" data-do="triageMore" data-id="${esc(more.id)}" ${busy?'disabled':''} title="Keep screening the ${triageLeft(more)} issues the last triage did not reach until ${TRIAGE_READY} more are ready">${icon('search')}Find ${TRIAGE_READY} more</button>`:`<button class="button ${count?'ghost':'primary'} small" data-do="findIssues" ${busy?'disabled':''}>${icon('search')}${triage.length?'Triage again':'Triage'}</button>`;
+ const {button:find,error}=triageControl(p,triage,more,count,busy);
  const picked=good.filter(i=>ticks.has(i.url)),bulk=picked.length?`<button class="button primary small" data-do="launchGood" data-urls="${esc(picked.map(i=>i.url).join(' '))}" ${off}>${icon('rocket')}Launch ${plural(picked.length,'selected issue')}</button><button class="link-button" data-do="clearLaunchTicks">Clear</button>`:good.length>1?`<button class="button ghost small" data-do="launchGood" ${off}>${icon('rocket')}Launch all ${good.length}</button>`:'';
  const line=!triage.length?`Warp Speed scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`:count?`Each one is still open, unclaimed and without a PR on GitHub. Launch one, or tick several.`:'No candidates left from the last triage.';
  // While a triage runs, its journey and results table below say everything; the candidates come back when it finishes.
  return `${lastTriage?.status==='running'?'':`<section class="panel triage-cands"><header class="panel-head"><h3>Candidates</h3>${count?`<span class="count">${count}</span>`:''}<span class="toolbar-spacer"></span>${bulk}${find}</header>
-  <p class="hint cand-line">${esc(line)}</p>
+  ${error||`<p class="hint cand-line">${esc(line)}</p>`}
   ${rows.length?`<ul class="cand-list">${rows.join('')}</ul>`:''}
   ${block?`<p class="hint">${icon('alert')}${esc(block)}</p>`:busy?`<p class="hint">${icon('clock')}${esc(busy)}</p>`:''}
  </section>`}
@@ -2754,6 +2824,7 @@ function screeningLine(pool,own,issues,done){
 }
 const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
 function issueRunResult(run){
+ if(run.launchRetry?.until>Date.now())return 'Retry queued';
  if(run.status==='running')return 'In progress';
  const checked=run.issueShortlist?.issues||[];
  if(run.issueTask==='implement'&&checked.length&&checked.every(i=>i.status==='blocked'))return `Blocked · ${plural(checked.length,'issue')}`;
@@ -2763,7 +2834,6 @@ function issueRunResult(run){
  if(!run.issueShortlist)return run.issueTask==='implement'?'Finished · read the report':'No issue list returned';
  const issues=run.issueShortlist.issues||[],ready=issues.filter(i=>i.status==='ready').length;
  if(run.issueTask==='assess')return issues.some(i=>i.brief)?`Brief ready · ${ready?'waiting for you':'blocked'}`:'Researched · no brief returned';
- if(run.issueTask==='implement'&&issues.length&&issues.every(i=>i.status==='blocked'))return `Blocked · ${plural(issues.length,'issue')}`;
  const pool=run.issuePool,rest=triageLeft(run);
  // Every listed issue is shortlisted or ruled out; issues assigned to others or covered by their PR count as ruled out.
  // Runs before skipped issues were kept list them only as counts.
@@ -2788,6 +2858,7 @@ function issueLine(run,u,p){
  if(done)return done.status==='running'?{label:'Committing',running:true,cat:'running'}:{label:'Committed',tone:'green',note:'Committed with your message. Publish it from its own row.',cat:'done'};
  const saved=run.savedWork&&!run.abandonedAt&&(run.issueUrls?.length===1||handoversOf(run).some(h=>h.issueUrl===u&&h.path===run.savedWork.path)||String(run.savedWork.path||'').endsWith(`issue-${n}`));
  if(saved)return {label:'Built',tone:'green',note:'Built and checked locally. Publishing continues in Live.',cat:'you',act:{kind:'live'}};
+ if(run.launchRetry?.until>Date.now())return {label:'Retry queued',tone:'amber',note:run.launchRetry.reason,cat:'blocked'};
  if(run.status==='stopped'||run.status==='interrupted')return {label:'Stopped',tone:'muted',note:run.error,cat:'blocked'};
  if(run.status==='failed')return {label:'Failed',tone:'red',note:run.error,cat:'blocked'};
  return i?.status==='blocked'?{label:'Blocked',tone:'amber',note:why,cat:'blocked'}:{label:i?.status==='ready'?'Ready':'Not checked',tone:'muted',note:i?.reason,cat:i?.status==='ready'?'done':'blocked'};
@@ -2838,7 +2909,7 @@ const uncommitted=x=>['failed','stopped','interrupted'].includes(x.status)||x.st
 const commitRunFor=(r,url)=>commitTries(r,url).find(x=>!uncommitted(x));
 const lastTry=(r,url)=>{const x=commitTries(r,url).at(-1);return x&&uncommitted(x)?{run:x,why:(x.issueShortlist?.issues||[]).find(i=>i.url===url)?.reason||x.error||'The commit run ended without a commit.'}:null;};
 const commitHandover=(r,url)=>r.status==='completed'&&!r.abandonedAt&&handoversOf(r).some(h=>h.issueUrl===url&&!(r.savedWork&&r.savedWork.path===h.path))&&!commitRunFor(r,url);
-const launchBlocked=r=>r.issueTask==='implement'&&r.status==='completed'&&(r.issueShortlist?.issues||[]).length&&r.issueShortlist.issues.every(i=>i.status==='blocked');
+const launchBlocked=r=>r.issueTask==='implement'&&['completed','blocked'].includes(r.status)&&(r.issueShortlist?.issues||[]).length&&r.issueShortlist.issues.every(i=>i.status==='blocked');
 function loadLaunchNews(p,runs){
  const due=runs.filter(r=>launchBlocked(r)&&r.finishedAt&&!(Date.now()-(launchNews.get(r.id)?.at||0)<6e5));if(!due.length)return;
  for(const r of due)launchNews.set(r.id,{at:Date.now(),data:launchNews.get(r.id)?.data});
@@ -2908,7 +2979,7 @@ function launchRows(runs,p){
  // Finished triage and research runs can be deleted; a launch only while no PR or kept work in Live depends on it.
  const canDelete=r=>r.status!=='running'&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt)&&!launchPRs(r,p).length);
  const canRetry=r=>r.issueTask==='assess'&&r.status!=='running'&&r.issueUrls?.length,hold=issueBlocker(p.repo,'','assess')||issueLaunchBlock(p);
- const canRelaunch=r=>r.issueTask==='implement'&&r.status!=='running'&&r.issueUrls?.length&&!launchPRs(r,p).length&&!(r.savedWork&&!r.abandonedAt)&&(['failed','stopped','interrupted'].includes(r.status)||launchBlocked(r)&&launchNews.get(r.id)?.data?.comments>0);
+ const canRelaunch=r=>r.issueTask==='implement'&&!(r.launchRetry?.until>Date.now())&&r.status!=='running'&&r.issueUrls?.length&&!launchPRs(r,p).length&&!(r.savedWork&&!r.abandonedAt)&&(['failed','stopped','interrupted'].includes(r.status)||launchBlocked(r)&&launchNews.get(r.id)?.data?.comments>0);
  for(const r of own)for(const u of r.issueUrls||[]){
   if(seen.has(u))continue;seen.add(u);
   const s=issueLine(r,u,p),live=r.status==='running'?r:state.runs.find(x=>x.resumeRunId===r.id&&x.userCommitMessage&&x.status==='running'&&(!x.commitIssueUrl||x.commitIssueUrl===u));
@@ -2965,7 +3036,7 @@ function issueLaunchState(i,plan,p){
  if(run.savedWork&&!run.abandonedAt)return {badge:badge('Succeeded · in Live','green')};
  const result=(run.issueShortlist?.issues||[]).find(x=>x.url===i.url);
  if(run.launchRetry?.until>Date.now())return {badge:badge('Retry queued','amber'),note:run.launchRetry.reason};
- return {badge:badge(run.status==='completed'?'Launch blocked':'Launch failed','amber'),note:result?.reason||run.error||blocked};
+ return {badge:badge(['completed','blocked'].includes(run.status)?'Launch blocked':'Launch failed','amber'),note:result?.reason||run.error||blocked};
 }
 // Same counts as the triage journey: this run's shortlisted and ruled-out issues; ready ones carried from earlier triage apart.
 function issueGroups(issues){
@@ -4168,7 +4239,7 @@ function activityPage(){
  const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'agent')} working">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
  const working=activeRuns().filter(agentExecuting),waiting=activeRuns().filter(r=>!agentExecuting(r)),nudge=state.monitor;
  const watched=shepherdWatching().length;
- const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Shepherd and its points"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Shepherd</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
+ const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Shepherd"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Shepherd</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
  const agentName=r=>{const nums=[...new Set([r.prId,...(r.prIds||[])].map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean))];
   return nums.length?`${runProjects(r)[0]?.name||projectNameByRepo(runRepos(r)[0]||'')} ${nums.map(n=>'#'+n).join(', ')}`:runScopeName(r);};
  const focus=ui.activityAgent&&state.runs.find(r=>r.id===ui.activityAgent);
@@ -4547,7 +4618,7 @@ function factoryPage(){
  const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
  const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
  const compute=cp?`${panel('compute')}<header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agents running here</small></header><div class="fx-compute">
-  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}; at most ${plural(cp.maxAgents,'agent')} run at once, and the rest wait for a slot.</p>
+  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}.${cp.heavy?` Local builds and tests use ${cp.heavy.busy} of ${cp.heavy.limit} slots. ${cp.heavy.waiting} waiting.`:''}</p>
   ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the settings file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
  const mem=p?factoryData(`/api/memory/${encodeURIComponent(p.id)}`)?.data:null,memory=mem?fxMemory(mem,p,panel):'';
@@ -5221,7 +5292,7 @@ const ownWordsRepo=repo=>authorshipHeld(projectByRepo(repo)?.policy,state.settin
 const ISSUE_SAY={prepare:n=>`Preparing the checkout for #${n}`,review:n=>`Rechecking #${n} before coding`,repair:n=>`Implementing #${n}`,checks:n=>`Testing #${n} locally`,delivery:n=>`Opening the PR for #${n}`,result:n=>`Wrapping up #${n}`};
 const ISSUE_STAGE={prepare:[JS.issue,'preparing'],review:[JS.issue,'reading the issue'],repair:[JS.change,'implementing'],checks:[JS.local,'testing locally'],delivery:[JS.push,'opening the PR'],result:[JS.push,'wrapping up']};
 // A launch that stopped before it saved or published anything, such as one cut off by the 60-minute limit.
-const launchHalted=r=>r.issueTask==='implement'&&['failed','stopped','interrupted'].includes(r.status)&&!r.savedWork&&!r.abandonedAt;
+const launchHalted=r=>r.issueTask==='implement'&&(['failed','stopped','interrupted'].includes(r.status)||r.status==='blocked'&&r.validationTimeout)&&!r.savedWork&&!r.abandonedAt;
 function issueLiveEntry(run,url,repo,saved,halted){
  const number=Number(url.split('/').pop())||0;
  const known=[run,...state.runs].flatMap(r=>r.issueShortlist?.issues||[]).find(i=>i.url===url);
@@ -5229,7 +5300,7 @@ function issueLiveEntry(run,url,repo,saved,halted){
  // A stopped launch stays where it was working, not at the result line its stop added.
  const stage=(halted?[...(run.progress||[])].reverse().find(x=>x.stage&&x.stage!=='result')?.stage:run.progress?.at(-1)?.stage)||(run.agentStartedAt?'review':'prepare');
  const [station,verb]=saved?[JS.local,'saved locally']:ISSUE_STAGE[stage]||ISSUE_STAGE.review;
- const why=run.timedOut==='max'?'Stopped after 4 hours':run.timedOut||/timed out|was silent for/i.test(run.error||'')?'Stopped after an hour of silence':run.status==='stopped'?'Stopped':'Stopped on an error';
+ const why=run.validationTimeout||run.boundStop?.kind==='timeout'?'Validation timed out':run.timedOut==='max'?'Stopped after 4 hours':run.timedOut||/timed out|was silent for/i.test(run.error||'')?'Stopped after an hour of silence':run.status==='stopped'?'Stopped':'Stopped on an error';
  const retrying=Boolean(halted&&run.launchRetry?.until>Date.now());
  const setupFailed=halted&&/^GitHub connection failed/.test(run.error||'');
  const caption=retrying?`${run.launchRetry.reason.replace(/[.]+$/,'')}. Warp Speed retries #${number} automatically.`:setupFailed?`GitHub access failed while preparing #${number}. ${run.carryError||'Check the GitHub connection in Settings.'}`:saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
@@ -7977,6 +8048,60 @@ function agentSetupSteps(id,c){
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
  return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Grok Build CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Grok Build in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
+// Keep confirmations outside the page and the action form. Both can refresh while a save is pending.
+let settingDialog=null;
+function confirmSetting(title,detail,button,save){
+ if(settingDialog){
+  if(!settingDialog.open)settingDialog.showModal();
+  return;
+ }
+ const dialog=settingDialog=document.createElement('dialog');
+ dialog.setAttribute('aria-labelledby','setting-title');
+ dialog.setAttribute('aria-describedby','setting-detail');
+ dialog.innerHTML=`<div class="modal-body dialog-form">
+  <header class="dialog-head"><div><h2 id="setting-title">${esc(title)}</h2><p id="setting-detail">${esc(detail)}</p></div></header>
+  <div class="dialog-actions"><button type="button" class="button ghost" autofocus>Cancel</button><button type="button" class="button primary" aria-live="polite">${esc(button)}</button></div>
+ </div>`;
+ const [cancel,apply]=dialog.querySelectorAll('button');
+ const finish=()=>{dialog.close();dialog.remove();settingDialog=null;};
+ const dismiss=()=>{if(apply.disabled)dialog.close();else finish();};
+ cancel.onclick=dismiss;
+ dialog.oncancel=e=>{e.preventDefault();dismiss();};
+ dialog.onclick=e=>{if(e.target===dialog)dismiss();};
+ apply.onclick=async()=>{
+  if(apply.disabled)return;
+  apply.disabled=true;apply.textContent='Saving…';cancel.textContent='Hide';
+  try{await save();}catch(e){toast(e.message,'error');}finally{finish();}
+ };
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
+const confirmedInputs=new Set(['agentModel','codexEffort','codexStageModel','claudeStageModel','perplexityStageModel','cursorStageModel','stageModel','projectProvider',
+ 'maxAgents','poolSchedule','poolDayAgents','poolNightAgents','poolReserveDay','poolReserveNight','poolHeavySlots','poolLoopBreaker','poolBorrowPaused','repairFocus']);
+function confirmInput(t,save){
+ const name=t.dataset.change,label=t.getAttribute('aria-label')||t.closest('.setting-row')?.querySelector('strong')?.textContent;
+ const value=t.closest('[data-tpick]')?.querySelector('.pick-label')?.textContent.trim()||t.value;
+ // Snapshot the requested value, then show the last saved selection until the server accepts it.
+ const input={id:t.id,value:t.value,checked:t.checked};
+ if(t.type==='number'&&(!t.value||!t.validity.valid)){toast(`Choose a whole number from ${t.min} to ${t.max}.`,'error');render();return;}
+ render();
+ const apply=()=>save(input);
+ if(name==='poolSchedule'){
+  const p=workerPool();
+  return confirmSetting(`Turn ${input.checked?'on':'off'} the Day / Night schedule?`,input.checked?
+   `Allow up to ${p.dayAgents} agents by day and ${p.nightAgents} at night.`:
+   `Use a fixed limit of ${state.settings.maxAgents??10} agents and clear manual mode.`,input.checked?'Turn on':'Turn off',apply);
+ }
+ if(name==='poolBorrowPaused')return confirmSetting(input.checked?'Let idle workers borrow paused projects?':'Stop borrowing paused projects?',
+  input.checked?'Idle workers can temporarily resume work on paused projects.':'Idle workers will leave paused projects alone.',input.checked?'Allow borrowing':'Stop borrowing',apply);
+ if(name==='projectProvider')return confirmSetting(`Change provider for ${label}?`,input.value?`New runs for this project will use ${value}.`:'New runs for this project will follow the default provider.','Change provider',apply);
+ if(name==='repairFocus')return confirmSetting('Change repair focus?',`Use “${value}” for future work.`,'Change focus',apply);
+ if(t.type==='number')return confirmSetting(`Set ${label} to ${value}?`,name==='maxAgents'&&workerPool().schedule?'This fixed limit applies when the Day / Night schedule is off.':'Running agents will continue.','Save limit',apply);
+ const subject=name.endsWith('StageModel')||name==='stageModel'?`${label} model`:label;
+ return confirmSetting(`Change ${subject}?`,`New runs will use ${value}.`,'Save change',apply);
+}
+
 async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Warp Speed now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':data.perplexityModels?'Perplexity stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 /* The agent, its default model, and the model each stage starts on, every stage chosen the same way. Testing runs the
@@ -8069,23 +8194,48 @@ function loadProjectStorage(){
  api('/api/storage').then(data=>{
   ui.projectStorage=data;renderSoon();clearTimeout(storageTimer);
   const active=data.moving||Object.values(data.moves||{}).some(m=>!['completed','cancelled'].includes(m.phase));
-  if(active||externalStorageEnabled({externalStorage:data.external?.configured?data.external:null}))storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings'||ui.page==='resources')render();},active?3000:15000);
+  if(active||data.external?.configured)storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings'||ui.page==='resources')render();},active?3000:15000);
  },e=>{ui.projectStorage={...ui.projectStorage,error:e.message};renderSoon();clearTimeout(storageTimer);storageTimer=setTimeout(()=>{storageAsked=false;if(ui.page==='settings'||ui.page==='resources')render();},15000);});
+}
+function projectDiskPick(p,storage,move){
+ if(!storage.placements)return '';
+ const repo=p.repo.toLowerCase(),drive=storage.external||{},status=storageMoveStatus(move);
+ if(status.label)return esc(status.label);
+ const s={...state.settings,projectStorage:storage.placements,projectDisks:storage.disks,externalStorage:drive.configured?drive:null};
+ const current=projectDisk(p,{...state,settings:s});
+ if(coreRepository(p,state))return 'Internal disk';
+ if(!drive.configured)return 'Internal disk';
+ if(!drive.connected&&current==='external'&&storage.placements[repo])return 'Drive disconnected';
+ const options=[{value:'internal',label:'Internal disk'},{value:'external',label:'External drive',disabled:!drive.connected,title:drive.connected?drive.volume:'Reconnect the drive first'}];
+ return themedPick({id:`project-disk-${p.id}`,label:`${p.name} disk`,change:'projectDisk',value:current,options,small:true});
+}
+function changeProjectDisk(t){
+ const projectId=t.id.slice('project-disk-'.length),location=t.value,p=state.projects.find(q=>q.id===projectId);
+ render();
+ if(!p)return;
+ const target=location==='internal'?'internal disk':'external drive',repo=p.repo.toLowerCase();
+ const existing=state.settings.workspaces?.[repo]||ui.projectStorage?.placements?.[repo];
+ const detail=existing?'All branches and PR worktrees move together when idle. Warp Speed verifies the files before freeing the original space.':'The first checkout and all PR worktrees will use this disk.';
+ confirmSetting(`Use the ${target} for ${p.name}?`,detail,existing?'Move when idle':'Use this disk',async()=>{
+  const result=await api('/api/storage/move',{projectId,location});
+  storageAsked=false;render();
+  toast(result.queued?`${p.name} will move when idle.`:result.moving?`Moving ${p.name} to the ${target}.`:`${p.name} will use the ${target}.`);
+ });
 }
 function projectPriorityPanel(){
  loadProjectStorage();
- const storage=ui.projectStorage||{},external=storage.external||{},moves=storage.moves||{},placements=storage.placements||{};
+ const storage=ui.projectStorage||{},moves=storage.moves||{};
  const rows=orderProjects(state.projects.filter(p=>p.queueTracked!==false),state);
  const days=ui.projectActivityDays??projectActivityDays(state.settings);
  const row=p=>{
-  const rank=projectPriority(p,state),saved=placements[p.repo.toLowerCase()],move=moves[p.repo.toLowerCase()],moving=move&&!['completed','cancelled'].includes(move.phase),out=saved?.location==='external';
+  const rank=projectPriority(p,state),move=moves[p.repo.toLowerCase()];
   const override=state.settings.projectPriorities?.[p.id],current=rank.tier==='home'?'home':override==='active'?'hot':override||'auto';
   const options=[['auto','Automatic'],['home','Core'],['hot','Active'],['cold','Quiet']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
   const moveStatus=storageMoveStatus(move);
   const lines=state.projects.filter(q=>q.branchOf===p.id).map(q=>q.branch);
   const openPRs=state.prs.filter(x=>x.state==='OPEN'&&x.repo.toLowerCase()===p.repo.toLowerCase()&&(p.branch?x.baseRefName===p.branch:!lines.includes(x.baseRefName))).length;
-  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openPRs} open PR${openPRs===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${moving?moveStatus.label:out?(external.connected?'External drive':'Drive disconnected'):storage.placements?'Internal disk':''}</span></li>`;
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openPRs} open PR${openPRs===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${projectDiskPick(p,storage,move)}</span></li>`;
  };
  return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?repairFocusLabel(state.settings):'Ranked scheduling','purple')}</header>
  <div class="setting-row"><span><strong>Repair focus</strong><small>Repair existing PRs. Core projects first.</small></span>${themedPick({id:'repair-focus',label:'Repair focus',change:'repairFocus',value:state.settings.priorityRepairOnly?(state.settings.priorityRepairScope==='all'?'all':state.settings.priorityRepairScope==='hot'?'hot':'home'):'off',options:[{value:'all',label:'All PR repairs'},{value:'hot',label:'Core + Active'},{value:'home',label:'Core only'},{value:'off',label:'All eligible work'}]})}</div>
@@ -8111,7 +8261,7 @@ function storagePanels(){
  </section>
  <section class="panel" id="settings-external"><header class="panel-head"><h3>External storage</h3><button type="button" class="button ghost small" data-do="storageRefresh">${icon('refresh')}Refresh drives</button></header>
  ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for Active and Quiet projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
- <p class="hint pad settings-foot">Verified moves free internal space automatically. Existing backups stay untouched.</p></section>`;
+ <p class="hint pad settings-foot">New Active and Quiet projects use the configured external drive. Change a project’s disk in Settings under Projects.</p></section>`;
 }
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,px=connections.perplexity,theme=document.documentElement.dataset.theme;
@@ -8181,19 +8331,19 @@ function plannerSummaryText(plan){
 function workerPoolPanel(){
  const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended;
  const hourLabel=h=>h===0?'12 AM':h<12?`${h} AM`:h===12?'12 PM':`${h-12} PM`;
- const status=p.schedule
-  ?`Active now: ${night?'Night':'Day'} cap (${cap} agents) · switches to ${night?p.dayAgents:p.nightAgents} at ${hourLabel(night?p.dayStartHour:p.nightStartHour)}`
-  :`Fixed cap: ${cap} agents (turn on Day / Night schedule for automatic ${p.dayAgents} day / ${p.nightAgents} night limits)`;
+ const status=p.schedule?`${night?'Night':'Day'} · ${cap} agents · ${p.mode==='auto'?'Automatic':'Manual'}`:`Fixed · ${cap} agents`;
+ const modes=['auto','day','night'].map(mode=>`<button type="button" data-do="poolMode" data-value="${mode}" aria-pressed="${p.mode===mode}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join('');
  const hostLine=hm?`${hm.cpuModel} · ${hm.cores} cores · ${hm.ramGB} GB RAM${hm.diskFreeGB!=null?` · ${hm.diskFreeGB} GB free`:''}${hm.hostname?` (${hm.hostname})`:''}`:'Detecting host machine…';
  const recLine=rec?`Recommended for this machine: ${rec.dayAgents} day · ${rec.nightAgents} night · ${rec.heavySlots} heavy test/build slots · ${rec.reservedLaunchDay}/${rec.reservedLaunchNight} reserved launch slots`:'';
  const row=(label,hint,ctrl)=>`<div class="setting-row"><span><strong>${label}</strong><small>${hint}</small></span>${ctrl}</div>`;
  return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)}</small></header>
   ${row('Running on',esc(`${hostLine}${recLine?` — ${recLine}`:''}`),rec?`<button type="button" class="button ghost small" data-do="poolRecommended">Use recommended</button>`:'')}
-  <label class="setting-row switch-setting"><span><strong>Day / Night schedule</strong><small>Automatically raise concurrency overnight (${hourLabel(p.nightStartHour)}–${hourLabel(p.dayStartHour)}, aligned with HODL) and keep daytime interactive.</small></span><input type="checkbox" role="switch" data-change="poolSchedule" ${p.schedule?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  <label class="setting-row switch-setting"><span><strong>Day / Night schedule</strong><small>Run local agents at background priority on Mac during the day and raise capacity overnight (${hourLabel(p.nightStartHour)}–${hourLabel(p.dayStartHour)}).</small></span><input type="checkbox" role="switch" data-change="poolSchedule" ${p.schedule?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  ${p.schedule?row('Worker mode',p.mode==='auto'?`Night starts at ${hourLabel(p.nightStartHour)}. Day starts at ${hourLabel(p.dayStartHour)}.`:'Manual mode stays on until you select Auto.',`<div role="group" class="segmented" aria-label="Worker mode">${modes}</div>`):''}
   ${row(`Day agents (${hourLabel(p.dayStartHour)} – ${hourLabel(p.nightStartHour)})`,'Max concurrent agents during working hours.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolDayAgents" value="${p.dayAgents}" aria-label="Day agents">`)}
   ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when this machine is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
-  ${row('Heavy test / build slots','Max concurrent local test, typecheck, and build rounds across all agents (1–16).',`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
+  ${row('Heavy test / build slots',`Up to ${state.activeHeavySlots||p.heavySlots} managed builds or tests at once. Coding uses the worker limit. Pre-push checks use one separate slot.`,`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
   ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
   <label class="setting-row switch-setting"><span><strong>Borrow paused projects when idle</strong><small>When active projects have no work left and workers sit idle, temporarily unpause a paused project (respecting its upstream Open PR cap) and restore its paused state once its work reaches a terminal state.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
  </section>`;
@@ -8228,10 +8378,17 @@ function refreshModal(){
  if(back){back.focus();if(from!=null)try{back.setSelectionRange(from,to);}catch{}}
 }
 function followLogs(root,was=new Map()){for(const p of root.querySelectorAll('pre[data-follow]')){const at=was.get(p.dataset.follow);p.scrollTop=at==null?p.scrollHeight:at;}}
-async function startOnboarding(repository){
+async function startOnboarding(repository,overrideCapacity=false){
  ui.onboardingError='';
- try{const run=await api('/api/commands',{command:'bootstrap',repository,publish:false,merge:false});ui.onboardingRunId=run.id;await load();}
- catch(e){ui.onboardingRunId='';ui.onboardingError=e.message;refreshModal();}
+ try{const run=await api('/api/commands',{command:'bootstrap',repository,publish:false,merge:false,overrideCapacity});ui.onboardingRunId=run.id;await load();}
+ catch(e){
+  ui.onboardingRunId='';
+  if(e.data?.workerCapacity)await load(true);
+  ui.onboardingError=e.data?.workerCapacity
+   ?overrideCapacity&&!onboardingBlocker()?'The server did not accept the extra setup slot. Check for a pending reload.':''
+   :e.message;
+  refreshModal();
+ }
 }
 function openOnboarding(){
  openModal(onboardingDialog(),{kind:'onboarding-dialog',label:'onboarding-title',render:onboardingDialog});
@@ -8269,8 +8426,9 @@ async function shoot(t,el,what,name){
  finally{t.disabled=false;}
 }
 const serverLog=(level,tag,message)=>{try{fetch('/api/client-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level,tag,message}),keepalive:true}).catch(()=>{});}catch{}};
-function toast(message,tone='default'){
- if(tone==='error'){console.error('[Warp Speed]',message);serverLog('error','ui',message);}
+function toast(message,tone='default',{fromServer=false}={}){
+ if(tone==='error'&&/^Worker pool full \(\d+\/\d+\)\. Wait for a free slot\.$/.test(message))tone='default';
+ if(tone==='error'){console.error('[Warp Speed]',message);if(!fromServer)serverLog('error','ui',message);}
  else console.info('[Warp Speed]',message);
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
@@ -8346,7 +8504,7 @@ const resumeQueue=createResumeQueue({
   const status=await response.json();return status.reloading??status.busy;
  },
  onChange:()=>{render();if(modal.open&&modalRender)refreshModal();},
- onQueued:()=>toast('Resume queued. It will start automatically after the update.'),
+ onQueued:(_,reason)=>toast(reason==='capacity'?'Resume queued. It will start when a worker is free.':'Resume queued. It will start automatically after the update.'),
  onError:error=>toast(error.message,'error'),
  onStarted:async(run,request)=>{
   if(!state.runs.some(r=>r.id===run.id))state.runs.unshift(run);
@@ -8410,7 +8568,7 @@ const actions={
  onboardingOpen:()=>openOnboarding(),
  onboardingProject:t=>{modal.close();setProject(t.dataset.id);ui.tab='prs';go('workspace');},
  onboardingAnother:()=>{ui.onboardingRunId='';ui.onboardingRepository='';ui.onboardingError='';refreshModal();document.getElementById('onboarding-repository')?.focus();},
- onboardingRetry:t=>{t.disabled=true;ui.onboardingRepository=t.dataset.url;startOnboarding(t.dataset.url);},
+ onboardingRetry:t=>{t.disabled=true;ui.onboardingRepository=t.dataset.url;startOnboarding(t.dataset.url,t.dataset.override==='true');},
  setupOpen:()=>openSetup(),
  setupCheck:()=>{setupCapture();setupState.data=null;refreshModal();loadSetup();},
  setupBack:()=>{setupCapture();setupState.step=Math.max(0,setupState.step-1);setupState.error='';refreshModal();},
@@ -8543,8 +8701,7 @@ const actions={
  stopBatch:async t=>{t.disabled=true;try{await api(`/api/project-runs/${t.dataset.id}/stop`,t.dataset.project?{projectId:t.dataset.project}:{});toast(t.dataset.project?'Stopping that project…':'Stopping all projects…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  journeyStage:t=>{journeySelection.set(t.dataset.run,t.dataset.stage);render();refreshModal();},
  journeyFollow:t=>{journeySelection.delete(t.dataset.run);render();refreshModal();},
- triageMore:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[],continueRunId:t.dataset.id},'Checking the next issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
- findIssues:async t=>{t.disabled=true;try{const run=await startCommand({command:'status',target:ui.projectId,issueTask:'discover',issueUrls:[]},'Triaging issues. Results appear below when the agent finishes.');expandedIssueRuns.add(run.id);}catch(e){toast(e.message,'error');t.disabled=false;}},
+ findIssues:startTriage,
  assignIssue:async t=>{const p=project();if(!p)return;const pick=issuePicks.get(p.id)||{};pick.assigning=true;issuePicks.set(p.id,pick);render();
   try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you once its PR lands.`);}catch(e){pick.error=e.message;}
   pick.assigning=false;render();},
@@ -8880,13 +9037,20 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  pageRecord:()=>filming.busy||filming.recording?pageRecord?.stop():recordMenu.toggle(),
  styleChoice:t=>setStyle(t.dataset.value),
  music:()=>{if(music.waiting)music.gesture();else music.toggle();},
- agentChoice:t=>{if(t.dataset.value!==selectedAgent())saveAgent({agent:t.dataset.value});},
- providerChoice:t=>saveAgent({provider:t.dataset.value}),
- useCodex:async()=>{
+ agentChoice:t=>{
+  const agent=t.dataset.value;
+  if(agent!==selectedAgent())confirmSetting(`Switch to ${AGENT_NAMES[agent]}?`,'New runs will use this agent.','Switch agent',()=>saveAgent({agent}));
+ },
+ providerChoice:t=>{
+  const [provider,name,agent]=PROVIDERS.find(p=>p[0]===t.dataset.value);
+  if(agent===selectedAgent())return;
+  confirmSetting(`Switch to ${name}?`,`New runs will use ${AGENT_NAMES[agent]}. This restores the recommended models for ${name}. Project overrides stay in place.`,'Switch provider',()=>saveAgent({provider}));
+ },
+ useCodex:()=>confirmSetting('Switch to Codex?','New runs will use Codex as the default agent.','Switch agent',async()=>{
   const f=document.getElementById('action-form');if(!f)return;
   const prefs={publish:f.elements.publish?.checked,markReady:f.elements.markReady?.checked,merge:f.elements.merge?.checked,fullAccess:f.elements.fullAccess?.checked,workspace:f.elements.workspace?.value||'',direction:f.elements.direction?.value||'',standing:f.elements.standing?.value};
   await saveAgent({agent:'codex'});if(selectedAgent()==='codex')actionDialog(f.dataset.action,prefs);
- },
+ }),
  tidyRun:async()=>{const t=ui.tidy||{},repos=(t.plans||[]).filter(p=>tidyCount(p)&&!p.busy&&!p.error).map(p=>p.repo);
   if(!t.confirming){ui.tidy={...t,confirming:true};render();return;}
   ui.tidy={...t,busy:true,confirming:false};render();
@@ -8940,7 +9104,24 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
  openConnections:()=>{ui.settingsTab='agents';go('settings');requestAnimationFrame(()=>document.getElementById('settings-connections')?.scrollIntoView({behavior:'smooth',block:'start'}));},
- poolRecommended:async t=>{const rec=state.hostMachine?.recommended;if(!rec)return;t.disabled=true;try{state.settings=await api('/api/settings',{workerPool:{...rec,schedule:true}});render();toast(`Applied recommended Worker pool for ${state.hostMachine.cpuModel} (${rec.dayAgents} day / ${rec.nightAgents} night).`,'success');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
+ poolMode:t=>{
+  const mode=t.dataset.value,p=workerPool(),label=t.textContent.trim();
+  if(mode===p.mode)return;
+  const detail=mode==='auto'?`Resume automatic scheduling with up to ${p.dayAgents} agents by day and ${p.nightAgents} at night.`:
+   `Allow up to ${mode==='night'?p.nightAgents:p.dayAgents} agents. Manual mode stays on until you select Auto.`;
+  confirmSetting(`Switch worker mode to ${label}?`,detail,`Switch to ${label}`,async()=>{
+   const next=await api('/api/settings',{workerPool:{mode}});
+   if(next.workerPool?.mode!==mode)throw new Error('Worker mode needs the latest server update.');
+   state.settings=next;render();toast(`Worker mode switched to ${label}.`);
+  });
+ },
+ poolRecommended:()=>{
+  const rec=state.hostMachine?.recommended;if(!rec)return;
+  confirmSetting('Apply recommended worker settings?',`Switch to Auto with ${rec.dayAgents} day agents and ${rec.nightAgents} night agents. Reset launch slots, heavy work limits and the PR loop breaker.`,'Apply settings',async()=>{
+   state.settings=await api('/api/settings',{workerPool:{...rec,schedule:true,mode:'auto'}});
+   render();toast('Recommended worker settings applied.','success');
+  });
+ },
  poolPlanReset:()=>{delete ui.capacityPlan;render();},
  closeModal:()=>modal.close(),
  projectMenu:t=>{
@@ -8993,6 +9174,7 @@ const changes={
  mapRadius:t=>{ui.mapRadius=t.checked;render();},
  herdr:async t=>{try{state.settings=await api('/api/settings',{herdr:t.checked});render();toast(t.checked?'New runs open in Herdr.':'New runs no longer open Herdr tabs.');}catch(e){toast(e.message,'error');t.checked=!t.checked;}},
  reducedMotion:async t=>{try{state.settings=await api('/api/settings',{reducedMotion:t.checked});render();}catch(e){toast(e.message,'error');}},
+ projectDisk:t=>changeProjectDisk(t),
  externalVolume:t=>{ui.externalVolume=t.value;},
  autoCold:async t=>{try{await api('/api/storage/external',{autoCold:t.checked});storageAsked=false;render();}catch(e){toast(e.message,'error');render();}},
  projectActivityDays:async t=>{try{state.settings=await api('/api/settings',{projectActivityDays:Number(t.value)});delete ui.projectActivityDays;render();}catch(e){delete ui.projectActivityDays;toast(e.message,'error');render();}},
@@ -9003,7 +9185,7 @@ const changes={
  authorshipAuthority:async t=>{try{state.settings=await api('/api/settings',{authorshipAuthority:t.value==='on'});render();toast(t.value==='on'?'Warp Speed writes the text a project asks you for and keeps going.':'You write the text a project asks you for.','success');}catch(e){toast(e.message,'error');render();}},
  repairFocus:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.value!=='off',priorityRepairScope:t.value==='all'?'all':t.value==='hot'?'hot':'home'});render();toast(t.value==='off'?'All eligible work can run.':`${repairFocusLabel(state.settings)} enabled.`);}catch(e){toast(e.message,'error');render();}},
  quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
- maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed now runs up to ${maxAgents()} agents at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
+ maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed can now admit up to ${maxAgents()} runs at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  poolSchedule:async t=>{try{state.settings=await api('/api/settings',{workerPool:{schedule:t.checked}});render();toast(t.checked?`Day / Night schedule on (${workerPool().dayAgents} day / ${workerPool().nightAgents} night).`:`Day / Night schedule off (using ${maxAgents()} agents at once).`);}catch(e){toast(e.message,'error');render();}},
  poolDayAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{dayAgents:Number(t.value)}});render();toast(`Day cap set to ${workerPool().dayAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
  poolNightAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{nightAgents:Number(t.value)}});render();toast(`Night cap set to ${workerPool().nightAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
@@ -9027,7 +9209,7 @@ const changes={
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{
- const name=e.target.dataset?.change,fn=changes[name];if(fn){const val=e.target.type==='checkbox'?e.target.checked:e.target.value;console.info('[Warp Speed] change:',name,val);if(['selectAll','bulkAll','batchAll','pickRetryAll','homeAction','batchProject','selectPR','bulkPR'].includes(name))serverLog('info','ui',`${name} ${val}`);fn(e.target);return;}
+ const name=e.target.dataset?.change,fn=changes[name];if(fn){const val=e.target.type==='checkbox'?e.target.checked:e.target.value;console.info('[Warp Speed] change:',name,val);if(['selectAll','bulkAll','batchAll','pickRetryAll','homeAction','batchProject','selectPR','bulkPR'].includes(name))serverLog('info','ui',`${name} ${val}`);if(confirmedInputs.has(name))confirmInput(e.target,fn);else fn(e.target);return;}
  const form=e.target.closest('#action-form');
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
@@ -9127,7 +9309,7 @@ const submits={
  'resume-contributions':form=>submitForm(form,async()=>{
   const p=await api(`/api/projects/${encodeURIComponent(form.dataset.id)}/contributions`,{paused:false,cap:Number(form.elements.cap.value)}).catch(e=>{throw /^(Endpoint )?not found\.?$/i.test(e.message)?new Error('The server has not loaded this yet. It restarts on its own once running agents finish their turn; try again then.'):e;});
   modal.close();await load();toast(`Contributions resumed for ${p.name||'the project'}.`,'success');}),
- 'onboarding-form':form=>submitForm(form,()=>startOnboarding(ui.onboardingRepository)),
+ 'onboarding-form':form=>submitForm(form,()=>startOnboarding(ui.onboardingRepository,form.dataset.override==='true')),
  'review-form':form=>submitForm(form,async()=>{
   const body=String(new FormData(form).get('body')||'').trim();reviewEdits.set(form.dataset.key,body);
   const acknowledged=Boolean(form.querySelector('[name="acknowledged"]')?.checked);

@@ -98,7 +98,7 @@ test('with 45 GB free a new run refuses to start and the sweep is asked to run',
  await ok.reserve('r2',{command:'launch'});assert.ok(asked>0,'above the floor nothing is swept');
 });
 
-test('a hanging turbo is killed at its limit with no stray child processes, and the run is told to stop',async t=>{
+test('a hanging turbo is killed at its limit with no stray child processes, and only a distinct check can follow',async t=>{
  const {root,dataDir}=await fixture(t),bin=join(root,'tools');await mkdir(bin,{recursive:true});
  const marker=`sfhang${process.pid}${Date.now()}`;
  await writeFile(join(bin,'turbo'),`#!/bin/sh\nexport SFMARK=${marker}\nsleep 300 &\nsleep 301\n`);await chmod(join(bin,'turbo'),0o755);
@@ -109,8 +109,16 @@ test('a hanging turbo is killed at its limit with no stray child processes, and 
  const code=await new Promise(ok=>spawn(process.execPath,[SHIM,'turbo','run','build'],{env,stdio:'ignore'}).on('exit',ok));
  assert.equal(code,124);assert.ok(Date.now()-started<20000);
  const entries=await readEntries(ix.file);
- assert.ok(entries.some(e=>e.kind==='timeout'&&/turbo run build/.test(e.cmd)),'the timeout is recorded for the run to stop on');
+ assert.ok(entries.some(e=>e.kind==='commandTimeout'&&/turbo run build/.test(e.cmd)),'the timeout is recorded for the worker');
  assert.ok(entries.some(e=>e.kind==='heavyDone'));
+ assert.ok(!entries.some(e=>e.kind==='timeout'),'a draining older server must not kill the worker');
+ await writeFile(join(bin,'turbo'),'#!/bin/sh\necho checked\n');
+ const check=(...args)=>run(process.execPath,[SHIM,'turbo',...args],{env,timeout:6000});
+ await assert.rejects(check('run','build'),e=>e.code===124&&/already timed out/.test(e.stderr));
+ assert.equal((await check('run','focused')).stdout.trim(),'checked');
+ await recordEntry(ix.file,{kind:'timeout',cmd:'turbo run legacy',minutes:30});
+ await assert.rejects(check('run','legacy'),e=>e.code===124&&/already timed out/.test(e.stderr));
+ assert.equal((await readEntries(ix.file)).filter(e=>e.kind==='heavy').length,2);
  const left=await run('sh',['-c',`ps -Eww -ax -o pid=,command= | grep SFMARK=${marker} | grep -v grep || true`]);
  assert.equal(left.stdout.trim(),'','no child of the timed-out command is left');
 });

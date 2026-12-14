@@ -44,7 +44,7 @@ let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
 `;
  await writeFile(join(bin,'package.json'),'{"type":"module"}');for(const name of ['gh','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
  const adapter=join(dir,'adapter.md');await writeFile(adapter,'# Fixture project\nBootstrap: contributions paused. Explicit decision required before resuming.\n');
- await writeFile(join(data,'state.json'),JSON.stringify({projects:[{id:'fixture',repo:'owner/fixture',name:'Fixture',adapter,contributionPaused:false,repairOnly:false,contributionLimit:5}],settings:{agent:'codex'},monitor:{on:false,authority:true}}));
+ await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[{id:'fixture',repo:'owner/fixture',name:'Fixture',adapter,contributionPaused:false,repairOnly:false,contributionLimit:5}],settings:{agent:'codex'},monitor:{on:false,authority:true}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_CODEX_BIN:join(bin,'codex'),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',PORT:String(port)},stdio:['ignore','pipe','pipe']});let log='';child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d);
  const api=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}`+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await r.json();assert.ok(r.ok,JSON.stringify(json));return json;};
@@ -53,7 +53,7 @@ let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
   for(const [mode,status,count] of [['recover','completed',2],['live','completed',2],['repeat','failed',2],['auth','failed',1],['research','completed',1]]){
    await writeFile(join(bin,'mode'),mode);await writeFile(join(bin,'counter'),'0');await writeFile(join(bin,'turns'),'');
    const start=await api('/api/commands',{command:'status',target:'fixture',issueTask:mode==='research'?'assess':'discover',issueUrls:mode==='research'?['https://github.com/owner/fixture/issues/1']:[]});let run;
-   for(let i=0;i<250;i++){run=(await api('/api/state')).runs.find(r=>r.id===start.id);if(run.status!=='running')break;await sleep(30);}
+   for(let i=0;i<250;i++){run=(await api('/api/state')).runs.find(r=>r.id===start.id);if(run.finishedAt)break;await sleep(30);}
    assert.equal(run.status,status,JSON.stringify({error:run.error,log:log.slice(-500)}));assert.equal(Number(await readFile(join(bin,'counter'),'utf8')),count);
    const turns=(await readFile(join(bin,'turns'),'utf8')).trim().split('\n').map(JSON.parse);
    for(const turn of turns){assert.ok(turn.args.includes('default_permissions="warpspeed-read"'));assert.ok(!turn.args.includes('resume'));assert.ok(!turn.args.includes('danger-full-access'));if(mode!=='research')assert.ok(turn.input.includes(SCREEN_READ_RULES));assert.ok(turn.input.includes('\"mode\":\"Contribute\",\"openPRTarget\":5'));assert.match(turn.input,/supersede stale local bootstrap text/);}

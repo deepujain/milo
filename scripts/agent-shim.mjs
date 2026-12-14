@@ -8,8 +8,11 @@
    git: a clone or worktree on the internal drive is refused unless it is the PR's own checkout; one on the external
      drive is recorded and removed when the run ends.
    heavy tools and installs: check the disk floor, then run through run-bounded.sh at low priority under the run's
-     limit. A command that hits the limit is recorded, and Warp Speed stops the run instead of retrying.
+     limit. A timed-out command cannot run again in the same checkout during this run.
    Without WARPSPEED_MANIFEST every command passes straight through. */
+import {createHash} from 'node:crypto';
+import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
+import {acquireHeavySlot} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
 import {accessSync,appendFileSync,constants,realpathSync,statSync,statfsSync} from 'node:fs';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
@@ -29,16 +32,38 @@ function real(cmd){
  return null;
 }
 function record(entry){if(!manifest)return;try{appendFileSync(manifest,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}catch{}}
-function exec(bin,argv,{bounded=false}={}){
- const bound=bounded&&env.WARPSPEED_RUN_BOUNDED&&env.WARPSPEED_BOUND_MINUTES;
- const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[env.WARPSPEED_BOUND_MINUTES,bin,...argv]]:[bin,argv];
- const child=spawn(file,list,{stdio:'inherit',env});
- if(bound)record({kind:'heavy',pid:child.pid,cmd:[basename(bin),...argv].join(' ').slice(0,300)});
+async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={}){
+ // A build often calls another wrapped tool. Its descendants share the outer
+ // command's slot and time limit, even when the machine has only one slot.
+ const bound=bounded&&!env.WARPSPEED_HEAVY_HELD&&env.WARPSPEED_RUN_BOUNDED&&limit;
+ let child,release,lost=false;
+ if(bound&&env.WARPSPEED_POOL_PORT){
+  try{release=await acquireHeavySlot(env,()=>{lost=true;child?.kill('SIGTERM');});}
+  catch(e){say(`Could not acquire a local build slot: ${e.message}`);process.exit(75);}
+  if(lost)process.exit(75);
+  if(env.WARPSPEED_DISK_FLOOR_GB)floor('Local build or test');
+ }
+ // Check after queueing in case an earlier holder timed out while we waited.
+ // Old manifests only have the display text. New entries distinguish working
+ // directories, argument boundaries and commands with the same long prefix.
+ const cmd=[basename(bin),...argv].join(' ').slice(0,300);
+ const key=bound&&createHash('sha256').update(JSON.stringify([process.cwd(),basename(bin),argv])).digest('hex');
+ if(bound&&manifest&&(await readEntries(manifest)).some(e=>commandTimeoutEntry(e)&&(e.key?e.key===key:e.cmd===cmd))){
+  release?.();say('This command already timed out. Use a different focused check or report the required evidence that is missing.');process.exit(124);
+ }
+ const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
+ const childEnv=bound?{...env,WARPSPEED_HEAVY_HELD:'1'}:env;
+ if(bound)delete childEnv.WARPSPEED_POOL_TICKET;
+ child=spawn(file,list,{stdio:'inherit',env:childEnv});
+ if(bound)record({kind:'heavy',pid:child.pid,cmd});
  for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{try{child.kill(s);}catch{}});
- child.on('error',e=>{say(`${basename(bin)} could not start: ${e.message}`);process.exit(127);});
+ child.on('error',e=>{release?.();say(`${basename(bin)} could not start: ${e.message}`);process.exit(127);});
  child.on('exit',(code,signal)=>{
-  if(bound){record({kind:'heavyDone',pid:child.pid});if(code===124)record({kind:'timeout',cmd:[basename(bin),...argv].join(' ').slice(0,300),minutes:Number(env.WARPSPEED_BOUND_MINUTES)});}
-  if(bound&&code===124)say(`${basename(bin)} hit its ${env.WARPSPEED_BOUND_MINUTES}-minute limit and was stopped with its child processes. Do not retry it; leave heavy validation to upstream CI and report it.`);
+  if(bound)record({kind:'heavyDone',pid:child.pid});
+  if(bound&&!lost&&code===124)record({kind:'commandTimeout',key,cmd,minutes:Number.parseInt(limit,10)/(String(limit).endsWith('s')?60:1)});
+  release?.();
+  if(lost){say('Worker pool disconnected during the command.');process.exit(75);}
+  if(bound&&code===124)say(`${basename(bin)} hit its ${String(limit).endsWith('s')?limit:limit+'-minute'} limit and was stopped with its child processes. Do not retry it. Continue with a distinct focused check or allowed CI. If required evidence is still missing, preserve the work and report the blocker. Never skip a required gate.`);
   process.exit(signal?128+({SIGINT:2,SIGTERM:15,SIGKILL:9,SIGHUP:1}[signal]||1):code??1);
  });
 }
@@ -48,10 +73,11 @@ function floor(what){
  const free=Math.min(freeGB('/'),freeGB(process.cwd()));
  if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Warp Speed skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
 }
-const target=name==='docker'?'docker':name;
-const bin=real(target);
-if(!bin){say(`${target} is not installed.`);process.exit(127);}
-if(!manifest)exec(bin,args);
+const direct=name==='warpspeed-bound';
+const bin=direct?args[1]:real(name);
+if(!bin){say(`${name} is not installed.`);process.exit(127);}
+if(direct)exec(bin,args.slice(2),{bounded:true,limit:args[0]});
+else if(!manifest)exec(bin,args);
 else if(name==='docker')docker();
 else if(name==='git')git();
 else heavy();
@@ -140,7 +166,10 @@ function internal(p){
  let cur=p;for(;;){try{return statSync(cur).dev===statSync('/').dev;}catch{const up=dirname(cur);if(up===cur)return true;cur=up;}}
 }
 function heavy(){
+ if(args.length===1&&['--help','-h','-v','--version','version'].includes(args[0]))return exec(bin,args);
  const sub=args.find(a=>!a.startsWith('-'))||'';
+ if(name==='go'&&!['build','test','run','install','generate','vet'].includes(sub))return exec(bin,args);
+ if(name==='cargo'&&['metadata','locate-project','version'].includes(sub))return exec(bin,args);
  const install={npm:['install','i','ci','add'],pnpm:['install','i','add'],yarn:['','install','add'],pip:['install'],pip3:['install'],uv:['sync','add','pip']}[name];
  if(install&&install.includes(sub))floor(`${name} ${sub||'install'}`);
  return exec(bin,args,{bounded:true});

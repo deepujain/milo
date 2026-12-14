@@ -205,7 +205,7 @@ test('a real server finds one handover per waiting worktree and refuses a commit
    handover:{kind:'commit-message',issueUrl:k(5),path:join(home,'issue-5')},issueShortlist:{issues:[issue(5,'blocked',asked)]}},
   {id:'took',kind:'command',issueTask:'implement',status:'completed',scope:['kubernetes/kubernetes'],issueUrls:[k(2)],resumeRunId:'multi',userCommitMessage:'Fix two',commitIssueUrl:k(2),startedAt:'2026-01-02T00:00:00Z',openedPRs:[7],output:''}];
  await mkdir(join(temp,'data'),{recursive:true});
- await writeFile(join(temp,'data','state.json'),JSON.stringify({settings:{worktreeRoot:join(temp,'wt')},runs}));
+ await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},settings:{worktreeRoot:join(temp,'wt')},runs}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);

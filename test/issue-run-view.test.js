@@ -131,3 +131,32 @@ test('a triage row says where a handed-on issue went instead of a blanket In Lau
   assert.match(server,/return i\.state!=='OPEN'\?'closed':pr\?`PR #\$\{pr\.number\} is open for it`/);
   assert.match(server,/issues\.push\(\{number:n,taken:await issueTaken\(p\.repo,n,me\)\}\)/);
 });
+
+test('Candidates offers Triage Anyway only after a full-pool response for the same scan',async()=>{
+ const app=source;
+ const src=app.slice(app.indexOf('let triageAttempt='),app.indexOf('/* ── Triage journey:'));
+ const ui={projectId:'ice'},requests=[],errors=[];
+ let failure={workerCapacity:true},runs=[];
+ const deps={ui,activeRuns:()=>Array(8).fill({}),maxAgents:()=>8,batchHolds:()=>false,holdsWork:()=>false,
+  issueRuns:()=>runs,issueLaunchBlock:()=>'',goodToLaunch:()=>({good:[]}),launchCandidates:()=>[],researchableIssues:()=>[],
+  icon:()=>'',esc:String,TRIAGE_READY:5,triageLeft:()=>3,triageJourney:()=>'',issueRunTable:()=>'',render(){},
+  toast:m=>errors.push(m),expandedIssueRuns:new Set(),startCommand:async data=>{
+   requests.push(data);if(failure)throw Object.assign(Error('refused'),{data:failure});return {id:'started'};
+  }};
+ deps.agentExecuting=r=>r.agentExecuting;
+ const blocker=app.slice(app.indexOf('function capacityMessage('),app.indexOf('function agentBlocker('))+app.slice(app.indexOf('function issueBlocker('),app.indexOf('const busyText='));
+ const {view,start}=Function(...Object.keys(deps),blocker+src+';return {view:triageWorkspace,start:startTriage};')(...Object.values(deps));
+ const draw=()=>view({id:ui.projectId,repo:'apache/iceberg'});
+ const click=()=>start({dataset:Object.fromEntries([...draw().matchAll(/data-(\w+)="([^"]*)"/g)].map(m=>[m[1],m[2]]))});
+ assert.match(draw(),/>Triage<\/button>/);assert.doesNotMatch(draw(),/disabled|Anyway|agents are running|role="alert"/);
+ await click();assert.equal(requests[0].overrideCapacity,undefined);
+ assert.match(draw(),/>Triage Anyway<\/button>/);assert.match(draw(),/role="alert">Worker pool full/);
+ failure=null;await click();assert.equal(requests[1].overrideCapacity,true);assert.equal(requests[1].target,'ice');
+ assert.doesNotMatch(draw(),/Anyway|role="alert"/);
+ failure={quotaHold:true};await click();assert.deepEqual(errors,['refused']);assert.doesNotMatch(draw(),/Anyway/);
+ runs=[{issueTask:'discover',id:'earlier',status:'completed'}];
+ failure={workerCapacity:true};await click();assert.match(draw(),/>Triage Anyway</);
+ failure=null;await click();assert.equal(requests.at(-1).continueRunId,'earlier');assert.equal(requests.at(-1).overrideCapacity,true);
+ failure={workerCapacity:true};await click();ui.projectId='another';
+ assert.doesNotMatch(draw(),/Anyway/);assert.match(draw(),/Find 5 more/);
+});

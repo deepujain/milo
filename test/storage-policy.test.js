@@ -29,3 +29,19 @@ test('a running Repair never stops to let its project move',()=>{
  assert.doesNotMatch(source,/yieldGoalForStorage/);
  assert.doesNotMatch(/const nap=async ms=>[^\n]+/.exec(source)[0],/storageMovePending/);
 });
+
+test('a confirmed project move waits for idle, survives a reload and never treats a queue entry as a partial copy',async()=>{
+ const project={repo:'apache/iceberg',id:'ice'},state={projects:[project],settings:{externalStorage:{id:'fixture'},workspaces:{'apache/iceberg':'/repo'}},storageMoves:{}};
+ let busy=true;const moves=[];
+ const deps={store:{state},worktreeHome:()=>'/home',worktreeBase:()=>'',coreRepository:()=>false,preparingHomes:new Map(),cleaningProjects:new Set(),busyError:message=>Error(message),
+  managedExternal:()=>false,storageMoving:0,STORAGE_MOVE_LIMIT:2,idleProjectBusy:()=>busy,shuttingDown:false,devDraining:()=>false,
+  storageCheckpoint:async move=>{state.storageMoves[move.repo]=structuredClone(move);},moveStorage:async(p,location)=>moves.push([p.repo,location])};
+ const code=source.slice(source.indexOf('async function requestDisk('),source.indexOf('async function moveStorage('))+
+  source.slice(source.indexOf('function recoverStorageTick()'),source.indexOf('setInterval(recoverStorageTick,'));
+ const {requestDisk,recoverStorageTick}=Function(...Object.keys(deps),code+';return {requestDisk,recoverStorageTick};')(...Object.values(deps));
+ assert.deepEqual(await requestDisk(project,'external'),{queued:true});
+ assert.equal(state.storageMoves[project.repo].phase,'queued');
+ await assert.rejects(requestDisk(project,'external'),/in progress/);
+ recoverStorageTick();assert.deepEqual(moves,[]);
+ busy=false;recoverStorageTick();assert.deepEqual(moves,[[project.repo,'external']]);
+});

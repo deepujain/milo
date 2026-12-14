@@ -37,3 +37,18 @@ test('the full state is compressed once per version and served gzipped to pages 
  assert.match(server,/if\(\/\\bgzip\\b\/\.test\(req\.headers\['accept-encoding'\]\|\|''\)&&body\.text\.length>1<<20\)\{/);
  assert.match(server,/'Content-Encoding':'gzip',Vary:'Accept-Encoding'/);
 });
+
+test('delta refreshes do not hash the full snapshot and full readers share one hash',()=>{
+ const body=/function stateBody\(\)\{[\s\S]*?\n\}/.exec(server)[0];
+ const store={version:1,rev:7,serialized:()=>'{"runs":[]}'};
+ let hashes=0,slots=2;
+ const stateBody=new Function('store','diskAdmission','stateExtras','createHash',`let stateCache=null;${body};return stateBody;`)(
+  store,{},()=>JSON.stringify({slots}),()=>{hashes++;return {update:()=>({digest:()=>'etag'})};});
+ const first=stateBody();
+ slots=3;store.version++;
+ const second=stateBody();
+ assert.equal(hashes,0);
+ assert.equal(JSON.parse(first.text).slots,2);
+ assert.equal(JSON.parse(second.text).slots,3);
+ assert.equal(second.etag,stateBody().etag);assert.equal(hashes,1);
+});

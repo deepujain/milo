@@ -180,3 +180,67 @@ test('pickBorrowCandidate picks a paused project with work under its cap, and sh
   // Once work reached terminal state past grace window -> restore original pause state.
   assert.equal(shouldRestoreBorrow({ record: older, hasRunning: false, hasStalledPR: false, wantsLaunch: false, now }), true);
 });
+
+test('a running repair satisfies the reserve so the last free worker can launch',async()=>{
+ const {launchCapacity}=await import('../lib/worker-pool.js');
+ assert.equal(launchCapacity(8,7,true),1);
+ assert.equal(launchCapacity(8,7,false),0);
+ assert.equal(launchCapacity(8,8,true),0);
+ assert.equal(launchCapacity(1,0,false),1);
+ assert.equal(launchCapacity(8,11,true),0);
+});
+
+test('scheduled local builds yield to desktop work and use the full configured limit at night',async()=>{
+ const {activeHeavySlots,localPriority}=await import('../lib/worker-pool.js');
+ const settings={workerPool:{schedule:true,heavySlots:3,dayAgents:8,nightAgents:12}};
+ assert.equal(activeHeavySlots(settings,atHour(7)),2);
+ assert.equal(activeHeavySlots(settings,atHour(22)),3);
+ assert.equal(localPriority(settings,'low',atHour(11),'darwin'),'background');
+ assert.equal(localPriority(settings,'low',atHour(23),'darwin'),'low');
+ assert.equal(localPriority(settings,'background',atHour(23),'darwin'),'background');
+ assert.equal(localPriority(settings,'normal',atHour(11),'linux'),'normal');
+ settings.workerPool.heavySlots=1;assert.equal(activeHeavySlots(settings,atHour(11)),1);
+ settings.workerPool.schedule=false;settings.workerPool.heavySlots=3;
+ assert.equal(activeHeavySlots(settings,atHour(11)),3);
+ assert.equal(localPriority(settings,'low',atHour(11),'darwin'),'low');
+});
+
+test('one-click worker mode switches capacity, reservations, heavy turns and new Mac process priority together',async()=>{
+ const {activeHeavySlots,localPriority}=await import('../lib/worker-pool.js');
+ const settings={maxAgents:5,workerPool:{schedule:true,dayAgents:8,nightAgents:12,heavySlots:3,reservedLaunchDay:1,reservedLaunchNight:2}};
+ const set=mode=>settings.workerPool=normalizeWorkerPool({mode},settings.workerPool);
+ const current=hour=>[effectivePoolCap(settings,atHour(hour)),reservedLaunchSlots(settings,atHour(hour)),activeHeavySlots(settings,atHour(hour)),localPriority(settings,'normal',atHour(hour),'darwin')];
+ const night=[12,2,3,'normal'],day=[8,1,2,'background'];
+ set('night');assert.deepEqual(current(10),night);
+ set('day');assert.deepEqual(current(23),day);
+ set('auto');assert.deepEqual(current(10),day);assert.deepEqual(current(23),night);
+ assert.throws(()=>set('bad'),/Auto/);
+ set('night');settings.workerPool=normalizeWorkerPool({schedule:false},settings.workerPool);
+ assert.equal(settings.workerPool.mode,'auto');assert.equal(effectivePoolCap(settings),5);
+});
+
+test('the settings panel and server agree on the active manual profile',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const state={settings:{workerPool:{schedule:true,dayAgents:4,nightAgents:9,mode:'night'}}};
+ const src=app.slice(app.indexOf('const WORKER_POOL_DEFAULT='),app.indexOf('const maxAgents=')).concat(app.match(/const maxAgents=[^\n]+/)[0],app.slice(app.indexOf('function workerPoolPanel('),app.indexOf('function capacityPlannerPanel(')));
+ const panel=Function('state','esc',src+';return workerPoolPanel;')(state,String);
+ assert.match(panel(),/Night · 9 agents · Manual/);assert.match(panel(),/data-value="night" aria-pressed="true"/);
+ state.settings.workerPool.mode='day';assert.match(panel(),/Day · 4 agents · Manual/);
+ assert.match(panel(),/data-value="auto"/);assert.doesNotMatch(panel(),/switches to/);
+});
+
+test('a borrowed project waits for its own recovery only, then returns to pause',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {pendingLaunch}=await import('../lib/launch-handoff.js');
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const body=src.slice(src.indexOf('async function borrowPausedTick()'),src.indexOf('let sweeping=null'));
+ const p={id:'a',repo:'o/a'},m={pausedProjects:[]};
+ const retry={scope:['o/a'],status:'blocked',validationCommit:'abc1234',launchRetry:{until:Date.now()+60000}};
+ const state={projects:[p],settings:{},borrowedPaused:{a:{hadContributionPaused:true,hadMonitorPaused:true}},runs:[retry,{scope:['o/b'],id:'other',status:'running'}]};
+ const deps={shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes:new Set(['other']),sameLine:()=>true,shouldRestoreBorrow,pendingLaunch,projectHasStalledPR:()=>false,devDraining:()=>false,event(){},broadcast(){}};
+ const tick=Function(...Object.keys(deps),body+';return borrowPausedTick;')(...Object.values(deps));
+ await tick();assert.ok(state.borrowedPaused.a);
+ retry.carriedOn=true;await tick();assert.equal(state.borrowedPaused.a,undefined);
+ assert.deepEqual(m.pausedProjects,['a']);assert.equal(p.contributionPaused,true);
+});

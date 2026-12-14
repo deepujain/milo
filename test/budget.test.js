@@ -86,7 +86,7 @@ test('a turn that takes a run over its limit stops the agent and says which limi
 test('the server checks the day before a run starts and the limits before every Goal round',()=>{
  assert.match(server,/\{const over=await spendingLimit\(null,pr\.repo\);if\(over\)throw new Error/);
  assert.match(server,/for\(const p of spec\.scope\)\{const over=await spendingLimit\(null,p\.repo\);if\(over\)throw busyError/);
- assert.equal((server.match(/if\(await spent\(\)\)return;\n\s+const release=await agentSlot\(run,stopped\);/g)||[]).length,2,'both kinds of Goal round');
+ assert.equal((server.match(/if\(await spent\(\)\)return;\n\s+const (?:code=await once\(run\.threadId|newPublication=)/g)||[]).length,2,'both kinds of Goal round');
  assert.equal((server.match(/if\(code!==0&&run\.spendStop&&await spent\(\)\)return;/g)||[]).length,2);
  assert.equal((server.match(/(?<!function )countTurn\(run,worker,m,child\)/g)||[]).length,3,'work turns, PR reviews and read-only turns');
 });
@@ -143,8 +143,11 @@ test('a run on PRs is capped by their size: 25, 50 or 100 dollars from the files
 
 test('spend measured from a session log gets the meter the PR row shows, not only spend added as a turn ends',()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/run\.spend=rec\.measured\|\|!run\.spend\?\.tokens\?rec:\{[^}]*\};await refreshSpendMeter\(run\);/,'a run archived at a restart keeps its cost');
-  assert.match(server,/run\.spend=await spendRecord\(run\);await refreshSpendMeter\(run\);n\+\+;/,'an older measured run gets its cost');
+  const keep=new Function(/const keptSpend=[^\n]+/.exec(server)[0]+'return keptSpend;')();
+  const live={tokens:{input:4}},measured={measured:true,tokens:{input:5}};
+  assert.equal(keep({spend:live},measured),measured);
+  assert.equal(keep({spend:live},{measured:false}).tokens,live.tokens);
+  assert.equal((server.match(/run\.spend=keptSpend\(run,await spendRecord\(run\)\);await refreshSpendMeter\(run\);/g)||[]).length,2,'archive and backfill keep measured cost');
   assert.match(server,/r\.spend\?\.tokens && !r\.spendMeter && [^\n]*await refreshSpendMeter\(r\)/,'runs already missing it are filled once at startup');
   assert.equal(spendMeter({v:2,measured:true,model:'m',tokens:{input:10,cached:0,output:5}},{m:{input:1,cached:0,output:1}},null,null).tokens,15,'a measured record has tokens the meter reads');
 });

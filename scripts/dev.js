@@ -23,16 +23,16 @@ export function serverFile(file,serverPublic=[]){
 // An older server can still report busy until its first reload.
 export async function checkReloadBusy(port){
   const base=`http://127.0.0.1:${port}/api/dev`;
-  const drain=await fetch(`${base}/drain`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(2000)});
-  const r=drain.status===404?await fetch(`${base}/busy`,{signal:AbortSignal.timeout(2000)}):drain;
+  const drain=await fetch(`${base}/drain`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)});
+  const r=drain.status===404?await fetch(`${base}/busy`,{signal:AbortSignal.timeout(5000)}):drain;
   if(!r.ok)throw new Error(String(r.status));
   return r.json();
 }
 
 // The server re-checks on SIGUSR2 and refuses to exit if protected work is still active.
-/* A busy server can miss a two-second check, so one miss keeps the last answer; only a long silence is reported. */
+/* A busy server can miss a check, so one miss keeps the last answer; only a long silence is reported. */
 export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortConflict=()=>{},debounceMs=300,pollMs=3000,exitWaitMs=5000,crashDelayMs=1000,crashLimit=5,stableMs=60000,silentPolls=10}){
-  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null,crashes=0,misses=0;
+  let child=null,pending=[],timer=null,attempting=false,stopping=false,lastWaiting=null,crashes=0,missedAt=null,reported=false;
   const alive=()=>Boolean(child&&!child.exited);
   function start(){
     const proc=spawnServer();child=proc;
@@ -69,13 +69,17 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         try{status=await checkBusy();}catch{status=null;}
         if(stopping)return;
         if(!status){
-          misses++;
-          if(lastWaiting===null)log('[dev] Restart pending: server did not answer the busy check. Retrying.');
-          else if(misses===silentPolls)log(`[dev] Restart pending: server has not answered the busy check for ${Math.round(misses*pollMs/1000)}s. Still retrying.`);
-          if(lastWaiting===null)lastWaiting='unknown';
+          missedAt??=Date.now();
+          const elapsed=Date.now()-missedAt;
+          if(lastWaiting===null){log('[dev] Restart pending: server did not answer the busy check. Retrying.');lastWaiting='unknown';}
+          else if(!reported&&elapsed>=silentPolls*pollMs){
+            reported=true;
+            log(`[dev] No busy check reply for ${Math.floor(elapsed/1000)}s. Waiting for a safe restart.`);
+          }
           return schedule(pollMs);
         }
-        misses=0;
+        missedAt=null;
+        if(lastWaiting==='unknown'||!status.busy)reported=false;
         const n=busyCount(status);
         if(status.storageWarning){
           if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Warp Speed to save its state');
@@ -97,7 +101,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         }
       }
       if(stopping)return;
-      const files=[...new Set(pending)];pending=[];lastWaiting=null;misses=0;
+      const files=[...new Set(pending)];pending=[];lastWaiting=null;missedAt=null;reported=false;
       start();
       log(`[dev] Restarted server (${files.slice(0,3).join(', ')}${files.length>3?` and ${files.length-3} more`:''})`);
     }finally{attempting=false;if(pending.length&&!stopping&&!timer)schedule(debounceMs);}

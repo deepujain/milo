@@ -158,3 +158,62 @@ test('an unstarted launch waits for verified GitHub access, then resumes once wi
  state.prs=[];state.runs=[{...run,carriedOn:false},{...run,startedAt:new Date(Date.now()+1000).toISOString()}];await tick();
  assert.equal(calls.length,1);
 });
+
+test('a zero-exit launch with a saved validation timeout recovers once, after the same checkout is verified',async()=>{
+ const {recordLaunchBlock,validationHead,launchResumes}=await import('../lib/launch-handoff.js');
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const block=source.slice(source.indexOf('const LAUNCH_RESUMES ='),source.indexOf('setInterval(() => { void carryOnLaunches();'));
+ const url='https://github.com/o/r/issues/23453',head='0577bc82'.repeat(5);
+ const issue={url,number:23453,status:'blocked',prior:[{number:7,state:'merged'}],reason:'The workspace regression and lint each exceeded their 30-minute limit during dependency preparation. Signed commit '+head+' is preserved in /untrusted/path.'};
+ const launch={id:'first',scope:['o/r'],agent:'codex',issueTask:'implement',issueUrls:[url],permissions:{publish:true},threadId:'thread',autoResumes:1,startedAt:new Date().toISOString(),status:'completed',issueShortlist:{issues:[issue]}};
+ const run={...launch,savedWork:{commit:head}};
+ assert.ok(recordLaunchBlock(run));assert.equal(run.status,'blocked');assert.equal(run.validationCommit,head);assert.equal(run.savedWork,undefined);
+ const state={settings:{},prs:[],runs:[run],projects:[{id:'o--r',repo:'o/r'}]};
+ const calls=[],child={};let actual='1'.repeat(40),capacity=0;
+ const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:p=>p.links,
+  validationHead,maxAgents:()=>capacity,worktreeBase:()=>'/trusted',exec:async(cmd,args)=>{
+   assert.equal(cmd,'git');assert.equal(args[1],'/trusted/o/r/issue-23453');return {stdout:'\n'+actual+'\n'};
+  },projectAutomationHeld:()=>false,processes:new Map(),savedHandover,
+  startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
+ const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
+ await tick();assert.equal(run.launchRetry.reason,'Waiting for a worker');assert.equal(calls.length,0);
+ capacity=1;await tick();assert.match(run.launchRetry.reason,/verify/);assert.equal(calls.length,0);
+ actual=head;state.prs=[{repo:'o/r',state:'OPEN',links:[{url}]}];await tick();assert.equal(calls.length,0);
+ state.prs=[];await tick();await tick();
+ assert.deepEqual(calls,[{command:'launch',target:'o--r',resumeRunId:'first',resumeConversation:true}]);assert.equal(child.autoResumes,2);
+ assert.equal(run.launchRetry,undefined);
+ const prompt=Function(source.match(/function resumeLaunchPrompt[\s\S]*?\n}\n/)[0]+'return resumeLaunchPrompt;')()(run);
+ assert.match(prompt,/Do not repeat timed-out commands/);assert.match(prompt,/Never publish without/);
+ for(const patch of [{validationRecovery:true},{status:'stopped'},{prIds:['pr']},{openedPRs:[5]},{handovers:[{}]},{permissions:{publish:false}},{issueUrls:[url,url+'1']},{issueUrls:[url+'1']},{handoffFailure:'hooks failed'}]){
+  const copy={...launch,...patch};recordLaunchBlock(copy);assert.equal(copy.validationCommit,undefined);
+ }
+ for(const extra of [' Approval required',' Duplicate',' Another open PR #5',' Maintainer action required']){
+  const copy={...launch,issueShortlist:{issues:[{...issue,reason:issue.reason+extra}]}};
+  recordLaunchBlock(copy);assert.equal(copy.status,'blocked');assert.equal(copy.validationCommit,undefined);
+ }
+});
+
+test('a wrapper stop resumes once with focused validation, while user stops stay stopped',async()=>{
+ const {launchResumes}=await import('../lib/launch-handoff.js');
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const block=source.slice(source.indexOf('const LAUNCH_RESUMES ='),source.indexOf('setInterval(() => { void carryOnLaunches();'));
+ const run={id:'stopped',agent:'codex',issueTask:'implement',issueUrls:['https://github.com/o/r/issues/9'],scope:['o/r'],permissions:{publish:true},
+  startedAt:new Date().toISOString(),status:'stopped',autoResumes:1,threadId:'old',boundStop:{kind:'timeout',cmd:'npm run knip:production',minutes:30},error:'npm run knip:production hit its 30-minute local limit and was stopped.'};
+ const state={settings:{},prs:[],runs:[],projects:[{id:'project',repo:'o/r',contributionLimit:1}]};
+ const calls=[],child={};
+ const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:()=>[],
+  maxAgents:()=>3,projectAutomationHeld:()=>false,processes:new Map(),savedHandover,startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
+ const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
+ for(const patch of [{boundStop:undefined},{boundStop:{kind:'heavy'}},{validationRecovery:true},{abandonedAt:'now'},{autoResumes:2},{permissions:{publish:false}},{prIds:['pr']},{openedPRs:[9]},{goal:{}}]){
+  state.runs=[{...run,...patch}];await tick();
+ }
+ assert.equal(calls.length,0);
+ state.runs=[run];state.prs=[{repo:'o/r',state:'OPEN'}];await tick();
+ assert.match(run.launchRetry?.reason||'',/PR slot/);
+ state.prs=[];await tick();await tick();
+ assert.deepEqual(calls,[{command:'launch',target:'project',resumeRunId:run.id,resumeConversation:true}]);
+ assert.equal(child.autoResumes,2);
+ const prompt=Function(source.match(/function resumeLaunchPrompt[\s\S]*?\n}\n/)[0]+'return resumeLaunchPrompt;')()(run);
+ assert.match(prompt,/knip:production/);assert.match(prompt,/Do not repeat timed-out commands/);assert.match(prompt,/Never publish without/);
+ assert.doesNotMatch(source.slice(source.indexOf('async function openRunManifest'),source.indexOf('function manifestEnv')),/kill\('SIGTERM'\)/);
+});

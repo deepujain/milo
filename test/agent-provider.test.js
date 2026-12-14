@@ -111,3 +111,73 @@ test('every Codex stage defaults to 6.3 and saved 6.2 choices cannot execute',as
    assert.equal(command.args[command.args.indexOf('--model')+1],'gpt-6.3-astra');
  }
 });
+
+test('delayed account alerts follow the incoming provider, overrides and active runs',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const alerts=new Function('providerFailure',/const PROVIDERS=[^\n]+/.exec(app)[0]+'\n'+/function errorKeys\(next\)\{[\s\S]*?\n\}/.exec(app)[0]+'return errorKeys;')(providerFailure);
+ const old={id:'old',agent:'cursor',status:'failed',error:'Cursor usage limit reached.'};
+ const state={settings:{agent:'codex'},runs:[old,{id:'github',agent:'cursor',error:'GitHub connection failed: authentication required'},{id:'codex',agent:'codex',error:'Authentication required'}],
+  batches:[{id:'b',projects:[{runId:old.id,projectId:'p',status:'failed',reason:old.error}]}]};
+ assert.deepEqual(alerts(state).map(a=>a[1]),[state.runs[1].error,state.runs[2].error]);
+ state.settings.projectProviders={p:'grok'};assert.equal(alerts(state).length,4);
+ state.settings.projectProviders={};state.runs.push({status:'running',agent:'cursor'});assert.equal(alerts(state).length,4);
+ state.runs.pop();state.settings.agent='cursor';assert.equal(alerts(state).length,3);
+});
+
+test('a recovered Goal or test keeps saved work but never inherits another provider’s thread or quota',async()=>{
+ const {bindContinuation}=await import('../lib/resume-request.js');
+ const worker={agent:'codex',model:'gpt-6.3-astra',effort:'high'};
+ const run={id:'run',agent:'cursor',model:'old',agentModel:'old',threadId:'cursor',conversationFrom:'prev',stageManifest:{},remote:{host:'worker'},diagnostics:'Cursor usage limit reached.',goal:{round:2},savedWork:{commit:'fix'}};
+ bindContinuation(run,worker);
+ assert.equal(run.agent,'codex');assert.equal(run.model,worker.model);
+ for(const key of ['threadId','stageManifest','remote','agentModel','conversationFrom'])assert.equal(run[key],undefined);
+ assert.equal(run.savedWork.commit,'fix');assert.equal(run.goal.round,2);
+ assert.equal(agentHealth([{...run,finishedAt:new Date().toISOString()}],'codex'),null);
+ run.threadId='astra';bindContinuation(run,worker);assert.equal(run.threadId,'astra');
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.match(server,/quotaAssert\(spec.scope,worker.agent\)/);
+ assert.match(server,/if\(waited\)bindContinuation\(run,worker\)/);
+});
+
+test('a server failure is shown once without being logged again as a UI failure',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('const notified=new Set()'),app.indexOf('const seenPRState='))+
+  app.slice(app.indexOf('function toast('),app.indexOf('function celebrate('));
+ const logs=[],shown=[];
+ const el={classList:{toggle(){},add(){}},setAttribute(){},querySelector:()=>({}),set innerHTML(value){shown.push(value);}};
+ const {notifyErrors,toast}=new Function('document','serverLog','console','setTimeout','clearTimeout','icon','esc',
+  'let toastTimer;const ui={};'+source+'return {notifyErrors,toast};')({querySelector:()=>el},(...args)=>logs.push(args),{error(){}},()=>0,()=>{},()=>'',s=>s);
+ const failed={runs:[{id:'run',error:'The local check timed out.'}]};
+ notifyErrors({});notifyErrors(failed);notifyErrors(failed);
+ assert.equal(shown.length,1);assert.match(shown[0],/local check timed out/);
+ assert.deepEqual(logs,[]);
+ toast('Could not render the page.','error');
+ assert.deepEqual(logs,[['error','ui','Could not render the page.']]);
+});
+
+test('Iceberg PRs only shows errors from its own work, never a controller timeout transcript',async()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('const notified=new Set()'),app.indexOf('const seenPRState='));
+ const ui={page:'workspace',projectId:'ice'},shown=[];
+ const notify=new Function('ui','projectLines','toast',source+'return notifyErrors;')(ui,await import('../public/project-lines.js'),text=>shown.push(text));
+ const projects=[{id:'ice',repo:'apache/iceberg'},{id:'super',repo:'apache/superset'}];
+ const runs=[{id:'a',scope:['apache/superset'],error:'prek /private/file',boundStop:{kind:'timeout'}},
+  {id:'b',scope:['apache/airflow'],error:'zsh -c ...',boundStop:{kind:'timeout'}},
+  {id:'c',scope:['apache/iceberg'],error:'private log',boundStop:{kind:'timeout'}},
+  {id:'d',scope:['apache/superset'],error:'Other error'},
+  {id:'e',projectIds:['super'],error:'Other failure'},
+  {id:'f',prIds:['other'],error:'Other PR'}];
+ const next={runs,projects,prs:[{id:'other',repo:'apache/superset'}],batches:[{id:'b',projects:[{projectId:'ice',runId:'c',status:'failed',reason:'private log'}]}]};
+ notify({projects});notify(next);assert.deepEqual(shown,[]);
+ runs.push({id:'g',scope:['apache/iceberg'],error:'Checkout missing'});
+ notify(next);assert.deepEqual(shown,['Checkout missing']);
+});
+test('the PR tab sends a project with four builds and no open PRs to Journey',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const empty=new Function('ui','liveTargets','emptyState','plural','icon',app.match(/function prListEmpty\(p\)\{[\s\S]*?\n\}/)[0]+'return prListEmpty;');
+ const builds=[...Array.from({length:4},(_,i)=>({url:'issue/'+i,running:true})),{url:'stopped',running:false},{running:true}];
+ const render=empty({prFilter:'open'},()=>builds,(...args)=>args.join(' '),(n,w)=>n+' '+w+'s',()=>''),project={observedAt:'today'};
+ assert.match(render(project),/Building 4 pull requests.*data-value="live"/);
+ assert.doesNotMatch(render(project),/Find new issues/);
+ builds.length=0;assert.match(render(project),/Find new issues/);
+});

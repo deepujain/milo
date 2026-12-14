@@ -83,7 +83,7 @@ test('automatic testing uses a draft parked at a maintainer approval and never r
 
 test('an automatic test waits while its agent needs signing in again; a test started from the page does not',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/if\(spec\.testing&&data\.origin!=='page'\)\{const sick=await currentProviderHealth\(hostRun\(spec\)\?'codex':data\.agent\|\|projectAgent\(spec\.scope\[0\]\?\.id\)\);if\(sick\?\.kind==='authentication'\)throw busyError\(sick\.message\);\}/);
+ assert.match(server,/if\(spec\.testing&&data\.origin!=='page'\)\{const sick=await currentProviderHealth\(worker\.agent\);if\(sick\?\.kind==='authentication'\)throw busyError\(sick\.message\);\}/);
  const auto=/async function scheduleAutoTests\(\) \{[\s\S]*?\n\}/.exec(server)[0];
  assert.match(auto,/pr\.autoTest = \{head,at,runId:run\.id\}; delete pr\.testingStartError;/,'a start clears the reason an earlier one could not start');
 });

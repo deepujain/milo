@@ -96,11 +96,27 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.equal(c.history[0].error,'This project is untracked.');assert.ok(Date.parse(c.nextAt)>now+864e5-60000);
  assert.match(server,/setInterval\(\(\)=>\{void reviewRulesTick\(\)\.catch/);
  assert.doesNotMatch(server,/setInterval\(\(\)=>\{void scheduleTick\(/,'scheduled runs are retired in favor of Shepherd');
- assert.match(server,/else\{if\(processes.size>=maxAgents\(\)\)throw busyError\(agentLimitMessage\(\)\);/,'a read-only run at the agent limit is busy, so a schedule waits');
+ const check=server.slice(server.indexOf('const assertReadSlot='),server.indexOf('if(triageRequest)assertReadSlot();'));
+ const scheduled=Function('store','processes','liveTriage','spec','maxAgents','triageRequest','extraTriage','capacityError',check+'return assertReadSlot;')(
+  {state:{runs:[]}},new Set(['occupied']),liveTriage,{issueTask:'discover',scope:[]},()=>1,false,false,()=>Error('full'));
+ assert.throws(scheduled,/full/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 
 test('the Schedules tab is removed from the project workspace UI in favor of Shepherd',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.doesNotMatch(app,/tabs\.push\(\['schedules','clock','Schedules'/);
  assert.doesNotMatch(app,/function fxSchedules\(/);
+});
+
+test('manual triage and a scope-only running scan respect project boundaries',async()=>{
+ const {manualTriage}=await import('../lib/schedules.js');
+ const request={origin:'page',command:'status',issueTask:'discover',target:'ice',issueUrls:[]};
+ assert.ok(manualTriage(request));assert.ok(manualTriage({...request,continueRunId:'prior'}));
+ for(const patch of [{origin:'auto'},{command:'launch'},{issueTask:'assess'},{intent:'testing'},{publish:true},{fullAccess:true},{resumeRunId:'old'}])
+  assert.equal(manualTriage({...request,...patch}),false);
+ const run={id:'triage',issueTask:'discover',scope:['apache/iceberg']},live=new Set([run.id]);
+ const find=project=>liveTriage([run],live,{issueTask:'discover',scope:[project]});
+ assert.equal(find({id:'ice',repo:'apache/iceberg'}),run);
+ assert.equal(find({id:'branch',branchOf:'ice',repo:'apache/iceberg'}),null);
+ assert.equal(find({id:'other',repo:'apache/other'}),null);
 });

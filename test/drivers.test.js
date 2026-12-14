@@ -127,3 +127,44 @@ test('a machine records only the projects it has onboarded and watches, so other
  assert.equal(mac.record.machines.other.watches,undefined,'a machine that never onboarded v1 does not watch it');
  assert.equal(checkedIn(record,'mac',{place:'local',active:['v1'],now}).record.machines.mac.watches,undefined,'a tester tests, it does not only watch');
 });
+
+test('an incomplete gist list, file or verification read retries only the read',async()=>{
+ for(const fault of ['list','file','verify']){
+  const g=fakeGist({assignments:{v1}});let failed=false,writes=0;
+  const gh=async args=>{
+   if(args[1]==='-X')writes++;
+   else if(!failed&&(args[1].includes('?')?'list':writes?'verify':'file')===fault){
+    failed=true;return fault==='file'?JSON.stringify({files:{[DRIVERS_FILE]:{content:'{"machines":'}}}):'';
+   }
+   return g.gh(args);
+  };
+  const out=await checkIn(gh,'mac',{place:'local',active:['main','v1'],now});
+  assert.ok(failed);assert.equal(writes,1);assert.deepEqual(out.runsOn,{v1:'cloud'});
+  assert.deepEqual(g.record().assignments,{v1});
+ }
+});
+
+test('invalid assignment reads never erase the record or claim remote work',async()=>{
+ for(const file of [undefined,{content:''},{content:'{'},{content:'[]'},{content:'{"assignments":[]}'},{content:'{}',truncated:true}]){
+  const g=fakeGist({assignments:{v1}});let reads=0;
+  const gh=async args=>{
+   if(args[1]==='gists/g1'){reads++;return JSON.stringify({files:{[DRIVERS_FILE]:file}});}
+   return g.gh(args);
+  };
+  await assert.rejects(checkIn(gh,'mac',{place:'local',active:['v1'],now}),/project assignments/i);
+  assert.equal(reads,2);assert.equal(g.calls.filter(a=>a[1]==='-X').length,0);
+ }
+});
+
+test('unconfirmed check-ins never report success or repeat a create',async()=>{
+ for(const existing of [true,false]){
+  let writes=0;
+  const gh=async args=>{
+   if(args[1]==='-X'){writes++;return '{}';}
+   if(args[1].includes('?'))return JSON.stringify(existing?[{id:'g1',files:{[DRIVERS_FILE]:{}}}]:[]);
+   return JSON.stringify({files:{[DRIVERS_FILE]:{content:'{}'}}});
+  };
+  await assert.rejects(checkIn(gh,'mac',{place:'local',active:['main'],now}),/confirm/i);
+  assert.equal(writes,existing?2:1);
+ }
+});

@@ -13,7 +13,9 @@ export function storageTotals(disk,placements={}){
 }
 
 export function storageMoveStatus(move){
- if(!move||['completed','cancelled'].includes(move.phase))return {label:'',detail:''};
+ if(!move||move.phase==='completed')return {label:'',detail:''};
+ if(move.phase==='cancelled')return {label:'',detail:move.error?'Move stopped. '+String(move.error).split('\n')[0].slice(0,160):''};
+ if(move.phase==='queued'&&!move.error)return {label:move.location==='external'?'Queued for external drive':'Queued for internal disk',detail:''};
  if(move.error){
   const error=String(move.error);
   const detail=/permission denied|operation not permitted|EACCES|EPERM/i.test(error)?'File permissions interrupted the move. Retrying automatically.':
@@ -21,7 +23,7 @@ export function storageMoveStatus(move){
    /not mounted|disconnected|unavailable|different.*drive/i.test(error)?'Reconnect the external drive to continue.':'The move will retry automatically.';
   return {label:'Move paused',detail};
  }
- return {label:{copying:'Moving to drive',verifying:'Verifying move',prepared:'Verifying move',switched:'Verifying move',verified:'Freeing internal space'}[move.phase]||'Moving',detail:''};
+ return {label:{copying:move.location==='internal'?'Moving to Mac':'Moving to drive',verifying:'Verifying move',prepared:'Verifying move',switched:'Verifying move',verified:move.location==='internal'?'Freeing external space':'Freeing internal space'}[move.phase]||'Moving',detail:''};
 }
 
 // Apply completed deletions to the same measurements in the server and both interfaces.

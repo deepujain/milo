@@ -379,7 +379,11 @@ dialog.onboarding-dialog .modal-body{padding:0}
 .onboarding-form header>div{flex:1}
 .onboarding-form h2{font-size:17px}
 .onboarding-form header p{color:var(--muted);margin-top:3px}
-.onboarding-form .hint{margin-top:10px}
+.onboarding-form .hint{margin-top:10px;flex-wrap:nowrap;align-items:flex-start}
+.onboarding-form .hint .icon{flex:none;margin-top:2px}
+.onboarding-form .input-row{flex-wrap:wrap}
+.onboarding-form .input-row input{min-width:0;flex:1 1 220px}
+.onboarding-form .input-row button{flex:none}
 .onboarding-run{padding:20px 22px;display:grid;gap:18px}
 .ob-head{display:flex;align-items:center;gap:12px;min-width:0;padding-right:36px}
 .ob-head h2{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3138,15 +3142,16 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .priority-details summary{cursor:pointer}.priority-details p{max-width:90ch;margin:8px 0}
 .project-priority-list{list-style:none;margin:0;padding:0}
 .priority-tier{border-top:1px solid var(--line)}.priority-tier>summary{padding:14px 22px;cursor:pointer;font-size:13px;font-weight:600}.priority-tier>summary span{float:right;color:var(--muted);font-size:12px;font-weight:400}
-.project-priority-list li{display:grid;grid-template-columns:minmax(160px,1fr) 80px 125px 135px;align-items:center;gap:14px;padding:13px 22px;border-top:1px solid var(--line);min-width:0}
+.project-priority-list li{display:grid;grid-template-columns:minmax(150px,1fr) 78px 125px 148px;align-items:center;gap:14px;padding:13px 22px;border-top:1px solid var(--line);min-width:0}
 .priority-project{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.priority-project strong{font-size:13px}.priority-project small{font-size:11px;color:var(--muted);line-height:1.5}
 .project-priority-list .field{min-width:0;width:100%;font-size:12px}
-.project-storage-place{display:grid;gap:4px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.project-priority-list .tpick,.project-priority-list .pick-button{width:100%;min-width:0;max-width:100%}
+.project-storage-place{display:grid;min-width:0;gap:4px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .project-activity-range{display:flex;align-items:center;gap:14px;flex:0 1 300px;min-width:170px}.project-activity-range input{width:100%;min-width:0;accent-color:var(--sapphire)}.project-activity-range output{white-space:nowrap;min-width:48px;font-size:13px;font-variant-numeric:tabular-nums}
 .project-activity-setting{flex-wrap:wrap}.project-activity-setting>label{display:grid;flex:1 1 260px}
 .storage-volume{display:grid;gap:12px;margin:18px 22px}.storage-volume>span{display:flex;justify-content:space-between;gap:12px;font-size:13px}.storage-volume small{color:var(--muted)}
 #settings-external .field-with-button{flex-wrap:wrap}#settings-external .field-with-button>.select-pill{flex:1 1 220px;min-width:0;max-width:100%}
-@media(max-width:650px){.project-priority-list li{grid-template-columns:minmax(0,1fr) 95px;padding:12px 16px;gap:9px}.project-storage-place{justify-self:end;text-align:right}.priority-details{margin:12px 16px}.settings-tabs button{padding:9px 8px;font-size:11px}}
+@media(max-width:850px){.project-priority-list li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 16px;gap:9px}.project-priority-list li>span:nth-child(2){justify-self:end}.project-storage-place{text-align:right}.priority-details{margin:12px 16px}.settings-tabs button{padding:9px 8px;font-size:11px}}
 .settings-stack>.panel,.settings-stack>div>.panel{margin:0;scroll-margin-top:76px}
 .settings-stack .agent-list{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
 .settings-stack .settings-form .field-with-button{max-width:720px}

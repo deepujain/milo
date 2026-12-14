@@ -58,3 +58,73 @@ test('a project override runs that project on its own provider, for every run th
  for(const call of [/runAgent\(hostRun\(spec\)\?'codex':data\.agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\);/,/return runAgent\(agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\);/,/runAgent\(undefined,action==='fix'\?'repair':'review',prProject\(pr\)\?\.id\)/,/runAgent\(undefined,'shepherd',prProject\(pr\)\?\.id\),dir=/,/projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'/])assert.match(server,call);
  assert.match(server,/store\.state\.settings\.projectProviders=next;/);
 });
+
+function settingsFixture(){
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const section=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end,app.indexOf(start)));
+ const source=[
+  section('const AGENT_NAMES=','const EFFORT_NAMES='),
+  section('const WORKER_POOL_DEFAULT=','// Herdr'),
+  section('let settingDialog=','const testKeys='),
+  'const actions={',section(' agentChoice:t=>',' tidyRun:'),section(' poolMode:t=>',' poolPlanReset:'),'};',
+  section('const changes={',"document.addEventListener('input'"),
+  'return actions;'
+ ].join('\n');
+ const state={settings:{agent:'codex',workerPool:{mode:'day',schedule:true}},projects:[{id:'a',name:'Alpha'}]};
+ const requests=[],messages=[],pending=Promise.withResolvers();
+ const cancel={},apply={};
+ let change,draws=0;
+ const dialog={setAttribute(){},querySelectorAll:()=>[cancel,apply],showModal(){this.open=true;},close(){this.open=false;},remove(){}};
+ const document={createElement:()=>dialog,body:{append(){}},addEventListener:(event,fn)=>{if(event==='change')change=fn;}};
+ const deps={state,document,esc:String,render:()=>draws++,toast:(...args)=>messages.push(args),factoryCache:new Map(),
+  api:(path,data)=>{requests.push({path,data});return pending.promise;}};
+ const actions=Function(...Object.keys(deps),source)(...Object.values(deps));
+ const input=(name,props)=>change({target:{dataset:{change:name},getAttribute:()=>null,closest:selector=>({querySelector:()=>({textContent:selector==='.setting-row'?'Alpha':'Anthropic'})}),...props}});
+ return {state,actions,input,dialog,cancel,apply,requests,pending,messages,draws:()=>draws};
+}
+
+test('provider changes require confirmation and reselecting the current provider preserves custom models',async()=>{
+ const f=settingsFixture();
+ f.actions.providerChoice({dataset:{value:'openai'}});
+ assert.ok(!f.dialog.open);
+ const switchProvider=()=>f.actions.providerChoice({dataset:{value:'anthropic'}});
+ switchProvider();assert.match(f.dialog.innerHTML,/Anthropic.*recommended/);
+ f.cancel.onclick();assert.equal(f.dialog.open,false);
+ switchProvider();f.dialog.oncancel({preventDefault(){}});
+ assert.deepEqual(f.requests,[]);
+ switchProvider();const save=f.apply.onclick();
+ assert.deepEqual(f.requests,[{path:'/api/settings',data:{provider:'anthropic'}}]);
+ f.pending.resolve({agent:'claude'});await save;
+ assert.equal(f.state.settings.agent,'claude');
+});
+
+test('a delayed worker switch saves exactly once and can be hidden during the request',async()=>{
+ const f=settingsFixture(),mode=value=>f.actions.poolMode({dataset:{value},textContent:value});
+ mode('day');assert.ok(!f.dialog.open);
+ mode('night');assert.match(f.dialog.innerHTML,/12 agents/);assert.deepEqual(f.requests,[]);
+ const save=f.apply.onclick();assert.equal(f.apply.textContent,'Saving…');assert.ok(f.apply.disabled);
+ f.cancel.onclick();assert.equal(f.dialog.open,false);
+ mode('auto');assert.ok(f.dialog.open);await f.apply.onclick();
+ assert.deepEqual(f.requests,[{path:'/api/settings',data:{workerPool:{mode:'night'}}}]);
+ f.pending.resolve({workerPool:{mode:'night'}});await save;
+ assert.equal(f.dialog.open,false);assert.equal(f.state.settings.workerPool.mode,'night');
+});
+
+test('schedule and model inputs display saved values while awaiting confirmation and submit only the reviewed change',async()=>{
+ for(const [name,props,body] of [
+  ['poolSchedule',{type:'checkbox',checked:false},{workerPool:{schedule:false}}],
+  ['poolDayAgents',{type:'number',value:'5',validity:{valid:true}},{workerPool:{dayAgents:5}}],
+  ['projectProvider',{id:'project-provider-a',value:'anthropic'},{projectProvider:{project:'a',provider:'anthropic'}}],
+  ['codexStageModel',{id:'codex-model-repair',value:'m'},{codexModels:{repair:'m'}}]
+ ]){
+  const f=settingsFixture();f.input(name,props);
+  assert.ok(f.dialog.open);assert.equal(f.draws(),1);
+  if(name==='projectProvider')assert.match(f.dialog.innerHTML,/Alpha.*Anthropic/);
+  f.cancel.onclick();assert.deepEqual(f.requests,[]);
+  f.input(name,props);const save=f.apply.onclick();
+  assert.deepEqual(f.requests,[{path:'/api/settings',data:body}]);
+  f.pending.reject(new Error('Save failed'));await save;
+  assert.deepEqual(f.messages,[['Save failed','error']]);assert.equal(f.dialog.open,false);
+  assert.equal(f.state.settings.workerPool.schedule,true);
+ }
+});

@@ -14,6 +14,11 @@ if ! { (($# >= 2)) && [[ "$1" =~ ^[1-9][0-9]*s?$ ]]; }; then
 fi
 if [[ "$1" == *s ]]; then limit=${1%s}; else limit=$(($1 * 60)); fi
 ((limit <= 7200)) || { sed -n '3p' "$0" | sed 's/^# //' >&2; exit 2; }
+# Managed agents also use this entry point for project-local executables
+# such as ./gradlew. Queue before starting the command's wall-clock budget.
+if [[ -n "${WARPSPEED_HEAVY_RUNNER:-}" && -z "${WARPSPEED_HEAVY_HELD:-}" ]]; then
+  exec "$WARPSPEED_HEAVY_RUNNER" "$@"
+fi
 label=$1
 shift
 

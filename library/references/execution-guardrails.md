@@ -58,9 +58,10 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
   the narrowest checks for the changed files and rely on upstream CI for the
   rest. Start every local command through `scripts/run-bounded.sh`, which runs it
   at low priority under a hard limit of at most 30 minutes, and on a timeout
-  kill it and stop instead of retrying. No validation may hold the machine for
-  hours. When a PR can only move forward with heavy local validation, stop and
-  report that instead of grinding.
+  stop that command and its children. Never repeat it or raise its limit.
+  Preserve the candidate and continue with a distinct focused check or
+  authorized CI where project rules permit. If a mandatory gate still lacks
+  evidence, report the exact blocker and keep the candidate unpublished.
 - **Warp Speed enforces these during a run.** Each run has a manifest of what
   it created (`$WARPSPEED_MANIFEST`), and Warp Speed closes it on every exit
   path: pass, fail, timeout or cancel. After a crash, the next startup sweep
@@ -71,7 +72,7 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
     own `pr-N` checkout.
   - Installs and builds are skipped below the 50 GB floor (exit 75).
   - Heavy commands run through `run-bounded.sh` under the run's limit, and one
-    that hits it (exit 124) stops the run.
+    that hits it (exit 124) stops only that command. The agent can continue.
 
   When a wrapper refuses something, report it; do not work around it. Below
   20 GB free, Warp Speed stops heavy steps in flight. An hourly low-priority

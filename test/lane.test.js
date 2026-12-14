@@ -45,7 +45,7 @@ test('the own lane waits when it is off, paused, busy, full or at the day\'s tar
  assert.match(laneNext({...base,runs,cfg:{...cfg,auto:false}}).wait,/off/);
  assert.match(laneNext({...base,runs,project:{...project,contributionPaused:true}}).wait,/paused/);
  assert.match(laneNext({...base,runs,project:{...project,repairOnly:true}}).wait,/Repair only/);
- assert.match(laneNext({...base,runs,free:0}).wait,/kept for repairs/);
+ assert.match(laneNext({...base,runs,free:0}).wait,/agent slot/);
  assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'implement',status:'running'}],onePR:true}).wait,/running/);
  assert.match(laneNext({...base,runs:[...runs,{scope:['me/warpspeed'],issueTask:'discover',status:'running'}]}).wait,/running/);
  // When One PR at a time is off, a running launch does not block launching the next ready candidate while slots remain.
@@ -64,7 +64,7 @@ test('the factory checks lane settings, and the server ticks the own lane and re
  assert.deepEqual(laneConfig({lane:shipped}).upstream,{auto:true,rfrPerDay:20,quickOnly:false,exclude:[]},'every contributed repository launches any ready issue, quick wins first');
  assert.equal(laneConfig({}).own.auto&&laneConfig({}).upstream.auto,true,'auto launch is on with no settings at all');
  const server=read('server.js'),app=read('public/app.js');
- assert.match(server,/free:maxAgents\(\)-1-processes\.size/);
+ assert.match(server,/free:launchSlots\(\)/);
  assert.match(server,/issueTask:'implement',issueUrls:\[next\.launch\],publish:true,merge:false/);
  assert.match(server,/setInterval\(\(\)=>\{void laneTick\(\)\.catch\(\(\)=>\{\}\);\},LANE_EVERY_MS\)/);
  assert.match(server,/previous:factoryMetrics\(\{\.\.\.args,now:now-days\*864e5\}\)\.totals,usage:usage\(now\),previousUsage:usage\(now-days\*864e5\),trial:trialSummary\([^)]*\),lanes\}/);
@@ -98,7 +98,7 @@ test('each lane pass reads every project, own lane first, and starts while slots
  const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
  assert.match(tick,/projects\.sort\(\(a,b\)=>projectPriority\(a,store\.state\)\.rank-projectPriority\(b,store\.state\)\.rank\|\|\(kinds\.get\(a\.id\)==='own'\?0:1\)-\(kinds\.get\(b\.id\)==='own'\?0:1\)\|\|/,'own lane first, then least recently started');
  assert.doesNotMatch(tick,/break;\n  \}/,'a start does not end the pass');
- assert.match(tick,/free:maxAgents\(\)-1-processes\.size/,'each start is checked against the slots left');
+ assert.match(tick,/free:launchSlots\(\)/,'each start is checked against the slots left');
 });
 
 test('a branch project such as NemoClaw v1 runs its own lane on its own runs and PRs',()=>{
@@ -154,7 +154,7 @@ test('Kubernetes with stale November 2 triage replenishes toward five using ship
   assert.match(laneNext({...args,prs:open(5)}).wait,/5 open PRs, the lane's cap of 5/);
   assert.match(laneNext({...args,project:{...project,contributionPaused:true}}).wait,/paused/);
   assert.match(laneNext({...args,project:{...project,repairOnly:true}}).wait,/Repair only/);
-  assert.match(laneNext({...args,free:0}).wait,/kept for repairs/);
+  assert.match(laneNext({...args,free:0}).wait,/agent slot/);
  }
 });
 
@@ -165,4 +165,12 @@ test('a triage that failed on the network or a certificate tries again on the us
  const next=error=>laneNext({project,lane:'own',cfg:LANE_DEFAULT.own,runs:[run(error)],prs:[],now,since:0,free:5});
  assert.deepEqual(next("gh failed with 'tls: failed to verify certificate: x509: OSStatus -26276'"),{triage:true});
  assert.match(next('The tracker refused the agent').wait,/tries again within 24 hours/);
+});
+
+test('a full worker pool does not reserve a launch for an already full project',()=>{
+ const project={repo:'me/example',contributionLimit:1};
+ const cfg={...LANE_DEFAULT.own,auto:true,open:1};
+ const args={project,cfg,free:0,prs:[{repo:project.repo,state:'OPEN'}],runs:[],since:0};
+ assert.match(laneNext(args).wait,/lane's cap/);
+ assert.match(laneNext({...args,prs:[]}).wait,/agent slot/);
 });

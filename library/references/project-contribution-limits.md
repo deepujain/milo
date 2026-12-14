@@ -14,6 +14,7 @@ repository-specific live cap overrides this registry when lower.
 | Airflow | apache/airflow | 5 | Unknown | Settings changed by the user 2026-12-10. `AGENTS.md` has no numeric cap |
 | Gateway API | kubernetes-sigs/gateway-api | 5; repair only | Unknown; recommends one change at a time | Repair only, set by the user 2026-12-08. AI-POLICY.md; local initial cap, checked 2026-09-28; human review and human-written public prose required |
 | Hadoop | apache/hadoop | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. No public numeric cap found. |
+| Iceberg | apache/iceberg | 5 | Unknown | Contributions resumed by the user 2026-12-14. at bootstrap on 2026-12-14. No numeric per-author cap found in `AGENTS.md` or `site/docs/contribute.md`. Issue-generated PRs require human involvement. |
 | Spark | apache/spark | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. No public numeric cap found |
 | Superset | apache/superset | 5 | Unknown | Settings changed by the user 2026-12-09. No public numeric cap found |
 | ClawHub | openclaw/clawhub | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |

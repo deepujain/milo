@@ -39,10 +39,13 @@ test('a stopped launch offers only Resume, including when its old session is mis
 });
 
 test('Resume continues the stopped launch\'s own agent conversation with the same agent',()=>{
- assert.match(server,/const resumed=data\.resumeRunId&&data\.resumeConversation&&previous\?\.threadId&&previous\.agent\?previous:null;/);
- assert.match(server,/:resumed\?\{agent:resumed\.agent,label:agentLabels\[resumed\.agent\]/,'the conversation belongs to the agent that started it');
+ const resume=new Function('data','previous','worker',/const resumed=data\.resumeConversation[^\n]+/.exec(server)[0]+'return resumed;');
+ const previous={agent:'cursor',threadId:'old'},data={resumeConversation:true};
+ assert.equal(resume(data,previous,{agent:'cursor'}),previous);
+ assert.equal(resume(data,previous,{agent:'codex'}),null,'never pass a Cursor thread to Codex');
+ assert.equal(resume({},previous,{agent:'cursor'}),null);
  assert.match(server,/if\(resumed\)\{run\.threadId=resumed\.threadId;[^\n]*run\.conversationFrom=resumed\.id;/);
- assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\+resumeOpening\}\):previous\?freshLaunch\(\):cmd;/);
+ assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\+resumeOpening\}\):previous\|\|data\.continueTest\?freshLaunch\(\):cmd;/);
  const make=new Function(/function resumeLaunchPrompt[\s\S]*?\n}\n/.exec(server)[0]+';return resumeLaunchPrompt;')();
  const said=make({issueUrls:['https://github.com/o/r/issues/1'],error:'Run timed out after 60 minutes.'});
  assert.match(said,/stopped before it finished: Run timed out after 60 minutes\./);
@@ -75,7 +78,7 @@ test('a later PR on a launched issue is not the launch\'s, so its journey is not
 });
 
 test('a resumed launch keeps the PRs it opened, and no Repair is started on a PR a running run already works on',()=>{
- assert.match(server,/if\(resumed\.openedPRs\?\.length\)run\.openedPRs=\[\.\.\.new Set\(\[\.\.\.\(run\.openedPRs\|\|\[\]\),\.\.\.resumed\.openedPRs\]\)\];/);
+ assert.match(server,/if\(previous\?\.openedPRs\?\.length\)run\.openedPRs=\[\.\.\.new Set\(previous\.openedPRs\)\];/);
  assert.match(server,/r\.issueTask==='implement'&&r\.scope\?\.\[0\]===pr\.repo&&r\.openedPRs\?\.includes\(pr\.number\)/);
  assert.match(server,/is already being worked on by its running/);
 });
@@ -91,4 +94,15 @@ test('Journey shows the automatic retry reason and hides the manual Resume promp
  run.launchRetry.until=0;
  assert.equal(action(entry()).kind,'resumeLaunch');
  assert.match(entry().frame.caption,/GitHub access failed/);
+});
+
+test('Live distinguishes validation timeouts from a silent agent and shows the queued recovery',()=>{
+ const make=Function('state','JS','relative',app.slice(app.indexOf('const ISSUE_SAY='),app.indexOf('/* The one next step the Live caption'))+';return issueLiveEntry;')({runs:[]},{issue:'issue'},()=> '1h ago');
+ const url='https://github.com/o/r/issues/23453',run={id:'saved',issueTask:'implement',status:'blocked',validationTimeout:true,phase:'Validation timed out'};
+ const halted=Function(app.match(/const launchHalted=[^\n]*/)[0]+'return launchHalted;')();
+ assert.ok(halted(run));
+ const frame=()=>make(run,url,'o/r',false,halted(run)).frame;
+ assert.match(frame().caption,/Validation timed out/);assert.doesNotMatch(frame().caption,/silence|Ready to publish/);
+ run.launchRetry={reason:'Waiting for a worker',until:Date.now()+60000};
+ assert.equal(frame().status,'Retry queued');assert.match(frame().caption,/automatically/);
 });

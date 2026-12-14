@@ -9,7 +9,10 @@ import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import net from 'node:net';
-import {configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
+import {resolveCheckout} from '../lib/checkouts.js';
+import {projectDisk} from '../public/project-priority.js';
+import {realpath} from 'node:fs/promises';
+import {prepareExternalHome,configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
 const exec=promisify(execFile);
 
 test('where a project is stored never limits how many agents work on it',async()=>{
@@ -220,4 +223,37 @@ test('permission recovery restores source permissions after interruption and res
   for(const root of [f.home,f.destination,receipt?.stage,receipt?.retired].filter(Boolean))await chmod(join(root,'pr-7/cache/locked'),0o700).catch(()=>{});
   await rm(f.dir,{recursive:true,force:true});
  }
+});
+
+test('new projects clone directly on the drive and internal choices and Core branches stay local',async t=>{
+ const dir=await realpath(await mkdtemp(join(tmpdir(),'ws-first-home-')));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const drive=join(dir,'external'),base=join(dir,'local'),repo='apache/iceberg',p={repo,id:'ice'},home=join(base,repo),destination=join(drive,repo);
+ const settings={externalStorage:{root:drive,autoCold:false}},state={projects:[p],settings};
+ assert.equal(projectDisk(p,state),'external');
+ settings.projectDisks={[repo]:'internal'};assert.equal(projectDisk(p,state),'internal');
+ delete settings.projectDisks;settings.quotaProtection={priorityProjects:['core']};
+ state.projects.push({id:'core',repo});assert.equal(projectDisk(p,state),'internal');
+ state.projects.pop();settings.workspaces={[repo]:'/existing'};assert.equal(projectDisk(p,state),'internal');
+ await mkdir(drive);await mkdir(join(dir,'checkouts','apache--iceberg'),{recursive:true});
+ const placement=await prepareExternalHome(home,destination,drive);
+ assert.equal(placement.location,'external');
+ assert.deepEqual(await prepareExternalHome(home,destination,drive),placement);
+ const clone=await resolveCheckout({repo,worktrees:base,managedOnly:true,dataDir:dir,exec:async(cmd,args)=>{
+  if(cmd==='gh'){await mkdir(args[3]);return {stdout:''};}
+  return {stdout:'https://github.com/apache/iceberg'};
+ }});
+ assert.equal(clone.directory,join(destination,'checkout'));
+ assert.equal(await realpath(home),destination);
+ await assert.rejects(prepareExternalHome(join(dir,'another'),destination,drive),/already contains/);
+ await mkdir(join(dir,'existing'));assert.equal(await prepareExternalHome(join(dir,'existing'),destination,drive),null);
+});
+
+test('moving back also repairs worktrees originally created on the physical external path',async t=>{
+ const f=await fixture();t.after(()=>rm(f.dir,{recursive:true,force:true}));
+ await moveProjectStorage({...f.options,location:'external'});
+ const tree=join(f.destination,'issue-8');
+ await exec('git',['-C',join(f.destination,'checkout'),'worktree','add','--quiet','--detach',tree]);
+ await moveProjectStorage({...f.options,location:'internal'});
+ await exec('git',['-C',join(f.home,'issue-8'),'status','--porcelain']);
 });

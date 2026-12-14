@@ -132,3 +132,40 @@ test('qualified readiness retains the UI handoff action, while a failed check im
  p.statusCheckRollup=[{name:'test',status:'COMPLETED',conclusion:'FAILURE'}];
  assert.equal(currentExecution(p),null);reconcileExecutions({state,now:now+1});assert.equal(p.execution.state,'scheduled');
 });
+
+test('a command timeout has a separate recovery from a manual stop, despite prior diagnosis cooldowns',async()=>{
+ const p=pr(),r={...run(),status:'stopped',finishedAt:new Date(now-5000).toISOString(),permissions:{publish:true,markReady:true,fullAccess:false,merge:false},prHeads:{p:head}};
+ const record=(patch={},extra={})=>executionRecord({pr:{...p,...patch},runs:[r],now,entry:{retryAt:new Date(now+3600000).toISOString()},...extra});
+ assert.equal(record().state,'paused');
+ r.boundStop={kind:'timeout',cmd:'prek run mypy --log-file /private/file',minutes:30};
+ const next=record();
+ assert.equal(next.state,'scheduled');assert.equal(next.action,'recover');assert.equal(next.runId,r.id);
+ assert.equal(Date.parse(next.retryAt),now);assert.doesNotMatch(next.reason,/private|explicitly/);
+ assert.equal(record({watch:true}).state,'paused');
+ assert.equal(record({state:'CLOSED'}).state,'done');
+ assert.equal(record({observedAt:null}).action,'refresh');
+ assert.equal(record({}, {hold:{kind:'paused',message:'Paused'}}).state,'paused');
+ assert.equal(record({statusCheckRollup:[{name:'build',status:'IN_PROGRESS'}]}).state,'waiting');
+ assert.equal(record({statusCheckRollup:[],reviewDecision:'CHANGES_REQUESTED'}).action,'recover');
+ assert.notEqual(record({headRefOid:'new'}).action,'recover');
+ r.carriedOn=true;assert.notEqual(record().action,'recover');
+});
+
+test('recovery retries admission and hands the saved work to a single PR Goal with no new authority',async()=>{
+ const {recoverTimedOutRepair}=await import('../lib/pr-execution.js');
+ const p=pr(),r={...run(),status:'stopped',finishedAt:new Date(now-1000).toISOString(),boundStop:{kind:'timeout',cmd:'zsh -c private',minutes:30},permissions:{publish:true,markReady:false,fullAccess:false,merge:true},prHeads:{p:head},goal:{end:{kind:'blocked',owner:'maintainer',head,reason:'Waiting on other checks'}}};
+ const action=p.execution=executionRecord({pr:p,runs:[r],now});
+ const options={pr:p,previous:r,project:{id:'project'},action};
+ await assert.rejects(recoverTimedOutRepair({...options,start:async()=>{throw Error('Busy');}}),/Busy/);
+ assert.equal(r.carriedOn,undefined);
+ let starts=0;
+ const start=async(data,batch,opts)=>{
+  starts++;assert.deepEqual(data.prIds,['p']);assert.equal(data.command,'goal');
+  assert.equal(data.target,'project');assert.equal(data.markReady,false);assert.equal(data.merge,false);
+  assert.equal(data.fullAccess,false);assert.equal(opts.requireOpenPR,true);assert.equal(opts.timeoutRecovery,r);
+  assert.match(data.continuationMessage,/Do not repeat/);assert.doesNotMatch(data.continuationMessage,/private/);
+  return {id:'next'};
+ };
+ await recoverTimedOutRepair({...options,start});await recoverTimedOutRepair({...options,start});
+ assert.equal(starts,1);
+});

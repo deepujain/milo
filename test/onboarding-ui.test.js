@@ -42,9 +42,41 @@ test('the dialog shows one thing: the add running or started here, else the form
   assert.doesNotMatch(app,/onboarding-history|onboardingRun:/,'no picker of earlier adds');
   assert.match(dialog,/data-do="onboardingAnother"/);
   assert.match(dialog,/data-do="onboardingRetry" data-url=/,'a failed add can be tried again in place');
-  assert.match(app,/'onboarding-form':form=>submitForm\(form,\(\)=>startOnboarding\(ui\.onboardingRepository\)\)/);
+  assert.match(app,/'onboarding-form':form=>submitForm\(form,\(\)=>startOnboarding\(ui\.onboardingRepository,form\.dataset\.override==='true'\)\)/);
   assert.doesNotMatch(app,/onboardingLog|Show agent log'/,'no agent log toggle in the dialog');
   assert.match(app,/function followLogs\(root,was=new Map\(\)\)\{for\(const p of root\.querySelectorAll\('pre\[data-follow\]'\)\)\{const at=was\.get\(p\.dataset\.follow\);p\.scrollTop=at==null\?p\.scrollHeight:at;\}\}/);
   assert.match(app,/p\.scrollHeight-p\.scrollTop-p\.clientHeight<24\?null:p\.scrollTop/,'a log scrolled back keeps its place');
   assert.match(app,/Adding \$\{esc\(runScopeName\(r\)\)\}…<\/button>/,'the dashboard button says a project is being added');
+});
+
+test('full pool offers one explicit setup override and the ordinary form never opts in',async()=>{
+ const source=app.slice(app.indexOf('function onboardingBlocker()'),app.indexOf('// Issue Launches each'))+
+  app.slice(app.indexOf('function onboardingDialog('),app.indexOf('/* ───────────────────────── Workspace'));
+ const state={runs:[]},ui={onboardingRepository:'https://github.com/apache/iceberg'};
+ const dialog=Function('state','ui','activeRuns','maxAgents','esc','icon','AGENT_NAMES','selectedAgent',source+';return onboardingDialog;')(state,ui,()=>state.runs,()=>8,String,()=>'',{},()=>null);
+ assert.match(dialog(),/data-override="false"/);assert.doesNotMatch(dialog(),/Add anyway/);
+ state.runs=Array.from({length:8},()=>({action:'goal'}));
+ const form=dialog();assert.match(form,/data-override="true"/);assert.match(form,/>Add anyway</);assert.doesNotMatch(form,/disabled|Agent is busy/);
+ state.runs.push({action:'goal'});assert.match(dialog(),/disabled/);
+ const calls=[];
+ const start=Function('ui','api','load',app.slice(app.indexOf('async function startOnboarding('),app.indexOf('function openOnboarding('))+'return startOnboarding;')(ui,async(_,data)=>{calls.push(data);return {id:'ok'};},async()=>{});
+ await start(ui.onboardingRepository);await start(ui.onboardingRepository,true);
+ assert.deepEqual(calls.map(x=>x.overrideCapacity),[false,true]);
+ assert.ok(calls.every(x=>x.command==='bootstrap'&&!x.publish&&!x.merge));
+});
+
+test('only interactive setup can take the extra slot and concurrent setup stays exclusive',async()=>{
+ const {onboardingOverride}=await import('../lib/bootstrap-resume.js');
+ const data={command:'bootstrap',origin:'page',overrideCapacity:true};
+ assert.ok(onboardingOverride(data));
+ for(const patch of [{command:'launch'},{origin:'auto'},{overrideCapacity:'true'},{publish:true},{fullAccess:true},{resumeRunId:'a'},{continueGoal:'b'}])
+  assert.equal(onboardingOverride({...data,...patch}),false);
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const src=server.slice(server.indexOf('const assertOnboarding='),server.indexOf("if(spec.command==='bootstrap')assertOnboarding();"));
+ const store={state:{runs:[]}},processes=new Set(['one','two']);
+ const check=override=>Function('store','processes','override','maxAgents','capacityError','busyError',src+'return assertOnboarding;')(store,processes,override,()=>2,()=>Error('full'),Error)();
+ assert.throws(()=>check(false),/full/);check(true);
+ store.state.runs.push({id:'two',action:'bootstrap'});
+ assert.throws(()=>check(true),/being added/);
+ store.state.runs=[];processes.add('three');assert.throws(()=>check(true),/full/);
 });

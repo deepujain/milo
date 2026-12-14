@@ -96,3 +96,12 @@ test('the Codex conversation goes over before a turn and comes back after it',as
  assert.equal(await x.sessionFrom('019e0000-none',here),null);
  await x.sessionTo(join(top,'elsewhere.jsonl'),here);
 });
+
+test('the scheduled daytime Mac policy can execute a local worker',{skip:process.platform!=='darwin'},async()=>{
+ const {localPriority}=await import('../lib/worker-pool.js');
+ const priority=localPriority({workerPool:{schedule:true}},'low',new Date(2026,11,14,11));
+ const {binary,args}=priorityCommand('/usr/bin/true',[],priority);
+ assert.equal(priority,'background');
+ const result=spawnSync(binary,args,{encoding:'utf8'});
+ assert.equal(result.status,0,result.stderr);
+});

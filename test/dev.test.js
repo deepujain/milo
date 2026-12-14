@@ -244,9 +244,17 @@ async function startServer(env){
  const base={...process.env};delete base.WARPSPEED_DEV;
  const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
- await until(()=>output.includes('Warp Speed is ready'),3000);
+ const stop=async()=>{
+  if(child.exitCode===null&&child.signalCode===null)await new Promise(r=>{child.once('close',r);child.kill('SIGTERM');});
+  await rm(temp,{recursive:true,force:true});
+ };
+ await until(()=>output.includes('Warp Speed is ready')||child.exitCode!==null||child.signalCode!==null,15000);
+ if(!output.includes('Warp Speed is ready')){
+  await stop();
+  assert.fail('Temporary server did not start. '+output);
+ }
  const firstEvents=async()=>{const ac=new AbortController();const r=await fetch(`http://127.0.0.1:${port}/api/events`,{signal:ac.signal});const reader=r.body.getReader();let text='';const end=Date.now()+300;while(Date.now()<end){const t=setTimeout(()=>ac.abort(),300);try{const {value,done}=await reader.read();clearTimeout(t);if(done)break;text+=new TextDecoder().decode(value);}catch{break;}}ac.abort();return text;};
- return {port,firstEvents,output:()=>output,stop:async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill('SIGTERM');await new Promise(r=>child.once('close',r));}await rm(temp,{recursive:true,force:true});},child};
+ return {port,firstEvents,output:()=>output,stop,child};
 }
 
 test('dev endpoint and dev events are absent without WARPSPEED_DEV',async()=>{
@@ -313,4 +321,16 @@ test('the server gets enough file threads that a slow external drive cannot stal
  assert.match(dev,/export const SERVER_THREADPOOL='32';/);
  assert.match(dev,/env:\{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,\.\.\.process\.env,WARPSPEED_DEV:'1'\}/);
  assert.match(pkg.scripts.start,/^UV_THREADPOOL_SIZE=\$\{UV_THREADPOOL_SIZE:-32\} node server\.js$/);
+});
+
+test('a protected launch can hold reload for an hour without starving resumable repairs',()=>{
+ let now=0;const hold=createReloadHold({now:()=>now});
+ for(;now<3600000;now+=3000){
+  hold.request({busy:true,runs:1});
+  assert.equal(hold.draining(),true,'new background launches wait');
+  assert.equal(hold.draining('repair'),false,'Shepherd can still dispatch resumable goals');
+ }
+ hold.request({busy:false,runs:0});
+ assert.equal(hold.draining('repair'),true,'admission closes for the actual restart');
+ now+=30001;assert.equal(hold.draining('repair'),false);
 });

@@ -30,7 +30,7 @@ test('Shepherd is always on for every open PR: no switch for it, its projects or
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects|Turn off/);
  assert.doesNotMatch(server,/data\.prOn|data\.repoOn|typeof data\.on==='boolean'/);
- assert.match(server,/if\(shuttingDown\|\|monitorBusy\|\|devDraining\(\)\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
+ assert.match(server,/if\(shuttingDown\|\|monitorBusy\|\|devDraining\('repair'\)\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
  assert.match(server,/delete e\.paused;delete e\.off;/);
 });
 
@@ -42,11 +42,11 @@ test('the points board is charts, not lists: points over time and the funnel',()
  assert.doesNotMatch(board,/<ol|<li|nudge-list|nb-ranks/,'no list on the board');
 });
 
-test('Shepherd points live on one board on the Shepherd page, and Activity opens it',()=>{
+test('Activity opens the Shepherd page without advertising the hidden points board',()=>{
  const page=/function activityPage\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.match(page,/data-do="nav" data-page="nudge" title="Open Shepherd and its points"/);
+ assert.match(page,/data-do="nav" data-page="nudge" title="Open Shepherd"/);
  assert.doesNotMatch(app,/nudgeFeed/,'no second scoreboard in Activity');
- assert.match(app,/\$\{nudgeBoard\(m,p\)\}\$\{drafts\}/,'the board heads the Shepherd page');
+ assert.doesNotMatch(app,/\$\{nudgeBoard\(m,p\)\}/,'the points board is hidden');
  assert.doesNotMatch(app,/win\$\{m\.wins>1/,'points are the one reward: no separate win count');
 });
 
@@ -88,12 +88,12 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(app,/ui\.prFilter!=='open'&&PR_FILTERS\.includes\(ui\.prFilter\)\)url\.searchParams\.set\('filter',ui\.prFilter\)/,'the PR filter is written to the URL');
 });
 
-test('the Shepherd page uses current workflow cards and retains its points board',()=>{
+test('the Shepherd page uses current workflow cards directly above drafts',()=>{
  const f=/function shepherdTiles\(p\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/PR_WORKFLOW\.filter/);
  assert.match(f,/openPRStates\(open\)/);
  assert.doesNotMatch(f,/Stalled now/);
- assert.match(app,/\$\{shepherdTiles\(p\)\}\$\{nudgeBoard\(m,p\)\}/);
+ assert.match(app,/\$\{shepherdTiles\(p\)\}\$\{drafts\}/);
 });
 
 test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{

@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import './lib/brand.js';
+import {heavySlots} from './lib/heavy-slots.js';
 import {updateRepairCampaign} from './public/pr-status.js';
-import {storageVolumes,configureExternal,externalStatus,assertExternal,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
-import {orderProjects,projectPriority,projectUsesExternalStorage,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
+import {storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
+import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota} from './lib/provider-quota.js';
 import {parsePs,parseVmStat,parseSwap,PRESSURE,cpuBusy,resourceReport} from './lib/resources.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
 import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
-import {createContinuationStarts,createResumeRequests,savedHandover} from './lib/resume-request.js';
+import {bindContinuation,createContinuationStarts,createResumeRequests,savedHandover} from './lib/resume-request.js';
 import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-preparation.js';
 import {draftExitFailure,draftExitNote} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
@@ -31,12 +32,12 @@ import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
-import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,heavyTestSlots,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate} from './lib/worker-pool.js';
+import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,activeHeavySlots,launchCapacity,localPriority,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate} from './lib/worker-pool.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
 import {AUTO_APPLY_MAX,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
-import {reconcileExecutions,claimExecutions,dueExecutions,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
+import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,dueExecutions,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
 import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
@@ -71,12 +72,12 @@ import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
 import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
-import {BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
+import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
-import {launchBranch,launchBase,launchResumes,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
+import {pendingLaunch,launchBranch,launchBase,launchResumes,recordLaunchBlock,validationHead,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
-import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage} from './lib/schedules.js';
+import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage,manualTriage} from './lib/schedules.js';
 import {addReviewers,noReviewRights,reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
@@ -231,7 +232,10 @@ async function relocateSavedWork(run){
   if(!path)return false;run.savedWork={...w,path};return true;}catch{return false;}
 }
 (async()=>{let changed=false;const since=Date.now()-14*864e5;
- for(const r of store.state.runs)if(r.issueTask==='implement'&&r.status==='completed'&&!r.abandonedAt&&Date.parse(r.startedAt)>since)changed=await(r.savedWork?relocateSavedWork(r):noteSavedWork(r))||changed;
+ for(const r of store.state.runs)if(r.issueTask==='implement'&&r.status==='completed'&&!r.abandonedAt&&Date.parse(r.startedAt)>since){
+  const saved=await(r.savedWork?relocateSavedWork(r):noteSavedWork(r));
+  changed=recordLaunchBlock(r)||saved||changed;
+ }
  if(changed){store.save();broadcast();}})();
 {let changed=false;for(const run of store.state.runs)if(run.reviewResults?.reviews)run.reviewResults.reviews=run.reviewResults.reviews.map(x=>{const y=recheckHeld(x);if(y!==x)changed=true;return y;});if(changed)store.save();}
 const liveCache = { at:0, items:[], pending:null };
@@ -339,7 +343,7 @@ let executionReady=false;
 let shuttingDown = false;
 let activeBatch=null;
 const devReload=createReloadHold();
-const devDraining=()=>devReload.draining();
+const devDraining=kind=>devReload.draining(kind);
 // A project run holds only its projects that have not finished yet; other projects stay free to run.
 const BATCH_PENDING=['queued','running'];
 function batchHolding({projectId,repo}={}){
@@ -918,10 +922,27 @@ function quotaRunProjects(run){
  return projects.length?projects:quotaProjects(run.scope||[]);
 }
 function projectAutomationHeld(project){return Boolean(projectAutomationHold(store.state,project,selectedAgent(store.state.settings)));}
-function storageMovePending(project){
- const repo=project?.repo?.toLowerCase(),checkout=store.state.settings.workspaces?.[repo],home=repo&&worktreeHome(worktreeBase(),repo);
- return Boolean(checkout&&existsSync(checkout)&&checkout!==root&&!root.startsWith(home+'/')&&projectUsesExternalStorage(project,store.state)&&store.state.settings.projectStorage?.[repo]?.location!=='external');
+// The first writer sets up the alias before disk admission, clone and scratch
+// allocation. Every branch of a repository shares the same placement.
+const preparingHomes=new Map();
+async function prepareProjectDisk(project){
+ const s=store.state.settings,repo=project.repo.toLowerCase();
+ if(s.projectStorage?.[repo]||projectDisk(project,store.state)!=='external')return;
+ if(preparingHomes.has(repo))return preparingHomes.get(repo);
+ const job=(async()=>{
+  const home=worktreeHome(worktreeBase(),repo);
+  const drive=await assertExternal(s.externalStorage);
+  if(cleaningProjects.has(repo)||s.externalStorage?.id!==drive.id||projectDisk(project,store.state)!=='external')throw busyError('Project storage changed. Retry when it settles.');
+  const placement=await prepareExternalHome(home,worktreeHome(drive.root,repo),drive.root);
+  if(placement)(s.projectStorage||={})[repo]=placement;
+  else (s.projectDisks||={})[repo]='internal';
+  store.save();if(!store.flush())throw Error('Could not save the project disk.');
+  broadcast();
+ })();
+ preparingHomes.set(repo,job);
+ try{await job;}finally{preparingHomes.delete(repo);}
 }
+function managedExternal(repo){return store.state.settings.projectStorage?.[repo.toLowerCase()]?.location==='external';}
 async function storageAssert(spec,continuing=false){
  if(spec.selfImprove||spec.selfApply)return;
  if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask)return;
@@ -1026,10 +1047,11 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
 // How many agents run at once, from Settings; AGENT_LIMITS bounds what Settings accepts.
 const AGENT_LIMITS={min:1,max:50,default:10};
 const maxAgents=()=>effectivePoolCap(store.state.settings,new Date(),AGENT_LIMITS.default);
+const launchSlots=()=>launchCapacity(maxAgents(),processes.size,store.state.runs.some(r=>processes.has(r.id)&&['goal','repair','fix'].includes(r.action)));
 const activeLaunchCount=()=>store.state.runs.filter(r=>r.status==='running'&&processes.has(r.id)&&['assess','implement'].includes(r.issueTask)).length;
 const launchesWaiting=()=>Object.values(store.state.lane||{}).some(l=>Boolean(l&&(l.launch||/agent slot/.test(l.wait||''))));
 const repairSlots=()=>repairSlotCap(store.state.settings,{launchesWaiting:launchesWaiting(),activeLaunches:activeLaunchCount()});
-const agentLimitMessage=()=>`${maxAgents()} agents are already running. Start this when one finishes.`;
+const capacityError=()=>Object.assign(busyError(`Worker pool full (${processes.size}/${maxAgents()}). Wait for a free slot.`),{workerCapacity:true});
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
 const busyError=message=>Object.assign(new Error(message),{busy:true});
 function assertRunStartAllowed(accepted=false){
@@ -1060,13 +1082,35 @@ async function storageCheckpoint(move){
  (store.state.storageMoves||={})[move.repo]=move;
  if(['verified','completed'].includes(move.phase)){
   const placements=store.state.settings.projectStorage||={};
-  if(move.location==='external')placements[move.repo]={location:'external',home:move.home,path:move.destination};else delete placements[move.repo];
+  if(move.location==='external')placements[move.repo]={location:'external',home:move.home,path:move.destination};
+  else{
+   delete placements[move.repo];
+   const dirs=store.state.settings.workspaces,path=dirs?.[move.repo];
+   if(path?.startsWith(move.source+'/'))dirs[move.repo]=move.home+path.slice(move.source.length);
+  }
+  (store.state.settings.projectDisks||={})[move.repo]=move.location;
  }
  store.save();if(!store.flush())throw Error('Warp Speed must save its storage checkpoint before continuing.');broadcast();
 }
-// ensureStorage holds a project's workers until its migration is terminal.
-// Recovery runs below in bounded background slots so a large checkout cannot
-// prevent the server from listening or independent projects from moving.
+// A confirmed request can wait for the project to become idle. A queued
+// move owns no files and must never go through interrupted-copy recovery.
+async function requestDisk(project,location){
+ const repo=project.repo.toLowerCase(),s=store.state.settings,home=worktreeHome(worktreeBase(),repo);
+ if(location==='external'&&coreRepository(project,store.state))throw Error('Core projects stay on the internal disk.');
+ const old=store.state.storageMoves?.[repo];
+ if(preparingHomes.has(repo)||cleaningProjects.has(repo)||old&&!['completed','cancelled'].includes(old.phase))throw busyError('This project already has a storage change in progress.');
+ if(!s.externalStorage)throw Error('Connect an external drive in Storage first.');
+ if(!s.workspaces?.[repo]&&!s.projectStorage?.[repo]&&!existsSync(home)){
+  (s.projectDisks||={})[repo]=location;
+  store.save();broadcast();return {saved:true};
+ }
+ if(managedExternal(repo)===(location==='external'))return {saved:true};
+ if(storageMoving>=STORAGE_MOVE_LIMIT||idleProjectBusy(repo,home)||devDraining()){
+  await storageCheckpoint({repo,home,location,phase:'queued',startedAt:new Date().toISOString()});
+  return {queued:true};
+ }
+ return moveStorage(project,location);
+}
 async function moveStorage(project,location){
  assertRunStartAllowed();
  const repo=project.repo.toLowerCase(),home=worktreeHome(worktreeBase(),repo),checkout=store.state.settings.workspaces?.[repo];
@@ -1080,7 +1124,7 @@ async function moveStorage(project,location){
  catch(e){storageMoving--;cleaningProjects.delete(repo);throw e;}
  const work=(async()=>{try{
   const old=store.state.storageMoves?.[repo];let recovered=false;
-  if(old&&!['completed','cancelled'].includes(old.phase)){await recoverStorageMove(old,{exec:tidyExec,checkpoint:storageCheckpoint});recovered=old.phase==='completed'&&old.location===location;}
+  if(old&&!['completed','cancelled','queued'].includes(old.phase)){await recoverStorageMove(old,{exec:tidyExec,checkpoint:storageCheckpoint});recovered=old.phase==='completed'&&old.location===location;}
   if(!recovered&&location==='external'){
    if(projectPriority(project,store.state).tier==='cold'){
     const args={workspaces:{[repo]:checkout},projects:store.state.projects,worktrees:worktreeBase(),exec:tidyExec,busy:idleProjectBusy};
@@ -1099,7 +1143,9 @@ async function moveStorage(project,location){
   if(!recovered)await moveProjectStorage({repo,home,checkout:store.state.settings.workspaces[repo],destination:worktreeHome(external.root,repo),location,exec:tidyExec,checkpoint:storageCheckpoint});
   cleanupScan=null;void diskRefresh();event('storage',`${project.name} moved to ${location==='external'?'external':'internal'} storage. Git and saved paths verified.`);
   void diskAdmission.refresh().then(()=>monitorTick()).catch(()=>{});
- }catch(e){const moves=store.state.storageMoves||={},move=moves[repo]||={repo,home,location,phase:'cancelled',startedAt:new Date().toISOString()};move.error=e.message;move.failedAt=new Date().toISOString();store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}
+ }catch(e){const moves=store.state.storageMoves||={};
+  if(!moves[repo]||['completed','queued'].includes(moves[repo].phase))moves[repo]={repo,home,location,phase:'cancelled',startedAt:new Date().toISOString()};
+  const move=moves[repo];move.error=e.message;move.failedAt=new Date().toISOString();store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}catch{}}
  finally{storageMoving--;cleaningProjects.delete(repo);broadcast();setTimeout(()=>{void resumeGoals();},1000).unref();}})();
  void work;return {moving:true};
 }
@@ -1110,6 +1156,17 @@ function recoverStorageTick(){
  for(const move of Object.values(store.state.storageMoves||{})){
   if(storageMoving>=STORAGE_MOVE_LIMIT)break;
   if(['completed','cancelled'].includes(move.phase)||cleaningProjects.has(move.repo)||idleProjectBusy(move.repo,move.home)||move.failedAt&&Date.now()-Date.parse(move.failedAt)<60000)continue;
+  if(move.phase==='queued'){
+   if(devDraining())continue;
+   const project=store.state.projects.find(p=>p.repo.toLowerCase()===move.repo);
+   if(!project)continue;
+   void moveStorage(project,move.location).catch(e=>{
+    move.error=e.message;move.failedAt=new Date().toISOString();
+    if(!e.busy)move.phase='cancelled';
+    store.save();broadcast();
+   });
+   continue;
+  }
   storageMoving++;cleaningProjects.add(move.repo);
   void (async()=>{try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,{exec:tidyExec,checkpoint:storageCheckpoint});}
   catch(e){move.error=e.message;move.failedAt=new Date().toISOString();store.save();}
@@ -1147,7 +1204,7 @@ async function tidyPlans(){
 }
 function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
- if(processes.size>=maxAgents())throw busyError(agentLimitMessage());
+ if(processes.size>=maxAgents())throw capacityError();
  const want=new Set(repos.map(r=>r.toLowerCase()));
  if([...want].some(r=>cleaningProjects.has(r)))throw busyError('Project storage is being cleaned. Try again when it finishes.');
  const solo=[...want].find(r=>onePR(r)&&projectBusy(r));
@@ -1174,6 +1231,7 @@ async function startRun(pr, action) {
   if (pr.watch) throw new Error(`#${pr.number} is watched: an agent outside Warp Speed owns it. Stop watching first to let Warp Speed work on it.`);
   priorityAssert({command:action,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]});
   await storageAssert({scope:[prProject(pr)||{repo:pr.repo}]});
+  await prepareProjectDisk(prProject(pr)||{repo:pr.repo});
   assertAgentSlot([pr.repo],[pr.id]);
   {const over=await spendingLimit(null,pr.repo);if(over)throw new Error(`${over.text} Warp Speed starts no more runs on this project today.`);}
   const latest = await fetchPR(pr);
@@ -1190,10 +1248,11 @@ async function startRun(pr, action) {
   processes.set(run.id, null);run.agentExecuting=false; store.state.runs.unshift(run); store.save();
   event('agent', `${action === 'deep' ? 'Deep review' : action === 'fix' ? 'Local fix' : 'Review'} started for #${pr.number} at ${run.head.slice(0,7)}.`,pr.id);
   (async()=>{
-    let timer;
+    let timer,release;
     try {
-      const workspace = store.state.settings.workspaces?.[pr.repo.toLowerCase()] || store.state.settings.workspace;
-      const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,saved:true,dataDir,worktrees:worktreeBase(),exec,you});
+      if(action==='fix'){release=await agentSlot(run,()=>run.status==='stopped'||shuttingDown);if(!release)return;}
+      const workspace = store.state.settings.workspaces?.[pr.repo.toLowerCase()] || (!managedExternal(pr.repo)&&store.state.settings.workspace);
+      const checkout=await resolveCheckout({repo:pr.repo,configured:workspace,saved:true,managedOnly:managedExternal(pr.repo),dataDir,worktrees:worktreeBase(),exec,you});
       const directory=checkout.directory;
       const work = join(worktreeHome(worktreeBase(),pr.repo),`pr-${pr.number}-review-${run.id.slice(0,8)}`);
       await mkdir(dirname(work),{recursive:true});
@@ -1219,7 +1278,8 @@ async function startRun(pr, action) {
       await refreshYou();
       const cmd=agentCommand({agent:worker.agent,readOnly:action!=='fix',cwd:work,model:worker.model,effort:worker.effort,prompt:withYou(prompt),ephemeral:true});
       await noteAgent(run,worker,runtime,cmd.args,action!=='fix');store.save();broadcast();
-      const child = spawn(runtime.binary,cmd.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(cmd.cwd?{cwd:cmd.cwd}:{})});
+      const local=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings));
+      const child = spawn(local.binary,local.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(cmd.cwd?{cwd:cmd.cwd}:{})});
       processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;store.save();broadcast();
       child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
       let buffer='', errorText='';
@@ -1237,7 +1297,7 @@ async function startRun(pr, action) {
       run.status='completed'; run.finishedAt=new Date().toISOString();
       event('agent',`${action==='fix'?'Local patch ready':'Review complete'} for #${pr.number}. ${action==='fix'?'Nothing has been pushed.':'Report is available in the PR details.'}`,pr.id);
     } catch(e) { run.status=run.status==='stopped'?'stopped':'failed'; run.error=e.message; event('error',run.error,pr.id); }
-    finally { clearTimeout(timer); processes.delete(run.id); diskAdmission.release(run.id); await closeRun(run); store.settleProgress(run); store.save(); broadcast(); void archive(run); }
+    finally { release?.();clearTimeout(timer); processes.delete(run.id); diskAdmission.release(run.id); await closeRun(run); store.settleProgress(run); store.save(); broadcast(); void archive(run); }
   })();
   return run;
 }
@@ -1416,7 +1476,7 @@ async function pruneIdle(){
   const s=store.state.settings,external=s.externalStorage?await externalStatus(s.externalStorage):null;
   const busy=(repo,path)=>cleaningProjects.has(repo)||idleProjectBusy(repo,path)||Boolean(store.state.storageMoves?.[repo]&&!['completed','cancelled'].includes(store.state.storageMoves[repo].phase));
   const r=await pruneIdleProjects({base:worktreeBase(),projects:store.state.projects,prs:store.state.prs,workspaces:s.workspaces||{},external,self:root,exec:tidyExec,busy,
-   core:repo=>store.state.projects.some(p=>p.repo.toLowerCase()===repo&&quotaPriority(p,s)),
+   core:repo=>s.projectDisks?.[repo]==='internal'||store.state.projects.some(p=>p.repo.toLowerCase()===repo&&quotaPriority(p,s)),
    openOnGitHub:async repo=>{const rows=JSON.parse(await gh(['pr','list','-R',repo,'--author','@me','--state','open','--limit','1','--json','number']));if(!Array.isArray(rows))throw Error('Invalid open PR response.');return rows.length;}});
   if(!r.removed.length)return;
   for(const x of r.removed)if(x.clearWorkspace&&s.workspaces)for(const k of Object.keys(s.workspaces))if(k.toLowerCase()===x.repo)delete s.workspaces[k];
@@ -1434,19 +1494,26 @@ setInterval(()=>{void pruneIdle().catch(e=>console.error('Idle project cleanup:'
    of docker, git and heavy tools so those record themselves, keep to the disk floor and run under run-bounded.sh.
    Cleanup on every exit reads the manifest and writes the run's Cleanup: line; a run that did not get to close (a crash,
    a killed server) is closed by the next sweep. */
-const SHIM_TOOLS=['docker','git','turbo','mypy','tsc','prek','pre-commit','breeze','npm','pnpm','yarn','pip','pip3','uv','pytest'];
+const SHIM_TOOLS=['docker','git','turbo','mypy','tsc','prek','pre-commit','breeze','npm','pnpm','yarn','pip','pip3','uv','pytest','warpspeed-bound'];
+// Only shadow additional toolchains present on the host. A missing tool
+// must still fail a project's command -v probe.
+for(const tool of ['make','cmake','ctest','ninja','bazel','bazelisk','go','cargo','mvn','gradle','xcodebuild','swift','npx','vitest','jest']){
+ if((process.env.PATH||'').split(':').some(d=>d&&existsSync(join(d,tool))))SHIM_TOOLS.push(tool);
+}
 const shimDir=join(dataDir,'shims'),CLEANUP_SCRIPT=join(root,'library','scripts','cleanup-run.sh'),RUN_BOUNDED=join(root,'library','scripts','run-bounded.sh');
 // zsh -lc runs path_helper and the user's profile, which put the system git and docker ahead of the shims.
 const shellDir=join(shimDir,'zsh');
 const BOUND_EXTERNAL_MINUTES=30,BOUND_NVIDIA_MINUTES=90,DISK_FLOOR_GB=DISK_RESERVE_BYTES/2**30;
 const runManifests=new Map();
+const builds=heavySlots(()=>activeHeavySlots(store.state.settings));
 async function writeShims(){
  await mkdir(shimDir,{recursive:true});const script=join(root,'scripts','agent-shim.mjs');
  for(const t of SHIM_TOOLS)await writeFile(join(shimDir,t),`#!/bin/sh\nexec '${process.execPath}' '${script}' ${t} "$@"\n`,{mode:0o755});
  await writeShellProfiles(shellDir);
 }
-void writeShims().catch(e=>console.error('Agent shims:',e.message));
+const shimsReady=writeShims().then(()=>true,e=>{console.error('Agent shims:',e.message);return false;});
 async function openRunManifest(run,{scope=[],homes=[],prs=[]}={}){
+ if(!await shimsReady)throw Error('Local build tools are unavailable. Check the Warp Speed shims directory.');
  try{
   const s=store.state.settings,ext=s.externalStorage?await externalStatus(s.externalStorage).catch(()=>null):null;
   const external=Boolean(ext?.connected&&scope.length&&scope.every(r=>s.projectStorage?.[String(r).toLowerCase()]?.location==='external'));
@@ -1456,22 +1523,18 @@ async function openRunManifest(run,{scope=[],homes=[],prs=[]}={}){
    index=await openManifest({dataDir,run,scratchRoot:external?join(ext.root,'.scratch'):join(dataDir,'scratch'),prs:keys});
    const ids=await dockerImageIds();if(ids)await writeFile(join(index.scratch,'images-before.json'),JSON.stringify(ids)).catch(()=>{});
   }
-  const old=runManifests.get(run.id);if(old)clearInterval(old.timer);
   const nvidia=scope.length>0&&scope.every(r=>/^nvidia/i.test(String(r)));
-  // A command that hits its limit stops the run instead of being retried.
-  const timer=setInterval(async()=>{
-   const sig=await liveSignals(index.file).catch(()=>null),hit=sig?.timeouts?.[0];
-   if(!hit||run.boundStop||run.status!=='running'||!processes.has(run.id))return;
-   run.boundStop=hit;run.error=`${hit.cmd} hit its ${hit.minutes}-minute local limit and was stopped. Heavy validation is left to upstream CI, so Warp Speed stopped this run instead of retrying.`;
-   run.status='stopped';addProgress(run,'result',run.error);processes.get(run.id)?.kill('SIGTERM');store.save();broadcast();
-  },20000);timer.unref();
-  runManifests.set(run.id,{index,timer,homes:homes.filter(Boolean),bound:nvidia?BOUND_NVIDIA_MINUTES:BOUND_EXTERNAL_MINUTES,externalRoot:ext?.connected?ext.root:'',pr:keys.length===1?keys[0]:''});
+  // run-bounded ends the command group. Keep the worker alive to inspect
+  // the result, preserve work and try a distinct, permitted check.
+  if(run.previousTimeout)await recordEntry(index.file,run.previousTimeout);
+  runManifests.set(run.id,{index,ticket:crypto.randomUUID(),homes:homes.filter(Boolean),bound:nvidia?BOUND_NVIDIA_MINUTES:BOUND_EXTERNAL_MINUTES,externalRoot:ext?.connected?ext.root:'',pr:keys.length===1?keys[0]:''});
   return index;
  }catch(e){addProgress(run,'prepare',`The run's cleanup manifest could not be opened: ${e.message}`);return null;}
 }
 function manifestEnv(run,env){
- const m=runManifests.get(run.id);if(!m)return env;
+ const m=runManifests.get(run.id);if(!m)throw Error('Cannot start a local agent without its build and cleanup guards.');
  return {...env,PATH:`${shimDir}:${env.PATH||process.env.PATH||''}`,WARPSPEED_SHIMS:shimDir,ZDOTDIR:shellDir,WARPSPEED_MANIFEST:m.index.file,WARPSPEED_RUN:run.id,
+  WARPSPEED_POOL_PORT:String(port),WARPSPEED_POOL_TICKET:m.ticket,WARPSPEED_HEAVY_RUNNER:join(shimDir,'warpspeed-bound'),
   WARPSPEED_BOUND_MINUTES:String(m.bound),WARPSPEED_RUN_BOUNDED:RUN_BOUNDED,WARPSPEED_DISK_FLOOR_GB:String(DISK_FLOOR_GB),WARPSPEED_CHECKOUT_HOMES:m.homes.join(':'),
   ...(m.pr?{WARPSPEED_PR:m.pr}:{}),...(m.externalRoot?{WARPSPEED_EXTERNAL_ROOT:m.externalRoot}:{}),TMPDIR:m.index.scratch,TMP:m.index.scratch,TEMP:m.index.scratch};
 }
@@ -1520,7 +1583,8 @@ const prDataDir=pr=>{const s=store.state.settings;return s.projectStorage?.[Stri
 const dockerImageIds=()=>tidyExec('docker',['images','-q','--no-trunc'],{timeout:20000}).then(r=>[...new Set(r.stdout.split('\n').map(s=>s.trim()).filter(Boolean))],()=>null);
 const cleanupSummary=c=>({line:c.line,icon:c.icon,bytes:c.bytes,freeBytes:c.freeBytes,removed:c.removed.length,left:c.left,closedAt:c.closedAt});
 async function closeRun(run){
- const m=runManifests.get(run.id);if(m){clearInterval(m.timer);runManifests.delete(run.id);}
+ builds.cancel(run.id);
+ const m=runManifests.get(run.id);runManifests.delete(run.id);
  try{
   if(m?.homes.length){
    const own=(m.index.prs||[]).map(k=>String(k).split('#')[1]).filter(Boolean),othersBusy=[...runManifests.keys()].some(id=>processes.has(id));
@@ -1553,7 +1617,15 @@ async function closeRun(run){
 let poolRefillTimer=null;
 function schedulePoolRefill(){
  if(shuttingDown||devDraining()||poolRefillTimer)return;
- poolRefillTimer=setTimeout(()=>{poolRefillTimer=null;if(shuttingDown||devDraining())return;void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(()=>{});},1500);
+ poolRefillTimer=setTimeout(async()=>{
+  poolRefillTimer=null;if(shuttingDown||devDraining())return;
+  // Give interrupted work the first chance at a newly free worker, before
+  // a new issue or a borrowed project can claim it on every refill.
+  if(processes.size<maxAgents()&&store.state.runs.some(r=>pendingLaunch(r)))
+   await carryOnLaunches().catch(e=>logError('launch',cleanDiagnostic(e.message)));
+  if(shuttingDown||devDraining())return;
+  void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(()=>{});
+ },1500);
  poolRefillTimer.unref();
 }
 function projectHasStalledPR(project){
@@ -1570,9 +1642,11 @@ async function borrowPausedTick(){
   const project=store.state.projects.find(p=>p.id===pid);
   if(!project){delete borrowed[pid];changed=true;continue;}
   const remote=Boolean(store.state.runsOn?.[pid]);
-  const hasRunning=store.state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&sameLine(r,project));
+  const belongs=r=>r.scope?.includes(project.repo)&&sameLine(r,project);
+  const hasRunning=store.state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&belongs(r));
   const laneEntry=store.state.lane?.[pid];
-  const wantsLaunch=!remote&&Boolean(laneEntry&&!laneEntry.error&&(laneEntry.launch||laneEntry.triage||/agent slot/.test(laneEntry.wait||'')));
+  const pendingResume=store.state.runs.some(r=>pendingLaunch(r)&&belongs(r));
+  const wantsLaunch=pendingResume||!remote&&Boolean(laneEntry&&!laneEntry.error&&(laneEntry.launch||laneEntry.triage||/agent slot/.test(laneEntry.wait||'')));
   if(remote||shouldRestoreBorrow({record,hasRunning,hasStalledPR:projectHasStalledPR(project),wantsLaunch})){
    if(record.hadContributionPaused)project.contributionPaused=true;
    if(record.hadMonitorPaused)pausedSet.add(pid);
@@ -1757,7 +1831,7 @@ async function closedProject(repo){
  return '';
 }
 const startCommand=createContinuationStarts(startCommandRun);
-async function startCommandRun(data,batchId=null,{projectReport=true,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
+async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
  // A one-PR Goal or a local test carries on after a reload, and a pending reload never refuses what someone started on the page; the reload waits instead.
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  assertRunStartAllowed(accepted);
@@ -1776,7 +1850,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
   if(requireOpenPR&&(!pr||pr.state!=='OPEN'||!await verifyGoalClosure(pr)||pr.state!=='OPEN'))
    throw busyError('The automatic continuation is waiting for GitHub to confirm that the PR is open.');
  }
- if(batchId===null&&processes.size>=maxAgents())throw busyError(agentLimitMessage());
+ const override=batchId===null&&onboardingOverride(data);
+ const triageRequest=batchId===null&&manualTriage(data);
+ // Check project eligibility and duplicate scans before offering a capacity override.
+ if(batchId===null&&!override&&!triageRequest&&processes.size>=maxAgents())throw capacityError();
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  // A Goal that was waiting on GitHub when Warp Speed restarted carries on in the same run.
  // A before and after test a restart cut off carries on in the same run and agent conversation, keeping what it built.
@@ -1811,8 +1888,6 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
   }
   data={...data,command:'launch',issueTask:'implement',issueUrls:handover?[handover.issueUrl]:previous.issueUrls,prIds:[],publish:commitMessage?data.publish===true:Boolean(previous.permissions?.publish),merge:false,fullAccess:data.fullAccess??previous.permissions?.fullAccess,prBody:prBody||undefined,commitMessage:commitMessage||undefined,commitIssueUrl:handover?.issueUrl,commitPath:handover?.path};
  }
- // Resume continues the stopped launch's own agent conversation, so it keeps what the agent already read and built.
- const resumed=data.resumeRunId&&data.resumeConversation&&previous?.threadId&&previous.agent?previous:null;
  // While a head ranked Bloated has slim-down rounds left, every automatic Repair on it, a retry included, slims it with the Lean review as input.
  if(data.origin!=='page'&&!data.leanTrim&&!data.intent&&['goal','repair'].includes(data.command)&&data.publish&&(data.prIds||[]).length===1){
   const pr=store.state.prs.find(p=>p.id===data.prIds[0]);
@@ -1846,9 +1921,13 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  // A client flag must never turn a fresh issue launch into a continuation.
  spec.continuation=Boolean(previous&&data.origin==='page');
  priorityAssert(spec);await storageAssert(spec);
- if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,hostRun(spec)?'codex':data.agent||projectAgent(spec.scope[0]?.id));
+ // Resolve once. A saved conversation cannot override the provider we admitted.
+ const worker=runAgent(hostRun(spec)?'codex':data.agent,agentStage(spec),spec.scope[0]?.id);
+ if(worker.agent==='codex')worker.model=codexExecutionModel(worker.model);
+ const resumed=data.resumeConversation&&previous?.threadId&&previous.agent===worker.agent?previous:null;
+ if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,worker.agent);
  // An automatic test waits while its agent's sign-in needs attention: started now it would fail at once and wait for a manual start.
- if(spec.testing&&data.origin!=='page'){const sick=await currentProviderHealth(hostRun(spec)?'codex':data.agent||projectAgent(spec.scope[0]?.id));if(sick?.kind==='authentication')throw busyError(sick.message);}
+ if(spec.testing&&data.origin!=='page'){const sick=await currentProviderHealth(worker.agent);if(sick?.kind==='authentication')throw busyError(sick.message);}
  // Triage N more: continue an earlier triage of the same repository, leaving out every issue it and its predecessors checked.
  const prior=data.continueRunId&&spec.issueTask==='discover'?store.state.runs.find(r=>r.id===data.continueRunId&&r.issueTask==='discover'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo&&sameLine(r,spec.scope[0])):null;
  if(data.continueRunId&&!prior)throw new Error('That triage run can no longer be continued. Start a new triage.');
@@ -1861,20 +1940,45 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
  if(there)throw new Error(`#${there.number} runs on ${placeLabel(there.watch.runsOn).toLowerCase()}: Warp Speed there runs its agents, so this one only shows its status.`);
  const watchedPRs=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&specPRIds.includes(p.id)&&!(spec.testing&&testsHere(p)));
  if(watchedPRs.length)throw new Error(`${watchedPRs.map(p=>'#'+p.number).join(', ')} ${watchedPRs.length>1?'are':'is'} watched: an agent outside Warp Speed owns ${watchedPRs.length>1?'them':'it'}. Stop watching first to let Warp Speed work on ${watchedPRs.length>1?'them':'it'}.`);
- if(spec.command==='bootstrap'&&store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
+ const assertOnboarding=()=>{
+  if(store.state.runs.some(r=>processes.has(r.id)&&r.action==='bootstrap'))throw busyError('A project is being added. Add the next one when it finishes.');
+  if(processes.size>=maxAgents()+(override?1:0))throw capacityError();
+ };
+ if(spec.command==='bootstrap')assertOnboarding();
+ const extraTriage=triageRequest&&data.overrideCapacity===true&&spec.readOnly&&spec.issueTask==='discover';
+ const assertReadSlot=()=>{
+  const twin=liveTriage(store.state.runs,processes,spec);if(twin)throw busyError(`Triage is already running for ${spec.scope[0]?.name||'this project'}. Start this when it finishes.`);
+  if(processes.size<maxAgents())return;
+  if(triageRequest&&processes.size>maxAgents())throw busyError('No extra worker slot is available. Try again when a worker finishes.');
+  if(!extraTriage)throw capacityError();
+ };
+ if(triageRequest)assertReadSlot();
  if(spec.command==='bootstrap'){const repo=String(spec.repository||'').replace('https://github.com/','').replace(/\/$/,''),closed=await closedProject(repo);if(closed)throw new Error(`${repo} is not accepting contributions, so Warp Speed does not add it. Its contributing guide says: "${closed}"`);}
  for(const p of spec.scope){const over=await spendingLimit(null,p.repo);if(over)throw busyError(`${over.text} Warp Speed starts no more runs on ${p.repo} today.`);}
- const worker=waited?.threadId&&waited.agent?{agent:waited.agent,label:agentLabels[waited.agent],model:waited.model||'',effort:waited.effort||CODEX_WRITE_EFFORT}:resumed?{agent:resumed.agent,label:agentLabels[resumed.agent],model:resumed.model||'',effort:resumed.effort||CODEX_WRITE_EFFORT}:runAgent(hostRun(spec)?'codex':data.agent,agentStage(spec),spec.scope[0]?.id);
- if(worker.agent==='codex')worker.model=codexExecutionModel(worker.model);
  const improvementBase=improvementKeys.length?(await exec('git',['-C',root,'rev-parse','HEAD'],{timeout:15000})).stdout.trim():'';
  // Reserve disk before preparation, and claim the worker again after asynchronous resource checks.
+ if(!spec.readOnly&&!spec.selfApply&&!spec.selfImprove&&spec.command!=='bootstrap'&&!data.workspace){
+  for(const project of spec.scope)await prepareProjectDisk(project);
+ }
  const diskRunId=waited?.id||crypto.randomUUID();
  await diskAdmission.reserve(diskRunId,diskSpec(spec,data));
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
- try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');else{if(processes.size>=maxAgents())throw busyError(agentLimitMessage());const twin=liveTriage(store.state.runs,processes,spec);if(twin)throw busyError(`Triage is already running for ${spec.scope[0]?.name||'this project'}. Start this when it finishes.`);}if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
+ try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();
+  // Repeat the singleton check after all awaits, immediately before claiming the run.
+  if(spec.command==='bootstrap')assertOnboarding();
+  else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');
+  else assertReadSlot();
+  if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
  catch(e){diskAdmission.release(diskRunId);throw e;}
  const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
+ if(waited)bindContinuation(run,worker);
+ if(timeoutRecovery){run.carriedFrom=timeoutRecovery.id;run.previousTimeout=timeoutRecovery.boundStop;}
+ if(previous?.boundStop?.kind==='timeout'||previous?.previousTimeout)run.previousTimeout=previous.previousTimeout||previous.boundStop;
+ if(previous?.validationTimeout||previous?.validationRecovery||run.previousTimeout)run.validationRecovery=true;
+ if(override&&processes.size>=maxAgents())run.onboardingOverride=true;
+ if(extraTriage&&processes.size>=maxAgents())run.triageOverride=true;
+ if(previous?.openedPRs?.length)run.openedPRs=[...new Set(previous.openedPRs)];
  if(improvementBase)run.improvementBase=improvementBase;
  if(previous&&data.resumeRequestId)run.resumeRequestTarget=data.target;
  if(savedPublication)run.savedRepairRecovery=savedPublication.key;
@@ -1922,9 +2026,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    if(spec.selfApply)dirs.push(root);
    else if(!spec.readOnly&&spec.command!=='bootstrap')for(const p of spec.scope){
      const override=spec.scope.length===1&&data.workspace,configured=override||store.state.settings.workspaces?.[p.repo.toLowerCase()];
-     const checkout=await resolveCheckout({repo:p.repo,configured,saved:!override,adapter:p.adapter,dataDir,worktrees:worktreeBase(),exec,you,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
+     const checkout=await resolveCheckout({repo:p.repo,configured,saved:!override,managedOnly:managedExternal(p.repo),adapter:p.adapter,dataDir,worktrees:worktreeBase(),exec,you,onProgress:message=>{addProgress(run,'prepare',message);run.output+=message+'\n';store.save();broadcast();}});
      dirs.push(checkout.directory);
-     store.state.settings.workspaces||={};store.state.settings.workspaces[p.repo.toLowerCase()]=checkout.directory;
+     store.state.settings.workspaces||={};store.state.settings.workspaces[p.repo.toLowerCase()]=managedExternal(p.repo)&&!configured?join(worktreeHome(worktreeBase(),p.repo),'checkout'):checkout.directory;
      addProgress(run,'prepare',`Checkout ready: ${p.repo}`);run.output+=`Checkout ready: ${p.repo}\n`;store.save();broadcast();
    }
    const homes=dirs.length&&!spec.selfApply?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
@@ -2051,14 +2155,6 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    const refreshPreparation=async()=>{
     if(Date.now()-preparedAt<1000)return preparation;
     preparation=await prepareAgentBases({directories:[...dirs,...saved,...placed.map(p=>p.path)],prs:wanted.map(p=>store.state.prs.find(current=>current.id===p.id)||p),exec,hydrated:hydratedBases,previousBases:run.preparedBases});
-    if(wanted.length===1&&needsDependencyPreparation(wanted[0],store.state.runs)){
-     const target=placed.find(p=>p.label===`PR #${wanted[0].number}`)?.path,key=`${target}:${wanted[0].headRefOid}`;
-     if(target&&!dependencyAttempts.has(key)){
-      dependencyAttempts.add(key);
-      const receipt=await prepareDependencies({directory:target,exec,env:runtime.env,onProgress:text=>{run.phase='Preparing native dependencies';addProgress(run,'prepare',text);store.save();broadcast();}});
-      run.preparedDependencies=[...(run.preparedDependencies||[]),receipt];
-     }
-    }
     for(const base of preparation.bases){const pr=wanted.find(p=>p.number===base.number&&p.repo===base.repo);try{base.own=ownFork(pr.repo,await headRepoOf(pr,{}),await githubIdentity());}catch{base.own=false;}}
     preparedAt=Date.now();run.agentPreparationVersion=1;run.preparedBases=preparation.bases;store.save();return preparation;
    };
@@ -2071,7 +2167,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[`${r.retryKeys.join(',')}|${r.at}`,{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at,by:r.by}])).values()];}
    const carried=!waited&&!savedPublication&&!prerequisiteRecovery&&spec.command==='goal'&&spec.prs.length===1?store.state.runs.find(r=>r.id!==run.id&&['goal','launch'].includes(r.action)&&compatibleConversation(r,{spec,worker,prIds:run.prIds,projectIds:run.projectIds})):null;
    if(carried){run.threadId=carried.threadId;run.stageManifest=carried.stageManifest;run.guidanceStage=carried.guidanceStage;run.conversationFrom=carried.id;store.save();}
-   if(resumed){run.threadId=resumed.threadId;run.stageManifest=resumed.stageManifest;run.guidanceStage=resumed.guidanceStage;run.conversationFrom=resumed.id;if(resumed.openedPRs?.length)run.openedPRs=[...new Set([...(run.openedPRs||[]),...resumed.openedPRs])];store.save();}
+   if(resumed){run.threadId=resumed.threadId;run.stageManifest=resumed.stageManifest;run.guidanceStage=resumed.guidanceStage;run.conversationFrom=resumed.id;store.save();}
    // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
    const fresh=(message,w,{publication=false}={})=>{
     let guidance=stall?prompt.replace(stall,''):prompt;
@@ -2125,8 +2221,33 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
    };
    const turn=async(c,label)=>{
     if(run.status==='stopped'||shuttingDown)return 0;
+    const compute=(await loadFactory(root,spec.scope?.length===1?spec.scope[0].id:'')).config.compute||{};
+    // The PR's own worktree, once the first turn has made it; until then the turn runs here.
+    let worktree;
+    if(!run.remote&&compute.remote?.enabled&&worker.agent==='codex'&&!spec.readOnly&&spec.prs?.length===1){
+     for(const {path} of placed)if(await access(join(path,'.git')).then(()=>true,()=>false)){worktree=path;break;}
+    }
+    const remote=remoteFor(run,spec,worker,worktree,compute);
+    // Coding and review consume worker capacity. Only the local commands
+    // launched by the run's shims consume heavy slots.
+    const execute=()=>executeTurn(c,label,compute,remote);
+    // Only a single adapter setup can take this path. It does no PR builds.
+    if(remote||spec.readOnly&&!spec.reviewTask||spec.command==='bootstrap'&&run.onboardingOverride)return execute();
+    const release=await agentSlot(run,()=>run.status==='stopped'||shuttingDown);
+    if(!release)return 0;
+    try{return await execute();}finally{release();}
+   };
+   const executeTurn=async(c,label,compute,remote)=>{
     delete run.report;
     quotaAssertRun(run);
+    if(wanted.length===1&&needsDependencyPreparation(wanted[0],store.state.runs)){
+     const target=placed.find(p=>p.label===`PR #${wanted[0].number}`)?.path,key=`${target}:${wanted[0].headRefOid}`;
+     if(target&&!dependencyAttempts.has(key)){
+      dependencyAttempts.add(key);
+      const receipt=await prepareDependencies({directory:target,exec,env:runtime.env,onProgress:text=>{run.phase='Preparing native dependencies';addProgress(run,'prepare',text);store.save();broadcast();}});
+      run.preparedDependencies=[...(run.preparedDependencies||[]),receipt];
+     }
+    }
     const prepared=await refreshPreparation();
     if(run.status==='stopped'||shuttingDown)return 0;
     const guidance=await stageGuidance({root,scope:spec.selfApply||spec.selfImprove?[]:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
@@ -2137,19 +2258,17 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-    const runtimeContext=agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
+    const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.WARPSPEED_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. This waits for local capacity before the timeout starts. Do not bypass the worker pool.\n`;
+    const runtimeContext=commandPolicy+agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
     if(notes){if(worker.agent==='cursor')c.args[c.args.length-1]+=notes;else c.input+=notes;appendRunLog(dataDir,run.id,'prompt',notes);addProgress(run,run.progress?.at(-1)?.stage||'review','Your note goes to the agent with this turn.');store.save();broadcast();}
-   const compute=(await loadFactory(root,spec.scope?.length===1?spec.scope[0].id:'')).config.compute||{};
-   // The PR's own worktree, once the first turn has made it; until then the turn runs here.
-   const remote=remoteFor(run,spec,worker,placed.map(x=>x.path).find(p=>existsSync(join(p,'.git'))),compute);
    if(remote){addProgress(run,'review',`Sending the worktree to ${remote.host} for this turn.`);store.save();broadcast();
     try{await remote.x.prepare();if(run.threadId)await remote.x.sessionTo(await findSession(run.threadId,run.startedAt),CODEX_HOME);}
     catch(e){run.error=`Could not send the turn to ${remote.host}: ${cleanDiagnostic(e.message)}`;return 1;}}
    const exe=remote?remote.x.command(c):{binary:runtime.binary,args:c.args,input:c.input};if(remote)c={...c,input:exe.input};
-   const launch=priorityCommand(exe.binary,exe.args,remote?'normal':compute.priority||'normal');
+   const launch=priorityCommand(exe.binary,exe.args,remote?'normal':localPriority(store.state.settings,compute.priority));
    const child=spawn(launch.binary,launch.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;
    if(c.publicationRound)child.once('spawn',()=>{c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
    run.agentPathVersion=1;
@@ -2181,8 +2300,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     first&&gateRecovery?{number:first.number,note:'Refreshing the Advisor and its specialist artifacts.',head:gateRecovery.head,entry:gateRecovery.entry}:
     first&&!spec.direction&&!continuationMessage?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
-   const freshLaunch=()=>command(`${prompt}\n\n${resumeLaunchPrompt(previous,run.issueUrls)}${run.userCommitMessage?commitMessageBrief(run,spec.publish):''}`);
-   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous?freshLaunch():cmd;
+   const freshLaunch=()=>data.continueTest?command(`${prompt}\n\n${TEST_RESUME}`):command(`${prompt}\n\n${resumeLaunchPrompt(previous,run.issueUrls)}${run.userCommitMessage?commitMessageBrief(run,spec.publish):''}`);
+   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous||data.continueTest?freshLaunch():cmd;
    const lostThread=resumed?.threadId||(data.continueTest&&continued?run.threadId:'');
    let code=direct||kept?0:await once(continued,'Reading project guidance and reviewing the selected work.');
    if(code!==0&&lostThread&&run.status!=='stopped'&&!shuttingDown&&missingAgentSession(`${run.error||''}\n${run.diagnostics||''}`)){
@@ -2238,7 +2357,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='stopped')return;
     if(!ok)throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards.`);}
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
-   if(!goalRun)run.status='completed';if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
+   if(!goalRun&&run.status!=='stopped'){run.status='completed';recordLaunchBlock(run);}
+   if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask){store.save();broadcast();return;}
    if(spec.decide){
     run.decision=parseDecision(run.output,spec.prs[0].url);
@@ -2277,15 +2397,20 @@ async function startCommandRun(data,batchId=null,{projectReport=true,savedPublic
     if(run.status==='running')run.status='completed';
    }
  }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status}`);if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+ finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='blocked'?run.phase+'. No PR opened.':run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);
+  else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status==='blocked'?run.phase+' (no PR opened)':run.status}`);
+  if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
    pick up from the work on disk and on GitHub rather than from what it remembers having done. */
 function resumeLaunchPrompt(previous,issueUrls=previous.issueUrls){
  const issues=(issueUrls||[]).join(', ');
- return `WARP SPEED RESUME. Your previous turn on this launch stopped before it finished: ${String(previous.error||(handoversOf(previous).length?'it waited for the user to write the commit message':'it was stopped')).replace(/\s+/g,' ').slice(0,300)}
-Continue the same launch for ${issues} with the same permissions and instructions as the first turn. Check the current state first: the worktrees and branches for these issues, git status and commits, and whether a PR for them already exists on GitHub. Do not repeat a step that already completed and do not open a duplicate PR. Then finish the launch as the first turn asked, with the same [WARPSPEED_STAGE:...] markers, ending with the same report and warpspeed-issues and warpspeed-prs blocks.`;
+ const timeout=previous.previousTimeout||previous.boundStop;
+ const validation=previous.validationTimeout||previous.validationRecovery||timeout?.kind==='timeout';
+ const guidance=validation?'\nLocal validation timed out. Preserve the candidate in the issue checkout. Inspect prior results and dependency preparation first. Do not repeat timed-out commands, run a full build, increase limits or bypass checks. Use only a distinct, bounded, focused check or authorized CI that satisfies the project rules. If no safe alternative exists, report the missing evidence as blocked. Never publish without all mandatory pre-publication gates.':'';
+ return `WARP SPEED RESUME. Your previous turn on this launch stopped before it finished: ${String((timeout?.kind==='timeout'&&`Local validation timed out running ${timeout.cmd}`)||previous.error||(validation?'Local validation timed out':null)||(handoversOf(previous).length?'it waited for the user to write the commit message':'it was stopped')).replace(/\s+/g,' ').slice(0,300)}
+Continue the same launch for ${issues} with the same permissions and instructions as the first turn. Check the current state first: the worktrees and branches for these issues, git status and commits, and whether a PR for them already exists on GitHub. Do not repeat a step that already completed and do not open a duplicate PR. Then finish the launch as the first turn asked, with the same [WARPSPEED_STAGE:...] markers, ending with the same report and warpspeed-issues and warpspeed-prs blocks.${guidance}`;
 }
 /* The user wrote the commit message a project forbids the agent to write. The agent commits the change it validated
    with exactly that text, then either publishes or stops with the commit saved, as the user chose. */
@@ -3007,7 +3132,8 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
   appendRunLog(dataDir,run.id,'prompt',prompt);
   run.agentExecuting=true;store.save();broadcast();
   const held=processes.has(run.id),previous=processes.get(run.id);let helper;
-  try{return await readAgentReply({binary:runtime.binary,args:cmd.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
+  const local=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings));
+  try{return await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
   finally{if(processes.get(run.id)===helper){if(held)processes.set(run.id,previous);else processes.delete(run.id);}run.agentExecuting=false;store.save();broadcast();}
  }catch(e){run.error=cleanDiagnostic(e.message);appendRunLog(dataDir,run.id,'error',run.error);store.save();broadcast();return null;}
 }
@@ -3145,8 +3271,7 @@ function earlierRounds(run,pr){
  const from=dayStart();
  return pastRounds(run,pr).filter(r=>r.by!=='warpspeed'&&!r.retryKeys?.length&&!r.local&&!r.interrupted&&!/^dispatch E2E on /.test(String(r.signature||''))&&(Date.parse(r.at)||0)>=from).length;
 }
-/* Agent rounds run their builds, hooks and local E2E on this machine; too many at once and the system kills pushes and
-   hooks mid-way, which costs whole rounds. A round waits for a free slot instead. */
+// The model pool and the pre-push lane are independent of local build commands.
 const slotPools={rounds:{busy:0,queue:[]},checks:{busy:0,queue:[]}};
 const CODEX_HOME=process.env.CODEX_HOME||join(homedir(),'.codex');
 /* A run's agent turns go to the factory's remote machine when it is enabled, for a write run on one PR worktree with
@@ -3160,27 +3285,27 @@ function remoteFor(run,spec,worker,worktree,compute){
  if(!remotes.has(key))remotes.set(key,remoteExecutor({host:r.host,root:r.root},{warpspeedRoot:root,worktree:r.worktree}));
  return {host:r.host,x:remotes.get(key)};
 }
-const agentSlots=async()=>heavyTestSlots(store.state.settings,(await loadFactory(root,'')).config.compute?.maxAgents||2);
+const agentSlots=()=>maxAgents();
 /* Agent rounds share maxAgents slots. The read-only review and test rerun before a push have one slot of their own, so a
    finished commit is not held behind another PR's round, which can run for hours. */
 async function agentSlot(run,stopped,kind='rounds'){
  quotaAssertRun(run);
  let said=false;
- const pool=slotPools[kind]||slotPools.rounds,slots=pool===slotPools.checks?1:await agentSlots(),ticket={};
+ const pool=slotPools[kind]||slotPools.rounds,limit=()=>pool===slotPools.checks?1:agentSlots(),ticket={};
  const repo=pool===slotPools.rounds?String(run.scope?.[0]||'').toLowerCase():'',solo=Boolean(repo&&onePR(repo));
  ticket.held=()=>solo&&projectBusy(repo,run.id);
  // First come, first served: a Goal that just released a slot and asks again goes behind the rounds already waiting.
  // A round held by its project's one PR at a time lets the rounds behind it go.
  pool.queue.push(ticket);if(solo)soloWaiting.add(run.id);
  try{
-  while((pool.busy>=slots||ticket.held()||pool.queue.find(t=>!t.held?.())!==ticket)&&!stopped()){
-   if(!said){said=true;const own=ticket.held();run.phase=pool===slotPools.checks?'Waiting for the pre-push check slot':own?'Waiting for its turn in the project':'Waiting for a free agent slot';addProgress(run,'checks',pool===slotPools.checks?'Another commit is being checked before its push, so this one waits for it to finish.':own?`${repoProject(repo)?.name||repo} works on one PR at a time and another agent is working there, so this round waits for it to finish.`:`${slots} other agent rounds are running on this machine, so this round waits for one to finish.`);store.save();broadcast();}
-   await new Promise(r=>setTimeout(r,pool.busy<slots?250:5000));
+  while((pool.busy>=limit()||ticket.held()||pool.queue.find(t=>!t.held?.())!==ticket)&&!stopped()){
+   if(!said){said=true;const own=ticket.held();run.phase=pool===slotPools.checks?'Waiting for the pre-push check slot':own?'Waiting for its turn in the project':'Waiting for a free agent slot';addProgress(run,'checks',pool===slotPools.checks?'Another commit is being checked before its push, so this one waits for it to finish.':own?`${repoProject(repo)?.name||repo} works on one PR at a time and another agent is working there, so this round waits for it to finish.`:'Waiting for an agent slot.');store.save();broadcast();}
+   await new Promise(r=>{const timer=setTimeout(r,5000);ticket.wake=()=>{clearTimeout(timer);r();};});
   }
- }finally{pool.queue.splice(pool.queue.indexOf(ticket),1);soloWaiting.delete(run.id);}
+ }finally{pool.queue.splice(pool.queue.indexOf(ticket),1);if(solo)soloWaiting.delete(run.id);pool.queue.find(t=>!t.held())?.wake?.();}
  if(stopped())return null;
  quotaAssertRun(run);
- pool.busy++;let done=false;return ()=>{if(!done){done=true;pool.busy--;}};
+ pool.busy++;let done=false;return ()=>{if(!done){done=true;pool.busy--;pool.queue.find(t=>!t.held())?.wake?.();}};
 }
 /* The lines the change before this head added, per file, read once per pair of heads and only while a gate blocks it;
    null when unknown. */
@@ -3275,8 +3400,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    const message=local.pushFailed?pushFailedMessage(local.pushFailed):local.preflight?preflightMessage({commit:local.commit,...local.preflight}):local.tests?localTestsMessage({commit:local.commit,...local.tests,pass:local.pass}):local.lean?localLeanMessage({commit:local.commit,lean:local.lean,pass:local.pass,root}):localFindingsMessage({commit:local.commit,blocking:local.findings,pass:local.pass}),prompt=resumePrompt({round:run.goal.round,max:cap,message:message+githubMessageGuidance([pr.repo]),local:true});
    appendRunLog(dataDir,run.id,'prompt',prompt);
    if(await spent())return;
-   const release=await agentSlot(run,stopped);if(!release)return;
-   let code;try{code=await once(run.threadId?agentResumeCommand({agent:lw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:lw.model,effort:lw.effort,prompt}):fresh(prompt,lw),`Round ${run.goal.round} of ${cap}: ${worker.label} ${local.lean?'slims':'fixes'} what ${local.pushFailed?'stopped Warp Speed\'s push of':`the local ${local.preflight?'preflight':local.tests?'test run':local.lean?'Lean check':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);}finally{release();}
+   const code=await once(run.threadId?agentResumeCommand({agent:lw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:lw.model,effort:lw.effort,prompt}):fresh(prompt,lw),`Round ${run.goal.round} of ${cap}: ${worker.label} ${local.lean?'slims':'fixes'} what ${local.pushFailed?'stopped Warp Speed\'s push of':`the local ${local.preflight?'preflight':local.tests?'test run':local.lean?'Lean check':'review'} found in`} ${(local.commit||local.pushFailed.commit).slice(0,7)}, before anything is pushed.`);
    if(stopped())return;
    run.exitCode=code;
    if(code!==0&&run.spendStop&&await spent())return;
@@ -3364,14 +3488,10 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const prompt=resumePrompt({round:run.goal.round,max:cap,message:d.message+hints+githubMessageGuidance([pr.repo]),local:!publication&&!d.prerequisite&&Boolean((rules||tests||checks)&&run.permissions?.publish),prerequisite:Boolean(d.prerequisite)});
   appendRunLog(dataDir,run.id,'prompt',prompt);
   if(await spent())return;
-  const release=await agentSlot(run,stopped);if(!release)return;
   const newPublication=(d.prerequisite||d.publication&&d.signature.startsWith('publish saved repair '))&&fresh;
-  let code;
-  try{
-   const command=run.threadId&&!newPublication?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw,{publication:Boolean(publication||d.prerequisite)});
-   if(d.publication)command.publicationRound=round;
-   code=await once(command,`Round ${run.goal.round} of ${cap}: ${run.threadId&&!newPublication?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);
-  }finally{release();}
+  const command=run.threadId&&!newPublication?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw,{publication:Boolean(publication||d.prerequisite)});
+  if(d.publication)command.publicationRound=round;
+  const code=await once(command,`Round ${run.goal.round} of ${cap}: ${run.threadId&&!newPublication?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);
   if(stopped())return;
   run.exitCode=code;
   if(code!==0&&run.spendStop&&await spent())return;
@@ -3401,7 +3521,7 @@ function reconcilePRExecutions(){
 }
 let executionRecovering=false;
 async function executionRecoveryTick(){
- if(!executionReady||executionRecovering||shuttingDown||devDraining())return;
+ if(!executionReady||executionRecovering||shuttingDown||devDraining('repair'))return;
  executionRecovering=true;
  try{
   await watchGoalClosures();
@@ -3409,7 +3529,7 @@ async function executionRecoveryTick(){
   if(reconcilePRExecutions())store.save();
   const due=dueExecutions(store.state.prs).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank).slice(0,NUDGES_PER_TICK);
   for(const pr of due){
-   if(shuttingDown||devDraining())break;
+   if(shuttingDown||devDraining('repair'))break;
    const action={...pr.execution};
    // Reserve the retry before awaiting I/O. Failure is a recorded retry, never a lost action.
    deferExecution(pr,{key:action.key});store.save();
@@ -3421,6 +3541,10 @@ async function executionRecoveryTick(){
      if(!backgroundReads(store.state.rateLimit))continue;
      const fresh=await fetchPR(pr),evidence=await fetchEvidence(fresh,gh);
      updatePR(pr,{...fresh,observedAt:new Date().toISOString()},{evidence});
+    }else if(action.action==='recover'){
+     const previous=store.state.runs.find(r=>r.id===action.runId);
+     const run=await recoverTimedOutRepair({pr,action,previous,project:prProject(pr),start:startCommand});
+     if(run)event('goal',`Shepherd resumed Repair for ${pr.repo} #${pr.number} after a local check timed out.`,pr.id);
     }else if(action.action==='continue')await resumeGoals({only:pr.id});
     else if(action.action==='publish')await carryOnGoals({only:pr.id});
     else await monitorTick({only:pr.id,recovery:true});
@@ -3434,15 +3558,20 @@ setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick()
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
-const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
+const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,activeHeavySlots:activeHeavySlots(store.state.settings),borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
   // Execution reconciles on mutations and its recovery tick; reads serve the saved projection.
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;
   if(fresh&&Date.now()-stateCache.at<5000)return stateCache;
   const base=fresh?store.refresh():store.serialized();
-  const text=`${base.slice(0,-1)},${stateExtras().slice(1)}`;
-  const etag=stateCache?.text===text?stateCache.etag:`"${createHash('sha1').update(text).digest('base64url')}"`;
-  return stateCache={version:store.version,at:Date.now(),text,etag,rev:store.rev,storageWarning:store.storageWarning,diskPressure:diskAdmission.status};
+  // Live pages read deltas. Only a full response needs to join and hash the
+  // entire state. Capture extras now so a delayed read stays on this revision.
+  const extra=stateExtras();
+  let text,etag;
+  return stateCache={version:store.version,at:Date.now(),rev:store.rev,storageWarning:store.storageWarning,diskPressure:diskAdmission.status,
+    get text(){return text??=`${base.slice(0,-1)},${extra.slice(1)}`;},
+    get etag(){return etag??=`"${createHash('sha1').update(this.text).digest('base64url')}"`;}
+  };
 }
 // The full state runs to hundreds of megabytes; each version is compressed once, off the event loop, for every page that loads it.
 const gzipAsync=promisify(gzip);let stateGzip=null;
@@ -3487,6 +3616,12 @@ server.on('request',async(req,res)=>{
   const url=new URL(req.url,`http://${expectedHost}`);
   try {
     if(req.method==='POST' && !req.headers['content-type']?.startsWith('application/json')) return json(res,415,{error:'JSON required.'});
+    if(url.pathname==='/api/worker/heavy'&&req.method==='POST'){
+      const id=req.headers['x-warp-run'],m=runManifests.get(id);
+      if(shuttingDown||!m||!processes.has(id)||m.ticket!==req.headers['x-warp-ticket'])return json(res,403,{error:'Inactive run.'});
+      req.resume();
+      return builds.enqueue(id,res);
+    }
     if(url.pathname==='/api/cat/say' && req.method==='POST'){const wav=await catVoice.speak((await body(req)).text);if(!wav)return json(res,404,{error:'No voice installed.'});res.writeHead(200,{'Content-Type':'audio/wav','Cache-Control':'no-store'});return res.end(wav);}
     if(url.pathname==='/api/events' && req.method==='GET') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'}); res.write('data: {"type":"connected"}\n\n');clients.add(res);
@@ -3698,7 +3833,7 @@ server.on('request',async(req,res)=>{
       if(!pick(data.driver??'')||!pick(data.tester??''))return json(res,400,{error:'Choose cloud, local, another named place or unassigned.'});
       const options=checkInOptions();
       try{checkedInHere(await assign(gh,store.state.machineId,options,{project:project.id,driver:data.driver||'',tester:data.tester||'',by:options.place}),options.place);}
-      catch(e){return json(res,502,{error:`The assignment could not be saved to GitHub, so nothing changed: ${String(e.message).split('\n')[0]}`});}
+      catch(e){return json(res,502,{error:`GitHub could not confirm the assignment: ${String(e.message).split('\n')[0]}`});}
       event('project',`${project.name}: agents run on ${data.driver||'unassigned'}, testing on ${data.tester||'unassigned'}.`);
       return json(res,200,store.state.assignments[project.id]);
     }
@@ -3769,7 +3904,9 @@ server.on('request',async(req,res)=>{
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
       if(data.workerPool!==undefined){
        const wp=store.state.settings.workerPool=normalizeWorkerPool(data.workerPool,store.state.settings.workerPool);
-       logInfo('pool',`Worker pool updated: ${wp.schedule?`Day/Night schedule ON (${wp.dayAgents} day / ${wp.nightAgents} night, active cap ${maxAgents()})`:`Day/Night schedule OFF (fixed cap ${maxAgents()})`}, borrow paused ${wp.borrowPaused?'ON':'OFF'}, reserved launch ${wp.reservedLaunchDay}/${wp.reservedLaunchNight}, heavy slots ${wp.heavySlots}, loop breaker ${wp.loopBreakerLimit} (${processes.size}/${maxAgents()} running now).`);
+       logInfo('pool',`Worker pool updated: ${wp.schedule?`Day/Night ${wp.mode||'auto'} (${wp.dayAgents} day / ${wp.nightAgents} night, active cap ${maxAgents()})`:`Day/Night schedule OFF (fixed cap ${maxAgents()})`}, borrow paused ${wp.borrowPaused?'ON':'OFF'}, reserved launch ${wp.reservedLaunchDay}/${wp.reservedLaunchNight}, heavy slots ${wp.heavySlots}, loop breaker ${wp.loopBreakerLimit} (${processes.size}/${maxAgents()} worker slots occupied).`);
+       builds.pump();
+       slotPools.rounds.queue.find(t=>!t.held())?.wake?.();
        schedulePoolRefill();
       }
       if(data.worktreeRoot!==undefined){const dir=String(data.worktreeRoot||'').trim().replace(/\/+$/,'');if(dir!==worktreeBase()&&Object.keys(store.state.settings.projectStorage||{}).length)throw Error('Move external projects back before changing the internal worktree folder.');if(!dir.startsWith('/')||!safePath(dir))throw new Error('Enter the worktree folder as a full path, like /Users/you/oss/worktrees.');
@@ -3783,11 +3920,11 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/disk-sweep'&&req.method==='POST'){void sweepNow('manual');return json(res,202,{sweeping:true});}
     const prClean=req.method==='POST'&&/^\/api\/prs\/([\w-]+)\/cleanup$/.exec(url.pathname);
     if(prClean){const pr=store.state.prs.find(p=>p.id===prClean[1]);if(!pr)throw new Error('PR not found.');return json(res,200,await cleanupPR(pr));}
-    if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},moves:store.state.storageMoves||{},moving:Boolean(storageMoving)});
+    if(url.pathname==='/api/storage'&&req.method==='GET')return json(res,200,{volumes:await storageVolumes(),external:await externalStatus(store.state.settings.externalStorage),placements:store.state.settings.projectStorage||{},disks:store.state.settings.projectDisks||{},moves:store.state.storageMoves||{},moving:Boolean(storageMoving)});
     if(url.pathname==='/api/storage/external'&&req.method==='POST'){
       const data=await body(req);
       if(data.autoCold!==undefined){if(typeof data.autoCold!=='boolean'||!store.state.settings.externalStorage)throw Error('Configure an external drive before choosing automatic storage.');store.state.settings.externalStorage.autoCold=data.autoCold;store.save();broadcast();return json(res,200,await externalStatus(store.state.settings.externalStorage));}
-      if(storageMoving)throw busyError('Wait for the storage move to finish.');
+      if(storageMoving||preparingHomes.size||Object.values(store.state.storageMoves||{}).some(m=>m.phase==='queued'))throw busyError('Wait for the storage move to finish.');
       if(Object.values(store.state.settings.projectStorage||{}).some(p=>p.location==='external'))throw Error('Move external projects back before changing their storage drive.');
       store.state.settings.externalStorage={...await configureExternal(data.volume),autoCold:false};store.save();broadcast();
       return json(res,200,await externalStatus(store.state.settings.externalStorage));
@@ -3795,7 +3932,7 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/storage/move'&&req.method==='POST'){
       const data=await body(req),project=store.state.projects.find(p=>p.id===data.projectId);
       if(!project||!['external','internal'].includes(data.location))throw Error('Choose a project and storage location.');
-      return json(res,202,await moveStorage(project,data.location));
+      return json(res,202,await requestDisk(project,data.location));
     }
     if(url.pathname==='/api/cleanup'&&req.method==='GET'){
       return json(res,200,await scanCleanup());
@@ -3991,7 +4128,7 @@ server.on('request',async(req,res)=>{
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
       const check=r&&url.searchParams.get('check')==='1'?await remoteExecutor({host:r.host,root:r.root},{warpspeedRoot:root,worktree:root}).check('codex'):null;
-      return json(res,200,{priority:c.priority||'normal',maxAgents:await agentSlots(),busy:slotPools.rounds.busy,remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
+      return json(res,200,{priority:localPriority(store.state.settings,c.priority),maxAgents:agentSlots(),busy:store.state.runs.filter(r=>r.status==='running'&&r.agentExecuting&&!r.remote).length,heavy:builds.status(),remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
     }
     // The Cursor model a stage starts on, saved in the shared factory file; an empty model uses the settings model.
     if(url.pathname==='/api/factory/routing' && req.method==='POST'){
@@ -4477,7 +4614,7 @@ server.on('request',async(req,res)=>{
     const map=!skin&&files[url.pathname]==='index.html'&&/<script type="importmap">([\s\S]*?)<\/script>/.exec(content)?.[1];
     const scripts=map?`'self' 'sha256-${createHash('sha256').update(map).digest('base64')}'`:"'self'";
     res.writeHead(200,{ETag:tag,'Cache-Control':'no-cache','Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.m4a')?'audio/mp4':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src ${scripts}; frame-ancestors 'none'`});res.end(content);
-  } catch(e) { json(res,e.diskHold?507:e.devReload?503:e.priorityHold||e.storageHold?409:400,{...(e.diskHold?{deferred:true,diskHold:true}:{}),...(e.devReload?{reloading:true}:{}),error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.diskHold?`${e.message} Nothing was started. Start it again after running work finishes.`:e.message}); }
+  } catch(e) { json(res,e.diskHold?507:e.devReload?503:e.priorityHold||e.storageHold||e.workerCapacity?409:400,{...(e.workerCapacity?{workerCapacity:true}:{}),...(e.diskHold?{deferred:true,diskHold:true}:{}),...(e.devReload?{reloading:true}:{}),error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.diskHold?`${e.message} Nothing was started. Start it again after running work finishes.`:e.message}); }
 });
 backfillAgentNext();
 for(const run of store.state.runs)if(run.agent==='cursor'&&cursorWriteBlocked(run.error)){
@@ -4627,7 +4764,7 @@ async function runBenchmark(bench,project){
     await exec('git',['-C',checkout,'fetch','-q','--no-recurse-submodules','origin',c.head],{timeout:SLOW_GIT_MS}).catch(()=>{});
     await exec('git',['-C',checkout,'worktree','add','-q','--detach',scratch,c.head],{timeout:120000});
     const cmd=agentCommand({agent:'codex',readOnly:false,cwd:scratch,model:cfg.model||'',effort:result.effort,prompt:replayPrompt(c,request)});
-    const launch=priorityCommand(runtime.binary,cmd.args,f.compute?.priority||'normal');
+    const launch=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings,f.compute?.priority));
     const began=Date.now(),r=await runReplay({binary:launch.binary,env:youEnv(runtime.env),cmd:{...cmd,args:launch.args},cwd:scratch,event:e=>agentEvent('codex',e)});
     result.mins=Math.round((Date.now()-began)/6000)/10;result.summary=r.last;result.threadId=r.threadId;
     if(r.code!==0)throw new Error(r.error||`exited ${r.code}`);
@@ -4902,7 +5039,7 @@ async function laneTick(){
     const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
     const sibs=siblings(project),share=sibs.length?Math.ceil(laneCap(kind,cfg,project)/(sibs.length+1)):0,behind=sibs.find(q=>lineOpen(q)<share&&wantsSlot(q));
-    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:maxAgents()-1-processes.size,onePR:onePR(project.repo)});
+    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:launchSlots(),onePR:onePR(project.repo)});
     const wasIdle=/found no ready issue/.test(lane[project.id]?.wait||''),rescreenAt=lane[project.id]?.rescreenAt;
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...(rescreenAt?{rescreenAt}:{}),...next};
     // When this line found nothing ready, its next triage screens old verdicts again, once a day.
@@ -4936,7 +5073,7 @@ async function driverTick(){
  const options=checkInOptions();
  try{checkedInHere(await checkIn(gh,store.state.machineId,options),options.place);}
  catch(e){
-  const message=String(e.message).split('\n')[0];console.error(`Warp Speed could not check in which place runs each project: ${message}`);
+  const message=String(e.message).split('\n')[0];console.error(`Project check-in failed: ${message} ${store.state.assignments?'Keeping the last known assignments.':'Waiting for the first successful check-in.'}`);
   const runsOn=unreadRunsOn(store.state,store.state.projects.map(p=>p.id),options.place);
   store.state.drivers={...store.state.drivers,place:options.place,error:{message,at:new Date().toISOString()}};store.state.runsOn=runsOn;
   applyRunsOn(store.state.prs,prProject,runsOn,undefined,onTrackedLine);store.save();broadcast();
@@ -5016,7 +5153,7 @@ async function watchGoalClosures(){
 }
 async function resumeGoals({only=null}={}) {
   const parked=store.state.runs.filter(r=>r.goal?.approvalWait&&r.status==='completed'&&!r.resumeGoal&&(!only||r.prIds?.includes(only)));
-  if(parked.length&&!shuttingDown&&!devDraining()){
+  if(parked.length&&!shuttingDown&&!devDraining('repair')){
     const now=Date.now();
     let budget=backgroundReads(store.state.rateLimit);
     for(const run of parked.sort((a,b)=>(a.goal.approvalWait.checkedAt||0)-(b.goal.approvalWait.checkedAt||0))){
@@ -5238,27 +5375,43 @@ async function carryOnLaunches() {
   if(store.state.settings.priorityRepairOnly)return;
   // A turn that ended early, before the launch result, is cut off like a timeout: the work it did waits in its worktree.
   const now = Date.now(), cut = r => githubSetupFailure(r)||r.timedOut || r.endedEarly || /Run timed out after|was silent for|Local service stopped|Warp Speed restarted\. Start a new run|ended its turn without|did not return an issue shortlist/.test(String(r.error || '')) || transientAgentError(String(r.error || ''));
+  // Earlier versions marked a wrapper timeout as stopped. Only a recorded
+  // automatic stop may be recovered here. User stops remain final.
+  const commandTimeout=r=>r.status==='stopped'&&r.boundStop?.kind==='timeout'&&!r.goal&&!r.validationRecovery;
   // A launch cut off while preparing has no agent conversation yet, so it starts its issues again instead of resuming one.
   // Busy slots can hold a resume back for hours, so a cut-off launch stays eligible for LAUNCH_WINDOW, not one day.
-  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && ['failed', 'interrupted'].includes(r.status) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.agent && r.permissions?.publish && r.issueUrls?.length && cut(r) && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < LAUNCH_WINDOW)) {
+  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && (['failed', 'interrupted'].includes(r.status) && cut(r) || commandTimeout(r) || r.status==='blocked'&&r.validationCommit&&!r.validationRecovery) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.agent && r.permissions?.publish && r.issueUrls?.length && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < LAUNCH_WINDOW)) {
+    const clearRetry=()=>{if(r.launchRetry){delete r.launchRetry;store.save();broadcast();}};
     // A later launch of the same issues, running or done, has taken them over.
-    if (store.state.runs.some(x => x !== r && x.issueTask==='implement' && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)))) continue;
+    const superseded=()=>store.state.runs.some(x => x !== r && x.issueTask==='implement' && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)));
+    if(superseded()){clearRetry();continue;}
     const target = r.projectIds?.[0] || store.state.projects.find(p => p.repo === r.scope?.[0] && !p.branchOf)?.id;
     const project=store.state.projects.find(p=>p.id===target);
-    if(!project||project.repairOnly||project.contributionPaused||projectAutomationHeld(project)||processes.has(r.id)||
-       r.issueUrls.some(url=>store.state.droppedIssues?.[url])||r.openedPRs?.length||r.prIds?.length)continue;
-    if(store.state.prs.some(p=>p.repo===project.repo&&p.state==='OPEN'&&linkedIssues(p).some(i=>r.issueUrls.includes(i.url))))continue;
+    const held=()=>!project||project.repairOnly||project.contributionPaused||projectAutomationHeld(project)||processes.has(r.id)||
+       r.issueUrls.some(url=>store.state.droppedIssues?.[url])||r.openedPRs?.length||r.prIds?.length||
+       store.state.prs.some(p=>p.repo===project.repo&&p.state==='OPEN'&&linkedIssues(p).some(i=>r.issueUrls.includes(i.url)));
+    if(held()){clearRetry();continue;}
     const deferred=reason=>{
       if(r.launchRetry?.reason===reason)return;
       r.launchRetry={reason,until:Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)+LAUNCH_WINDOW};
       store.save();broadcast();
     };
+    if(r.validationCommit||commandTimeout(r)){
+      if(project.contributionLimit>0&&store.state.prs.filter(p=>p.repo===project.repo&&p.state==='OPEN').length>=project.contributionLimit){
+        deferred('Waiting for an open PR slot');continue;
+      }
+      if(processes.size>=maxAgents()){deferred('Waiting for a worker');continue;}
+      if(r.validationCommit&&!await validationHead(r,project,worktreeBase(),exec)){
+        deferred('Waiting to verify the saved commit in the issue checkout');continue;
+      }
+    }
     if(githubSetupFailure(r)&&!await connected()){deferred('Waiting for GitHub access');continue;}
-    if(r.carriedOn||r.abandonedAt||shuttingDown||devDraining())continue;
+    if(r.carriedOn||r.abandonedAt||shuttingDown||devDraining()||store.state.settings.priorityRepairOnly)continue;
+    if(held()||superseded()){clearRetry();continue;}
     try {
       const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: Boolean(r.threadId), ...savedHandover(r) });
       run.autoResumes = launchResumes(r); r.carriedOn = true; delete r.launchRetry; delete r.carryError; store.save(); broadcast();
-      event('launch', `Resumed the launch for ${r.issueUrls.map(u => `#${u.split('/').pop()}`).join(', ')} where it stopped: ${String(r.error || '').split('.')[0]}.`);
+      event('launch', `Resumed the launch for ${r.issueUrls.map(u => `#${u.split('/').pop()}`).join(', ')} where it stopped: ${String(r.error || r.phase || 'interrupted').split('.')[0]}.`);
     } catch (e) {
       if(e.busy||e.diskHold||e.storageHold||e.quotaHold){
         deferred(e.diskHold?'Waiting for disk space':e.storageHold?'Waiting for project storage':e.quotaHold?'Waiting for allowance':cleanDiagnostic(e.message).split('. ')[0]);
@@ -5312,6 +5465,7 @@ async function carryOnGoals({only=null}={}) {
     if(last?.resumeGoal)continue;
     if(last?.goal?.approvalWait?.head===pr.headRefOid&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})))continue;
     if(last?.goal?.end?.publicationCode==='publication-authority'&&savedAuthorityHold(last,pr))continue;
+    if(last?.status==='stopped'&&last.boundStop?.kind==='timeout')continue; // Owned by the execution watchdog.
     const advisorContext=last?.advisorNudge||last?.advisorStrategy;
     const target = last && (last.projectIds?.[0] || store.state.projects.find(p => p.repo === last.scope?.[0] && !p.branchOf)?.id);
     if(store.state.monitor?.pausedProjects?.includes(target))continue;
@@ -5708,7 +5862,7 @@ let monitorBusy=false,monitorBusyAt=0;
 async function monitorTick({only=null,retry=false,recovery=false}={}){
   const m=monitorState();
   if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;
-  if(shuttingDown||monitorBusy||devDraining())return;
+  if(shuttingDown||monitorBusy||devDraining('repair'))return;
   // Shepherd is always on for every open PR; switches an older Warp Speed saved are dropped.
   m.on=true;delete m.offRepos;
   monitorBusy=true;monitorBusyAt=Date.now();m.checking=true;broadcast();
@@ -5753,6 +5907,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(pr.state==='MERGED'){const n=(e.nudges||[]).filter(x=>x.runId).at(-1);if(n&&!n.landed){n.landed=true;n.landedAt=new Date(now).toISOString();monitorLog(m,`Landed #${pr.number}: ${n.why?`credit to the nudge "${String(n.why).slice(0,120)}"`:'credit to its last nudge'}.`,pr,true);}}
       delete e.paused;delete e.off;
       if(['landed','closed'].includes(cls.state)){if(!e.done){e.done=true;monitorLog(m,`#${pr.number} ${cls.state==='landed'?'landed':'was closed'}.`,pr);}continue;}
+      if(pr.execution?.action==='recover'&&pr.execution.runId===cls.last?.id)continue;
       const strategy=['stalled','waiting'].includes(cls.state)&&!cls.publication&&!cls.dependencyHandoff&&!cls.qualification&&!cls.approval&&cls.owner!=='ci'&&!unsignedCla(pr)
        ?advisorStrategyPlan({pr,runs,entry:e}):null;
       if(strategy?.act==='hold'){
@@ -5775,7 +5930,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
       if(plan.act!=='diagnose'||nudged>=NUDGES_PER_TICK||processes.size>=repairSlots()||!backgroundReads(store.state.rateLimit))continue;
-      if(devDraining())break;
+      if(devDraining('repair'))break;
       // The project's one agent slot is taken: a diagnosis now could not start its Repair, so the PR keeps its turn.
       if(onePR(pr.repo)&&projectBusy(pr.repo.toLowerCase())){e.hold=`${project?.name||pr.repo} works on one PR at a time and an agent is working there now, so Shepherd starts this when it finishes.`;delete e.error;continue;}
       if(strategy?.act==='strategy'){
@@ -6001,6 +6156,7 @@ function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   for (const [id, child] of processes) {
+    builds.cancel(id);
     const run = store.state.runs.find(r => r.id === id);
     if (run) { run.status = 'interrupted'; run.error = 'Local service stopped.'; if (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu) { run.resumeTest = true; run.resumeNote = 'Warp Speed restarted during this test. It carries on in the same conversation, keeping what it built.'; run.error = 'Warp Speed restarted during this test; it carries on when Warp Speed starts.'; } else if (goalWaiting(run, child)) { run.resumeGoal = true; run.error = 'Warp Speed restarted while Repair waited on GitHub; it carries on when Warp Speed starts.'; }
       // A Goal stopped mid-turn keeps its worktree and history, so it carries on rather than waiting for someone to restart it.

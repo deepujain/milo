@@ -17,7 +17,7 @@ export function createResumeQueue({storage,send,checkReload,ready=()=>true,onSta
  try{for(const saved of JSON.parse(storage?.getItem(RESUMES_KEY)||'[]'))if(valid(saved))pending.set(saved.resumeRunId,{request:request(saved),waiting:true,announced:true});}catch{}
  const save=()=>{try{if(pending.size)storage?.setItem(RESUMES_KEY,JSON.stringify([...pending.values()].map(e=>e.request)));else storage?.removeItem(RESUMES_KEY);}catch{}};
  function later(delay=delayMs){if(timer!==null||!pending.size)return;timer=schedule(()=>{timer=null;void flush();},delay);}
- function queued(entry){entry.waiting=true;if(!entry.announced){entry.announced=true;onQueued(entry.request);}onChange();}
+ function queued(entry,reason='reload'){entry.waiting=reason==='reload';if(!entry.announced){entry.announced=true;onQueued(entry.request,reason);}onChange();}
  async function flush(){
   if(flushing||!pending.size)return;
   if(!ready()){later();return;}
@@ -28,6 +28,7 @@ export function createResumeQueue({storage,send,checkReload,ready=()=>true,onSta
     let run;
     try{run=await send(entry.request);if(typeof run?.id!=='string'||!run.id)throw new TypeError('The Resume response was interrupted.');}
     catch(error){
+     if(error?.data?.workerCapacity){queued(entry,'capacity');continue;}
      // A transport failure can hide a successful POST. Retry with the same key.
      if(reloadHold(error)||error instanceof TypeError&&!error.status){queued(entry);continue;}
      pending.delete(id);save();onChange();onError(error,entry.request);continue;

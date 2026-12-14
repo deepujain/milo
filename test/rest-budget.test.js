@@ -114,7 +114,7 @@ test('a test the turn time limit cut off carries on once in its conversation', (
 test('while Cursor cannot write, only runs that run the product go to Codex; Cursor repairs are told Warp Speed pushes', async()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked&&projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'\);/);
-  assert.match(server,/:runAgent\(hostRun\(spec\)\?'codex':data\.agent,/);
+  assert.match(server,/const worker=runAgent\(hostRun\(spec\)\?'codex':data\.agent,/);
   assert.match(server,/commandPrompt\(spec,root,\{hostPush:hostPushes\(spec,worker\),/);
   const {commandSpec,commandPrompt}=await import('../lib/commands.js');
   const projects=[{id:'a',name:'A',repo:'owner/a'}],pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
