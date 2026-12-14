@@ -1059,3 +1059,20 @@ test('a draft held only by a parked status ends with its owner; a conflict still
  const marked=goalDecision({entry:{next:'wait-review',owner:'you'},pr:pr([run('unit','SUCCESS'),readiness],{mergeable:'MERGEABLE',parkedRuns}),round:1});
  assert.equal(marked.owner,'you');assert.match(marked.reason,/until its human owner completes the PR's declarations.*CI then wait for a maintainer/);
 });
+
+test('repeated rounds on an unchanged head stop stuck even when restarts interrupted earlier rounds or 4+ hours elapsed',()=>{
+ const p=pr([run('unit','FAILURE')]),head=p.headRefOid,now=Date.parse('2026-12-14T02:00:00Z');
+ const interrupted=Array.from({length:4},(_,i)=>({round:i+1,head,signature:'publish saved repair 3051683',interrupted:true,at:new Date(now-(4-i)*15*60000).toISOString()}));
+ const byCount=goalDecision({entry:{next:'repair'},pr:p,round:5,rounds:interrupted,now});
+ assert.equal(byCount.stop,'stuck');
+ assert.match(byCount.reason,/repeated 4 times on unchanged head/);
+
+ const stale=[{round:1,head,signature:'publish saved repair 2a6baee',interrupted:true,at:new Date(now-5*3600000).toISOString()}];
+ const byWall=goalDecision({entry:{next:'repair'},pr:p,round:2,rounds:stale,now});
+ assert.equal(byWall.stop,'stuck');
+ assert.match(byWall.reason,/spent over 4 hours on unchanged head/);
+
+ // Moving the head resets both unchanged-head caps.
+ const moved=goalDecision({entry:{next:'repair'},pr:{...p,headRefOid:'newhead9999'},round:5,rounds:interrupted,now});
+ assert.equal(moved.resume,true);
+});
