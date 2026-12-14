@@ -1573,7 +1573,7 @@ async function borrowPausedTick(){
   const remote=Boolean(store.state.runsOn?.[pid]);
   const hasRunning=store.state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&sameLine(r,project));
   const laneEntry=store.state.lane?.[pid];
-  const wantsLaunch=!remote&&Boolean(laneEntry&&!laneEntry.error&&(laneEntry.launch||laneEntry.triage));
+  const wantsLaunch=!remote&&Boolean(laneEntry&&!laneEntry.error&&(laneEntry.launch||laneEntry.triage||/agent slot/.test(laneEntry.wait||'')));
   if(remote||shouldRestoreBorrow({record,hasRunning,hasStalledPR:projectHasStalledPR(project),wantsLaunch})){
    if(record.hadContributionPaused)project.contributionPaused=true;
    if(record.hadMonitorPaused)pausedSet.add(pid);
