@@ -86,6 +86,8 @@ test('saved rebases use the upstream repository and stop if the fork, base or si
   assert.deepEqual((await verify()).rebase,{base,headRepo:'me/airflow',branch:'fix/42',needsRefresh:true});
   assert.equal((await verify('other/airflow')).code,'unowned-rebase');
   liveHead=candidate;assert.equal((await verify()).code,'published-head');liveHead=old;
+  const changed=await verifySavedCandidate({git,path:'/repair',pr,commit:candidate,headRepo:'me/airflow',own:true,readHead:async()=>liveHead,expectedBase:prior});
+  assert.equal(changed.code,'base-moved');
   liveBase='';assert.equal((await verify()).code,'base-unverified');liveBase='f'.repeat(40);
   assert.equal((await verify()).code,'base-unverified');liveBase=base;
   signature='G\nN';assert.equal((await verify()).code,'signature');

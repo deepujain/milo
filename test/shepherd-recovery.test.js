@@ -213,3 +213,18 @@ test('a ready automation summary cannot place a current human-owned handoff in t
  state.monitor.prs.p.owner='reviewers';assert.equal(ready(p),true,'an ordinary reviewer wait remains RFR');
  state.monitor.prs.p.state='held';assert.equal(ready(p),false,'a retry hold is not review readiness');
 });
+
+test('saved publication failures recheck the exact refs once, with no authority expansion',async()=>{
+ for(const code of ['base-unverified','unowned-rebase','identity-unverified','base-moved']){
+  const last=structuredClone(completed);
+  Object.assign(last.goal.end,{publication:commit,publicationCode:code});
+  last.prNext={7:{outcome:'local',next:'retry-repair',localCommit:commit,reason:'Validation timed out.'}};
+  const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]});
+  await c.invoke();assert.equal(c.calls.length,1);
+  const {data,opts}=c.calls[0];
+  assert.equal(opts.savedPublication.commit,commit);assert.equal(data.merge,false);
+  last.savedRepairRecovery=opts.savedPublication.key;
+  await c.invoke();assert.equal(c.calls.length,1);assert.equal(last.publicationNeedsDiagnosis,true);
+ }
+ assert.equal(legacyPublicationVerification({publicationCode:'publication-authority'}),'');
+});

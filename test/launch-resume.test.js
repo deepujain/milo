@@ -79,3 +79,16 @@ test('a resumed launch keeps the PRs it opened, and no Repair is started on a PR
  assert.match(server,/r\.issueTask==='implement'&&r\.scope\?\.\[0\]===pr\.repo&&r\.openedPRs\?\.includes\(pr\.number\)/);
  assert.match(server,/is already being worked on by its running/);
 });
+
+test('Journey shows the automatic retry reason and hides the manual Resume prompt while queued',()=>{
+ const makeEntry=new Function('state','JS','relative',app.slice(app.indexOf('const ISSUE_SAY='),app.indexOf('/* The one next step the Live caption'))+';return issueLiveEntry;')({runs:[]},{issue:'issue'},()=> '1h ago');
+ const action=new Function('canResumeLaunch',app.slice(app.indexOf('function liveAct(entry)'),app.indexOf('function liveDock(entry,'))+';return liveAct;')(()=>false);
+ const url='https://github.com/o/r/issues/23453',run={id:'failed',status:'failed',error:'GitHub connection failed: gh is not signed in.',launchRetry:{reason:'Waiting for GitHub access',until:Date.now()+60000}};
+ const entry=()=>makeEntry(run,url,'o/r',false,true);
+ assert.match(entry().frame.caption,/Waiting for GitHub access.*retries #23453 automatically/);
+ assert.equal(entry().frame.status,'Retry queued');
+ assert.equal(action(entry()),null);
+ run.launchRetry.until=0;
+ assert.equal(action(entry()).kind,'resumeLaunch');
+ assert.match(entry().frame.caption,/GitHub access failed/);
+});

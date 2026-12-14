@@ -119,6 +119,14 @@ test('host preparation refreshes every distinct saved object store, again on lat
   assert.equal((await prepareAgentBases({...input,directories:[primary],exec:raceExec})).bases[0].sha,newer);
   assert.equal(attempts,2,'an external ref race is retried once using the same verified fetch');
   await assert.rejects(prepareAgentBases({...input,directories:[primary],exec:(binary,args,options)=>{if(args.includes('fetch'))throw Error('authentication failed');return hostExec(binary,args,options);}}),/authentication failed/,'an actual access failure is surfaced, never treated as a fetched base');
+  // A base fetch alone does not bring in a fork's published head.
+  const fork=await commit('fork change');
+  await git(source,['push',bare,'HEAD:refs/pull/7/head']);
+  const pub={...input,directories:[primary],prs:[{...input.prs[0],publicationBase:newer,headRefOid:fork}]};
+  await prepareAgentBases(pub);
+  assert.equal(await git(primary,['cat-file','-t',fork]),'commit');
+  assert.equal(await git(primary,['rev-parse','HEAD']),head);
+  await assert.rejects(prepareAgentBases({...pub,prs:[{...pub.prs[0],headRefOid:'f'.repeat(40)}]}),/could not verify refs\/pull\/7\/head/);
   const prompt=agentPreparationPrompt({...next,external:true,temp:join(dir,'tmp')});
   assert.match(prompt,/Configured storage: external drive/);assert.ok(prompt.includes(newer)&&prompt.includes(saved));
   assert.match(prompt,/not additional prerequisites/);assert.match(prompt,/human approval boundaries/);

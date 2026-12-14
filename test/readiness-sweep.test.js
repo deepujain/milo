@@ -17,3 +17,15 @@ test('a red signatures row is read again after five minutes, even while a run ca
  assert.match(server,/uncounted\(pr\)\|\|unsignedStale\(pr\)\)return true;/);
  assert.match(server,/if\(!unsignedStale\(pr\)&&store\.state\.runs\.some\(r=>r\.status==='running'&&runPRIds\(r\)\.includes\(pr\.id\)\)\)continue;/);
 });
+
+test('a temporary regression or restart cannot announce the same ready head twice',async()=>{
+ const {recordReadyHead}=await import('../lib/domain.js');
+ const pr={state:'OPEN',headRefOid:'a',readiness:{head:'a',state:'handoff'}};
+ assert.equal(recordReadyHead(pr,'a',false),true);
+ const restored=JSON.parse(JSON.stringify(pr));
+ assert.equal(recordReadyHead(restored,'a',false),false);
+ restored.headRefOid='b';
+ assert.equal(recordReadyHead(restored,'a',false),false);
+ restored.readiness.head='b';
+ assert.equal(recordReadyHead(restored,'b',false),true);
+});

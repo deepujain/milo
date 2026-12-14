@@ -160,7 +160,7 @@ test('dependency lookup succeeds in a resumed Goal with no dependency, a live de
 });
 
 test('startup restores an interrupted dependency lookup once, and only when no later Goal took over',()=>{
- const start=source.indexOf('function resumeCrashed()'),end=source.indexOf('function retryGitHub()',start);
+ const start=source.indexOf('function resumeCrashed()'),end=source.indexOf('function retryGitHub(',start);
  const failed={id:'original',action:'goal',status:'failed',goalStage:'rounds',error:'candidate is not defined',startedAt:new Date().toISOString(),prIds:['p'],permissions:{publish:true,merge:false},goal:{rounds:[{}]}};
  const replacement={id:'new',prIds:['p'],startedAt:new Date(Date.now()+1000).toISOString()};
  const state={runs:[failed,replacement],prs:[{id:'p',state:'OPEN'}]};

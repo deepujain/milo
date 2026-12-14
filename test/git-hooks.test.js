@@ -67,6 +67,15 @@ test('the hook toolchain probes checked-in pins in the supplied environment',asy
  };
  const receipt=await verifyHookToolchain({git,exec,dir,commit:sha,env});
  assert.deepEqual(receipt.versions,{node:'24.18.0',pnpm:'11.16.0'});assert.deepEqual(calls,['node','pnpm']);
+ const limits=[];
+ const cold=async(tool,args,opts)=>{
+  limits.push(opts.timeout);
+  if(limits.length===1)throw Object.assign(Error('timeout'),{killed:true});
+  return exec(tool,args,opts);
+ };
+ assert.deepEqual(await verifyHookToolchain({git,exec:cold,dir,commit:sha,env}),receipt);
+ assert.deepEqual(limits,[10000,30000,10000]);
+ await assert.rejects(verifyHookToolchain({git,exec:async()=>({stdout:'v20'}),dir,commit:sha,env}),/pins node/);
 });
 
 test('host publication runs hooks with the worktree tools as a fallback to the host PATH',()=>{

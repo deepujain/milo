@@ -95,7 +95,8 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  const pr={id:'p',repo:'o/r',number:7,headRefName:'fix',headRefOid:head,baseRefName:'main',baseRefOid:'e'.repeat(40)};
  const run={permissions:{publish:true},prNext:{7:{outcome:'local',localCommit:commit}},goal:{rounds:[]}};
  const calls=[];let currentHead=head,currentBase=base,mode='move',reviews=0;
- const context={createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
+ const {LEAN_SLIMS,localLeanPrompt,parseLean}=await import('../lib/lean.js');
+ const context={LEAN_SLIMS,localLeanPrompt,parseLean,root:'/repo',readOnlyTurn:async()=>null,createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
   exec:async(_bin,args)=>{
    calls.push(args);
    if(args.includes('--is-ancestor')&&args.at(-2)===head)throw Object.assign(Error('diverged'),{code:1});
@@ -173,7 +174,8 @@ test('Warp Speed reviews a saved commit before pushing it, at most twice per pus
 });
 
 test('a review-fix turn resumes the same conversation without using a Goal round or the PR budget',()=>{
-  const block=server.slice(server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){'),server.indexOf('await settleLocalClaim(run,pr);',server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight){')));
+  const start=server.indexOf('if(local?.findings||local?.tests||local?.pushFailed||local?.preflight||local?.lean){');
+  const block=server.slice(start,server.indexOf('await settleLocalClaim(run,pr);',start));
   assert.match(block,/local:true/);
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:message\+githubMessageGuidance\(\[pr\.repo\]\),local:true\}\)/);
@@ -211,7 +213,7 @@ test('failed job logs are read with their terminal escapes, so the CI cause is n
 
 test('a push the hooks refuse goes back to the agent with the hook output, and Linux installs stay out of the worktree',()=>{
   assert.match(server,/return \{pushFailed:\{commit:head,output\}\};/);
-  assert.match(server,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\)\{/);
+  assert.match(server,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\|\|local\?\.lean\)\{/);
   assert.match(server,/A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree/);
   const m=pushFailedMessage({commit:'4c247aa0499',output:'Publication validation....Failed\nError: spawnSync prek ENOEXEC'});
   assert.match(m,/push of your commit 4c247aa failed in the repository's hooks/);assert.match(m,/ENOEXEC/);

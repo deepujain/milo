@@ -349,3 +349,13 @@ test('Claude Code runs in print mode within NVIDIA managed rules: read-only is s
  assert.equal(out.state,'signed-out');assert.match(out.loginCommand,/auth login$/);
  assert.equal((await claudeConnection(async()=>({stdout:''}),async()=>{throw new Error('none');})).state,'missing');
 });
+
+test('GitHub login guidance on a network error does not imply sign-out',async()=>{
+ let attempts=0;
+ const exec=async(_bin,args)=>{
+  if(++attempts===1)throw Error('ETIMEDOUT for request 4012. Run gh auth login.');
+  return {stdout:args[0]==='auth'?'token':'login'};
+ };
+ assert.equal((await githubAgentRuntime({env:{}},exec,{sleep:async()=>{}})).env.GH_TOKEN,'token');
+ assert.equal(attempts,3);
+});

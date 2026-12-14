@@ -68,3 +68,28 @@ test('the answer direction quotes the comment and keeps replies plain and intern
  const d=answerDirection(unansweredPeople(pr()));
  assert.match(d,/@wujingyue/);assert.match(d,/Do you need help/);assert.match(d,/Name nothing internal/);
 });
+
+test('a parked head ignores superseded reviews and requests directed only to CI approvers',async()=>{
+ const {approvalRepairPending}=await import('../lib/goal.js');
+ const {nudgePlan}=await import('../lib/monitor.js');
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-17T01:00:00Z',goal:{approvalWait:{head},end:{kind:'blocked',owner:'maintainer',head}}};
+ const p=pr([{...offer,body:'Could a maintainer approve the CI run for this one?'}]);
+ p.reviews=[{author:offer.author,state:'COMMENTED',submittedAt:offer.createdAt},{author:offer.author,state:'APPROVED',submittedAt:'2026-11-19T01:00:00Z'}];
+ const read=()=>classify({pr:p,runs:[run]});
+ assert.deepEqual(unansweredPeople(p),[]);
+ assert.equal(approvalRepairPending(p),false);
+ assert.equal(read().approval,true);
+ assert.equal(nudgePlan({cls:read()}).act,'skip');
+ p.comments.push({...offer,body:'Could a maintainer approve CI and can you fix the test?'});
+ assert.equal(read().state,'stalled');
+ assert.equal(approvalRepairPending(p),true);
+ p.comments=[];
+ p.reviews.push({state:'CHANGES_REQUESTED',author:offer.author,commit:{oid:head},submittedAt:'2026-11-20T01:00:00Z'});
+ assert.equal(read().state,'stalled','fresh changes requested after approval must reopen repair');
+ p.reviews.pop();
+ p.readiness={head,rows:[{id:'findings',state:'failed',reason:'An unresolved thread'}]};
+ assert.equal(read().state,'stalled');
+ delete p.readiness;
+ p.mergeable='CONFLICTING';
+ assert.equal(read().state,'stalled');
+});

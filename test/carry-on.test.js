@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {transientAgentError,AGENT_RETRY_MINUTES} from '../lib/agent-runtime.js';
+import {activeThreadWriter,missingAgentSession,transientAgentError,AGENT_RETRY_MINUTES} from '../lib/agent-runtime.js';
 import {savedHandover} from '../lib/resume-request.js';
 
 test('a launch resumed after a restart keeps the PR description and commit message the user handed over',()=>{
@@ -62,8 +62,8 @@ test('capacity recovery executes the saved-session retry and reconciles complete
   let clock=0;
   const turn=async c=>{calls.push(c);if(calls.length===1){run.error='Selected model is at capacity.';return 1;}return 0;};
   // Execute the server's retry closure, advancing its wait without wall-clock delay.
-  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs','providerRefusal',body+'return once;')(
-   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[],providerRefusal);
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs','providerRefusal','activeThreadWriter',body+'return once;')(
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[],providerRefusal,activeThreadWriter);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,2);
   assert.ok(calls[1].args.includes('published-session'));
@@ -71,6 +71,14 @@ test('capacity recovery executes the saved-session retry and reconciles complete
   assert.match(prompt,/git status, the PR head, what already ran and was pushed/);
   assert.match(prompt,/do not repeat a step that already completed/);
   assert.equal(run.error,undefined);
+  if(agent==='codex'){
+   calls.length=0;
+   run.diagnostics='Error: thread/resume failed: thread published-session already has an active writer';
+   assert.equal(missingAgentSession(run.diagnostics),false);
+   const original={args:['exec','resume','published-session'],input:'Complete the original repair'};
+   assert.equal(await once(original,'resume'),0);
+   assert.deepEqual(calls,[original,original]);
+  }
  }
 });
 
@@ -125,4 +133,28 @@ test('trimming a long run keeps where its turns started and paused, and a Goal\'
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/text: `Round \$\{t\.round\} of \$\{t\.max\}: \$\{t\.round === t\.prev \? 'Codex fixes what the local review found, before anything is pushed' : 'resumed'\} \(restored from the agent log\)\.\$\{t\.asks\.length \? ` Fixing: \$\{t\.asks\.join\('; '\)\}\.` : ''\}`/);
   assert.match(server,/text: 'The agent is paused \(restored from the agent log\)\.'/);
+});
+
+test('an unstarted launch waits for verified GitHub access, then resumes once with the original issue',async()=>{
+ const {launchResumes}=await import('../lib/launch-handoff.js');
+ const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const block=source.slice(source.indexOf('const LAUNCH_RESUMES ='),source.indexOf('setInterval(() => { void carryOnLaunches();'));
+ const run={id:'before',agent:'codex',issueTask:'implement',issueUrls:['https://github.com/o/r/issues/23453'],scope:['o/r'],permissions:{publish:true},status:'failed',startedAt:new Date().toISOString(),error:'GitHub connection failed: gh is not signed in. Sign in to GitHub in Settings, then retry.'};
+ const state={settings:{},prs:[],runs:[run],projects:[{id:'o--r',repo:'o/r'}]};
+ const calls=[],child={};let connected=false,full=true;
+ const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:r=>/^GitHub connection failed/.test(r.error),linkedIssues:p=>p.links,
+  githubAgentRuntime:async()=>{if(!connected)throw Error('auth');},exec:null,projectAutomationHeld:()=>false,processes:new Map(),savedHandover,
+  startCommand:async data=>{if(full)throw Object.assign(Error('No capacity'),{busy:true});calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
+ const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
+ await tick();assert.match(run.launchRetry.reason,/GitHub/);assert.equal(calls.length,0);
+ connected=true;await tick();assert.equal(run.launchRetry.reason,'No capacity');
+ full=false;await tick();await tick();
+ assert.deepEqual(calls,[{command:'launch',target:'o--r',resumeRunId:'before',resumeConversation:false}]);
+ assert.equal(child.autoResumes,1);assert.equal(run.launchRetry,undefined);
+ for(const patch of [{status:'stopped'},{autoResumes:2},{abandonedAt:'now'},{openedPRs:[9]},{permissions:{publish:false}}]){
+  state.runs=[{...run,carriedOn:false,...patch}];await tick();
+ }
+ state.runs=[{...run,carriedOn:false}];state.prs=[{repo:'o/r',state:'OPEN',links:[{url:run.issueUrls[0]}]}];await tick();
+ state.prs=[];state.runs=[{...run,carriedOn:false},{...run,startedAt:new Date(Date.now()+1000).toISOString()}];await tick();
+ assert.equal(calls.length,1);
 });

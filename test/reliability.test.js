@@ -52,6 +52,7 @@ test('a Goal that could not reach GitHub is retried a few minutes later, up to t
  assert.equal(resumed.length,1);
  retryGitHub();assert.equal(run.ghRetries,1,'not queued twice');
  run.resumeGoal=undefined;run.ghRetries=3;retryGitHub();assert.equal(run.resumeGoal,undefined);
+ retryGitHub(true);assert.equal(signedOut.resumeGoal,true,'verified access reactivates a prior sign-in failure');
 });
 
 test('the resume note replaces the restart line once, and a crashed launch carries on like a stopped one',()=>{
@@ -59,4 +60,19 @@ test('the resume note replaces the restart line once, and a crashed launch carri
  assert.match(server,/if\(waited\)delete run\.resumeNote;/);
  assert.match(server,/Local service stopped\|Warp Speed restarted\\\. Start a new run/);
  assert.match(server,/setInterval\(retryGitHub,3\*60000\)/);
+});
+
+test('a crash resume waits for the original process, not a recycled PID',async t=>{
+ const {openManifest,survivingAgent}=await import('../lib/run-manifest.js');
+ const {rm}=await import('node:fs/promises');
+ const dataDir=mkdtempSync(join(tmpdir(),'ws-crash-'));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ const run={id:'crashed-run'};
+ await openManifest({dataDir,run,scratchRoot:join(dataDir,'scratch'),pgid:42,started:'yesterday'});
+ const check=stdout=>survivingAgent(dataDir,run.id,async(command,args)=>{
+  assert.equal(command,'ps');assert.equal(args.at(-1),'42');return {stdout};
+ });
+ assert.equal(await check('yesterday'),true);
+ assert.equal(await check('today'),false);
+ assert.equal(await check(''),false);
 });

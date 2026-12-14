@@ -2657,6 +2657,7 @@ const agentOnPR=pr=>state.runs.some(r=>r.status==='running'&&!sideRun(r)&&r.prId
 function liveAct(entry){
  const pr=entry.pr,f=entry.frame,s=f.step;
  if(entry.saved){const own=ownWordsRepo(pr.repo);return {kind:'publish',run:entry.run.id,own,why:f.caption,head:own?'needs your PR description':'is saved locally, not published'};}
+ if(entry.halted&&entry.frame.retrying)return null;
  if(entry.halted)return {kind:'resumeLaunch',run:entry.run.id,resume:canResumeLaunch(entry.run),why:f.caption,head:'stopped before opening a PR'};
  if(entry.issue)return null;
  // Another agent owns a watched PR, so Warp Speed offers only the read-only explanation.
@@ -2963,6 +2964,7 @@ function issueLaunchState(i,plan,p){
  if(run.status==='running')return {badge:'<span class="run-status-running" role="status"><i aria-hidden="true"></i>Launching</span>'};
  if(run.savedWork&&!run.abandonedAt)return {badge:badge('Succeeded · in Live','green')};
  const result=(run.issueShortlist?.issues||[]).find(x=>x.url===i.url);
+ if(run.launchRetry?.until>Date.now())return {badge:badge('Retry queued','amber'),note:run.launchRetry.reason};
  return {badge:badge(run.status==='completed'?'Launch blocked':'Launch failed','amber'),note:result?.reason||run.error||blocked};
 }
 // Same counts as the triage journey: this run's shortlisted and ruled-out issues; ready ones carried from earlier triage apart.
@@ -5228,11 +5230,13 @@ function issueLiveEntry(run,url,repo,saved,halted){
  const stage=(halted?[...(run.progress||[])].reverse().find(x=>x.stage&&x.stage!=='result')?.stage:run.progress?.at(-1)?.stage)||(run.agentStartedAt?'review':'prepare');
  const [station,verb]=saved?[JS.local,'saved locally']:ISSUE_STAGE[stage]||ISSUE_STAGE.review;
  const why=run.timedOut==='max'?'Stopped after 4 hours':run.timedOut||/timed out|was silent for/i.test(run.error||'')?'Stopped after an hour of silence':run.status==='stopped'?'Stopped':'Stopped on an error';
- const caption=saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
+ const retrying=Boolean(halted&&run.launchRetry?.until>Date.now());
+ const setupFailed=halted&&/^GitHub connection failed/.test(run.error||'');
+ const caption=retrying?`${run.launchRetry.reason.replace(/[.]+$/,'')}. Warp Speed retries #${number} automatically.`:setupFailed?`GitHub access failed while preparing #${number}. ${run.carryError||'Check the GitHub connection in Settings.'}`:saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
  const before=`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Research tab.`;
  const frame={num:`#${number}`,epic:null,title,marks:[],note:saved?'saved locally':'',layers:0,at:run.finishedAt||run.lastActivityAt||run.startedAt,diff:null,sizes:null,
-  subs:{[JS.issue]:`#${number} brief`,...(saved&&{[JS.local]:'saved'})},subTones:{},stationTitles:{[JS.issue]:before},islands:null,draft:false,station,loop:null,status:halted?`stopped · ${verb}`:verb,tone:saved?'topaz':halted?'ruby':'amethyst',
-  caption,detail:saved?'':halted?`Stopped ${relative(run.finishedAt||run.lastActivityAt)}`:`Started ${relative(run.startedAt)}`,fresh:!saved&&!halted,...(halted&&{marks:['bad'],note:'stopped'})};
+  subs:{[JS.issue]:`#${number} brief`,...(saved&&{[JS.local]:'saved'})},subTones:{},stationTitles:{[JS.issue]:before},islands:null,draft:false,station,loop:null,status:retrying?'Retry queued':halted?`stopped · ${verb}`:verb,tone:saved||retrying?'topaz':halted?'ruby':'amethyst',retrying,
+  caption,detail:saved||retrying?'':halted?`Stopped ${relative(run.finishedAt||run.lastActivityAt)}`:`Started ${relative(run.startedAt)}`,fresh:!saved&&!halted,...(halted&&!retrying&&{marks:['bad'],note:'stopped'})};
  const pr={id:`issue:${url}`,number,title,repo,url,state:'OPEN',issue:true,statusCheckRollup:[],headRefOid:''};
  return {pr,run,local:null,frame,motion:!saved&&!halted,running:!saved&&!halted,issue:true,saved:Boolean(saved),halted,at:frame.at};
 }
