@@ -1562,18 +1562,19 @@ function projectHasStalledPR(project){
  return store.state.prs.some(pr=>pr.state==='OPEN'&&!pr.watch&&inProject(pr,project)&&m[pr.id]?.state==='stalled'&&!m[pr.id]?.hold);
 }
 async function borrowPausedTick(){
- if(shuttingDown||devDraining()||activeBatch)return;
+ if(shuttingDown||activeBatch)return;
  const borrowed=store.state.borrowedPaused||={};
  const m=monitorState(),pausedSet=new Set(m.pausedProjects||[]);
  let changed=false;
- // 1. Restore any borrowed project whose work has reached a terminal state (no active runs, no stalled PRs, no pending launch).
+ // 1. Restore any borrowed project whose work has reached a terminal state (no active runs, no stalled PRs, no pending launch) or that runs on another machine.
  for(const [pid,record] of Object.entries(borrowed)){
   const project=store.state.projects.find(p=>p.id===pid);
   if(!project){delete borrowed[pid];changed=true;continue;}
+  const remote=Boolean(store.state.runsOn?.[pid]);
   const hasRunning=store.state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&sameLine(r,project));
   const laneEntry=store.state.lane?.[pid];
-  const wantsLaunch=Boolean(laneEntry&&(laneEntry.launch||laneEntry.triage));
-  if(shouldRestoreBorrow({record,hasRunning,hasStalledPR:projectHasStalledPR(project),wantsLaunch})){
+  const wantsLaunch=!remote&&Boolean(laneEntry&&!laneEntry.error&&(laneEntry.launch||laneEntry.triage));
+  if(remote||shouldRestoreBorrow({record,hasRunning,hasStalledPR:projectHasStalledPR(project),wantsLaunch})){
    if(record.hadContributionPaused)project.contributionPaused=true;
    if(record.hadMonitorPaused)pausedSet.add(pid);
    delete borrowed[pid];changed=true;
@@ -1581,8 +1582,8 @@ async function borrowPausedTick(){
   }
  }
  if(changed){m.pausedProjects=[...pausedSet];store.save();broadcast();}
- // 2. If enabled and workers are idle with no active project work waiting, borrow one paused project that has work under its cap.
- if(!store.state.settings.workerPool?.borrowPaused)return;
+ // 2. If enabled and workers are idle with no active project work waiting, borrow one paused project that runs here and has work under its cap.
+ if(devDraining()||!store.state.settings.workerPool?.borrowPaused)return;
  if(processes.size>=maxAgents()||launchesWaiting()||(store.state.prQueue?.items||[]).some(i=>i.status==='queued'))return;
  const openCountOf=p=>store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,p)).length;
  const capOf=p=>Number.isInteger(p.contributionLimit)&&p.contributionLimit>0?p.contributionLimit:5;
@@ -1593,7 +1594,7 @@ async function borrowPausedTick(){
   openCountOf,
   capOf,
   hasStalledPR:projectHasStalledPR,
-  blocked:p=>Boolean(quotaBlock(store.state,[p],selectedAgent(store.state.settings))),
+  blocked:p=>Boolean(store.state.runsOn?.[p.id])||Boolean(quotaBlock(store.state,[p],selectedAgent(store.state.settings))),
  });
  if(!pick)return;
  borrowed[pick.id]={at:new Date().toISOString(),hadContributionPaused:Boolean(pick.contributionPaused),hadMonitorPaused:pausedSet.has(pick.id)};
