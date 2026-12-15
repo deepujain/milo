@@ -11,7 +11,7 @@ import {agentHealth,providerFailure} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
+import {pastActivityWindow,shepherdApprovalWait,approvalWaitSummary,journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
 import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
@@ -270,7 +270,7 @@ const PR_ACTIONS=['repair','testing','explain'];
 const DOCK_LABEL={testing:'Test'};
 const RUN_STATUS={running:['Running','amethyst'],completed:['Finished','emerald'],failed:['Failed','ruby'],stopped:['Stopped','muted'],interrupted:['Interrupted','topaz'],blocked:['Blocked','topaz'],queued:['Queued','muted'],skipped:['Skipped','muted']};
 const runStatus=s=>RUN_STATUS[s]||[String(s||'Unknown'),'muted'];
-const runState=run=>{if(run.launchRetry?.until>Date.now())return ['Retry queued','topaz'];if(run.quotaHold)return ['Budget paused','topaz'];const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
+const runState=run=>{if(shepherdApprovalWait(run))return ['Maintainer Approval Required','topaz'];if(run.launchRetry?.until>Date.now())return ['Retry queued','topaz'];if(run.quotaHold)return ['Budget paused','topaz'];const b=runBlock(run);return b?[b.access?'Blocked · access':'Blocked','topaz']:runStatus(run.status);};
 
 const projectArtwork={
  'kubernetes/kubernetes':'https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.svg',
@@ -2206,6 +2206,7 @@ function switchRow(name,checked,title,detail,disabled=false){
 
 /* Run card: shared by Workspace and Activity */
 function runExplanation(run){
+ if(shepherdApprovalWait(run))return approvalWaitSummary;
  const block=runBlock(run);
  if(block)return `${block.access?'Blocked by a GitHub access error':'Blocked'}. Nothing was pushed.${block.reason?' '+block.reason:''}`;
  if(run.status==='running')return run.phase||'Preparing project guidance and checkout…';
@@ -4223,20 +4224,22 @@ function markReadyDialog(id){
 
 function activityPage(){
  if(!loaded)return loadingBlock('Loading activity…');
- const p=project(),batches=state.batches||[];
+ const p=project(),now=Date.now(),batches=(state.batches||[]).filter(b=>!pastActivityWindow(b,now));
  const inBatch=new Set(batches.flatMap(b=>b.projects.map(x=>x.runId).filter(Boolean)));
  const inP=(entry,q)=>!q||(entry.batch?entry.batch.projects.some(x=>x.projectId===q.id):runInProject(entry.run,q));
- const every=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)).map(r=>({id:r.id,at:r.startedAt,run:r,status:runBlock(r)?'blocked':r.status}))].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+ const every=[...batches.map(b=>({id:b.id,at:b.startedAt,batch:b,status:b.status})),...state.runs.filter(r=>!inBatch.has(r.id)&&!pastActivityWindow(r,now)).map(r=>({id:r.id,at:r.startedAt,run:r,status:runBlock(r)?'blocked':r.status}))].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
  // What is running now leads, however long ago it started; the rest follows newest first.
  const entries=every.filter(e=>inP(e,p)),live=entries.filter(e=>e.status==='running');
  const shown=[...live,...entries.filter(e=>e.status!=='running').slice(0,ui.activityLimit)];
  let lastDay='';
  const timeline=shown.map(e=>{const day=e.status==='running'?'Running now':dayLabel(e.at);const head=day!==lastDay?`<h4 class="day">${esc(day)}</h4>`:'';lastDay=day;return head+(e.batch?batchEntry(e.batch):runEntry(e.run));}).join('');
- /* Projects down the left, as Herdr lists its spaces: each with its running and needs-a-look counts, projects with work
-    running first, so where things are happening is visible whichever project is open. */
- const tally=q=>{const xs=every.filter(e=>inP(e,q));return {all:xs.length,running:xs.filter(e=>e.status==='running'&&(!e.run||agentExecuting(e.run))).length,attention:xs.filter(e=>['failed','interrupted','blocked'].includes(e.status)).length};};
+ // Count open PRs the same way as the project list. Run history stays in the timeline.
+ const tally=q=>{
+  const xs=every.filter(e=>inP(e,q));
+  return {all:xs.length,running:xs.filter(e=>e.status==='running'&&(!e.run||agentExecuting(e.run))).length,open:openPRCount(q)};
+ };
  const spaces=[...state.projects].map(q=>({q,t:tally(q)})).sort((a,b)=>(b.t.running>0)-(a.t.running>0)||(b.t.all>0)-(a.t.all>0)||a.q.name.localeCompare(b.q.name));
- const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'agent')} working">${gemDot('amethyst','pulse')}${t.running}</span>`:''}${t.attention?`<span class="space-flag" title="${plural(t.attention,'run')} need a look">${t.attention}</span>`:''}</button>`;
+ const space=(id,logo,name,t,on)=>`<button type="button" class="space-row${on?' is-on':''}${t.all?'':' is-quiet'}" data-do="pickProject" data-value="${esc(on?'all':id)}" aria-current="${on?'true':'false'}"${on?' title="Show every project"':''}>${logo}<span class="space-name">${esc(name)}</span>${t.running?`<span class="space-run" title="${plural(t.running,'agent')} working">${gemDot('amethyst','pulse')}${t.running}</span>`:''}<span class="space-prs" title="${plural(t.open,'open PR')}">${plural(t.open,'PR')}</span></button>`;
  const working=activeRuns().filter(agentExecuting),waiting=activeRuns().filter(r=>!agentExecuting(r)),nudge=state.monitor;
  const watched=shepherdWatching().length;
  const nudgeRow=nudge?`<button type="button" class="agent-row" data-do="nav" data-page="nudge" title="Open Shepherd"><span class="logo logo-sm space-all">${icon('shield')}</span><span class="agent-text"><span class="space-name">Shepherd</span><small>${nudge.on===false?badge('off','muted'):nudge.checking?badge('checking','purple'):badge('watching','green')} ${plural(watched,'PR')}</small></span></button>`:'';
@@ -4253,7 +4256,7 @@ function activityPage(){
   ${rail}
   <section class="agent-focus tone-${tone}" data-scroll="${esc(focus.id)}"><header class="agent-focus-head"><span class="timeline-icon tone-${tone}">${icon(ACTIONS[runAction(focus)]?.icon||'sparkles')}</span><div class="agent-focus-title"><strong>${esc(runTitle(focus).replace(/ · .*$/,''))} · ${esc(agentName(focus))}</strong><div>${modelChip(focus)}</div></div>${badge(label,tone)}${focus.status==='running'?`<button class="button ghost small" data-do="stopRun" data-id="${esc(focus.id)}">${icon('stop')}Stop</button>`:''}</header>${journeyStrip(focus,{logs:false})}${agentTerminal(focus)}</section>
  </div>`;}
- return `${pageHeader('Activity',`Every run, what it did and what it found${p?` in ${esc(p.name)}`:''}.`)}
+ return `${pageHeader('Activity',`Live runs and the last 7 days of activity${p?` in ${esc(p.name)}`:''}.`)}
  <div class="activity-layout">
   ${rail}
   <section class="timeline">${timeline||emptyState('activity','No runs yet','Runs you start from a Workspace appear here with their reports.','<button class="button ghost" data-do="nav" data-page="workspace">'+icon('workspace')+'Go to Workspace</button>')}${entries.length>shown.length?`<button class="load-more" data-do="moreActivity">Show older · ${shown.length} of ${entries.length}</button>`:''}</section>

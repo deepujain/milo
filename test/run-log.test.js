@@ -22,3 +22,10 @@ test('full run log keeps every entry uncut and redacts secrets; older runs say t
     assert.match(runReportText(run),/Agent report[\s\S]*Ready\./);
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('downloaded Shepherd report explains a workflow approval refusal',()=>{
+ const report=runReportText({id:'wait',kind:'nudge',status:'failed',refused:true,output:'**Could not start the agent:** Tests and CodeQL wait for a maintainer to approve running workflows for this fork.'});
+ assert.match(report,/Status: Maintainer Approval Required/);
+ assert.match(report,/Repair did not start/);
+ assert.doesNotMatch(report,/Status: failed/);
+});

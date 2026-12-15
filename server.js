@@ -56,7 +56,7 @@ import {parkStatuses,unsignedCla,assignedToAuthor,refreshFailures,matchingFailur
 import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untestedStop} from './lib/goal.js';
 import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,signerMissing,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
-import {addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
+import {pastActivityWindow,approvalWaitSummary,addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
 import {activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
@@ -131,6 +131,7 @@ import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
 import { readFile, writeFile, mkdir, realpath, access, rm, stat, readdir, symlink, statfs } from 'node:fs/promises';
 import {survivingAgent,openManifest,readIndex,readEntries,listIndexes,closeManifest,liveSignals,liveCwds,cwdProtect,recordEntry,inside as insidePath} from './lib/run-manifest.js';
 import {sweepDisk} from './lib/disk-sweep.js';
+import {pruneHistory} from './lib/run-retention.js';
 import {adoptStrays,writeShellProfiles} from './lib/stray-copies.js';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -1684,7 +1685,11 @@ function sweepNow(reason='scheduled'){
  if(reason==='floor'&&Date.now()-lastSweepAt<10*60000)return null;
  lastSweepAt=Date.now();
  sweeping=(async()=>{
-  const s=store.state.settings,ext=s.externalStorage?await externalStatus(s.externalStorage).catch(()=>null):null,prot=await diskProtection(null);
+  const s=store.state.settings,ext=s.externalStorage?await externalStatus(s.externalStorage).catch(()=>null):null;
+  const history=await pruneHistory(store,dataDir,{alive:id=>processes.has(id),externalRoot:ext?.connected?ext.root:null})
+   .catch(err=>{console.error('Run history cleanup:',err.message);return null;});
+  if(history?.count||history?.cleaned)broadcast();
+  const prot=await diskProtection(null);
   const cutoff=Date.now()-14*864e5,sessions=[],archived=[];
   for(const r of store.state.runs){
    if(sessions.length>=50)break;
@@ -1701,7 +1706,8 @@ function sweepNow(reason='scheduled'){
    trimmed=await tidyExec('colima',['ssh','--','sudo','fstrim','-a'],{timeout:600000}).then(()=>true,()=>false);
    if(trimmed)store.state.colimaTrimAt=new Date().toISOString();
   }
-  const did=[r.closed.length&&`closed ${r.closed.length} run manifest${r.closed.length>1?'s':''} left by runs that stopped`,r.docker.length&&`removed ${r.docker.length} Docker object${r.docker.length>1?'s':''} of finished runs`,r.checkouts.length&&`deleted ${r.checkouts.length} checkout${r.checkouts.length>1?'s':''} of merged or closed PRs`,r.orphans.length&&`removed ${r.orphans.length} worktree${r.orphans.length>1?'s':''} whose repository is gone`,r.scratch.length&&`deleted ${r.scratch.length} scratch folder${r.scratch.length>1?'s':''} older than a week`,r.logs&&`archived ${r.logs} log${r.logs>1?'s':''} older than two weeks`,r.archive&&'moved the run archive to the external drive',(r.closedPRs?.paths.length||r.closedPRs?.branches.length)&&`removed ${r.closedPRs.paths.length} folders and ${r.closedPRs.branches.length} local branches of merged or closed PRs`,trimmed&&'returned freed Colima space to the Mac'].filter(Boolean);
+  if(history?.errors)r.errors.push('Run history cleanup will retry '+history.errors+' pending runs.');
+  const did=[history?.cleaned&&`cleared logs and reports for ${history.cleaned} runs older than a week`,r.closed.length&&`closed ${r.closed.length} run manifest${r.closed.length>1?'s':''} left by runs that stopped`,r.docker.length&&`removed ${r.docker.length} Docker object${r.docker.length>1?'s':''} of finished runs`,r.checkouts.length&&`deleted ${r.checkouts.length} checkout${r.checkouts.length>1?'s':''} of merged or closed PRs`,r.orphans.length&&`removed ${r.orphans.length} worktree${r.orphans.length>1?'s':''} whose repository is gone`,r.scratch.length&&`deleted ${r.scratch.length} scratch folder${r.scratch.length>1?'s':''} older than a week`,r.logs&&`archived ${r.logs} log${r.logs>1?'s':''} older than two weeks`,r.archive&&'moved the run archive to the external drive',(r.closedPRs?.paths.length||r.closedPRs?.branches.length)&&`removed ${r.closedPRs.paths.length} folders and ${r.closedPRs.branches.length} local branches of merged or closed PRs`,trimmed&&'returned freed Colima space to the Mac'].filter(Boolean);
   store.state.diskSweep={at:new Date().toISOString(),reason,did,errors:r.errors.slice(0,10),freeBytes:r.freeBytes};
   if(did.length)event('cleanup',`Disk sweep: ${did.join('; ')}.${r.freeBytes!=null?` Internal drive: ${(r.freeBytes/2**30).toFixed(1)} GB free.`:''}`);
   store.save();broadcast();
@@ -1910,7 +1916,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const selected=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
  if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!spec.leanTrim&&!(data.origin==='page'&&spec.direction)){
    const parked=approvalWaitOwner(selected,store.state.runs);
-   if(parked&&!approvalRepairPending(selected,dispatchRow(selected,{dispatchElsewhere:dispatchElsewhere(selected)})))throw busyError(parked.goal.end.reason);
+   if(parked&&!approvalRepairPending(selected,dispatchRow(selected,{dispatchElsewhere:dispatchElsewhere(selected)})))throw Object.assign(busyError(parked.goal.end.reason),{workflowApproval:true});
  }
  const assertImprovementCheckout=async()=>{
   if(spec.selfApply&&data.autoImprove&&(await exec('git',['-C',root,'status','--porcelain','--untracked-files=normal'],{timeout:15000})).stdout.trim())throw busyError('Automatic improvements are queued while this checkout has unfinished changes. Retrying automatically.');
@@ -4637,6 +4643,7 @@ async function backfillRepairSizes(){
   if(changed){store.save();broadcast();}
 }
 function archive(run){
+ if(run.historyExpired)return Promise.resolve([]);
  if(store.state.prQueue?.items?.some(i=>i.runId===run.id))void noteQueueReport().catch(()=>{});
  return archiveRun(run,{dataDir,root,prs:store.state.prs,projects:store.state.projects}).then(async dirs=>{if(dirs.length&&!run.archive?.length){run.archive=dirs;store.save();}
   if(await rememberRun(run).catch(()=>false))store.save();
@@ -4776,7 +4783,7 @@ async function runBenchmark(bench,project){
  if(bench.status==='running'&&!replayed&&!bench.error)bench.error='No case could be replayed; each skipped case says why.';
  if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
-async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length)await archive(run);}
+async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length&&!pastActivityWindow(run))await archive(run);}
 queueMicrotask(()=>{ executionReady=true;reconcilePRExecutions();store.save();console.log(`Warp Speed is ready at http://localhost:${port}`); void watchGoalClosures(); void refreshYou().then(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick();}); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); setInterval(()=>void autoImproveTick(),60000); setTimeout(()=>void autoImproveTick(),30000).unref(); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
@@ -6000,7 +6007,18 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
         closeDiag([`**Started a Repair agent** with this direction:`,d.direction,`Why: ${d.why||cls.reason}`]);
         e.nudges=[...(e.nudges||[]),{at:new Date().toISOString(),key:cls.key,facts:nudgeFacts(pr),runId:run.id,why:d.why||cls.reason,direction:String(d.direction||'').slice(0,600)}].slice(-20);e.state='working';e.reason=`Restarted: ${d.why||cls.reason}`;
         monitorLog(m,`Restarted #${pr.number}: ${d.why||cls.reason}`,pr);event('goal',`Shepherd restarted #${pr.number}: ${d.why||cls.reason}`,pr.id);
-      }catch(err){if(err.diskHold){e.looks=e.looks.filter(l=>l!==look);setDiskHold(pr,e,err);closeDiag([`**Deferred for disk space.** ${err.message}`]);continue;}if(err.devReload){e.looks=e.looks.filter(l=>l!==look);closeDiag(['Repair start deferred until after the development reload.']);break;}if(err.busy){e.looks=e.looks.filter(l=>l!==look);diag.refused=true;}e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
+      }catch(err){
+       if(err.diskHold){e.looks=e.looks.filter(l=>l!==look);setDiskHold(pr,e,err);closeDiag([`**Deferred for disk space.** ${err.message}`]);continue;}
+       if(err.devReload){e.looks=e.looks.filter(l=>l!==look);closeDiag(['Repair start deferred until after the development reload.']);break;}
+       if(err.busy){e.looks=e.looks.filter(l=>l!==look);diag.refused=true;}
+       // The approval gate can change between diagnosis and dispatch.
+       if(err.workflowApproval){
+        diag.waitReason='ci-approval';diag.report=approvalWaitSummary+' '+err.message;
+        Object.assign(e,{state:'waiting',owner:'maintainer',reason:err.message,diagnosis:{action:'wait',owner:'maintainer',why:err.message,at:e.checkedAt}});
+        delete e.error;
+        closeDiag([diag.report]);continue;
+       }
+       e.error=String(err.message||err).slice(0,300);monitorLog(m,`Could not nudge #${pr.number}: ${e.error}`,pr);if(diag.status==='running')closeDiag([`**Could not start the agent:** ${e.error}`],'failed');}
       store.save();broadcast();
     }
   }catch(err){m.error=cleanDiagnostic(err.message);monitorLog(m,`Shepherd check failed: ${m.error}`);}

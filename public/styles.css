@@ -898,7 +898,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .space-all .icon{width:14px;height:14px}
 .space-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .space-run{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--amethyst-ink);font-variant-numeric:tabular-nums}
-.space-flag{min-width:18px;padding:0 5px;border-radius:999px;background:var(--ruby-soft,var(--surface-2));color:var(--ruby-ink);font-size:11px;font-weight:650;text-align:center;font-variant-numeric:tabular-nums}
+.space-prs{flex:none;white-space:nowrap;color:var(--muted);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
 .day{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:18px 0 8px 4px}
 .day:first-child{margin-top:0}
 .timeline-item{position:relative;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);margin-bottom:8px;overflow:hidden}

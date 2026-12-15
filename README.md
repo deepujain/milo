@@ -129,10 +129,10 @@ step and a readiness table under the same stations as Live.
 
 ### Activity
 
-Every run on one timeline, filtered by project and state. Expand a run for its
-journey, report and **Stop**, or download its report and full log. Finished runs
-keep previews in live state and load their full history when opened. Reports,
-logs and structured issue results remain available in full.
+Activity shows live runs and the last seven days of finished runs. The project
+list shows open PRs and active agents. Expand a run to read its report and log.
+Warp Speed cleans up old logs and reports automatically. It preserves work
+needed for recovery, PR evidence and usage accounting.
 
 ![Activity page](docs/screenshots/activity.png)
 

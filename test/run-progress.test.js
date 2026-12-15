@@ -64,3 +64,11 @@ test('indexed run coverage preserves the full matching contract and server order
   assert.deepEqual(find(candidate),runs.filter(run=>runCoversPR(run,candidate)));
  }
 });
+
+test('Shepherd distinguishes a workflow approval wait from a failed Repair',()=>{
+ const refusal={kind:'nudge',status:'failed',refused:true,output:'Why Shepherd looked: review\n\n**Could not start the agent:** Tests (AMD), CodeQL on ebab148 wait for a maintainer to approve running workflows for this fork.'};
+ assert.match(runReport(refusal),/Repair did not start/);
+ assert.match(runReport({kind:'nudge',status:'completed',waitReason:'ci-approval'}),/Repair did not start/);
+ for(const patch of [{startedRun:'repair'},{kind:'command'},{error:'timeout'},{refused:false},{output:'**Could not start the agent:** GitHub returned 502.'}])
+  assert.equal(runReport({...refusal,...patch}),'');
+});

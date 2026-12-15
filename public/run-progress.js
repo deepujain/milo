@@ -1,6 +1,23 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+const finishedStates=new Set(['completed','failed','interrupted','stopped','blocked','skipped']);
+export function pastActivityWindow(run,now=Date.now()){
+ if(!finishedStates.has(run.status))return false;
+ if(run.historyExpired)return true;
+ const end=Date.parse(run.finishedAt||run.restartedAt||run.lastActivityAt||run.startedAt);
+ return end<now-7*864e5;
+}
+
+// Older Shepherd runs recorded a dispatch refusal as a crash. Match only the
+// workflow gate, never a real agent failure or an unrelated access error.
+export function shepherdApprovalWait(run){
+ if(run.kind!=='nudge'||run.startedRun||run.error)return false;
+ return run.waitReason==='ci-approval'||(run.status==='failed'&&run.refused===true&&
+  /\*\*Could not start the agent:\*\* [^\n]+wait for a maintainer to approve running workflows/i.test(run.output||''));
+}
+export const approvalWaitSummary='Repair did not start. A maintainer must approve the CI workflows on GitHub.';
+
 export function journeySteps(run){
  const steps=[['prepare','Prepare'],['review','Review'],['repair','Repair'],['checks','Checks']];
  if(['autopilot','chain'].includes(run.action))steps.push(['delivery','Delivery']);
@@ -92,6 +109,7 @@ function isMessage(run,entry){
 }
 // Older runs lack run.report: take the trailing agent messages from the output, located via progress entries.
 export function runReport(run){
+ if(shepherdApprovalWait(run))return run.report||approvalWaitSummary;
  if(run.status!=='completed')return '';
  if(run.report)return run.report;
  const output=String(run.output||'');

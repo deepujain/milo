@@ -58,12 +58,12 @@ export const PAGE_SCRIPTS={
   {heading:'Pull requests',say:'So this page tells you, PR by PR, what to do next.'}
  ]},
  activity:{title:'Warp Speed Activity',steps:[
-  {heading:'Activity',say:'This is Activity: every run Warp Speed has made, what it did, and what it found.'},
-  {target:'.activity-spaces',say:'Projects run down the left, the ones with work running first, each with how many runs are running and how many need a look. Pick one to see only its runs.'},
+  {heading:'Activity',say:'Activity shows live runs and the last seven days of work.'},
+  {target:'.activity-spaces',say:'The project list shows open PRs and how many agents are working now. Active projects appear first. Pick a project to see its run history.'},
   {target:'.activity-agents',say:'Below them, Agents working lists every agent running now, in any project, with what it is doing. Pick one to see only that agent: its stages, then its terminal, following live.'},
   {target:'.timeline',say:'Runs are grouped by day. A running one opens up to show its stages live, from prepare to ready for review, with the round it is on.'},
   {target:'.timeline',say:'Finished runs keep their report, how long they took, and anything that blocked them. You can stop a running one at any time.'},
-  {heading:'Activity',say:'So Activity is the record of every run.'}
+  {heading:'Activity',say:'Activity keeps the last week of runs in one place.'}
  ]},
  resources:{title:'Warp Speed Resources',steps:[
   {heading:'Resources',say:'Resources shows how much of this Mac Warp Speed is using.'},

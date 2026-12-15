@@ -514,3 +514,16 @@ test('Shepherd treats mergeable UNKNOWN with mergeStateStatus DIRTY as a merge c
  assert.match(c.reason,/conflicts with/);
  assert.match(c.key,/\|CONFLICTING\|/);
 });
+
+test('a superseded comment does not wake Repair while CI awaits approval, but a conflict does',()=>{
+ const target=pr({reviews:[
+  {author:{login:'reviewer'},state:'COMMENTED',submittedAt:'2026-11-14T12:00:00Z'},
+  {author:{login:'reviewer'},state:'APPROVED',submittedAt:'2026-11-14T13:00:00Z'}
+ ]});
+ const run=goal({kind:'blocked',owner:'maintainer'});
+ run.goal.approvalWait={head:target.headRefOid};
+ const cls=classify({pr:target,runs:[run]});
+ assert.equal(cls.approval,true);assert.equal(cls.owner,'maintainer');
+ assert.equal(nudgePlan({cls}).act,'skip');
+ assert.equal(classify({pr:{...target,mergeable:'CONFLICTING'},runs:[run]}).state,'stalled');
+});
