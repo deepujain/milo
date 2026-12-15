@@ -71,6 +71,19 @@ test('approval stops reopen when facts change and never hide independent contrib
  assert.equal(prWorkflowStatus(green(),{entry:{state:'held',reason:'Retry after the hold.'}}).key,'queued');
 });
 
+test('a previous-head tool review alone does not mask CI approval or excuse current work',()=>{
+ const row={id:'coderabbit',kind:'review-tool',state:'stale'};
+ const p={...held(),readiness:{head,rows:[row,{kind:'checks',state:'blocked'}]}};
+ assert.equal(prWorkflowStatus(p).key,'approval');
+ p.execution=executionRecord({pr:p,now});
+ assert.equal(p.execution.state,'external');
+ assert.equal(prWorkflowStatus({...p,mergeStateStatus:'DIRTY',mergeable:'UNKNOWN'}).key,'queued');
+ assert.equal(executionRecord({pr:{...p,mergeStateStatus:'DIRTY',mergeable:'UNKNOWN'},now}).state,'scheduled');
+ assert.equal(prWorkflowStatus({...p,readiness:{head,rows:[{...row,state:'failed'}]}}).key,'queued');
+ assert.equal(prWorkflowStatus({...p,comments:[{author:{login:'reviewer'},body:'Please fix docs',createdAt:new Date(now).toISOString()}]}).key,'queued');
+ assert.equal(prWorkflowStatus({...p,evidence:{head,workflows:[]}}).key,'queued');
+});
+
 test('missing required jobs await observed approval and become missing again after it clears',()=>{
  const p=held(),facts={required:['smoke passed'],commits:{total:1,unverified:0},threads:{unresolved:0},readyWorkflows:[]};
  assert.equal(readiness(p,facts).rows.find(r=>r.kind==='checks').state,'blocked');

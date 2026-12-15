@@ -3,10 +3,11 @@
 
 // One current-head execution record is shared by the engine and both interfaces.
 import {hostedStation} from './readiness.js';
+export const hasConflict = pr => pr?.mergeable === 'CONFLICTING' || pr?.mergeStateStatus === 'DIRTY';
 export const EXECUTION_VERSION=1;
 export const EXECUTION_STATES=['running','waiting','scheduled','external','paused','ready','done'];
 export function executionFacts(pr){
- const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
+ const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','mergeStateStatus','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
  const text=JSON.stringify(fields.map(k=>pr?.[k]??null));let a=2166136261,b=2246822519;
  for(let i=0;i<text.length;i++){a=Math.imul(a^text.charCodeAt(i),16777619);b=Math.imul(b^text.charCodeAt(i),3266489917);}
  return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
@@ -208,7 +209,7 @@ export function maintainerAsk(pr,now=Date.now()){
    so a CI rerun, new review or draft change makes Warp Speed fall back to its own rules until the next run. */
 export function agentStateKey(pr){
  const {ci}=prSignals(pr);
- return [pr.headRefOid||'',pr.isDraft?1:0,pr.reviewDecision||'',pr.mergeable||'',ci.failed,ci.pending,ci.approvalRequired?1:0].join('|');
+ return [pr.headRefOid||'',pr.isDraft?1:0,pr.reviewDecision||'',hasConflict(pr)?'CONFLICTING':pr.mergeable||'',ci.failed,ci.pending,ci.approvalRequired?1:0].join('|');
 }
 // CI that was running when the step was judged and has since finished without a new failure keeps the step.
 // GitHub reports mergeable UNKNOWN for a while after the PR or its base moves, before it has computed it again, so a key read
@@ -339,7 +340,7 @@ export function currentReadiness(pr){
  const r=pr?.readiness;
  if(!r||r.head!==pr.headRefOid)return null;
  if(r.key===keyNow(pr,r.key))return r;
- return r.state==='blocked'&&pr.mergeable!=='CONFLICTING'&&(HEAD_BLOCKERS.has(r.gate)||String(r.gate||'').startsWith('gate:'))?r:null;
+ return r.state==='blocked'&&!hasConflict(pr)&&(HEAD_BLOCKERS.has(r.gate)||String(r.gate||'').startsWith('gate:'))?r:null;
 }
 
 // Recommendations describe the next owner of work, never imply merge authorization.
@@ -356,7 +357,7 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  // Waiting for review is only true of a PR reviewers can take: a draft or a failing check makes it stale, for example a
  // verdict given while CI was still running that then failed.
  const stale=agent0?.next==='wait-review'&&(pr.isDraft||ci.failed>0);
- const agent=agent0&&!stale&&(pr.mergeable!=='CONFLICTING'||agent0.outcome==='local'||['retry-repair','close'].includes(agent0.next))?agent0:null,step=agent&&AGENT_STEPS[agent.next];
+ const agent=agent0&&!stale&&(!hasConflict(pr)||agent0.outcome==='local'||['retry-repair','close'].includes(agent0.next))?agent0:null,step=agent&&AGENT_STEPS[agent.next];
  // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
  // A waiting or ready step never hides a failed check; the status column reports the failure, so the step names it too.
  // Nor a pending CI approval, and a handoff to review does not outrank an approval already recorded.
@@ -374,7 +375,7 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  if(step&&parent&&['local','upstream'].includes(agent.outcome)&&['comment','wait-maintainer','wait-upstream'].includes(agent.next))
   return {owner:'Upstream',label:`Waiting on parent #${parent.number}`,detail:`${agent.reason||'The last run stopped before publishing.'} This PR is stacked on #${parent.number}${parent.author?` by @${parent.author}`:''}, so it lands after that PR. Once #${parent.number} merges into ${parent.base||'the default branch'}, Goal can integrate it and push.`,action:null,fromRun:agent.runId,judgedAt:agent.at};
  if(step)return {...step(agent,pr),fromRun:agent.runId,judgedAt:agent.at};
- if(pr.mergeable==='CONFLICTING')return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
+ if(hasConflict(pr))return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);
  if(ci.awaitingOkToTest)return {owner:'Maintainer',label:'Waiting for /ok-to-test',detail:'No tests have started. Prow runs them only after a project member comments /ok-to-test.',action:null};
  if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
@@ -403,7 +404,7 @@ export function reviewActivity(pr){
 }
 // Where a PR's open problem sits on the journey: a conflict on the PR, red CI, or review feedback.
 export function journeyTrouble(pr){
- if(pr.mergeable==='CONFLICTING')return 'push';
+ if(hasConflict(pr))return 'push';
  // A failed review gate after CI (the PR Advisor) is counted with the checks, but its trouble is at the Advisor, not CI.
  const ci=prSignals(pr).ci,checksFailed=ci.failed-(ci.gates?.failed||0);
  if(currentReadiness(pr)?.state==='blocked'&&['dispatch','coderabbit'].includes(currentReadiness(pr).gate))return READINESS_STATION[currentReadiness(pr).gate];
@@ -431,13 +432,16 @@ export function unpublishedRepair(pr){
   !['wait-upstream','wait-maintainer'].includes(a.next)&&/^[a-f0-9]{40}$/.test(a.localCommit)&&a.localCommit!==pr.headRefOid);
 }
 export function maintainerApprovalRequired(pr){
- if(pr.state!=='OPEN'||pr.mergeable==='CONFLICTING')return null;
+ if(pr.state!=='OPEN'||hasConflict(pr))return null;
  const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr);
  const rerun=pr.execution?.blocker==='rerun-denied'&&currentExecution(pr);
  if(unpublishedRepair(pr)&&currentExecution(pr)?.blocker!=='publication-authority')return null;
  if((rerun?.state==='external'&&rerun.owner==='maintainer'||rerun?.action==='refresh')&&rerun.blocker==='rerun-denied')
   return {owner:'Maintainer',detail:rerun.reason,evidence:rerun.evidence||pr.url,kind:'rerun-denied'};
- if(ci.failed||['actionable','unknown'].includes(reviewDisposition(pr))||rows.some(r=>
+ // A review on an older commit does not itself identify a change to make.
+ // Never let an approval wait hide a current finding or maintainer question.
+ if(ci.failed||unansweredPeople(pr).length||['actionable','unknown'].includes(reviewDisposition(pr))||rows.some(r=>
+  !(held&&r.kind==='review-tool'&&r.state==='stale')&&
   !['human','protection','promotion','ok-to-test'].includes(r.id)&&r.kind!=='authorization'&&
   !((held||ci.awaitingOkToTest||rows.some(row=>row.id==='ok-to-test'&&row.state==='blocked'))&&r.kind==='checks'&&['missing','blocked'].includes(r.state))&&['failed','blocked','missing','stale'].includes(r.state)))return null;
  const denial=pr.draftExitTried;
@@ -477,7 +481,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  if(entry?.state==='waiting'&&['you','author'].includes(entry.owner))return make('queued',entry.reason,'You');
  if(entry?.state==='held')return make('queued',entry.reason||entry.hold||'Shepherd will retry when this hold clears.');
  if(!pr.isDraft&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Technical gates pass; human review or merge is next.','Reviewer / maintainer');
- const repair=pr.mergeable==='CONFLICTING'||ci.failed||['actionable','unknown'].includes(reviewDisposition(pr));
+ const repair=hasConflict(pr)||ci.failed||['actionable','unknown'].includes(reviewDisposition(pr));
  if(!repair&&(ci.pending||execution?.state==='waiting'||['draft-running','review-running'].includes(ready?.state)))return make('checks',ready?.detail||execution?.reason||'Automated validation is underway.','GitHub');
  return make('queued',pr.error||execution?.reason||entry?.reason||nextAction(pr,{execution:false}).detail||ready?.detail||'Shepherd will continue this PR.');
 }
@@ -496,7 +500,7 @@ export function prStatus(pr){
  if(pr.state==='CLOSED')return make('closed','Closed without merging.');
  const ci=prSignals(pr).ci,ready=currentReadiness(pr),approval=maintainerApprovalRequired(pr),disposition=reviewDisposition(pr);
  if(pr.isDraft)return approval?make('approval',approval.detail):make('draft','The PR is still a draft.');
- if(pr.mergeable==='CONFLICTING')return make('conflict','The PR conflicts with its base branch.');
+ if(hasConflict(pr))return make('conflict','The PR conflicts with its base branch.');
  if(approval?.kind==='rerun-denied')return make('approval',approval.detail);
  if(ci.failed)return make('failed',`${ci.failed} of ${ci.total} checks failed on the current head.`);
  if(pr.reviewDecision==='CHANGES_REQUESTED')return disposition==='addressed'?make('rereview','The follow-up on this head answers the requested changes; that reviewer has not re-reviewed yet.'):
@@ -537,7 +541,7 @@ export function watchReport(pr){
  const running=[...named(c=>!FAILED.includes(c.conclusion||c.state)&&(c.status&&c.status!=='COMPLETED'||['PENDING','EXPECTED'].includes(c.conclusion||c.state))),...gate(w=>w.status!=='completed'),...e2eRunning];
  const counted=ci.total-ci.skipped;
  // A conflict with the base blocks the PR whatever its checks say, so it leads, and passing counts are left out.
- const conflict=pr.mergeable==='CONFLICTING'?`Conflicts with ${pr.baseRefName||'base'}`:'';
+ const conflict=hasConflict(pr)?`Conflicts with ${pr.baseRefName||'base'}`:'';
  const e2eNote=e2eFailed.length?`${e2eFailed.length} E2E ${e2eFailed.length===1?'run':'runs'} failed`:e2eRunning.length?`${e2eRunning.length} E2E ${e2eRunning.length===1?'run':'runs'} running`:'';
  const label=conflict?[conflict,ci.failed?`CI: ${ci.failed} failed`:ci.pending&&`${ci.pending} running`].filter(Boolean).join(' · ')
   :e2eNote&&!ci.failed&&!ci.pending&&ci.total&&!ci.approvalRequired?`${e2eNote} · ${ci.passed}/${counted} checks passed`
@@ -556,7 +560,7 @@ export function watchReport(pr){
   pr.watch?.runsOn?`Runs on ${pr.watch.runsOn==='cloud'||pr.watch.runsOn==='local'?pr.watch.runsOn:'another machine'}. Warp Speed there runs its agents; this one only watches.`:'Another agent owns this PR. Warp Speed only watches it.'].filter(Boolean).join(' ');
  // Live's caption only adds what the ticket's label does not say: the label already counts failing and running checks.
  const rows=pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
- const short=[pr.mergeable==='CONFLICTING'||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',old.length&&!running.length&&`${old.length} selected E2E not rerun`,!failing.length&&!running.length&&ci.total&&unknown&&'activity unknown'].filter(Boolean);
+ const short=[hasConflict(pr)||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',old.length&&!running.length&&`${old.length} selected E2E not rerun`,!failing.length&&!running.length&&ci.total&&unknown&&'activity unknown'].filter(Boolean);
  return {owner:'Agent',watching:true,label,detail,short:short.length?short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.':'',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }
 
@@ -687,7 +691,7 @@ export const isStale=(project,prs,now)=>projectHealth(project,prs,now)?.kind==='
 export function campaignReady(pr){
  if(!pr)return false;
  if(['MERGED','CLOSED'].includes(pr.state))return true;
- if(pr.state!=='OPEN'||pr.error||pr.checksIncomplete||pr.mergeable!=='MERGEABLE')return false;
+ if(pr.state!=='OPEN'||pr.error||pr.checksIncomplete||hasConflict(pr)||pr.mergeable!=='MERGEABLE')return false;
  if(maintainerApprovalRequired(pr))return true;
  if(pr.isDraft)return false;
  const ready=currentReadiness(pr),ci=prSignals(pr).ci;

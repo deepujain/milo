@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {executionRecord,reconcileExecutions,claimExecutions,dueExecutions,deferExecution,EXECUTION_POLL_MS} from '../lib/pr-execution.js';
+import {executionRecord,reconcileExecutions,claimExecutions,executionBatch,dueExecutions,deferExecution,EXECUTION_POLL_MS} from '../lib/pr-execution.js';
 import {currentExecution} from '../public/pr-execution.js';
 import {nextAction,agentStateKey} from '../public/pr-status.js';
 import {createStore} from '../lib/store.js';
@@ -15,6 +15,19 @@ const now=Date.parse('2026-11-30T20:00:00Z'),head='a'.repeat(40);
 const pr=()=>({id:'p',repo:'o/r',number:7,url:'https://github.com/o/r/pull/7',state:'OPEN',headRefOid:head,observedAt:new Date(now).toISOString(),baseRefOid:'b'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',isDraft:false,statusCheckRollup:[{name:'test',conclusion:'FAILURE',status:'COMPLETED'}]});
 const run=()=>({id:'worker',kind:'command',action:'goal',status:'running',prIds:['p'],scope:['o/r'],startedAt:new Date(now-60000).toISOString(),agentExecuting:true,goal:{state:'working'}});
 const stateFor=p=>({prs:[p],runs:[],monitor:{prs:{}}});
+
+test('old refreshes cannot starve saved work, and a busy pool still refreshes evidence',()=>{
+ const items=['refresh','refresh','poll','diagnose','publish','recover','continue'].map((action,id)=>({
+  id,state:'OPEN',execution:{state:'scheduled',action,retryAt:new Date(now-100+id).toISOString()}
+ }));
+ const batch=opts=>executionBatch(items,{limit:3,reads:2,now,...opts}).map(p=>p.id);
+ assert.deepEqual(batch({}),[4,5,6,0,1]);
+ assert.deepEqual(batch({limit:0}),[0,1]);
+ assert.deepEqual(batch({reads:0,limit:1,rank:p=>p.id===5?0:1}),[5]);
+ items[4].execution.retryAt=new Date(now+1).toISOString();
+ assert.deepEqual(batch({canDiagnose:false}),[5,6,0,1]);
+ assert.deepEqual(batch({}),[5,6,0,1,3]);
+});
 
 test('a saved publication authority denial stays external even when the published head conflicts',()=>{
  const p={...pr(),mergeable:'CONFLICTING'};

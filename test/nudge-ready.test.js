@@ -28,7 +28,8 @@ test('the Rounds view moves to a round added since it was scrolled back',()=>{
 
 test('Shepherd is always on for every open PR: no switch for it, its projects or its PRs',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects|Turn off/);
+ assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects/);
+ assert.doesNotMatch(/function monitorWorkspace\(\)\{[\s\S]*?\n\}/.exec(app)[0],/Turn off/);
  assert.doesNotMatch(server,/data\.prOn|data\.repoOn|typeof data\.on==='boolean'/);
  assert.match(server,/if\(shuttingDown\|\|monitorBusy\|\|devDraining\('repair'\)\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
  assert.match(server,/delete e\.paused;delete e\.off;/);
@@ -71,7 +72,7 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
  assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',landed,'',null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
- assert.match(f,/\$\{flowRow\(tiles,6\)\}/);
+ assert.match(f,/testing\.length\?\[\['testing'[\s\S]*\$\{flowRow\(tiles,tiles\.length\)\}/);
  const pins=Function('projectOf',`${/const FLOW_PINS=\d+;\nfunction flowPins[\s\S]*?\n\}/.exec(app)[0]};return flowPins;`)(p=>({id:p.repo}));
  const prs=[...Array.from({length:12},(_,i)=>({repo:'a',number:i})),{repo:'b',number:100},{repo:'c',number:200}];
  assert.deepEqual(pins(prs).map(p=>`${p.repo}${p.number}`),['a0','b100','c200','a1','a2','a3','a4','a5','a6','a7'],'a tile pins at most 10 PRs, every project first');

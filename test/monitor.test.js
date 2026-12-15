@@ -4,14 +4,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {agentStateKey} from '../public/pr-status.js';
-import {reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,lookHold,correctedNudgeOutcome} from '../lib/monitor.js';
+import {agentStateKey,executionFacts} from '../public/pr-status.js';
+import {deferredDirection,reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,lookHold,correctedNudgeOutcome} from '../lib/monitor.js';
 import {CHARTER,askable,waitClock,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
+
+test('a worker race preserves only a current repair direction for the same problem',()=>{
+ const p=pr(),ctx={pr:p,cls:{state:'stalled',key:'ci'},context:'model',parent:'last',now:100};
+ const d={action:'goal',direction:'repair unit',why:'failure'};
+ const entry={pendingRepair:{...d,at:50,key:'ci',context:'model',parent:'last',facts:executionFacts(p)}};
+ assert.deepEqual(deferredDirection(entry,ctx),d);
+ for(const change of [{pr:pr({comments:[{body:'new request'}]})},{parent:'other'},{context:'changed'},
+  {cls:{state:'waiting',key:'ci'}},{now:3600000}])assert.equal(deferredDirection(entry,{...ctx,...change}),undefined);
+});
 
 test('Shepherd receives current physical storage and cannot turn an old placement recommendation into a repair gate',()=>{
  const prompt=monitorPrompt({pr:pr(),cls:{state:'stalled',reason:'Old replay wanted an internal SSD'},storage:{location:'external drive',checkout:'/Volumes/External/project/checkout'}});
@@ -82,7 +91,7 @@ test('Shepherd does not diagnose a PR while its one-PR project is busy, and a re
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const skip=server.indexOf('if(onePR(pr.repo)&&projectBusy(pr.repo.toLowerCase()))'),diagnose=server.indexOf("const look={at:new Date(now).toISOString(),head:pr.headRefOid");
  assert.ok(skip>0&&skip<diagnose,'the busy check comes before the look and the paid diagnosis');
- assert.match(server,/if\(err\.busy\)\{e\.looks=e\.looks\.filter\(l=>l!==look\);diag\.refused=true;\}/);
+ assert.match(server,/if\(err\.busy\)\{\s*e\.looks=e\.looks\.filter\(l=>l!==look\);diag\.refused=true;delete e\.error;[\s\S]*?e\.pendingRepair=[\s\S]*?closeDiag\(\[e\.reason\]\);continue;/);
 });
 
 test('a current saved repair belongs to publication recovery instead of another Shepherd diagnosis',()=>{

@@ -43,9 +43,10 @@ async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={
  // A build often calls another wrapped tool. Its descendants share the outer
  // command's slot and time limit, even when the machine has only one slot.
  const bound=bounded&&!env.WARPSPEED_HEAVY_HELD&&env.WARPSPEED_RUN_BOUNDED&&limit;
+ const key=bound&&createHash('sha256').update(JSON.stringify([process.cwd(),basename(bin),argv])).digest('hex');
  let child,release,lost=false;
  if(bound&&env.WARPSPEED_POOL_PORT){
-  try{release=await acquireHeavySlot(env,()=>{lost=true;child?.kill('SIGTERM');});}
+  try{release=await acquireHeavySlot(env,()=>{lost=true;child?.kill('SIGTERM');},key);}
   catch(e){say(`Could not acquire a local build slot: ${e.message}`);process.exit(75);}
   if(lost)process.exit(75);
   if(env.WARPSPEED_DISK_FLOOR_GB)floor('Local build or test');
@@ -54,10 +55,10 @@ async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={
  // Old manifests only have the display text. New entries distinguish working
  // directories, argument boundaries and commands with the same long prefix.
  const cmd=[basename(bin),...argv].join(' ').slice(0,300);
- const key=bound&&createHash('sha256').update(JSON.stringify([process.cwd(),basename(bin),argv])).digest('hex');
  if(bound&&manifest&&(await readEntries(manifest)).some(e=>commandTimeoutEntry(e)&&(e.key?e.key===key:e.cmd===cmd))){
   release?.();say('This command already timed out. Use a different focused check or report the required evidence that is missing.');process.exit(124);
  }
+ if(lost){say('Worker pool disconnected before validation started.');process.exit(75);}
  const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
  const childEnv={...env,WARPSPEED_SHIM_DEPTH:String(depth+1)};
  if(bound)childEnv.WARPSPEED_HEAVY_HELD='1';

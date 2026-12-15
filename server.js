@@ -37,7 +37,7 @@ import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
 import {AUTO_APPLY_MAX,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
-import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,dueExecutions,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
+import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,executionBatch,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
 import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
@@ -57,7 +57,7 @@ import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untested
 import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,signerMissing,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {pastActivityWindow,approvalWaitSummary,addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
-import {activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,TURN_IDLE_MS,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
+import {activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,turnTimeout,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
@@ -71,7 +71,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
-import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
@@ -93,7 +93,7 @@ import {retryAutoTest,testedHead,autoTestIdle,readTesting,savedTestingComparison
 import {LEAN_SLIMS,leanHolds,leanStep,localLeanMessage,localLeanPrompt,parseLean,recordLean} from './lib/lean.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
-import {agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues,maintainerApprovalRequired} from './public/pr-status.js';
+import {executionFacts,agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues,maintainerApprovalRequired} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
 import {resolveProfile,profileNote,validProfile,fillProfile,setupPicks,libraryArrivals} from './lib/profile.js';
@@ -1643,6 +1643,8 @@ function schedulePoolRefill(){
   if(workerCount()<maxAgents()&&store.state.runs.some(r=>pendingLaunch(r)))
    await carryOnLaunches().catch(e=>logError('launch',cleanDiagnostic(e.message)));
   if(shuttingDown||devDraining())return;
+  if(existingPRsOnly()&&!process.env.WARPSPEED_DATA_DIR&&workerCount()<repairSlots())
+   void executionRecoveryTick({refill:true}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
   void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(()=>{});
  },1500);
  poolRefillTimer.unref();
@@ -2287,7 +2289,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
-    const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.WARPSPEED_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. This waits for local capacity before the timeout starts. Do not bypass the worker pool.\n`;
+    const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.WARPSPEED_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. The command timeout starts when capacity is granted. Submit one validation at a time, shortest relevant regression first. While queued, wait for the original command instead of starting copies, submitting parallel checks or polling in a loop. Reuse verified results for this exact candidate. Preserve mandatory gates. Do not bypass the worker pool.\n`;
     const runtimeContext=commandPolicy+agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
@@ -2306,13 +2308,19 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    /* A turn ends when the agent goes silent, not while it is still working: a launch that builds, tests and opens PRs for
       several issues runs well past an hour. TURN_MAX_MS still bounds a turn that never stops. */
    // A reconnect notice is the agent waiting on its model, not working, so it does not count as activity.
+   const validationClock=builds.track(run.id);
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
     if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;endTimedOutTurn(child);return;}
-    if(quiet>TURN_IDLE_MS||Date.now()-began>TURN_MAX_MS){clearInterval(timer);run.timedOut=quiet>TURN_IDLE_MS?'idle':'max';run.error=commandTimeoutMessage(run);endTimedOutTurn(child);return;}
-    if(worker.agent==='cursor'&&!remote&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
+    const validation=validationClock.read();
+    const timeout=turnTimeout({now:Date.now(),began,lastActivity:Date.parse(run.lastActivityAt)||0,validation});
+    if(timeout){clearInterval(timer);run.timedOut=timeout;run.error=commandTimeoutMessage(run);endTimedOutTurn(child);return;}
+    if(worker.agent==='cursor'&&!remote&&!validation.waiting&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
    child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const raw of lines){const line=scrub(raw);try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){noteStatus(run,e.text);const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    let errBuffer='';child.stderr.on('data',chunk=>{errBuffer+=chunk.toString();const cut=errBuffer.lastIndexOf('\n')+1;if(!cut&&errBuffer.length<8000)return;const text=scrub(cut?errBuffer.slice(0,cut):errBuffer);errBuffer=cut?errBuffer.slice(cut):'';appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
-   const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>clearTimeout(timer));
+   const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>{
+    clearTimeout(timer);const {wait}=validationClock.read();validationClock.close();
+    if(wait)run.validationQueueMs=(run.validationQueueMs||0)+wait;
+   });
    if(errBuffer){const text=scrub(errBuffer);appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);}
    if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
     catch(e){run.error=`Could not bring the turn back from ${remote.host}: ${cleanDiagnostic(e.message)}`;processes.set(run.id,null);return 1;}}
@@ -3550,17 +3558,24 @@ function reconcilePRExecutions(){
  }});
 }
 let executionRecovering=false;
-async function executionRecoveryTick(){
+async function executionRecoveryTick({refill=false}={}){
  if(!executionReady||executionRecovering||shuttingDown||devDraining('repair'))return;
  executionRecovering=true;
  try{
-  await watchGoalClosures();
-  await continueTestingProof();
+  if(!refill)await watchGoalClosures();
   if(reconcilePRExecutions())store.save();
-  const due=dueExecutions(store.state.prs).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank).slice(0,NUDGES_PER_TICK);
-  for(const pr of due){
+  const reads=backgroundReads(store.state.rateLimit);
+  const due=executionBatch(store.state.prs,{
+   limit:Math.max(0,Math.min(NUDGES_PER_TICK,repairSlots()-workerCount())),
+   reads:refill?0:reads,canDiagnose:!!reads&&!monitorBusy,
+   rank:p=>projectPriority(prProject(p)||{repo:p.repo},store.state).rank
+  }).map(pr=>({pr,action:{...pr.execution}}));
+  for(const {pr,action} of due){
    if(shuttingDown||devDraining('repair'))break;
-   const action={...pr.execution};
+   // An earlier action may have changed this PR or claimed the last slot.
+   if(pr.state!=='OPEN'||pr.execution?.key!==action.key||pr.execution.runId!==action.runId)continue;
+   if(action.action==='diagnose'&&monitorBusy)continue;
+   if(!['refresh','poll'].includes(action.action)&&workerCount()>=repairSlots())continue;
    // Reserve the retry before awaiting I/O. Failure is a recorded retry, never a lost action.
    deferExecution(pr,{key:action.key});store.save();
    try{
@@ -3581,6 +3596,7 @@ async function executionRecoveryTick(){
    }catch(error){deferExecution(pr,{key:action.key,reason:cleanDiagnostic(error.message)});}
    if(reconcilePRExecutions())store.save();
   }
+  if(!refill)await continueTestingProof();
  }finally{executionRecovering=false;store.save();broadcast();}
 }
 setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick();},EXECUTION_POLL_MS).unref();
@@ -3650,7 +3666,7 @@ server.on('request',async(req,res)=>{
       const id=req.headers['x-warp-run'],m=runManifests.get(id);
       if(shuttingDown||!m||!processes.has(id)||m.ticket!==req.headers['x-warp-ticket'])return json(res,403,{error:'Inactive run.'});
       req.resume();
-      return builds.enqueue(id,res);
+      return builds.enqueue(id,res,req.headers['x-warp-check']);
     }
     if(url.pathname==='/api/cat/say' && req.method==='POST'){
       const {text,narration}=await body(req);
@@ -5741,6 +5757,7 @@ const leanCore=pr=>projectPriority(prProject(pr)||{repo:pr.repo},store.state).ti
 let leanBusy=false;
 async function leanTick(){
   if(shuttingDown||leanBusy||devDraining())return;
+  if(builds.status().waiting||workerCount()>=repairSlots())return;
   leanBusy=true;
   try{
     const me=await githubIdentity().catch(()=>''),m=store.state.monitor?.prs||{},paused=store.state.monitor?.pausedProjects||[];
@@ -6027,13 +6044,15 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       const advisorNudge=strategy?.evidence||last?.advisorNudge||last?.advisorStrategy;
       e.diagnosing=true;store.save();broadcast();
-      let d=null,weak='';
+      const facts=executionFacts(pr);
+      let d=deferredDirection(e,{pr,cls,context:lookContext,parent:last?.id}),weak='';
+      delete e.pendingRepair;
       const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(undefined,'shepherd',prProject(pr)?.id).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
       look.runId=diag.id;store.state.runs.unshift(diag);store.save();broadcast();
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
-        d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role,quiet});
+        d??=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role,quiet});
         if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role,quiet});}
         const fall=groundedFallback(d,{cls,pr,quiet,entry:e,weak,retried:Boolean(weak)});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role,quiet});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
@@ -6078,7 +6097,13 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       }catch(err){
        if(err.diskHold){e.looks=e.looks.filter(l=>l!==look);setDiskHold(pr,e,err);closeDiag([`**Deferred for disk space.** ${err.message}`]);continue;}
        if(err.devReload){e.looks=e.looks.filter(l=>l!==look);closeDiag(['Repair start deferred until after the development reload.']);break;}
-       if(err.busy){e.looks=e.looks.filter(l=>l!==look);diag.refused=true;}
+       if(err.busy){
+        e.looks=e.looks.filter(l=>l!==look);diag.refused=true;delete e.error;
+        if(d.action==='goal')e.pendingRepair={action:'goal',direction:d.direction,why:d.why,
+         facts,key:cls.key,parent:last?.id,context:lookContext,at:Date.now()};
+        e.reason='Repair will retry when a worker is available.';
+        closeDiag([e.reason]);continue;
+       }
        // The approval gate can change between diagnosis and dispatch.
        if(err.workflowApproval){
         diag.waitReason='ci-approval';diag.report=approvalWaitSummary+' '+err.message;

@@ -63,7 +63,7 @@ test('capacity recovery executes the saved-session retry and reconciles complete
   const turn=async c=>{calls.push(c);if(calls.length===1){run.error='Selected model is at capacity.';return 1;}return 0;};
   // Execute the server's retry closure, advancing its wait without wall-clock delay.
   const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs','providerRefusal','activeThreadWriter',body+'return once;')(
-   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},{now:()=>clock},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[],providerRefusal,activeThreadWriter);
+   turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},class extends Date{static now(){return clock;}},cb=>{clock+=60000;cb();},agentResumeCommand,{},[],'/p',[],[],[],()=>[],()=>'','/p',[],providerRefusal,activeThreadWriter);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,2);
   assert.ok(calls[1].args.includes('published-session'));
@@ -82,12 +82,22 @@ test('capacity recovery executes the saved-session retry and reconciles complete
  }
 });
 
-test('an agent turn ends on an hour of silence or four hours in all, not at an hour while it is still working',async()=>{
+test('turns bound work and silence independently of validation queue time',async()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  const {TURN_IDLE_MS,TURN_MAX_MS,commandTimeoutMessage}=await import('../lib/agent-runtime.js');
+  const {TURN_IDLE_MS,TURN_MAX_MS,turnTimeout,commandTimeoutMessage}=await import('../lib/agent-runtime.js');
   assert.equal(TURN_IDLE_MS,3600000);assert.equal(TURN_MAX_MS,4*3600000);
   assert.doesNotMatch(server,/child\.kill\('SIGTERM'\);\},60\*60000\);/,'no fixed one-hour turn');
-  assert.match(server,/const quiet=Date\.now\(\)-Math\.max\(began,Date\.parse\(run\.lastActivityAt\|\|0\)\|\|0\);\n[^\n]*\n    if\(quiet>TURN_IDLE_MS\|\|Date\.now\(\)-began>TURN_MAX_MS\)/);
+  assert.match(server,/const timeout=turnTimeout\(\{now:Date\.now\(\),began,lastActivity:.*validation\}\)/);
+  const hour=TURN_IDLE_MS;
+  const expiry=(now,lastActivity,wait=0,waiting=false,lastBuild=0)=>turnTimeout({now,began:0,lastActivity,validation:{wait,waiting,lastBuild}});
+  assert.equal(expiry(hour,0),'idle');
+  assert.equal(expiry(2*hour,0,2*hour,true),null);
+  assert.equal(expiry(2*hour,0,hour,false,2*hour),null);
+  assert.equal(expiry(3*hour,0,hour,false,2*hour),'idle');
+  assert.equal(expiry(4*hour,4*hour),'max');
+  assert.equal(expiry(4*hour,4*hour,hour),null);
+  assert.equal(expiry(5*hour,5*hour,hour),'max');
+  assert.equal(expiry(6*hour,0,6*hour,true),'max');
   // A reconnect notice is not work: it never refreshes the silence timer, and a reconnect that brings nothing back
   // restarts the turn as a model error, which Warp Speed retries on the same conversation.
   const {RECONNECT_STALL_MS,transientAgentError,cleanDiagnostic}=await import('../lib/agent-runtime.js');
@@ -171,7 +181,7 @@ test('a zero-exit launch with a saved validation timeout recovers once, after th
  const state={settings:{},prs:[],runs:[run],projects:[{id:'o--r',repo:'o/r'}]};
  const calls=[],child={};let actual='1'.repeat(40),capacity=0;
  const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:p=>p.links,
-  validationHead,maxAgents:()=>capacity,worktreeBase:()=>'/trusted',exec:async(cmd,args)=>{
+  validationHead,workerCount:()=>0,maxAgents:()=>capacity,worktreeBase:()=>'/trusted',exec:async(cmd,args)=>{
    assert.equal(cmd,'git');assert.equal(args[1],'/trusted/o/r/issue-23453');return {stdout:'\n'+actual+'\n'};
   },projectAutomationHeld:()=>false,processes:new Map(),savedHandover,
   startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
@@ -202,7 +212,7 @@ test('a wrapper stop resumes once with focused validation, while user stops stay
  const state={settings:{},prs:[],runs:[],projects:[{id:'project',repo:'o/r',contributionLimit:1}]};
  const calls=[],child={};
  const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:()=>[],
-  maxAgents:()=>3,projectAutomationHeld:()=>false,processes:new Map(),savedHandover,startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
+  workerCount:()=>0,maxAgents:()=>3,projectAutomationHeld:()=>false,processes:new Map(),savedHandover,startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
  const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
  for(const patch of [{boundStop:undefined},{boundStop:{kind:'heavy'}},{validationRecovery:true},{abandonedAt:'now'},{autoResumes:2},{permissions:{publish:false}},{prIds:['pr']},{openedPRs:[9]},{goal:{}}]){
   state.runs=[{...run,...patch}];await tick();
