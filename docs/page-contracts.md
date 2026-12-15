@@ -24,10 +24,14 @@ script in `public/page-scripts.js`. A step names a heading on the page and the
 line to say. The page loads Orbit's Record and Whiskers directly from
 `public/orbit/src/`. The server exposes scripts, styles and sounds under `/orbit/`.
 `public/cat-scenes.js` gives it Warp Speed's pages, jokes and settings, and
-`public/cat-game.js` its game. It speaks each line with
-the local voice (`/api/cat/say`), records the tab with that voice mixed in,
-scrolls to and rings each section, shows the line as a caption, and downloads
-the file at the end.
+`public/cat-game.js` its game. Record starts when the first line and the shared
+tab are ready. It reads ahead one request at a time, plays the same audio through
+the speakers and into the video, highlights each section, and captions each line.
+The browser caches verified neural clips by voice and script text. On a cache
+miss it requests the local voice from `/api/cat/say`. If the first request
+takes more than four seconds, Record tries the Mac voice for the rest of the
+tour. It pauses the video during later waits. If both voices fail, it reports
+the affected line and saves any portion already narrated.
 Light and dark stay on their own button. The music button after T (`public/music.js`) toggles a WebAudio
 loop for the current style, scheduled ahead on the audio clock with no audio
 files. It shows a note, a slashed note when off, and equalizer bars while

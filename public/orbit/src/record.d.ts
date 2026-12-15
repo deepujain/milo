@@ -27,6 +27,8 @@ export interface RecordOptions {
   intro?: RecordStep[];
   prepare?: (script: RecordScript, signal: AbortSignal) => Promise<void> | void;
   voice?: ((text: string, mode: "neural" | "system", signal: AbortSignal) => Promise<ArrayBuffer | null>) | null;
+  /** Cache only validated, fixed narration. Change this name when the voice changes. */
+  voiceCache?: string;
   /** Marked data-orbit-recording while filming. */
   root?: Element;
   /** false draws no button; the app's own button calls start(). */
@@ -64,6 +66,11 @@ export declare function prepareNarration(
   decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>, signal: AbortSignal,
   progress?: (line: number, total: number, mode: "neural" | "system") => void
 ): Promise<AudioBuffer[]>;
+export declare function queueNarration(
+  steps: RecordStep[], voice: RecordOptions["voice"],
+  decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>, signal: AbortSignal,
+  progress?: (mode: "neural" | "system") => void, cacheName?: string
+): {ready: boolean, done: Promise<void>, clip?: AudioBuffer, error?: Error}[];
 export declare function startRecord(options?: RecordOptions): Record;
 export declare function readMs(text: string): number;
 export declare function pickType(isTypeSupported: (type: string) => boolean, types?: string[]): string;

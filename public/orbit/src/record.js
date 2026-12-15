@@ -22,7 +22,7 @@ export const RECORD_TYPES = [
   "video/webm",
 ];
 const GAP_MS = 450;
-const LEAD_MS = 900;
+const LEAD_MS = 250;
 const TAIL_MS = 1400;
 const SCROLL_MS = 900;
 const CAP_MS = 6 * 60e3;
@@ -117,6 +117,13 @@ const pinned = (el) => {
   return false;
 };
 
+async function audibleClip(bytes, decode) {
+  if (!bytes?.byteLength) throw Error("No voice audio was returned.");
+  const clip = await decode(bytes);
+  if (!clip?.numberOfChannels || !clip.getChannelData(0).some(x => Math.abs(x) > 0.001)) throw Error("The voice returned silence.");
+  return clip;
+}
+
 // Synthesize one line at a time. A local model has one worker, so a burst
 // of requests otherwise times out in the queue. Restart the whole take with
 // the fallback if any line is missing, silent, or undecodable.
@@ -128,17 +135,70 @@ export async function prepareNarration(steps, voice, decode, signal, progress = 
       if (signal.aborted) return [];
       progress(clips.length + 1, steps.length, mode);
       try {
-        const bytes = await voice(say, mode, signal);
-        if (!bytes?.byteLength) break;
-        const clip = await decode(bytes);
-        if (!clip?.numberOfChannels || !clip.getChannelData(0).some(x => Math.abs(x) > 0.001)) break;
-        clips.push(clip);
+        clips.push(await audibleClip(await voice(say, mode, signal), decode));
       } catch { break; }
     }
     if (clips.length === steps.length) return clips;
   }
   if (signal.aborted) return [];
-  throw Error("Narration is unavailable. Check the Warp Speed voice installation or the Mac’s Samantha voice. No video was recorded.");
+  throw Error("Narration is unavailable. No video was recorded.");
+}
+
+// The first line gates playback. Keep rendering in script order while it
+// plays, with at most one request in flight. A fallback sticks for the rest
+// of this recording, without repeating anything the viewer has heard.
+export function queueNarration(steps, voice, decode, signal, progress = () => {}, cacheName) {
+  if (!voice) return [];
+  let previous = Promise.resolve(), system = false, failed = false;
+  // Only fixed scripts opt in. Storage can be disabled or full.
+  const storage = cacheName && Promise.resolve().then(() => caches.open(cacheName)).catch(() => null);
+  return steps.map(({say}, i) => {
+    const line = {ready:false};
+    const load = async () => {
+      if (signal.aborted || failed) return;
+      const cache = storage && await storage;
+      const key = "/record-voice/" + encodeURIComponent(say);
+      if (cache && !system) {
+        try {
+          const saved = await cache.match(key);
+          if (saved) return await audibleClip(await saved.arrayBuffer(), decode);
+        } catch { /* Reload a damaged or evicted clip. */ }
+      }
+      const reasons = [];
+      for (const mode of system ? ["system"] : ["neural", "system"]) {
+        if (signal.aborted) return;
+        if (i === 0) progress(mode);
+        const ms = mode === "system" ? 5000 : i === 0 ? 4000 : 15000;
+        try {
+          const request = AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+          const bytes = await voice(say, mode, request);
+          if (signal.aborted) return;
+          // decodeAudioData detaches its input, so retain a separate copy.
+          const saved = cache && mode === "neural" && bytes?.byteLength ? new Response(bytes) : null;
+          const clip = await audibleClip(bytes, decode);
+          if (saved) cache.put(key, saved).catch(() => {});
+          system = mode === "system";
+          return clip;
+        } catch (e) {
+          if (signal.aborted) return;
+          const reason = e.name === "TimeoutError" ? "server timed out" : e.message || "request failed";
+          reasons.push((mode === "system" ? "Mac" : "Neural") + " voice: " + reason);
+        }
+      }
+      throw Error("Narration is unavailable on line " + (i + 1) + ". " + reasons.join(" · "));
+    };
+    // A later line can fail before playback reaches it. Keep the error on
+    // that line so the recorder can stop cleanly without an unhandled rejection.
+    previous = previous.then(load).then(clip => {
+      line.clip = clip;
+      line.ready = true;
+    }, error => {
+      line.error = error;
+      failed = true;
+    });
+    line.done = previous;
+    return line;
+  });
 }
 
 /**
@@ -154,6 +214,7 @@ export function startRecord({
   script = () => null,
   intro = [],
   voice = null,
+  voiceCache,
   prepare = null,
   root = document.documentElement,
   button: drawButton = true,
@@ -215,6 +276,7 @@ export function startRecord({
   function glide(y) {
     const from = scrollY;
     const to = Math.max(0, Math.min(y, document.documentElement.scrollHeight - innerHeight));
+    if (Math.abs(to - from) < 1) return Promise.resolve();
     const t0 = performance.now();
     return new Promise((ok) => {
       const step = (now) => {
@@ -319,18 +381,21 @@ export function startRecord({
       hold.offset.value = 0;
       hold.connect(run.out);
       hold.start();
-      const showProgress = (i, total, mode) => {
-        caption.textContent = "Preparing " + (mode === "system" ? "Mac " : "") + "narration · " + i + " of " + total;
+      const lines = queueNarration(s.steps, voice, bytes => ctx.decodeAudioData(bytes), signal, mode => {
+        caption.textContent = mode === "system" ? "Starting Mac narration…" : "Starting narration…";
         caption.hidden = false;
-      };
-      const [clips] = await Promise.all([
-        prepareNarration(s.steps, voice, bytes => ctx.decodeAudioData(bytes), signal, showProgress),
+      }, voiceCache);
+      await Promise.all([
+        lines[0]?.done,
         prepare?.(s, signal),
+        steadyTrack(stream).then(track => {
+          if (signal.aborted) track.stop();
+          else steady = track;
+        }),
       ]);
       caption.hidden = true;
       if (signal.aborted) return;
-      steady = await steadyTrack(stream);
-      if (signal.aborted) return;
+      if (lines[0]?.error) throw lines[0].error;
       const type = pickType(t => MediaRecorder.isTypeSupported(t));
       const chunks = [];
       const [audio] = run.out.stream.getAudioTracks();
@@ -342,6 +407,7 @@ export function startRecord({
       recorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
       recorder.start(1000);
       const startedAt = Date.now();
+      let pausedMs = 0, narrationError;
       cap = setTimeout(stop, CAP_MS);
       run.recording = true;
       refresh();
@@ -349,6 +415,25 @@ export function startRecord({
       await sleep(LEAD_MS);
       for (const [i, step] of s.steps.entries()) {
         if (run.stopped) break;
+        const line = lines[i];
+        if (line && !line.ready) {
+          // Exclude a slow synthesis request from the saved video.
+          const pausedAt = Date.now();
+          recorder.pause();
+          caption.textContent = "Waiting for narration…";
+          caption.hidden = false;
+          await line.done;
+          caption.hidden = true;
+          if (run.stopped) break;
+          pausedMs += Date.now() - pausedAt;
+          if (line.error) {
+            if (!run.spoke) throw line.error;
+            narrationError = line.error;
+            stop();
+            break;
+          }
+          recorder.resume();
+        }
         const control = step.press && document.querySelector(step.press);
         if (control) {
           control.click();
@@ -361,7 +446,7 @@ export function startRecord({
         if (run.stopped) break;
         caption.textContent = step.say;
         caption.hidden = false;
-        if (clips[i]) await play(clips[i]);
+        if (line) await play(line.clip);
         else await sleep(readMs(step.say));
         if (step.waitWhile && !run.stopped) await until(() => !document.querySelector(step.waitWhile), 30000);
         if (!run.stopped) await sleep(GAP_MS);
@@ -374,13 +459,14 @@ export function startRecord({
         await glide(0);
         await sleep(TAIL_MS);
       }
-      const took = Math.round((Date.now() - startedAt) / 1000);
+      const took = Math.round((Date.now() - startedAt - pausedMs) / 1000);
       if (recorder.state !== "inactive") recorder.stop();
       await saved;
       if (failure) throw failure;
       if (voice && !run.spoke) return;
       if (!chunks.length) throw Error("The browser returned an empty recording.");
       save(new Blob(chunks, {type:(recorder.mimeType || type || "video/webm").split(";")[0]}), recordingName(s.title, recorder.mimeType || type));
+      if (narrationError) return onMessage(narrationError.message + " Saved the narrated portion.", "error");
       onMessage(`Recorded ${Math.floor(took / 60)}:${String(took % 60).padStart(2, "0")}.`, "done");
     } catch (e) {
       if (e?.name !== "NotAllowedError" && (!signal.aborted || run.recording)) onMessage(e?.message || "Could not record this page.", "error");
@@ -388,7 +474,7 @@ export function startRecord({
       controller.abort();
       clearTimeout(cap);
       cancelAnimationFrame(run.raf);
-      if (recorder?.state === "recording") recorder.stop();
+      if (recorder && recorder.state !== "inactive") recorder.stop();
       steady?.stop();
       stream?.getTracks().forEach(t => t.stop());
       run.out?.stream.getTracks().forEach(t => t.stop());

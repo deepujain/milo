@@ -152,9 +152,12 @@ async function journeyRecordPick(signal){
 import('./orbit/src/record.js').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  prepare:(script,signal)=>script.title===PAGE_SCRIPTS.journey.title?journeyRecordPick(signal):undefined,
+ voiceCache:'warpspeed-record-af-heart-v1',
  voice:async (text,narration,signal)=>{
-  const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,narration}),signal:AbortSignal.any([signal,AbortSignal.timeout(40000)])});
-  return r.ok&&r.headers.get('content-type')?.startsWith('audio/')?r.arrayBuffer():null;
+  const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,narration}),signal});
+  if(!r.ok)throw Error(r.status===404?'voice unavailable':'HTTP '+r.status);
+  if(!r.headers.get('content-type')?.startsWith('audio/'))throw Error('expected audio from the local server');
+  return r.arrayBuffer();
  },
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});

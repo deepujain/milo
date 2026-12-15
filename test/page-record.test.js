@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {restoreOf,prepareNarration} from '../public/orbit/src/record.js';
+import {restoreOf,prepareNarration,queueNarration} from '../public/orbit/src/record.js';
 import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords,overviewScript,navTo} from '../public/page-scripts.js';
 import {RECORD_CHOICES,recordMenuMarkup} from '../public/record-menu.js';
 import {cleanLine} from '../lib/cat-speech.js';
@@ -172,4 +172,88 @@ test('Kokoro uses the neural recording voice, with a separate Mac speech path',a
  for(const step of [...INTRO,...Object.values(PAGE_SCRIPTS).flatMap(x=>x.steps),...overviewScript().steps]){
   const spoken=spokenLine(step.say);assert.equal(cleanLine(spoken),spoken);
  }
+});
+
+
+test('playback can start before the next clip is ready and Stop cancels pending speech',async()=>{
+ const controller=new AbortController(),calls=[];
+ const lines=queueNarration(steps,async(text,mode,signal)=>{
+  calls.push(text);
+  if(text==='One')return new Uint8Array([255]);
+  return new Promise(resolve=>signal.addEventListener('abort',()=>resolve(null),{once:true}));
+ },decode,controller.signal);
+ await lines[0].done;
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.ok(lines[0].ready&&lines[0].clip);
+ assert.equal(lines[1].ready,false);
+ assert.deepEqual(calls,['One','Two']);
+ controller.abort();
+ await lines.at(-1).done;
+ assert.deepEqual(calls,['One','Two']);
+ assert.equal(lines[1].clip,undefined);
+ assert.equal(lines[1].error,undefined);
+});
+
+test('a late silent clip switches to Mac narration without replaying previous lines',async()=>{
+ const calls=[];
+ const lines=queueNarration(steps,async(text,mode)=>{
+  calls.push([text,mode]);
+  return new Uint8Array([text==='Two'&&mode==='neural'?0:255]);
+ },decode,new AbortController().signal);
+ await lines.at(-1).done;
+ assert.ok(lines.every(l=>l.ready&&l.clip));
+ assert.deepEqual(calls.map(c=>c.join(' ')),['One neural','Two neural','Two system','Three system']);
+});
+
+test('a failed line is reported before its caption, and cancels later work',async()=>{
+ const calls=[];
+ const lines=queueNarration(steps,async text=>{
+  calls.push(text);
+  return text==='One'?new Uint8Array([255]):null;
+ },decode,new AbortController().signal);
+ await lines.at(-1).done;
+ assert.ok(lines[0].clip);
+ assert.match(lines[1].error.message,/line 2.*Neural voice.*Mac voice/);
+ assert.deepEqual(calls,['One','Two','Two']);
+});
+
+test('browser storage replays verified speech when the local server is unavailable',async t=>{
+ const cache=new Map();
+ const original=globalThis.caches;
+ globalThis.caches={open:async()=>({
+  match:async key=>cache.get(key)?.clone(),
+  put:async(key,value)=>cache.set(key,value)
+ })};
+ t.after(()=>{if(original)globalThis.caches=original;else delete globalThis.caches;});
+ const decodeBuffer=bytes=>decode(new Uint8Array(bytes));
+ const signal=new AbortController().signal;
+ const run=async voice=>{
+  const lines=queueNarration(steps,voice,decodeBuffer,signal,undefined,'test-voice');
+  await lines.at(-1).done;
+  return lines;
+ };
+ await run(async()=>new Uint8Array([255]).buffer);
+ assert.equal(cache.size,3);
+ let calls=0;
+ const replay=await run(async()=>{calls++;throw Error('offline');});
+ assert.equal(calls,0);
+ assert.ok(replay.every(l=>l.clip));
+ cache.set('/record-voice/Two',new Response(new Uint8Array([0])));
+ const repaired=await run(async()=>{calls++;return new Uint8Array([255]).buffer;});
+ assert.equal(calls,1);
+ assert.ok(repaired.every(l=>l.clip));
+});
+
+test('first-line timeout switches to Mac and skips the worker for later clips',async t=>{
+ const original=AbortSignal.timeout,limits=[],calls=[];
+ t.mock.method(AbortSignal,'timeout',ms=>{limits.push(ms);return original(ms);});
+ const lines=queueNarration(steps,async (text,mode)=>{
+  calls.push(mode);
+  if(mode==='neural')throw new DOMException('Request timed out','TimeoutError');
+  return new Uint8Array([255]);
+ },decode,new AbortController().signal);
+ await lines.at(-1).done;
+ assert.deepEqual(limits,[4000,5000,5000,5000]);
+ assert.deepEqual(calls,['neural','system','system','system']);
+ assert.ok(lines.every(l=>l.clip));
 });
