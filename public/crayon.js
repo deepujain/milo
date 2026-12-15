@@ -6,7 +6,7 @@
 // page, and every 14 to 26 s orbit's paper plane takes off from the brand, loops once and glides away. The drawings
 // come from orbit/crayon; the plane and snail are skipped under reduced motion, in the other styles and while the tab
 // is hidden. Both live on <body>, so app re-renders never restart them.
-import {SNAIL_SVG,startCrayonPlane} from 'orbit/crayon';
+import {SNAIL_SVG,startCrayonPlane} from './orbit/src/crayon.js';
 
 const FLAGS=['#e63946','#f4a261','#ffd60a','#52b788','#4895ef','#9d4edd'];
 const CLOUD=`<svg viewBox="0 0 70 34" aria-hidden="true" focusable="false"><path d="M14 30.5c-6.4 0-10.5-3.4-10.5-8 0-4.4 3.6-7.6 8.4-7.6.6-6 5.6-10.4 11.8-10.4 4.8 0 8.8 2.6 10.8 6.6 1.6-1 3.4-1.6 5.6-1.6 5.6 0 10 4 10.6 9.2 6.4-.4 11.4 3.2 11.4 6.6 0 3.6-4.4 5.2-10.4 5.2z"/></svg>`;

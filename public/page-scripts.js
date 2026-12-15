@@ -65,6 +65,12 @@ export const PAGE_SCRIPTS={
   {target:'.timeline',say:'Finished runs keep their report, how long they took, and anything that blocked them. You can stop a running one at any time.'},
   {heading:'Activity',say:'So Activity is the record of every run.'}
  ]},
+ resources:{title:'Warp Speed Resources',steps:[
+  {heading:'Resources',say:'Resources shows how much of this Mac Warp Speed is using.'},
+  {target:'.settings-tabs',say:'CPU and Memory compares the load on your Mac with the share used by agents. The readings update every five seconds while this view is open.'},
+  {target:'[data-do="resourcesTab"][data-value="storage"]',say:'Open Storage to see how much room is left on each drive and which projects take up the most space.'},
+  {heading:'Resources',say:'If your Mac feels slow, start here to see which runs are using the most memory or CPU.'}
+ ]},
  improve:{title:'Warp Speed Self-improvement',steps:[
   {heading:'Self-improvement',say:'This is Self-improvement. After each landed PR, Warp Speed studies how it carried that PR and finds what it could do better next time.'},
   {target:'.fx-imp-stats',say:'The totals show verified fixes, estimated savings, and improvements queued for each project.'},
@@ -126,8 +132,9 @@ const OVERVIEW=[
  ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
  [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
  ['nudge',{heading:'Shepherd',say:'Shepherd watches all your open PRs and restarts any that stall, until each lands.'}],
- ['factory',{heading:'Tokenomics',say:'Tokenomics measures the work: how many PRs reach ready for review, how fast, and in how many rounds.'}],
- [null,{heading:'Repair rounds',say:'Every round is labeled by what started it, and scorers flag waste, so you can tune how runs go.'}],
+ ['factory',{heading:'Tokenomics',say:'Tokenomics tracks how many PRs reach ready for review and how long it takes.'}],
+ [null,{heading:'Repair rounds',say:'See what triggered each repair and where agents repeated work.'}],
+ ['resources',{heading:'Resources',say:'Resources shows CPU, memory and disk usage on this Mac.'}],
  ['improve',{heading:'Self-improvement',say:'Self-improvement studies every landed PR and improves the skills, the project adapter and Warp Speed itself.'}],
  ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
  ['guide',{heading:'Guide',say:'The Guide is the map, from picking a project to following the run, with every action explained.'}],

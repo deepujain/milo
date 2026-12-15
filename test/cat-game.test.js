@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CAT_H,STEP} from 'orbit/whiskers/physics';
+import {CAT_H,STEP} from '../public/orbit/src/whiskers/cat-physics.js';
 import {LIVES,FOOD,HOP_X,HOP_Y,HANG,hangPoint,MIN_W,RUNWAY,ROPE_GAP,ROPE_END,GOLD_MIN_W,ropesBetween,ropePoint,buildCourse,surfacesOf,placeFood,stepPlayer,player,collect,points,fellOut,cleared,safeSpot,nextStage,recordBest,camera} from '../public/cat-game.js';
 
 // The Rounds view of a PR as the timeline draws it: station lanes about 28 px apart, a quiet stretch between rounds.
@@ -121,7 +121,7 @@ test('stages run PR by PR, best scores are kept, and the camera follows inside t
 });
 
 test('the Game switch sits next to Clock and Rounds, plays the Rounds view, and is served with the cat', () => {
-  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),cat=readFileSync(new URL('../node_modules/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),cat=readFileSync(new URL('../public/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/\$\{pageStyle\(\)==='game'\?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="\$\{gameOn\(\)\}"/,'the Game button only shows in the Game style');assert.match(app,/fit=\(tlByRound\|\|gameOn\(\)\)&&!pr\.issue&&!play/);
   assert.match(app,/const gameOn=\(\)=>tlGame&&pageStyle\(\)==='game';/);assert.match(app,/show:\(\)=>pageStyle\(\)==='game',/,'the cat is out in the Game style whatever the PR is doing');

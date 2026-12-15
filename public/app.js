@@ -30,9 +30,9 @@ import {contextView} from './run-context-view.js';
 import {recordJourney,journeyRecording} from './journey-record.js';
 import {landingBurst,thanksBurst,bursting,approvedBurst,rejectedBurst} from './landing-burst.js';
 import {treemap} from './treemap.js';
-import {breakdownStrip} from 'orbit/charts';
+import {breakdownStrip} from './orbit/src/charts.js';
 import {startHalloween,JACK_SVG,BAT_SVG,RABBIT_SVG,WITCH_SVG} from './halloween.js';
-import {startCrayon,PLANE_SVG,LADYBUG_SVG} from 'orbit/crayon';
+import {startCrayon,PLANE_SVG,LADYBUG_SVG} from './orbit/src/crayon.js';
 import {pageMusic,sharedContext,musicButton,paintMusicButton} from './music.js';
 import {mergeState} from './state-merge.js';
 import {capturePage} from './share-shot.js';
@@ -148,7 +148,7 @@ async function journeyRecordPick(){
  if(jl.livePr!==pick.pr.id){jl.livePr=pick.pr.id;ui.focus=null;writeRoute(true);journeyRerender();}
  await wait(()=>document.querySelector('#journey-live .jl-tl[data-tl-id]')&&(!fails(pick)||document.querySelector('#journey-live .fr')),10000);
 }
-import('orbit/record').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
+import('./orbit/src/record.js').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
@@ -166,7 +166,7 @@ syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 // The cat is orbit's Whiskers with Warp Speed's pages, jokes and game; the game is imported softly, so a server
 // started before cat-game.js existed still brings the cat out.
-Promise.all([import('orbit/whiskers'),import('./cat-game.js').catch(()=>null)]).then(([m,game])=>m.startWhiskers({...CAT_OPTIONS,game,reducedMotion,show:()=>pageStyle()==='game',music,
+Promise.all([import('./orbit/src/whiskers/index.js'),import('./cat-game.js').catch(()=>null)]).then(([m,game])=>m.startWhiskers({...CAT_OPTIONS,game,reducedMotion,show:()=>pageStyle()==='game',music,
  // The game's Goon King: the newest repair round that had findings, named after what found most of them.
  boss:id=>{const rounds=findingsCache.get(id)?.data?.rounds||[],r=[...rounds].reverse().find(r=>r.findings?.length);if(!r)return null;
   const by=new Map();for(const f of r.findings)by.set(f.source,(by.get(f.source)||0)+1);const top=[...by].sort((a,b)=>b[1]-a[1])[0][0];

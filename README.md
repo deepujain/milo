@@ -155,7 +155,7 @@ paths, and recover from interruption. Drive identity is checked before work star
 disconnected projects wait without cloning another copy internally. Existing backups
 remain outside Warp Speed's dedicated folder. Home projects stay internal.
 
-In **Settings → Project storage**, Overview shows an Orbit usage bar and Breakdown
+In **Resources → Storage**, Project storage shows an Orbit usage bar and Breakdown
 maps the folders. **Free up space** checks and removes safe unused files in one click.
 It clears ignored rebuildable dependencies from inactive managed checkouts and PR
 folders, including projects with open PRs. Clean projects without open PRs can release
@@ -201,15 +201,14 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 (default) or Cursor (`cursor-agent`). Sign in to `gh` and your agent first.
 
 ```sh
-git clone https://github.com/deepujain/warpspeed.git
+git clone https://github.com/deepujain/warpspeed.git warpspeed
 cd warpspeed
-npm install
 npm start
 ```
 
-Open [localhost:4317](http://localhost:4317). There is no build step. The one
-dependency is orbit, the page skins, kept in [packages/orbit](packages/orbit) and
-linked by `npm install`; without it Warp Speed still runs with the skins off.
+Open [localhost:4317](http://localhost:4317). No build or package installation is
+needed. Warp Speed loads its themes, charts and recorded tours directly from
+[public/orbit](public/orbit).
 
 A fresh install opens **Set up Warp Speed**: tools, agent, git identity, checkout
 folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`

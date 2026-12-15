@@ -3,7 +3,7 @@
 
 // The T button's page style menu: Normal, Aura, Crayon or Whiskers. The menu lives on <body>, outside #app, so the
 // frequent app re-renders never close it or steal its focus; only the T button is re-rendered, and it reads isOpen().
-import {CRAYON_ICON} from 'orbit/crayon';
+import {CRAYON_ICON} from './orbit/src/crayon.js';
 // Halloween is out of season: its art stays, but it is not offered and a saved choice reads as Normal.
 // Record is not a style: it is the button beside T, and films the page in whichever style is on.
 export const STYLES=['normal','aura','crayon','game'];

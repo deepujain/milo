@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {restoreOf} from 'orbit/record';
+import {restoreOf} from '../public/orbit/src/record.js';
 import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords,overviewScript,navTo} from '../public/page-scripts.js';
 import {RECORD_CHOICES,recordMenuMarkup} from '../public/record-menu.js';
 import {cleanLine} from '../lib/cat-speech.js';
@@ -63,7 +63,7 @@ test('PR Journey films one landed PR with the fewest rounds, and plays its stati
   assert.match(APP,/data-do="jlStationGo" data-station="\$\{i\}"/,'Issue is station 0 and replays from there');
   assert.match(APP,/data-do="tlPlay" data-id="\$\{esc\(pr\.id\)\}" hidden aria-hidden="true" tabindex="-1">/,'the replay is only for Record, so it never shows beside Clock and Rounds');assert.match(APP,/ tlPlay:t=>jlTimelinePlay\(t\.dataset\.id\),/);
   assert.match(APP,/data-do="frPlay" data-id="\$\{esc\(pr\.id\)\}"/);
-  const body=APP.slice(APP.indexOf('async function journeyRecordPick(){'),APP.indexOf('import(\'orbit/record\')'));
+  const body=APP.slice(APP.indexOf('async function journeyRecordPick(){'),APP.indexOf('import(\'./orbit/src/record.js\')'));
   assert.match(body,/sort\(\(a,b\)=>done\(b\)-done\(a\)\|\|rounds\(a\)-rounds\(b\)/,'landed first, then the fewest repair rounds');
   assert.match(body,/best\.find\(fails\)\|\|best\[0\]/,'one with failures to show, when there is one');
   assert.match(body,/document\.querySelector\('#journey-live \.jl-tl\[data-tl-id\]'\)/,'it waits for the timeline before filming');
@@ -91,7 +91,7 @@ test('the overview walks every page once, then goes back to the page it started 
 });
 
 test('Record is a button beside T that asks what to film: this page or the whole product, in any style',()=>{
-  assert.match(APP,/import\('orbit\/record'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:recordScript,intro:INTRO,button:false,/);
+  assert.match(APP,/import\('\.\/orbit\/src\/record\.js'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:recordScript,intro:INTRO,button:false,/);
   assert.match(APP,/const recordScript=\(\)=>recordWhat==='overview'\?overviewScript\(ui\.page\):PAGE_SCRIPTS\[journeyTab\(\)\?'journey':ui\.page\]\|\|null;/);
   assert.match(APP,/onPick:async what=>\{if\(what==='page'&&journeyTab\(\)\)await journeyRecordPick\(\);recordWhat=what;pageRecord\?\.start\(\);recordWhat='page';\}/,'the overview is chosen for one start only');
   assert.doesNotMatch(APP,/pageStyle\(\)==='record'/,'no style turns it on');
@@ -107,8 +107,9 @@ test('Record is a button beside T that asks what to film: this page or the whole
   assert.match(APP,/fetch\('\/api\/cat\/say'/,'lines are spoken by the local voice');
   assert.match(APP,/styleMenu\.mounted\(\);recordMenu\.mounted\(\);pageRecord\?\.refresh\(\);/,'every render refreshes the button');
   const pkg=JSON.parse(read('package.json'));
-  assert.equal(pkg.dependencies.orbit,'file:packages/orbit','orbit ships inside this repository, so install needs no network');
-  assert.equal(JSON.parse(read('packages/orbit/package.json')).license,'Apache-2.0');
+  assert.equal(pkg.dependencies?.orbit,undefined,'Orbit needs no npm install');
+  assert.ok(SERVER.includes("const ORBIT = join(root,'public','orbit')"));
+  assert.match(read('public/orbit/LICENSE'),/MIT License/);
   assert.ok(SERVER.includes(String.raw`const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/`),'only its scripts, styles and sounds are served, and no path can climb out');
   assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/orbit\/themes\/record\.css">/);
   assert.match(read('public/styles.css'),/--orbit-record-accent:var\(--accent\)/,'in Warp Speed colours');

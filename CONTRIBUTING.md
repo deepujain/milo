@@ -16,7 +16,6 @@ Requires Node.js 22+, Git and the GitHub CLI (`gh`). A coding agent CLI (Codex, 
 Grok Build) is needed only to start runs.
 
 ```sh
-npm install
 npm run dev
 ```
 

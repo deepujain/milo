@@ -17,8 +17,5 @@
   },
   "engines": {
     "node": ">=22"
-  },
-  "dependencies": {
-    "orbit": "file:packages/orbit"
   }
 }

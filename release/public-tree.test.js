@@ -36,10 +36,30 @@ test('every installed dependency needs its own section in the third-party notice
  const pkg={dependencies:{orbit:'github:a/orbit','left-pad':'1'},optionalDependencies:{'@scope/x.y':'1'}};
  assert.deepEqual(unnoticed(pkg,'# Third-party notices\n\n## left-pad\n\n## @scope/x.y\n'),['orbit']);
  assert.deepEqual(unnoticed(pkg,'## orbit-extra\n## left-pad\n## @scope/x.y\n'),['orbit']);
- assert.deepEqual(unnoticed({},'' ),[]);
+ assert.deepEqual(unnoticed({},''),[]);
+ assert.deepEqual(unnoticed({},'## humanizer',['orbit','Inter','humanizer']),['orbit','Inter']);
 });
 
 test('release tooling, sweep history and the personal registry stay out; the rest ships',()=>{
  for(const p of ['release/config.json','docs/sweep-history/nemoclaw.md','library/references/project-contribution-limits.md'])assert.equal(publicPath(p),false,p);
  for(const p of ['server.js','library/projects/nemoclaw/SKILL.md','LICENSE'])assert.equal(publicPath(p),true,p);
+});
+
+test('the actual install dependencies and the original Orbit license must ship together',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+ assert.deepEqual(unnoticed(JSON.parse(read('package.json')),read('THIRD-PARTY-NOTICES.md')),[]);
+ const path='public/orbit/LICENSE',license=read(path);
+ assert.ok(publicPath(path));
+ assert.deepEqual(problems(path,license),[]);
+ assert.ok(problems(path,license+'\nprivate change').length);
+ assert.ok(problems('notes.md',license).length);
+ assert.ok(problems(path,'MIT License\n').length);
+});
+
+test('the selected public repository may use the owner name without admitting other identifying text',()=>{
+ assert.deepEqual(checkTree('deepujain/warpspeed-oss'),[]);
+ assert.throws(()=>checkTree('a/b/third'),/Invalid public repository/);
+ assert.ok(checkTree('deepujain/ai-pim').some(hit=>hit.includes('ai-pim')));
+ assert.ok(problems('docs/notes.md','private account deepujain').length);
 });

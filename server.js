@@ -146,7 +146,7 @@ import { catSpeech } from './lib/cat-speech.js';
 const exec = promisify(execFile);
 const REVIEW_SKILL = process.env.WARPSPEED_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
 const root = dirname(fileURLToPath(import.meta.url));
-const ORBIT = join(root,'node_modules','orbit');
+const ORBIT = join(root,'public','orbit');
 const WS_CHECK = join(root,'scripts','ws-check.mjs');
 // Claim the listener before opening state or recovering moves. A second dev
 // supervisor must not mark live runs interrupted or alter an in-flight copy.
@@ -155,7 +155,6 @@ const starting=(req,res)=>{res.writeHead(503,{'Retry-After':'1'});res.end('Warp 
 const server=http.createServer(starting);
 try{await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',fail);ok();});});}
 catch(e){if(e.code==='EADDRINUSE'){console.error(`Port ${port} is already in use. Check http://localhost:${port} for the existing service. This instance did not open its state.`);process.exit(PORT_IN_USE_EXIT);}throw e;}
-if(!existsSync(ORBIT)) console.warn('orbit is missing, so page styles and Record are off. Run npm install.');
 if(!process.env.WARPSPEED_DATA_DIR)migrateOldInstall(root,{log:m=>console.log(m)});
 const dataDir = resolve(process.env.WARPSPEED_DATA_DIR || stateDir(root));
 const store = createStore(dataDir,{onStorageChange(warning){
@@ -4602,18 +4601,15 @@ server.on('request',async(req,res)=>{
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
     const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
-    // The page skins come from the orbit package: its scripts, stylesheets and sounds, nothing else in it.
+    // Only serve Orbit scripts, styles and sounds.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
-    if(skin&&!existsSync(join(ORBIT,skin)))return json(res,404,{error:'Not found. Run npm install to fetch orbit.'});
+    if(skin&&!existsSync(join(ORBIT,skin)))return json(res,404,{error:'Not found.'});
     // Pages revalidate every file, so an edit shows on the next load and an unchanged file costs no transfer.
     const path=skin?join(ORBIT,skin):join(root,'public',files[url.pathname]),info=await stat(path),tag=`"${info.size.toString(36)}-${Math.trunc(info.mtimeMs).toString(36)}"`;
     if(req.headers['if-none-match']===tag){res.writeHead(304,{ETag:tag,'Cache-Control':'no-cache'});return res.end();}
     const content=await readFile(path);
-    // The page's import map is its one inline script, allowed by its hash and nothing else.
-    const map=!skin&&files[url.pathname]==='index.html'&&/<script type="importmap">([\s\S]*?)<\/script>/.exec(content)?.[1];
-    const scripts=map?`'self' 'sha256-${createHash('sha256').update(map).digest('base64')}'`:"'self'";
-    res.writeHead(200,{ETag:tag,'Cache-Control':'no-cache','Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.m4a')?'audio/mp4':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src ${scripts}; frame-ancestors 'none'`});res.end(content);
+    res.writeHead(200,{ETag:tag,'Cache-Control':'no-cache','Content-Type':url.pathname.endsWith('.ttf')?'font/ttf':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.m4a')?'audio/mp4':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://raw.githubusercontent.com https://apache.org; connect-src 'self'; media-src 'self' blob:; script-src 'self'; frame-ancestors 'none'`});res.end(content);
   } catch(e) { json(res,e.diskHold?507:e.devReload?503:e.priorityHold||e.storageHold||e.workerCapacity?409:400,{...(e.workerCapacity?{workerCapacity:true}:{}),...(e.diskHold?{deferred:true,diskHold:true}:{}),...(e.devReload?{reloading:true}:{}),error:e.message?.startsWith('Command failed')?'GitHub or Git could not complete the request. Check authentication and repository access.':e.diskHold?`${e.message} Nothing was started. Start it again after running work finishes.`:e.message}); }
 });
 backfillAgentNext();

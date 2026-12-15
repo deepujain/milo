@@ -485,8 +485,8 @@ the smallest durable verification capability when the project needs one.
 ## Install
 
 ```bash
-git clone https://github.com/deepujain/warpspeed.git
-cd Warp Speed
+git clone https://github.com/deepujain/warpspeed.git warpspeed
+cd warpspeed/library
 ./scripts/verify-skill-layout.sh
 ```
 

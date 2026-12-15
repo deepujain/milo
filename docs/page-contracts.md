@@ -21,9 +21,8 @@ palettes and its own pages. Aura uses orbit's Aura stylesheet and Warp Speed's
 panel, card, and button styling. Record keeps
 Normal's look and music and adds a Record button to every page with a narration
 script in `public/page-scripts.js`. A step names a heading on the page and the
-line to say. The recorder is orbit's Record, from the `orbit` package pinned in
-`package.json` and served under `/orbit/`; to change it, change orbit and
-move the pin. The Game style's cat is orbit's Whiskers from the same package;
+line to say. The page loads Orbit's Record and Whiskers directly from
+`public/orbit/src/`. The server exposes scripts, styles and sounds under `/orbit/`.
 `public/cat-scenes.js` gives it Warp Speed's pages, jokes and settings, and
 `public/cat-game.js` its game. It speaks each line with
 the local voice (`/api/cat/say`), records the tab with that voice mixed in,

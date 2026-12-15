@@ -9,8 +9,8 @@ const {readFile}=require('node:fs/promises');
 const {resolve,extname,sep}=require('node:path');
 (async()=>{
  const root=resolve(__dirname,'..'),server=http.createServer(async(req,res)=>{
-  const pathname=new URL(req.url,'http://fixture').pathname,orbit=pathname.startsWith('/orbit/');
-  const base=resolve(root,orbit?'node_modules/orbit':'public'),file=resolve(base,'.'+(orbit?pathname.slice(6):pathname==='/'?'/index.html':pathname));
+  const pathname=new URL(req.url,'http://fixture').pathname;
+  const base=resolve(root,'public'),file=resolve(base,'.'+(pathname==='/'?'/index.html':pathname));
   try{if(!file.startsWith(base+sep))throw Error('Invalid path');const data=await readFile(file);res.writeHead(200,{'Content-Type':({'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.ttf':'font/ttf'})[extname(file)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404);res.end();}
  });
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));

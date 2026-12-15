@@ -3,16 +3,23 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, copyFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-import { createHash } from 'node:crypto';
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
 test('local API: exact-head worker, sandbox selection, stale protection, persistence, origin boundary',async()=>{
  const temp=await mkdtemp(join(tmpdir(),'warpspeed-server-'));
+ // Discovery replaces saved projects. Use a private fixture registry so this
+ // test also runs in a clean release where every real project starts paused.
+ const app=join(temp,'app');
+ await mkdir(join(app,'library','references'),{recursive:true});
+ await mkdir(join(app,'library','projects'));
+ for(const file of ['server.js','package.json'])await copyFile(resolve(file),join(app,file));
+ for(const dir of ['lib','public','scripts','factory','library/scripts','library/warpspeed','library/skills','library/workflows','library/playbooks'])await symlink(resolve(dir),join(app,dir),'dir');
+ await writeFile(join(app,'library/references/project-contribution-limits.md'),'| Batch | example/batch | 5 | Unknown | Test fixture |\n');
  const bin=join(temp,'bin'),workspace=join(temp,'repo');await mkdir(bin);await mkdir(workspace);
  const tool=`#!/usr/bin/env node
 import {basename,dirname,join} from 'node:path';
@@ -51,7 +58,7 @@ if(name==='gh') {
  const log=join(temp,'calls.jsonl');
  const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
  await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},projects:[{id:'example--repo',name:'Example',repo:'example/repo',provider:'github',queueTracked:true}],runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
- const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:app,env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
@@ -86,8 +93,15 @@ if(name==='gh') {
  assert.equal(fallback.headers.get('X-State-Delta'),null,'another server start sends the full state');assert.ok(Array.isArray((await fallback.json()).runs));
  const script=await fetch(base+'/app.js'),stag=script.headers.get('ETag');await script.arrayBuffer();
  assert.equal((await fetch(base+'/app.js',{headers:{'If-None-Match':stag}})).status,304,'an unchanged file is not sent again');
- const page=await fetch(base+'/'),html=await page.text(),map=/<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1];
- assert.ok(page.headers.get('content-security-policy').includes(`script-src 'self' 'sha256-${createHash('sha256').update(map).digest('base64')}';`),'the page\'s import map runs, and no other inline script');
+ const page=await fetch(base+'/'),html=await page.text();
+ assert.doesNotMatch(html,/importmap/);
+ assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
+ for(const file of ['src/charts.js','src/record.js','src/crayon.js','src/whiskers/index.js','src/whiskers/cat-physics.js','themes/aura.css','src/whiskers/meow.m4a']){
+   const asset=await fetch(base+'/orbit/'+file);
+   assert.equal(asset.status,200,file);
+   assert.ok((await asset.arrayBuffer()).byteLength,file);
+ }
+ for(const file of ['LICENSE','src/charts.d.ts','src/missing.js'])assert.equal((await fetch(base+'/orbit/'+file)).status,404,file);
  assert.match((await fetch(base+'/app.js')).headers.get('content-security-policy'),/script-src 'self';/,'nothing inline elsewhere');
  const done=(await request('/api/state')).data.runs[0];
  assert.ok(Array.isArray((await request(`/api/runs/${done.id}/progress`)).data.progress),'a run serves its full progress');
@@ -134,9 +148,10 @@ if(name==='gh') {
  const command=await request('/api/commands',{command:'status',target:'all',publish:true,merge:true});
  assert.equal(command.status,202);assert.equal(command.data.permissions.publish,false);assert.equal(command.data.permissions.merge,false);
  let commandRun;for(let i=0;i<100;i++){commandRun=(await request('/api/state')).data.runs.find(r=>r.id===command.data.id);if(commandRun.status!=='running')break;await sleep(20);}
- assert.equal(commandRun.status,'completed');assert.ok(Array.isArray(commandRun.prResults));
+ assert.equal(commandRun.status,'completed',commandRun.error);assert.ok(Array.isArray(commandRun.prResults));
  assert.equal((await request('/api/commands',{command:'fill',target:'all'})).status,400);
- const project=(await request('/api/state')).data.projects.find(p=>!p.contributionPaused&&p.queueTracked!==false);
+ const project=(await request('/api/state')).data.projects.find(p=>p.id==='example--batch');
+ assert.ok(project?.queueTracked&&!project.contributionPaused,'discovered the active test project');
  if(project.provider==='github'){
   const url=`https://github.com/${project.repo}/issues/688`;
   assert.equal((await request('/api/issues/drop',{project:project.id,issue:'not an issue'})).status,400);

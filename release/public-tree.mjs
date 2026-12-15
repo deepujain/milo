@@ -5,6 +5,7 @@
 /* Builds the public Warp Speed tree from committed HEAD: excluded paths go, templates replace private files, the
    canonical repository is rewritten, and nothing ships while any line still names a person, machine or internal host.
    The result is one fresh signed commit in a new repository; this repository and its history stay private. */
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
@@ -26,7 +27,13 @@ export function rewrite(text,repo,cfg=config){
  for(const [from,to] of Object.entries(cfg.rewrite))text=text.split(from).join(to.replace('{repo}',repo).replace('{bundle}',bundleFor(repo)));
  return text;
 }
+// Orbit's published MIT notice is mandatory. Permit only that exact file,
+// never the author's name elsewhere or extra content appended to the notice.
+const bundled=['orbit','Inter','humanizer'];
+const orbitLicense='public/orbit/LICENSE';
+const orbitDigest='507f0216d2c0d75204280770e2b92ed9209bcbe428e9b3ff50c186ef14e03c78';
 export function problems(path,text,cfg=config){
+ if(path===orbitLicense)return createHash('sha256').update(text).digest('hex')===orbitDigest?[]:[path+': original MIT notice missing or modified'];
  const forbid=cfg.forbid.map(p=>new RegExp(p,'i')),hosts=new Set(cfg.allowHosts),emails=new Set(cfg.allowEmails),out=[];
  for(const [i,line] of text.split('\n').entries()){
   const why=[...forbid.filter(r=>r.test(line)).map(r=>r.source),
@@ -37,24 +44,37 @@ export function problems(path,text,cfg=config){
  return out;
 }
 
-// OSRB requires each third-party dependency users install to be named, with its license, in the notices file.
-export const unnoticed=(pkg,notices)=>Object.keys({...pkg.dependencies,...pkg.optionalDependencies,...pkg.peerDependencies}).filter(name=>!new RegExp(`^## ${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s*$`,'m').test(notices));
+// Check both installed dependencies and third-party material kept directly in the tree.
+export const unnoticed=(pkg,notices,bundled=[])=>[...new Set([...bundled,...Object.keys({...pkg.dependencies,...pkg.optionalDependencies,...pkg.peerDependencies})])].filter(name=>!new RegExp(`^## ${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s*$`,'m').test(notices));
+
+// Allow the existing owner only in the two configured substitutions. Keep
+// checking the chosen repo name and any other mention of the same login.
+function scanTarget(repo){
+ if(!/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/i.test(repo))throw Error('Invalid public repository name');
+ const [owner,name]=repo.split('/');
+ return Object.keys(config.rewrite).some(k=>k.startsWith(owner+'/'))?'OWNER/'+name:repo;
+}
 
 // The working tree's tracked files, as they would ship, so a leak is caught before it is committed.
 export function checkTree(repo='OWNER/warpspeed'){
+ const target=scanTarget(repo);
  const files=execFileSync('git',['-C',root,'ls-files','-z'],{encoding:'utf8'}).split('\0').filter(f=>f&&publicPath(f));
  const hits=[];
+ if(!files.includes(orbitLicense))hits.push(orbitLicense+': missing from Git');
+ const read=f=>readFileSync(join(root,f),'utf8');
+ for(const dep of unnoticed(JSON.parse(read('package.json')),read('THIRD-PARTY-NOTICES.md'),bundled))hits.push('Missing third-party notice: '+dep);
  for(const f of files){
-  let buf;try{buf=readFileSync(join(root,f));}catch{continue;}
-  if(!binary(buf))hits.push(...problems(f,rewrite(buf.toString('utf8'),repo)));
+  const buf=readFileSync(join(root,f));
+  if(f===orbitLicense||!binary(buf))hits.push(...problems(f,rewrite(buf.toString('utf8'),target)));
  }
- for(const [to,from] of Object.entries(config.replace))hits.push(...problems(to,readFileSync(join(root,from),'utf8')));
+ for(const [to,from] of Object.entries(config.replace))hits.push(...problems(to,rewrite(read(from),target)));
  const {path,template}=config.registry;
- hits.push(...problems(path,publicRegistry(readFileSync(join(root,path),'utf8'),readFileSync(join(root,template),'utf8'))));
+ hits.push(...problems(path,rewrite(publicRegistry(read(path),read(template)),target)));
  return hits;
 }
 
 export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
+ const target=scanTarget(repo);
  if(existsSync(out)&&readdirSync(out).length)throw new Error(`${out} is not empty.`);
  mkdirSync(out,{recursive:true});
  execFileSync('tar',['-x','-C',out],{input:execFileSync('git',['-C',root,'archive','--format=tar',ref],{maxBuffer:1<<30})});
@@ -64,16 +84,19 @@ export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
  for(const p of config.exclude)rmSync(join(out,p),{recursive:true,force:true});
  for(const [to,text] of replacements){mkdirSync(dirname(join(out,to)),{recursive:true});writeFileSync(join(out,to),text);}
  const pkg=JSON.parse(readFileSync(join(out,'package.json'),'utf8'));
- const missing=unnoticed(pkg,existsSync(join(out,'THIRD-PARTY-NOTICES.md'))?readFileSync(join(out,'THIRD-PARTY-NOTICES.md'),'utf8'):'');
+ const missing=unnoticed(pkg,existsSync(join(out,'THIRD-PARTY-NOTICES.md'))?readFileSync(join(out,'THIRD-PARTY-NOTICES.md'),'utf8'):'',bundled);
  if(missing.length)throw new Error(`THIRD-PARTY-NOTICES.md does not attribute: ${missing.join(', ')}.`);
  for(const name of Object.keys(pkg.scripts||{}))if(name.startsWith('release:'))delete pkg.scripts[name];
  writeFileSync(join(out,'package.json'),JSON.stringify(pkg,null,2)+'\n');
  const hits=[];let files=0;
+ if(!existsSync(join(out,orbitLicense)))hits.push(orbitLicense+': missing from export');
  for(const f of readdirSync(out,{recursive:true})){
   const path=join(out,f);if(!lstatSync(path).isFile())continue;files++;
-  const buf=readFileSync(path);if(binary(buf))continue;
-  const text=rewrite(buf.toString('utf8'),repo);if(text!==buf.toString('utf8'))writeFileSync(path,text);
-  hits.push(...problems(f,text));
+  const buf=readFileSync(path);if(f!==orbitLicense&&binary(buf))continue;
+  const original=buf.toString('utf8');
+  const text=rewrite(original,repo);
+  hits.push(...problems(f,target===repo?text:rewrite(original,target)));
+  if(text!==original)writeFileSync(path,text);
  }
  if(hits.length)throw new Error(`The public tree still names private details:\n${hits.join('\n')}`);
  if(commit){
@@ -85,7 +108,7 @@ export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const [cmd,...rest]=process.argv.slice(2),arg=k=>rest.includes(k)?rest[rest.indexOf(k)+1]:undefined;
- if(cmd==='check'){const hits=checkTree();console.log(hits.join('\n')||'The public tree names no person, machine or internal host.');process.exit(hits.length?1:0);}
+ if(cmd==='check'){const hits=checkTree(arg('--repo'));console.log(hits.join('\n')||'Release text and attribution checks passed.');process.exit(hits.length?1:0);}
  if(cmd==='export'&&/^[\w.-]+\/[\w.-]+$/.test(arg('--repo')||'')&&arg('--out')){
   const {files}=exportTree(resolve(arg('--out')),arg('--repo'),{ref:arg('--ref')||'HEAD',commit:!rest.includes('--no-commit')});
   console.log(`Wrote ${files} files to ${resolve(arg('--out'))}${rest.includes('--no-commit')?'':' as one signed commit'}. Nothing was pushed.`);process.exit(0);
