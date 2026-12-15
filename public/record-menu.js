@@ -6,8 +6,8 @@
 import {nextFocus} from './style-menu.js';
 
 export const RECORD_CHOICES=[
- ['page','This page','Narrates the page you are on'],
- ['overview','Whole product','A tour of every page, then back here']
+ ['page','This page','Record a guided walkthrough'],
+ ['overview','Whole product','Tour all pages and return here']
 ];
 export function recordMenuMarkup(icons={}){
  return RECORD_CHOICES.map(([id,name,hint],i)=>`<button type="button" class="sm-item rm-item" role="menuitem" data-choice="${id}" tabindex="-1" style="--sm-i:${i}">${icons[id]||''}<span class="sm-name">${name}<small>${hint}</small></span></button>`).join('');

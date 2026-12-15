@@ -132,25 +132,30 @@ const recordButton=()=>{const say=filming.busy?'Getting the voice ready':'Record
 const journeyTab=()=>ui.page==='workspace'&&ui.tab==='live';
 const recordScript=()=>recordWhat==='overview'?overviewScript(ui.page):PAGE_SCRIPTS[journeyTab()?'journey':ui.page]||null;
 const recordMenu=createRecordMenu({reducedMotion,icons:{page:`<span class="sm-icon" aria-hidden="true">${icon('record')}</span>`,overview:`<span class="sm-icon" aria-hidden="true">${icon('grid')}</span>`},
- onPick:async what=>{if(what==='page'&&journeyTab())await journeyRecordPick();recordWhat=what;pageRecord?.start();recordWhat='page';}});
+ onPick:what=>{recordWhat=what;pageRecord?.start();recordWhat='page';}});
 /* PR Journey films one PR end to end: a landed one first, so the orb runs from Issue to Land, with the fewest repair
    rounds, so the timeline stays short. Among those it prefers one with failures by round to show, and waits for its
    timeline and failures to load, since Record reads its script once, as it starts. */
-async function journeyRecordPick(){
- const wait=async(test,ms)=>{const end=Date.now()+ms;while(!test()&&Date.now()<end)await new Promise(ok=>setTimeout(ok,150));};
+async function journeyRecordPick(signal){
+ const wait=async(test,ms)=>{const end=Date.now()+ms;while(!signal.aborted&&!test()&&Date.now()<end)await new Promise(ok=>setTimeout(ok,150));};
  const rounds=e=>roundCount(prStarts(e.pr,null)),done=e=>Number(landed(e.pr));
  const ranked=(jlLiveNow()||[]).filter(e=>!e.issue&&e.pr&&rounds(e)>0).sort((a,b)=>done(b)-done(a)||rounds(a)-rounds(b)||Date.parse(b.pr.updatedAt||0)-Date.parse(a.pr.updatedAt||0));
  if(!ranked.length)return;
  const best=ranked.filter(e=>done(e)===done(ranked[0])&&rounds(e)===rounds(ranked[0])).slice(0,4);
  best.forEach(e=>findingsFor(e.pr));
  await wait(()=>best.every(e=>!findingsCache.get(e.pr.id)?.loading),10000);
+ if(signal.aborted)return;
  const fails=e=>findingsCache.get(e.pr.id)?.data?.rounds?.some(r=>r.findings.length),pick=best.find(fails)||best[0];
  if(jl.livePr!==pick.pr.id){jl.livePr=pick.pr.id;ui.focus=null;writeRoute(true);journeyRerender();}
  await wait(()=>document.querySelector('#journey-live .jl-tl[data-tl-id]')&&(!fails(pick)||document.querySelector('#journey-live .fr')),10000);
 }
 import('./orbit/src/record.js').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
- voice:async text=>{const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});return r.ok?r.arrayBuffer():null;},
+ prepare:(script,signal)=>script.title===PAGE_SCRIPTS.journey.title?journeyRecordPick(signal):undefined,
+ voice:async (text,narration,signal)=>{
+  const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,narration}),signal:AbortSignal.any([signal,AbortSignal.timeout(40000)])});
+  return r.ok&&r.headers.get('content-type')?.startsWith('audio/')?r.arrayBuffer():null;
+ },
  headings:'#main h1,#main h3',sectionOf:h=>h.closest('section')||h.closest('.page-header,header')||h,
  onMessage:(m,tone)=>toast(m,tone==='error'?'error':'default')});}).catch(()=>{});
 startHalloween({reducedMotion,active:()=>pageStyle()==='halloween'});

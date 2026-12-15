@@ -12,6 +12,8 @@ export interface RecordStep {
   press?: string;
   /** The control that undoes press at the end; defaults to press with aria-pressed="true"; false undoes nothing. */
   restore?: string | false;
+  optional?: boolean;
+  waitWhile?: string;
 }
 
 export interface RecordScript {
@@ -23,7 +25,8 @@ export interface RecordScript {
 export interface RecordOptions {
   script?: () => RecordScript | null;
   intro?: RecordStep[];
-  voice?: ((text: string) => Promise<ArrayBuffer | null>) | null;
+  prepare?: (script: RecordScript, signal: AbortSignal) => Promise<void> | void;
+  voice?: ((text: string, mode: "neural" | "system", signal: AbortSignal) => Promise<ArrayBuffer | null>) | null;
   /** Marked data-orbit-recording while filming. */
   root?: Element;
   /** false draws no button; the app's own button calls start(). */
@@ -56,6 +59,11 @@ export interface Record {
 }
 
 export declare const RECORD_TYPES: string[];
+export declare function prepareNarration(
+  steps: RecordStep[], voice: RecordOptions["voice"],
+  decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>, signal: AbortSignal,
+  progress?: (line: number, total: number, mode: "neural" | "system") => void
+): Promise<AudioBuffer[]>;
 export declare function startRecord(options?: RecordOptions): Record;
 export declare function readMs(text: string): number;
 export declare function pickType(isTypeSupported: (type: string) => boolean, types?: string[]): string;

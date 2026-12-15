@@ -1,145 +1,131 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Record's built-in narration, one script per page and one overview of the whole product, in orbit Record's format.
-// A step names the heading it is about (an h1 or h3 on the page) or a target selector, for parts whose title changes
-// with the data; Record scrolls to it, rings it and speaks the line. press is a control to click before the line,
-// pressed back at the end; restore: false leaves it pressed. The local voice reads at most 240 characters a line.
-// Every script opens with the same two lines about Warp Speed, then its own first step introduces the page at its top.
+// Captions and narration share one script. Optional steps are only relevant
+// when their panel exists, for example a Journey with findings to replay.
 export const INTRO=[
- {target:'.brand',say:'Warp Speed runs AI coding agents on your pull requests, round by round, until each is ready for review. A person still decides what merges.'},
- {target:'.brand',say:'It records every run: what started it, what changed, which gates passed and what it cost. Every page reads those records.'}
+ {target:'.brand',say:'Warp Speed is a software factory for open source. Its AI agents turn issues into pull requests ready for review.'},
+ {target:'.brand',say:'While you work on one project, Shepherd follows the others. It watches checks and reviewer feedback, and starts Repair when there is work to do.'}
 ];
 export const PAGE_SCRIPTS={
  projects:{title:'Warp Speed Projects',steps:[
-  {target:'.hero',say:'This is Projects, the home page. It greets you and says how many pull requests are waiting on you.'},
-  {target:'.hero-gems',say:'These four numbers count the PRs merged, the PRs open, the PRs that need you, and the agents running right now.'},
-  {target:'.project-grid',say:'Each card is one repository you contribute to: its open PRs against the project\'s limit, how many merged, and how many need you.'},
-  {target:'.project-grid',say:'Tags like Maintainer, Stale or Repair only say how a project is doing and what Warp Speed may do there, and the last mark shows which models its runs use. Open a card to work in that project.'},
-  {target:'#main .toolbar',say:'Sort by most merged, needs you, or name. Share saves a picture of the whole dashboard, Discover finds new projects, and Add project brings one in.'},
-  {target:'.hero',say:'So Projects is where you pick what to work on.'}
+  {target:'.hero',say:'Projects is your dashboard. Start here to see what changed while you were away.'},
+  {target:'.hero-gems',say:'The numbers at the top show how many pull requests have merged overall and how many agents are working right now.'},
+  {target:'.pr-flow',say:'Choose a time range. Overnight starts at six yesterday evening. Now shows the current open queue.'},
+  {target:'.flow-row',say:'Follow the work from opening a pull request through repair and review. A separate column shows where a maintainer needs to act.'},
+  {target:'#main .toolbar',say:'Sort by repair activity to find busy projects, or choose Lanes to compare progress across repositories.'},
+  {target:'.project-grid, .swim',say:'Each project shows how much work is open, how many repairs are running and how many changes have landed.'},
+  {target:'.hero',say:'Open a project to follow an individual change in its workspace.'}
  ]},
  workspace:{title:'Warp Speed Workspace',steps:[
-  {target:'.ws-header',say:'This is the Workspace. Here you act: pick projects or PRs, choose an action, and Warp Speed starts an agent for it.'},
-  {target:'#main .tabs',say:'The tabs follow an issue\'s path. Issues finds work you can take, Launch researches it and opens a PR, and Journey shows PRs in motion.'},
-  {target:'#main .tabs',say:'Pull requests lists the open PRs, to tick and repair, close or ask for review. Receipts shows what landed in the last week.'},
-  {target:'#main .panel',say:'Each run shows its result here: what the agent did, what passed, and what still blocks it. Details opens the full report.'},
-  {target:'.ws-header',say:'Nothing is pushed unless you allow it for that run, and a person still decides what merges.'}
+  {target:'.ws-header',say:'The workspace brings the work for a project together. Choose a repository, or select several projects for a batch action.'},
+  {target:'#main .tabs',say:'Start with Issues to see possible work. Triage checks whether an issue is available and fits the project rules.'},
+  {target:'#main .tabs',say:'Launch investigates the issue and builds the change. Review is where you handle requests to review someone else’s work.'},
+  {target:'#main .tabs',say:'Open Pull requests to inspect checks and feedback. Journey shows how the change moved through each round.'},
+  {target:'.ws-header',say:'Once a change lands, look in Receipts for a summary you can share.'}
  ]},
- // The Workspace's PR Journey tab. Record first picks the PR it films (journeyRecordPick in app.js); the presses play the
- // orb from Issue, the timeline and the failures while their lines are spoken.
  journey:{title:'Warp Speed Journey',steps:[
-  {target:'#journey-live .jl-picker',say:'This is Journey. Each chip is one of your PRs and where it stands. This one took the fewest repair rounds, so its whole path fits in one take.'},
-  {target:'#journey-live .jl-stage',press:'#journey-live .jl-station[data-station="0"]',restore:false,say:'The stations are the path every PR takes. The orb starts at the issue the agent researched, then moves through repair, commit and push.'},
-  {target:'#journey-live .jl-stage',say:'CI and Images run together, because one push starts both. Each station the orb passes says what happened there.'},
-  {target:'#journey-live .jl-stage',say:'The PR Advisor reviews once CI is done. Leaving draft starts CodeRabbit, and the E2E tests run beside it. A red station is where a check failed, and the orb goes back to repair for another round.'},
-  {target:'#journey-live .jl-stage',waitWhile:'#journey-live .jl-stage.replaying',say:'Once every gate is green, the PR waits for approval from people and merge rules, then lands on main. Click any station to replay from there.'},
-  {target:'#journey-live .jl-tl',press:'#journey-live [data-do="tlPlay"]',restore:false,say:'The Agent Timeline shows each repair round: when the agent worked, and when CI, images, the reviewers and E2E ran on each push.'},
-  {target:'#journey-live .jl-tl',say:'The totals at the top say where the time went, and stretches where nothing ran are marked idle.'},
-  {target:'#journey-live .fr',press:'#journey-live [data-do="frPlay"]',restore:false,say:'Failures by repair round lists what failed after each push: a new problem, one the last fix caused, or one that came back.'},
-  {target:'#journey-live .fr',say:'Read in order, it shows whether the repairs converge. Fewer failures each round means the agent is getting there.'},
-  {target:'#journey-live .jl-picker',say:'So Journey shows how each PR got where it is, round by round, and what still stands in its way.'}
+  {target:'#journey-live .jl-picker',say:'Journey follows one pull request from its first steps to its latest result. Choose a number to switch changes.'},
+  {target:'#journey-live .jl-stage',press:'#journey-live .jl-station[data-station="0"]',restore:false,say:'Follow the light through the stations. The path reflects the checks that apply to this project.'},
+  {target:'#journey-live .jl-stage',say:'A push can start several checks at once. Parallel paths show which ones ran together.'},
+  {target:'#journey-live .jl-stage',say:'When a check fails or a reviewer asks for changes, Repair can take another pass. Follow the next push to see what changed.'},
+  {target:'#journey-live .jl-stage',waitWhile:'#journey-live .jl-stage.replaying',say:'The replay ends at the latest known state. Ready for review means the change is ready for people to evaluate. A merge is a separate event.'},
+  {target:'#journey-live .jl-tl',optional:true,press:'#journey-live [data-do="tlPlay"]',restore:false,say:'The Agent Timeline puts each round on a clock. Compare the time an agent spent working with the time spent waiting for checks.'},
+  {target:'#journey-live .fr',optional:true,press:'#journey-live [data-do="frPlay"]',restore:false,say:'Failures by repair round shows which problems disappeared after a fix and which ones came back.'},
+  {target:'#journey-live .jl-picker',say:'Pick another pull request to compare its path, or select a station to replay that part.'}
  ]},
  nudge:{title:'Warp Speed Shepherd',steps:[
-  {heading:'Shepherd',say:'This is Shepherd. It watches every open PR you authored, across all projects, and keeps each one moving until it lands.'},
-  {target:'.mon-head',say:'Every ten minutes it checks each PR. The button turns it off or on, and the time says when it last looked.'},
-  {target:'.mon-table',say:'Each row is one PR and where it stands. Moving means a run is on it, and Waiting means reviewers or CI hold the next move.'},
-  {target:'.mon-table',say:'Stalled means nothing is moving it. Shepherd reads the PR, finds the next step and starts a fresh Goal for it, at most four a day.'},
-  {target:'.mon-table',say:'Once a PR is ready and two days pass with no review, it asks the reviewers politely on GitHub. Review comments start a fresh Repair, until the PR lands.'},
-  {target:'.mon-table',say:'Every agent it starts and every review it asks for shows under Shepherd in Activity.'},
-  {heading:'Shepherd',say:'So Shepherd is the one watcher that makes sure no PR sits still.'}
+  {heading:'Shepherd',say:'Shepherd watches open pull requests for changes that need a response.'},
+  {target:'.mon-head',say:'The header shows when Shepherd last checked. You can run a check now or pause monitoring.'},
+  {target:'.mon-prs-bar',say:'Switch between watched, paused and merged work. Sort the table to focus on a project or a particular state.'},
+  {target:'.mon-table',optional:true,say:'Read the reason next to the status. A failing test can start Repair. A workflow awaiting approval needs a maintainer first.'},
+  {target:'.mon-table',optional:true,say:'The restarts column shows when Shepherd last sent work back to an agent. Open the pull request number to follow the repair in Journey.'},
+  {heading:'Shepherd',say:'When the blocker clears, Shepherd checks again and decides whether another repair is needed.'}
  ]},
  prs:{title:'Warp Speed Pull requests',steps:[
-  {heading:'Pull requests',say:'This is Pull requests: every PR you have authored, across all your projects, in one list.'},
-  {target:'#main .toolbar',say:'Switch between open, merged and closed. Needs you and Quiet 30+ days pick out the PRs waiting on you or gone silent. Filter by project, or search.'},
-  {target:'.pr-list',say:'Each row shows the PR\'s checks, what blocks it, and whose move it is: yours, a reviewer\'s, or CI\'s. The next step is written out for you.'},
-  {target:'.bulk-bar',say:'Tick PRs to repair, close or ask for review across projects at once. Each one gets the step it needs.'},
-  {target:'.page-header-actions',say:'Track a PR adds any pull request by its link.'},
-  {heading:'Pull requests',say:'So this page tells you, PR by PR, what to do next.'}
+  {heading:'Pull requests',say:'Pull requests brings your changes across repositories into one list.'},
+  {target:'.pr-filters',say:'Use the filters to narrow the list by project or status. Search for a pull request by number or title.'},
+  {target:'.pr-list',optional:true,say:'Check the status and the next step together. A change can be waiting for permission to run checks even after a reviewer approves the code.'},
+  {target:'.bulk-bar',optional:true,say:'Select several changes to run an action across projects. Check the selection before starting a repair or requesting review.'},
+  {target:'.page-header-actions',say:'Track a pull request by pasting its GitHub link.'},
+  {heading:'Pull requests',say:'Come back here to see which changes are ready for review and which still need work.'}
  ]},
  activity:{title:'Warp Speed Activity',steps:[
-  {heading:'Activity',say:'Activity shows live runs and the last seven days of work.'},
-  {target:'.activity-spaces',say:'The project list shows open PRs and how many agents are working now. Active projects appear first. Pick a project to see its run history.'},
-  {target:'.activity-agents',say:'Below them, Agents working lists every agent running now, in any project, with what it is doing. Pick one to see only that agent: its stages, then its terminal, following live.'},
-  {target:'.timeline',say:'Runs are grouped by day. A running one opens up to show its stages live, from prepare to ready for review, with the round it is on.'},
-  {target:'.timeline',say:'Finished runs keep their report, how long they took, and anything that blocked them. You can stop a running one at any time.'},
-  {heading:'Activity',say:'Activity keeps the last week of runs in one place.'}
+  {heading:'Activity',say:'Activity shows live runs and the last seven days of finished work.'},
+  {target:'.activity-spaces',say:'The project list counts open pull requests. A purple indicator shows how many agents are working in that project.'},
+  {target:'.activity-agents',say:'Pick an agent to follow its current stage and read the latest output as it arrives.'},
+  {target:'.timeline',optional:true,say:'Live runs come first. Expand a finished run to see its report, duration and log. Look for the last completed step if a repair stopped.'},
+  {heading:'Activity',say:'Use the project list to trace a single repair or return to the full timeline.'}
  ]},
  resources:{title:'Warp Speed Resources',steps:[
-  {heading:'Resources',say:'Resources shows how much of this Mac Warp Speed is using.'},
-  {target:'.settings-tabs',say:'CPU and Memory compares the load on your Mac with the share used by agents. The readings update every five seconds while this view is open.'},
-  {target:'[data-do="resourcesTab"][data-value="storage"]',say:'Open Storage to see how much room is left on each drive and which projects take up the most space.'},
-  {heading:'Resources',say:'If your Mac feels slow, start here to see which runs are using the most memory or CPU.'}
+  {heading:'Resources',say:'Resources shows how much of this Mac the factory is using.'},
+  {target:'[data-do="resourcesTab"][data-value="usage"]',say:'CPU and Memory compares the load on the whole machine with the share used by agents. Look here if your Mac feels slow.'},
+  {target:'[data-do="resourcesTab"][data-value="storage"]',say:'Storage separates the internal drive from connected external storage. Check free space and see what the cleanup can reclaim.'},
+  {heading:'Resources',say:'If a run is waiting for space, check the drive that holds its project before starting more work.'}
  ]},
  improve:{title:'Warp Speed Self-improvement',steps:[
-  {heading:'Self-improvement',say:'This is Self-improvement. After each landed PR, Warp Speed studies how it carried that PR and finds what it could do better next time.'},
-  {target:'.fx-imp-stats',say:'The totals show verified fixes, estimated savings, and improvements queued for each project.'},
-  {target:'.fx-imp-cols',say:'Each fix goes where it belongs: the shared skills every agent follows, this project\'s adapter, or Warp Speed\'s own engine.'},
-  {target:'.fx-save',say:'Each project gets its own top three fixes. Shared fixes apply once for all affected projects, and the queue rotates between projects automatically.'},
-  {heading:'Self-improvement',say:'So Self-improvement is Warp Speed getting better at your projects, one landed PR at a time.'}
+  {heading:'Self-improvement',say:'Self-improvement looks back at finished work to find problems that could slow down the next pull request.'},
+  {target:'.fx-imp-stats',say:'The summary separates verified fixes from estimated time savings. Those estimates come from earlier runs.'},
+  {target:'.fx-imp',say:'All projects brings shared findings together. Select a project to see its own queue and whether automatic fixes are enabled.'},
+  {target:'.fx-imp-cols',optional:true,say:'An improvement can change a project check, a shared skill or the engine itself. Open a finding to read the evidence behind the proposal.'},
+  {heading:'Self-improvement',say:'Each project gets its own priorities. A fix that helps several projects only needs to land once.'}
  ]},
  factory:{title:'Warp Speed Tokenomics',steps:[
-  {heading:'Tokenomics',say:'This is the Tokenomics page. It shows how well Warp Speed carries pull requests to ready for review, and gives you the tools to make it better.'},
-  {heading:'Ready for review',say:'Ready for review is the share of PRs that got there, every gate green on the latest commit. Reverted counts merged reverts on GitHub.'},
-  {heading:'Time to ready',say:'Time to ready is the median time from the first run on a PR to ready, week by week.'},
-  {heading:'Repair rounds',say:'A repair round is one agent turn on a PR, labeled by what started it: CI, review, conflict, E2E or local review. Reruns don\'t count.'},
-  {heading:'Scorers',say:'Scorers are free rules that flag waste: hitting the round cap, a round started only by CodeRabbit, or a long wait with nothing done.'},
-  {heading:'Spend',say:'Spend reads tokens from each agent\'s session log and prices them with the rates in Settings.'},
-  {heading:'Self-improvement',say:'Self-improvement automatically applies each project\'s top three engine, factory, skill or check fixes, with verified local commits.'},
-  {heading:'Benchmark',say:'Benchmark is an action: Replay reruns past rounds with a known fix on other models, in a checkout that never pushes, and scores each against its cost.'},
-  {heading:'PR ledger',say:'The PR ledger lists every PR with its state, time to ready and rounds. Deeper color means more.'},
-  {heading:'Settings',say:'Settings are the rules every run follows: the round cap, the effort for each kind of round, prices, and how many agents run at once.'},
-  {heading:'Tokenomics',say:'So this page measures the work, and lets you change how it\'s done.'}
+  {heading:'Tokenomics',say:'Tokenomics connects the time and cost of running agents with the results they deliver. Choose a project and a time window to begin.'},
+  {heading:'Ready for review',say:'Start with the share of pull requests that reached review. The figures below the gauge show how many merged, how many were reverted and how many are still in progress.'},
+  {heading:'Time to ready',say:'Time to ready measures the median wait from the first agent run to review. Compare weeks to see whether changes are moving faster.'},
+  {heading:'Repair rounds',say:'A repair round is an agent turn. The chart groups rounds by what triggered them, such as a failed check, a review comment or a merge conflict.'},
+  {heading:'Spend',optional:true,say:'Spend uses recorded token usage and model prices. Check the coverage before comparing costs. Some runs may have no price available.'},
+  {heading:'Where rounds went',say:'Compare these weekly bars with time to ready. If a week took longer without extra repairs, look for time spent waiting on checks.'},
+  {heading:'Quality',say:'Quality shows how much work went into each reviewable pull request and how often work came back. Use it to check whether a faster process also held up.'},
+  {heading:'Scorers',optional:true,say:'Scorers flag patterns worth investigating. Reaching the round limit, for example, can point to a repair that kept repeating.'},
+  {heading:'PR ledger',say:'The ledger connects those totals to individual changes. Follow a pull request to see the state, time to review and number of rounds behind it.'},
+  {heading:'Tokenomics',say:'Use the same time window when comparing projects so the numbers tell a consistent story.'}
  ]},
  skills:{title:'Warp Speed Skills',steps:[
-  {heading:'Skills',say:'This is Skills: the guidance your agents follow, shared across projects and written for each one.'},
-  {target:'.side-nav',say:'Shared skills come first: the Warp Speed core, its references and playbooks. Each project adds its own guidance below them.'},
-  {target:'.skills-main',say:'Open any skill to read it in full. Search finds a rule by any word in it.'},
-  {target:'.skills-main',say:'Learn runs update this guidance from what landed, so the next run starts knowing more.'},
-  {heading:'Skills',say:'So Skills is what your agents know.'}
+  {heading:'Skills',say:'Skills are the instructions agents use to work in a repository.'},
+  {target:'.side-nav',say:'Shared guidance covers the steps common to many projects. Project guidance adds the local build, test and contribution rules.'},
+  {target:'.skills-main',say:'Select a skill to read its instructions. For example, check which validations a project expects before a change can be published.'},
+  {target:'#skill-search',say:'Search across the library to find a command or a particular rule.'},
+  {heading:'Skills',say:'The same library guides agents in the app and in chat.'}
  ]},
  guide:{title:'Warp Speed Guide',steps:[
-  {heading:'Guide',say:'This is the Guide. It shows how Warp Speed moves your work from pull request to main.'},
-  {target:'.jl-journey',say:'The journey at the top plays your PRs in motion: each commit moving through review, repair and checks toward ready.'},
-  {heading:'Pick a project',say:'Work takes three steps: pick a project on Projects, do the work in Workspace, and follow the run in Activity.'},
-  {target:'.callout.sapphire',say:'You stay in control. Nothing is pushed unless you allow it, and landing needs its own explicit switch.'},
-  {heading:'Repair',say:'Repair takes each PR to ready for review, every check green. Autopilot takes one PR through review, repair and checks, round after round.'},
-  {heading:'Triage',say:'For new work, Triage checks open issues for ones you can take, and Launch researches one and opens its PR.'},
-  {heading:'Guide',say:'So the Guide is the map. Every action here can also be run from chat.'}
+  {heading:'Guide',say:'The Guide walks you through a contribution and explains what each action can do.'},
+  {target:'.guide-flow',say:'Choose a project, start work in the workspace, then follow the run in Activity.'},
+  {target:'.callout.sapphire',say:'Check what an action can publish before running it. Permission to push a change and permission to merge it are separate.'},
+  {target:'.guide-grid',say:'Use Status to inspect a pull request, Explain to understand a change and Repair to address a problem.'},
+  {target:'.command-list',say:'Prefer chat? Copy a command from this list and replace the example project or pull request with your own.'},
+  {heading:'Guide',say:'Return to the Guide whenever you need to check what a command will do.'}
  ]},
  settings:{title:'Warp Speed Settings',steps:[
-  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'This is Settings, grouped into projects, agents and personal choices. Storage lives on the Resources page.'},
-  {heading:'Project priorities',say:'Core projects come first, followed by Active and Quiet. The slider controls the activity window.'},
-  {heading:'Connections',press:'[data-do="settingsTab"][data-value="agents"]',restore:false,say:'Connections checks that GitHub and both agents are signed in.'},
-  {heading:'AI agent',say:'AI agent picks which agent Warp Speed starts for reviews, repairs and research, with its model and effort.'},
-  {heading:'Provider allowance',say:'Provider allowance protects your Core projects when the account reports low quota. Disk recovery focus is separate and stays on until you turn it off.'},
-  {heading:'You',press:'[data-do="settingsTab"][data-value="general"]',restore:false,say:'You is who the agents commit, sign off and filter PRs as.'},
-  {heading:'Appearance',say:'Appearance sets light or dark and the page style. Record films the page in whichever style is on.'},
-  {heading:'Skill library',say:'Skill library is where the shared skills and the project guidance live.'},
-  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'Settings keeps priorities and agent choices in one place, with the same engine serving the web and Mac app.'}
+  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'Settings controls project priorities, how agents work and your personal preferences.'},
+  {heading:'Project priorities',say:'Core projects come first, followed by Active and Quiet projects. Adjust the activity window to decide how recent a response needs to be.'},
+  {heading:'Connections',press:'[data-do="settingsTab"][data-value="agents"]',restore:false,say:'Connections shows which accounts are signed in. Check here if an agent cannot start.'},
+  {heading:'AI agent',say:'Choose a provider and model for the work. Check project overrides when a repository needs a different setup.'},
+  {heading:'Worker pool',say:'Set a lighter schedule for the day and allow more workers at night. You can switch modes when your plans change.'},
+  {heading:'Provider allowance',optional:true,say:'Provider allowance helps reserve the remaining quota for your highest priority work.'},
+  {heading:'You',press:'[data-do="settingsTab"][data-value="general"]',restore:false,say:'Personal settings identify the account and author details used for your contributions.'},
+  {heading:'Appearance',say:'Choose a theme and page style. The recorder captures the style you see here.'},
+  {heading:'Settings',press:'[data-do="settingsTab"][data-value="projects"]',restore:false,say:'For live CPU, memory and drive usage, open Resources.'}
  ]}
 };
 
-// The overview walks every page by pressing its button, and goes back to the page it started on at the end.
 export const navTo=page=>`[data-do="nav"][data-page="${page}"]:not(a)`;
 const OVERVIEW=[
- ['projects',{target:'.hero',say:'Projects is home. Every repository you contribute to is a card: its open PRs, how many merged, and how many need you.'}],
- [null,{target:'.hero-gems',say:'Across all of them: the PRs merged, the PRs open, the PRs that need you, and the agents running now.'}],
- ['workspace',{target:'.ws-header',say:'Workspace is where you act. Pick projects or PRs, choose an action like Repair, and Warp Speed starts an agent.'}],
- [null,{target:'#main .tabs',say:'Its tabs follow the work: find an issue, launch a PR, watch it in Journey, and see what landed in Receipts.'}],
- ['prs',{heading:'Pull requests',say:'Pull requests lists every PR you have authored, with its checks, what blocks it, and whose move it is.'}],
- [null,{target:'.pr-list',say:'The next step is written on each row, so you always know what to do.'}],
- ['activity',{heading:'Activity',say:'Activity keeps every run: its live stages, the agent\'s report, and anything that blocked it.'}],
- [null,{target:'.activity-spaces',say:'Projects are listed down the left, so you can see where runs are going and open one project\'s runs.'}],
- ['nudge',{heading:'Shepherd',say:'Shepherd watches all your open PRs and restarts any that stall, until each lands.'}],
- ['factory',{heading:'Tokenomics',say:'Tokenomics tracks how many PRs reach ready for review and how long it takes.'}],
- [null,{heading:'Repair rounds',say:'See what triggered each repair and where agents repeated work.'}],
- ['resources',{heading:'Resources',say:'Resources shows CPU, memory and disk usage on this Mac.'}],
- ['improve',{heading:'Self-improvement',say:'Self-improvement studies every landed PR and improves the skills, the project adapter and Warp Speed itself.'}],
- ['skills',{heading:'Skills',say:'Skills is the guidance agents follow, shared and per project, and it improves from what landed.'}],
- ['guide',{heading:'Guide',say:'The Guide is the map, from picking a project to following the run, with every action explained.'}],
- ['settings',{heading:'Settings',say:'Settings holds your tools, your agents and their models, and how the pages look.'}],
- [null,{target:'.brand',say:'That is Warp Speed: agents carry your PRs to ready for review, and you decide what merges.'}]
+ ['projects',{target:'.hero',say:'Start at Projects. The dashboard shows what has merged overall and how many agents are working now.'}],
+ [null,{target:'.pr-flow',say:'Choose a time range to see what opened, what reached review and what needs a maintainer.'}],
+ ['workspace',{target:'.ws-header',say:'In Workspace, choose a repository. Triage finds candidate issues and Launch builds a change for a selected issue.'}],
+ [null,{target:'#main .tabs',say:'Journey replays the checks and repairs behind a pull request, one round at a time.'}],
+ ['prs',{heading:'Pull requests',say:'Pull requests brings changes from different repositories together. Find a change and check who can take the next step.'}],
+ ['activity',{heading:'Activity',say:'Activity shows live agents and seven days of history. Open a report to see what changed and what passed.'}],
+ ['nudge',{heading:'Shepherd',say:'Shepherd checks for new failures and review comments. When a maintainer needs to approve a workflow, it waits for that decision.'}],
+ ['factory',{heading:'Tokenomics',say:'Tokenomics compares time to review, repair rounds and spend. Use the ledger to investigate individual changes.'}],
+ ['resources',{heading:'Resources',say:'Resources shows how much processor time, memory and storage the factory uses on your machine.'}],
+ ['improve',{heading:'Self-improvement',say:'Self-improvement turns recurring problems into proposed fixes for the engine, project checks or shared skills.'}],
+ ['skills',{heading:'Skills',say:'In Skills, read the instructions each agent follows, from shared practices to repository rules.'}],
+ ['guide',{heading:'Guide',say:'The Guide walks through the workflow and gives you commands to use in chat.'}],
+ ['settings',{heading:'Settings',say:'In Settings, choose project priorities, agent models and the number of workers to run by day or night.'}],
+ [null,{target:'.brand',say:'That is Warp Speed. Follow a change from the first issue to review, and see exactly what it took to land.'}]
 ];
 export const overviewScript=(from='projects')=>({title:'Warp Speed overview',steps:OVERVIEW.map(([page,step],i)=>
  page?{...step,press:navTo(page),restore:i===0?navTo(from):false}:step)});

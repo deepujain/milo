@@ -180,10 +180,22 @@ and expire automatically, while explicit project pauses remain in place.
 
 ### Style, sound and the cat
 
-- **Page styles:** Normal, Halloween, Crayon or Game, each light or dark. Record looks like Normal and adds a Record button to pages with a built-in narration, which films the page while a voice explains each part.
+- **Page styles:** Normal, Halloween, Crayon or Game, each light or dark.
 - **Music:** a short loop for the style, off by default.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
-- **Record:** saves a Live journey replay as a 1440p, 60 fps video.
+- **Record** a narrated walkthrough of **This page** or the **Whole product**.
+  Share the Warp Speed tab in Chrome or Edge. The recorder prepares each line
+  locally and includes both captions and speech in the video. No microphone
+  or tab audio is needed. Press Escape to stop early.
+  - The recorder prefers Kokoro's Heart voice. On macOS, Samantha narrates
+    the whole tour if the neural voice is unavailable. If neither voice works,
+    recording stops before the first frame.
+  - For neural narration, put the official
+    [Kokoro model and voices](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)
+    in `.warpspeed/narrator/` as `kokoro-v1.0.onnx` and `voices-v1.0.bin`.
+    Install `kokoro-onnx` and `soundfile` in a Python virtual environment at
+    `.warpspeed/narrator/venv`. Set `WARPSPEED_VOICE_DIR` to use another folder.
+- **Journey replay** saves a separate 1440p, 60 fps video.
 - **The cat:** in the Game style, a cat plays on the Agent Timeline while the PR runs.
   - It hops between bars, climbs the upright lines like ropes, and visits the stations and PR chips.
   - Bars and chips bounce and wobble under it, then settle back. It never falls out or loses a life.

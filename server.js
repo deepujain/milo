@@ -144,6 +144,7 @@ import * as projectLines from './public/project-lines.js';
 import { readCodeMap, readCodeTree, classifyFile, readChurn } from './lib/codemap.js';
 import { watchPublic, reloadEvent, createReloadHold, PORT_IN_USE_EXIT } from './lib/dev.js';
 import { catSpeech } from './lib/cat-speech.js';
+import {recordVoice} from './lib/record-voice.js';
 const exec = promisify(execFile);
 const REVIEW_SKILL = process.env.WARPSPEED_REVIEW_SKILL || join(homedir(), '.codex/skills/assigned-pr-review/SKILL.md');
 const root = dirname(fileURLToPath(import.meta.url));
@@ -163,6 +164,7 @@ const store = createStore(dataDir,{onStorageChange(warning){
   else console.info('Warp Speed saved its pending changes.');
   queueMicrotask(broadcast);
 }});
+const narrator=recordVoice({dataDir,dir:process.env.WARPSPEED_VOICE_DIR});
 const catVoice = catSpeech({dir:resolve(process.env.WARPSPEED_VOICE_DIR||join(dataDir,'voice')),cache:join(dataDir,'cat-voice')});
 // A restart cannot know whether queued PR runs are still wanted.
 if(stopQueue(store.state.prQueue,'Warp Speed restarted before it started.'))store.save();
@@ -3627,7 +3629,12 @@ server.on('request',async(req,res)=>{
       req.resume();
       return builds.enqueue(id,res);
     }
-    if(url.pathname==='/api/cat/say' && req.method==='POST'){const wav=await catVoice.speak((await body(req)).text);if(!wav)return json(res,404,{error:'No voice installed.'});res.writeHead(200,{'Content-Type':'audio/wav','Cache-Control':'no-store'});return res.end(wav);}
+    if(url.pathname==='/api/cat/say' && req.method==='POST'){
+      const {text,narration}=await body(req);
+      const wav=await (narration?narrator.speak(text,narration):catVoice.speak(text));
+      if(!wav)return json(res,404,{error:'No voice installed.'});
+      res.writeHead(200,{'Content-Type':'audio/wav','Cache-Control':'no-store'});return res.end(wav);
+    }
     if(url.pathname==='/api/events' && req.method==='GET') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'}); res.write('data: {"type":"connected"}\n\n');clients.add(res);
       if(dev)res.write(`retry: 500\nevent: dev-hello\ndata: ${JSON.stringify({boot:devBoot})}\n\n`);
@@ -6169,6 +6176,7 @@ setTimeout(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  narrator.stop();catVoice.stop();
   for (const [id, child] of processes) {
     builds.cancel(id);
     const run = store.state.runs.find(r => r.id === id);

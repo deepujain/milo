@@ -3,7 +3,7 @@
 
 /* Record: a narrated tour of the page, filmed as a video. It is an action, not a skin, so it films the page in
    whatever skin is on. It adds a Record button to every page that has a script, or drives the app's own button when
-   given button: false. Pressing it gets each line's voice ready, asks once to share the tab, then walks
+   given button: false. Pressing it asks once to share the tab, prepares the narration, then walks
    the page: it scrolls to each step's part, rings it, shows the line as a caption and plays the voice, which goes
    into the video and out of the speakers. Esc or the browser's Stop sharing ends it early. The file downloads at the
    end; nothing leaves the browser.
@@ -117,9 +117,33 @@ const pinned = (el) => {
   return false;
 };
 
+// Synthesize one line at a time. A local model has one worker, so a burst
+// of requests otherwise times out in the queue. Restart the whole take with
+// the fallback if any line is missing, silent, or undecodable.
+export async function prepareNarration(steps, voice, decode, signal, progress = () => {}) {
+  if (!voice) return [];
+  for (const mode of ["neural", "system"]) {
+    const clips = [];
+    for (const {say} of steps) {
+      if (signal.aborted) return [];
+      progress(clips.length + 1, steps.length, mode);
+      try {
+        const bytes = await voice(say, mode, signal);
+        if (!bytes?.byteLength) break;
+        const clip = await decode(bytes);
+        if (!clip?.numberOfChannels || !clip.getChannelData(0).some(x => Math.abs(x) > 0.001)) break;
+        clips.push(clip);
+      } catch { break; }
+    }
+    if (clips.length === steps.length) return clips;
+  }
+  if (signal.aborted) return [];
+  throw Error("Narration is unavailable. Check the Warp Speed voice installation or the Mac’s Samantha voice. No video was recorded.");
+}
+
 /**
  * Options: script (a function returning the current page's script, or null), intro (steps that lead every script),
- * voice (async text => ArrayBuffer of audio, or null for captions alone), button (false to draw no button and let the
+ * voice (async text, mode, signal => audio bytes), prepare (optional setup after sharing), button (false to draw no button and let the
  * app call start), show (a function saying whether the button is out; defaults to always while the page has a
  * script), root (marked data-orbit-recording while filming), headings (where heading steps look), sectionOf (the
  * part to ring for a matched heading), offset (pixels left above a part when the page scrolls to it), label (the
@@ -130,6 +154,7 @@ export function startRecord({
   script = () => null,
   intro = [],
   voice = null,
+  prepare = null,
   root = document.documentElement,
   button: drawButton = true,
   show = () => true,
@@ -208,15 +233,6 @@ export function startRecord({
     while (run && !run.stopped && !test() && Date.now() < end) await sleep(120);
     return test();
   }
-  async function clip(ctx, text) {
-    if (!voice) return null;
-    try {
-      const audio = await voice(text);
-      return audio ? await ctx.decodeAudioData(audio) : null;
-    } catch {
-      return null;
-    }
-  }
   function play(buffer) {
     return new Promise((ok) => {
       // Stopping mid-line ends the clip after the recording is cleared, so the clip keeps its own run.
@@ -232,11 +248,13 @@ export function startRecord({
       now.src = src;
       now.wake = ok;
       src.start();
+      now.spoke = true;
     });
   }
   function stop() {
     if (!run || run.stopped) return;
     run.stopped = true;
+    run.controller.abort();
     try {
       run.src?.stop();
     } catch {}
@@ -263,105 +281,123 @@ export function startRecord({
       onMessage("This browser cannot record the tab. Use a current Chrome or Edge.", "error");
       return;
     }
-    const ctx = new AudioContext();
-    run = { ctx, out: ctx.createMediaStreamDestination(), stopped: false, recording: false, step: null, pressed: [] };
-    // With nothing playing into it, Chrome records no audio at all, so every pause would drop out of the voice track and
-    // the voice would run ahead of the picture. A silent source keeps the track going between lines.
-    const hold = ctx.createConstantSource();
-    hold.offset.value = 0;
-    hold.connect(run.out);
-    hold.start();
-    refresh();
-    const clips = await Promise.all(s.steps.map((step) => clip(ctx, step.say)));
-    if (voice && clips.some((c) => !c)) onMessage("Some lines have no voice, so they show as captions only.", "error");
-    const dpr = devicePixelRatio || 1;
-    let stream;
+    let stream, steady, recorder, cap, ctx;
+    const controller = new AbortController();
+    const {signal} = controller;
+    run = {controller, stopped:false, recording:false, step:null, pressed:[]};
+    const restore = () => {
+      for (const step of run.pressed.splice(0).reverse()) {
+        const back = restoreOf(step);
+        if (back) document.querySelector(back)?.click();
+      }
+    };
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
+      // Request display capture and unlock Web Audio in the menu click. Waiting
+      // for speech or Journey data first loses the browser's user activation.
+      ctx = new AudioContext({sampleRate:48000});
+      const resumed = ctx.resume().catch(() => {});
+      const dpr = devicePixelRatio || 1;
+      const sharing = navigator.mediaDevices.getDisplayMedia({
         video: { displaySurface: "browser", frameRate: { ideal: 60, max: 60 }, width: { ideal: Math.round(innerWidth * dpr) }, height: { ideal: Math.round(innerHeight * dpr) } },
         audio: false,
         preferCurrentTab: true,
         selfBrowserSurface: "include",
         surfaceSwitching: "exclude",
       });
-    } catch (e) {
-      if (e?.name !== "NotAllowedError") onMessage(`Could not start recording: ${e?.message || e}`, "error");
-      ctx.close();
-      run = null;
       refresh();
-      return;
-    }
-    const track = stream.getVideoTracks()[0];
-    track.contentHint = "detail";
-    track.addEventListener("ended", stop, { once: true });
-    const steady = await steadyTrack(stream);
-    const type = pickType((t) => MediaRecorder.isTypeSupported(t));
-    const chunks = [];
-    let recorder;
-    try {
-      recorder = new MediaRecorder(new MediaStream([steady.track, ...run.out.stream.getAudioTracks()]), { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: BPS, audioBitsPerSecond: 128e3 });
-    } catch (e) {
-      onMessage(`Could not start recording: ${e?.message || e}`, "error");
-      steady.stop();
-      stream.getTracks().forEach((t) => t.stop());
-      ctx.close();
-      run = null;
+      stream = await sharing;
+      if (signal.aborted) return;
+      const track = stream.getVideoTracks()[0];
+      track.contentHint = "detail";
+      track.addEventListener("ended", stop, {once:true});
+      await Promise.race([resumed, sleep(3000)]);
+      if (ctx.state !== "running") throw Error("Allow audio playback in this tab and try Record again.");
+      run.ctx = ctx;
+      run.out = ctx.createMediaStreamDestination();
+      // Keep the audio clock moving between sentences, even on silent tabs.
+      const hold = ctx.createConstantSource();
+      hold.offset.value = 0;
+      hold.connect(run.out);
+      hold.start();
+      const showProgress = (i, total, mode) => {
+        caption.textContent = "Preparing " + (mode === "system" ? "Mac " : "") + "narration · " + i + " of " + total;
+        caption.hidden = false;
+      };
+      const [clips] = await Promise.all([
+        prepareNarration(s.steps, voice, bytes => ctx.decodeAudioData(bytes), signal, showProgress),
+        prepare?.(s, signal),
+      ]);
+      caption.hidden = true;
+      if (signal.aborted) return;
+      steady = await steadyTrack(stream);
+      if (signal.aborted) return;
+      const type = pickType(t => MediaRecorder.isTypeSupported(t));
+      const chunks = [];
+      const [audio] = run.out.stream.getAudioTracks();
+      if (ctx.state !== "running" || audio?.readyState !== "live") throw Error("The narration track is unavailable. Try Record again.");
+      recorder = new MediaRecorder(new MediaStream([steady.track, audio]), { ...(type ? {mimeType:type} : {}), videoBitsPerSecond:BPS, audioBitsPerSecond:192000 });
+      const saved = new Promise(ok => { recorder.onstop = ok; });
+      let failure;
+      recorder.onerror = e => { failure = e.error || Error("Video encoding failed."); stop(); };
+      recorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      recorder.start(1000);
+      const startedAt = Date.now();
+      cap = setTimeout(stop, CAP_MS);
+      run.recording = true;
       refresh();
-      return;
-    }
-    const saved = new Promise((ok) => {
-      recorder.onstop = ok;
-    });
-    recorder.ondataavailable = (e) => {
-      if (e.data?.size) chunks.push(e.data);
-    };
-    recorder.start(1000);
-    const startedAt = Date.now();
-    const cap = setTimeout(stop, CAP_MS);
-    run.recording = true;
-    refresh();
-    follow();
-    await sleep(LEAD_MS);
-    for (const [i, step] of s.steps.entries()) {
-      if (run.stopped) break;
-      const control = step.press && document.querySelector(step.press);
-      if (control) {
-        control.click();
-        run.pressed.push(step);
+      follow();
+      await sleep(LEAD_MS);
+      for (const [i, step] of s.steps.entries()) {
+        if (run.stopped) break;
+        const control = step.press && document.querySelector(step.press);
+        if (control) {
+          control.click();
+          run.pressed.push(step);
+        }
+        const el = (await until(() => locate(step), control ? 6000 : 2500)) ? locate(step) : null;
+        if (!el && step.optional) continue;
+        run.step = el ? step : null;
+        if (el && !pinned(el)) await glide(scrollY + el.getBoundingClientRect().top - offset);
+        if (run.stopped) break;
+        caption.textContent = step.say;
+        caption.hidden = false;
+        if (clips[i]) await play(clips[i]);
+        else await sleep(readMs(step.say));
+        if (step.waitWhile && !run.stopped) await until(() => !document.querySelector(step.waitWhile), 30000);
+        if (!run.stopped) await sleep(GAP_MS);
       }
-      const el = (await until(() => locate(step), control ? 6000 : 2500)) ? locate(step) : null;
-      run.step = el ? step : null;
-      if (el && !pinned(el)) await glide(scrollY + el.getBoundingClientRect().top - offset);
-      caption.textContent = step.say;
-      caption.hidden = false;
-      if (clips[i]) await play(clips[i]);
-      else await sleep(readMs(step.say));
-      if (!run.stopped) await sleep(GAP_MS);
+      caption.hidden = true;
+      run.step = null;
+      ring.hidden = true;
+      restore();
+      if (!run.stopped) {
+        await glide(0);
+        await sleep(TAIL_MS);
+      }
+      const took = Math.round((Date.now() - startedAt) / 1000);
+      if (recorder.state !== "inactive") recorder.stop();
+      await saved;
+      if (failure) throw failure;
+      if (voice && !run.spoke) return;
+      if (!chunks.length) throw Error("The browser returned an empty recording.");
+      save(new Blob(chunks, {type:(recorder.mimeType || type || "video/webm").split(";")[0]}), recordingName(s.title, recorder.mimeType || type));
+      onMessage(`Recorded ${Math.floor(took / 60)}:${String(took % 60).padStart(2, "0")}.`, "done");
+    } catch (e) {
+      if (e?.name !== "NotAllowedError" && (!signal.aborted || run.recording)) onMessage(e?.message || "Could not record this page.", "error");
+    } finally {
+      controller.abort();
+      clearTimeout(cap);
+      cancelAnimationFrame(run.raf);
+      if (recorder?.state === "recording") recorder.stop();
+      steady?.stop();
+      stream?.getTracks().forEach(t => t.stop());
+      run.out?.stream.getTracks().forEach(t => t.stop());
+      ctx?.close().catch(() => {});
+      caption.hidden = ring.hidden = true;
+      restore();
+      run = null;
+      refresh();
     }
-    caption.hidden = true;
-    run.step = null;
-    ring.hidden = true;
-    // A re-render may have replaced a pressed control, so the one on the page now is found again.
-    for (const step of run.pressed.reverse()) {
-      const back = restoreOf(step);
-      if (back) document.querySelector(back)?.click();
-    }
-    if (!run.stopped) {
-      await glide(0);
-      await sleep(TAIL_MS);
-    }
-    clearTimeout(cap);
-    const took = Math.round((Date.now() - startedAt) / 1000);
-    recorder.stop();
-    await saved;
-    save(new Blob(chunks, { type: (recorder.mimeType || type || "video/webm").split(";")[0] }), recordingName(s.title, recorder.mimeType || type));
-    cancelAnimationFrame(run.raf);
-    steady.stop();
-    stream.getTracks().forEach((t) => t.stop());
-    ctx.close();
-    run = null;
-    refresh();
-    onMessage(`Recorded ${Math.floor(took / 60)}:${String(took % 60).padStart(2, "0")}.`, "done");
   }
 
   button.addEventListener("click", start);

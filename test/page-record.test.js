@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {restoreOf} from '../public/orbit/src/record.js';
+import {restoreOf,prepareNarration} from '../public/orbit/src/record.js';
 import {INTRO,PAGE_SCRIPTS,scriptFor,scriptWords,overviewScript,navTo} from '../public/page-scripts.js';
 import {RECORD_CHOICES,recordMenuMarkup} from '../public/record-menu.js';
 import {cleanLine} from '../lib/cat-speech.js';
@@ -63,7 +63,7 @@ test('PR Journey films one landed PR with the fewest rounds, and plays its stati
   assert.match(APP,/data-do="jlStationGo" data-station="\$\{i\}"/,'Issue is station 0 and replays from there');
   assert.match(APP,/data-do="tlPlay" data-id="\$\{esc\(pr\.id\)\}" hidden aria-hidden="true" tabindex="-1">/,'the replay is only for Record, so it never shows beside Clock and Rounds');assert.match(APP,/ tlPlay:t=>jlTimelinePlay\(t\.dataset\.id\),/);
   assert.match(APP,/data-do="frPlay" data-id="\$\{esc\(pr\.id\)\}"/);
-  const body=APP.slice(APP.indexOf('async function journeyRecordPick(){'),APP.indexOf('import(\'./orbit/src/record.js\')'));
+  const body=APP.slice(APP.indexOf('async function journeyRecordPick(signal){'),APP.indexOf('import(\'./orbit/src/record.js\')'));
   assert.match(body,/sort\(\(a,b\)=>done\(b\)-done\(a\)\|\|rounds\(a\)-rounds\(b\)/,'landed first, then the fewest repair rounds');
   assert.match(body,/best\.find\(fails\)\|\|best\[0\]/,'one with failures to show, when there is one');
   assert.match(body,/document\.querySelector\('#journey-live \.jl-tl\[data-tl-id\]'\)/,'it waits for the timeline before filming');
@@ -93,7 +93,8 @@ test('the overview walks every page once, then goes back to the page it started 
 test('Record is a button beside T that asks what to film: this page or the whole product, in any style',()=>{
   assert.match(APP,/import\('\.\/orbit\/src\/record\.js'\)\.then\(\(\{startRecord\}\)=>\{pageRecord=startRecord\(\{script:recordScript,intro:INTRO,button:false,/);
   assert.match(APP,/const recordScript=\(\)=>recordWhat==='overview'\?overviewScript\(ui\.page\):PAGE_SCRIPTS\[journeyTab\(\)\?'journey':ui\.page\]\|\|null;/);
-  assert.match(APP,/onPick:async what=>\{if\(what==='page'&&journeyTab\(\)\)await journeyRecordPick\(\);recordWhat=what;pageRecord\?\.start\(\);recordWhat='page';\}/,'the overview is chosen for one start only');
+  assert.match(APP,/onPick:what=>\{recordWhat=what;pageRecord\?\.start\(\);recordWhat='page';\}/,'the overview is chosen for one start only');
+  assert.match(APP,/prepare:.*journeyRecordPick\(signal\)/,'Journey prepares only after the browser has requested sharing');
   assert.doesNotMatch(APP,/pageStyle\(\)==='record'/,'no style turns it on');
   assert.doesNotMatch(APP,/recordHome|home-record|homeFit/,'the Projects page has no Record of its own');
   assert.match(APP,/\$\{recordButton\(\)\}\s*<button type="button" class="icon-button style-toggle"/,'the button sits beside T');
@@ -124,4 +125,51 @@ test('Tokenomics charts build in on every view: when shown, again after leaving 
   assert.match(mount,/attributeFilter:\['data-orbit-recording'\]/,'a recording replays what is on screen');
   assert.doesNotMatch(mount,/unobserve/,'no part stops watching after its first play');
   assert.match(APP,/const k=still\|\|!box\.dataset\.at\?1:/,'a part waiting off screen keeps its real numbers, never zeros');
+});
+
+const steps=[{say:'One'},{say:'Two'},{say:'Three'}];
+const decode=async bytes=>({numberOfChannels:1,getChannelData:()=>new Float32Array([0,bytes[0]/255])});
+
+test('a silent or missing line triggers a complete second take with a single voice',async()=>{
+ for(const bad of [null,new Uint8Array([0]),new Error('worker unavailable')]){
+  const calls=[];
+  const voice=async(text,mode)=>{
+   calls.push([text,mode]);
+   if(mode==='neural'&&text==='Two'){
+    if(bad instanceof Error)throw bad;
+    return bad;
+   }
+   return new Uint8Array([mode==='neural'?1:255]);
+  };
+  const clips=await prepareNarration(steps,voice,decode,new AbortController().signal);
+  assert.equal(clips.length,3);assert.ok(clips.every(c=>c.getChannelData(0)[1]===1));
+  assert.deepEqual(calls.map(c=>c.join(' ')),['One neural','Two neural','One system','Two system','Three system']);
+ }
+});
+test('the local voice gets only one request at a time and cancellation stops preparation',async()=>{
+ let busy=0,peak=0,requested=0;
+ const controller=new AbortController();
+ const voice=async()=>{
+  requested++;peak=Math.max(peak,++busy);
+  await new Promise(resolve=>setImmediate(resolve));busy--;
+  if(requested===2)controller.abort();
+  return new Uint8Array([255]);
+ };
+ assert.deepEqual(await prepareNarration(steps,voice,decode,controller.signal),[]);
+ assert.equal(requested,2);assert.equal(peak,1);
+});
+test('unavailable or undecodable speech never produces a captions-only tour',async()=>{
+ for(const voice of [async()=>null,async()=>new Uint8Array([1])]){
+  await assert.rejects(prepareNarration(steps,voice,async()=>{throw Error('bad WAV');},new AbortController().signal),/No video was recorded/);
+ }
+});
+test('Kokoro uses the neural recording voice, with a separate Mac speech path',async()=>{
+ const {recordVoice,spokenLine}=await import('../lib/record-voice.js');
+ const neural={usable:()=>true,speak:async line=>'neural '+line};
+ const v=recordVoice({dataDir:'unused',neural,system:async line=>'system '+line});
+ assert.equal(await v.speak('PRs in CI','neural'),'neural pull requests in C I');
+ assert.equal(await v.speak('PRs in CI','system'),'system pull requests in C I');
+ for(const step of [...INTRO,...Object.values(PAGE_SCRIPTS).flatMap(x=>x.steps),...overviewScript().steps]){
+  const spoken=spokenLine(step.say);assert.equal(cleanLine(spoken),spoken);
+ }
 });
