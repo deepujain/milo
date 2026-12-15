@@ -1,17 +1,14 @@
-# Warp Speed
+# ![Warp Speed Software Factory](docs/screenshots/warpspeed.png)
 
-**Warp Speed**: pull requests from first commit to ready for review, at the speed of the agents.
+Warp Speed uses AI agents to turn open-source issues into pull requests
+ready for review. The agents triage issues, write code and test each change.
 
-![Warp Speed](docs/screenshots/warpspeed.png)
+**Shepherd** monitors open PRs across projects. When CI fails or a reviewer
+requests changes, Shepherd starts **Repair**. If CI needs maintainer approval,
+Shepherd waits and picks up the PR when checks resume.
 
-**Software Factory.**
-
-Warp Speed brings your projects, pull requests and engineering skills into one
-place. It helps you pick the next contribution, review and repair changes, and
-follow each PR to main with evidence from GitHub.
-
-Use the **web interface** or **Mac app** to see and manage your work. Use **chat
-commands** to do the work with your coding agent. They share one skill library.
+Track your PRs in the **web interface** or **Mac app**, or use **chat commands**
+with your coding agent. All three share the same skill library.
 
 | | Web interface | Chat commands |
 | --- | --- | --- |
