@@ -14,7 +14,7 @@ import {createHash} from 'node:crypto';
 import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
 import {acquireHeavySlot} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
-import {accessSync,appendFileSync,constants,realpathSync,statSync,statfsSync} from 'node:fs';
+import {accessSync,appendFileSync,constants,readFileSync,realpathSync,statSync,statfsSync} from 'node:fs';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 
 const [name,...args]=process.argv.slice(2);
@@ -22,12 +22,19 @@ const env=process.env,shimDir=env.WARPSPEED_SHIMS||dirname(process.argv[1]);
 const manifest=env.WARPSPEED_MANIFEST,run=env.WARPSPEED_RUN||'';
 const say=text=>process.stderr.write(`Warp Speed: ${text}\n`);
 
+// A nested tool can keep PATH but drop WARPSPEED_SHIMS. Never dispatch
+// back into a generated wrapper, even through a symlink or another checkout.
+function isWrapper(path){
+ const info=statSync(path);
+ if(!info.isFile())return true;
+ return info.size<=4096&&readFileSync(path,'utf8').includes('/agent-shim.mjs');
+}
 function real(cmd){
  const own=(()=>{try{return realpathSync(shimDir);}catch{return shimDir;}})();
  for(const dir of String(env.PATH||'').split(delimiter)){
   if(!dir)continue;let r;try{r=realpathSync(dir);}catch{continue;}
   if(r===own)continue;
-  const p=join(dir,cmd);try{accessSync(p,constants.X_OK);if(statSync(p).isFile())return p;}catch{}
+  const p=join(dir,cmd);try{accessSync(p,constants.X_OK);if(!isWrapper(p))return p;}catch{}
  }
  return null;
 }
@@ -52,7 +59,8 @@ async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={
   release?.();say('This command already timed out. Use a different focused check or report the required evidence that is missing.');process.exit(124);
  }
  const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
- const childEnv=bound?{...env,WARPSPEED_HEAVY_HELD:'1'}:env;
+ const childEnv={...env,WARPSPEED_SHIM_DEPTH:String(depth+1)};
+ if(bound)childEnv.WARPSPEED_HEAVY_HELD='1';
  if(bound)delete childEnv.WARPSPEED_POOL_TICKET;
  child=spawn(file,list,{stdio:'inherit',env:childEnv});
  if(bound)record({kind:'heavy',pid:child.pid,cmd});
@@ -73,6 +81,8 @@ function floor(what){
  const free=Math.min(freeGB('/'),freeGB(process.cwd()));
  if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Warp Speed skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
 }
+const depth=Number(env.WARPSPEED_SHIM_DEPTH||0);
+if(!Number.isSafeInteger(depth)||depth<0||depth>=24){say('Stopped recursive tool dispatch. Check the tool PATH.');process.exit(126);}
 const direct=name==='warpspeed-bound';
 const bin=direct?args[1]:real(name);
 if(!bin){say(`${name} is not installed.`);process.exit(127);}

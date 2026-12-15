@@ -37,7 +37,7 @@ else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()
  const other={id:'other--repo',repo:'other/repo',name:'Other',provider:'github'};
  const saved={id:'saved-launch',issueTask:'implement',action:'launch',scope:[other.repo],issueUrls:['https://github.com/other/repo/issues/694'],status:'stopped',permissions:{publish:false,merge:false},output:''};
  const savedHere={...saved,id:'saved-here',scope:[project.repo],issueUrls:['https://github.com/example/repo/issues/694']};
- await writeFile(join(data,'state.json'),JSON.stringify({projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[saved,savedHere],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/Warp Speed',id:'fixture',autoCold:false},projectStorage:{[other.repo]:{location:'external'}}}}));
+ await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[saved,savedHere],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/Warp Speed',id:'fixture',autoCold:false},projectStorage:{[other.repo]:{location:'external'}}}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,PATH:bin+':'+process.env.PATH,DISK_FIXTURE:free,CALL_LOG:calls},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
@@ -127,6 +127,9 @@ else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()
   assert.ok(authorityInput,'the persisted user authorization reaches the real Repair launch prompt');
   await writeFile(free,String(200*2**30));
   const keyed={command:'launch',target:project.id,resumeRunId:savedHere.id,resumeConversation:true,resumeRequestId:'10bed183-1840-43d2-9ea5-222222222222'};
+  const heldResume=await request('/api/commands',keyed);
+  assert.equal(heldResume.status,409);assert.match(heldResume.data.error,/Priority PR repair focus/);
+  await request('/api/settings',{priorityRepairOnly:false});
   const duplicates=await Promise.all([request('/api/commands',keyed),request('/api/commands',keyed)]);
   assert.deepEqual(duplicates.map(r=>r.status),[202,202],JSON.stringify(duplicates));
   assert.equal(duplicates[0].data.id,duplicates[1].data.id,'concurrent HTTP retries start one run');

@@ -6,7 +6,7 @@ import {authorshipAuthority,authorshipHeld} from './authorship.js';
 import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
-import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from './shepherd-state.js';
+import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage,occupiesWorker} from './shepherd-state.js';
 import {agentHealth,providerFailure} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
@@ -568,14 +568,16 @@ function holdsWork(r,want,prIds,issueUrls,issueTask){
  if(r.readOnly||want&&!runRepos(r).some(x=>want.has(x.toLowerCase())))return false;
  return runHolds(r,prIds||[],issueUrls||[],issueTask||'');
 }
+const reservedWorkers=()=>activeRuns().filter(occupiesWorker).length;
 function capacityMessage(runs){
+ runs=runs.filter(occupiesWorker);
  const working=runs.filter(agentExecuting).length;
  return `Worker pool full (${runs.length}/${maxAgents()}). ${working} working, ${runs.length-working} waiting. Actions unlock when capacity returns.`;
 }
 function agentBlocker(repos=viewRepos(),prIds){
  if(batchHolds(repos))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns();
- if(runs.length>=maxAgents())return capacityMessage(runs);
+ if(reservedWorkers()>=maxAgents())return capacityMessage(runs);
  const want=repos&&new Set(repos.map(r=>r.toLowerCase()));
  const r=runs.find(r=>holdsWork(r,want,prIds));
  if(!r)return '';
@@ -600,21 +602,21 @@ const isBusy=(repos,prIds)=>Boolean(agentBlocker(repos,prIds));
 // Adding a project touches no tracked repository, so only the agent cap and another add hold it.
 function onboardingBlocker(){
  const runs=activeRuns();
- if(runs.length>maxAgents())return 'Waiting for the worker pool to return to its limit.';
+ if(reservedWorkers()>maxAgents())return 'Waiting for the worker pool to return to its limit.';
  return runs.some(r=>r.action==='bootstrap')?'A project is being added. Add the next one when it finishes.':'';
 }
 // Issue Launches each work in their own worktree, so as on the server they clash only on the same issue.
 function issueBlocker(repo,url,task='implement',checkCapacity=true){
  if(batchHolds([repo]))return 'This project is in the running multi-project run. Its actions unlock when its turn finishes.';
  const runs=activeRuns(),want=String(repo).toLowerCase();
- if(checkCapacity&&runs.length>=maxAgents())return capacityMessage(runs);
+ if(checkCapacity&&reservedWorkers()>=maxAgents())return capacityMessage(runs);
  const r=runs.find(r=>holdsWork(r,new Set([want]),[],url?[url]:[],task));
  if(!r)return '';
  return r.issueTask==='implement'?'A launch for this issue is already running.':`${ACTIONS[runAction(r)]?.label||'An agent'} is running and holds the whole repository, so this unlocks when it finishes.`;
 }
 const busyText=(repos,prIds)=>agentBlocker(repos,prIds);
 // Reviews are read-only in a scratch clone, so as on the server only the agent cap holds them back.
-const reviewBlocker=()=>{const runs=activeRuns();if(runs.length<maxAgents())return null;
+const reviewBlocker=()=>{const runs=activeRuns();if(reservedWorkers()<maxAgents())return null;
  const what=[...new Set(runs.map(r=>r.issueTask==='implement'?`launch #${(r.issueUrls||[]).map(u=>u.split('/').pop()).join(', #')}`:(ACTIONS[runAction(r)]?.label||'agent').toLowerCase()))];
  return {long:`${capacityMessage(runs)} ${what.join(', ')}`,short:'Worker pool full'};};
 // Runs that never change the PR's code: they are not repair rounds and do not move its journey.
@@ -1138,7 +1140,7 @@ function projectsPage(){
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
   <div class="hero-gems">
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
-   ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','',activeRuns().length>=maxAgents()?capacityMessage(activeRuns()):'',activeRuns().some(r=>!agentExecuting(r))?`${activeRuns().filter(r=>!agentExecuting(r)).length} waiting`:'')}
+   ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','',reservedWorkers()>=maxAgents()?capacityMessage(activeRuns()):'',activeRuns().some(r=>!agentExecuting(r))?`${activeRuns().filter(r=>!agentExecuting(r)).length} waiting`:'')}
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
  </section>
@@ -1269,7 +1271,7 @@ const isReadyNow=p=>workflowOf(p).key==='ready';
 // A PR that is not ready and whose next step is a maintainer's or reviewer's (approving CI, a rerun, a required approval).
 function workflowOf(pr){
  const cached=renderReads?.workflow?.get(pr);if(cached)return cached;
- const runs=runsForPR(pr),run=runs.find(r=>r.status==='running'&&(repairExecution(r)||r.kind==='nudge'));
+ const runs=runsForPR(pr),run=runs.find(r=>r.status==='running'&&(repairExecution(r)||r.kind==='nudge'||r.intent==='testing'));
  const entry=shepherdView(pr),paused=entry.state==='held'&&!entry.retryAt&&!entry.diskHold&&!pr.executionHold;
  const workflow=prWorkflowStatus(pr,{run,entry,paused});
  if(renderReads)(renderReads.workflow||=new WeakMap()).set(pr,workflow);
@@ -1296,7 +1298,7 @@ function openPRStates(prs=state.prs){
  return statuses;
 }
 // Open PRs an agent is working on right now, by the same states as the Under repair tile.
-const repairingCount=prs=>{const now=openPRStates();return prs.filter(p=>['building','repairing','testing'].includes(now.get(p.id))).length;};
+const repairingCount=prs=>{const now=openPRStates();return prs.filter(p=>['building','repairing'].includes(now.get(p.id))).length;};
 // Building a new PR counts as repair work: each issue a running launch builds that has no open PR yet adds one.
 const projectRepairing=(p,open=openPRs(p))=>repairingCount(open)+new Set(state.runs.filter(r=>r.status==='running'&&r.issueTask==='implement'&&runInProject(r,p)).flatMap(r=>r.issueUrls||[]).filter(u=>!issuePR(u,p.repo))).size;
 function prFlow(){
@@ -1306,12 +1308,13 @@ function prFlow(){
  const since=range==='now'?'':range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
  const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
- const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing','testing'].includes(now.get(p.id))).map(p=>p.id));
+ const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
  const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||p.acceptance));
- const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&prWork(r)&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
+ const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&(prWork(r)||r.intent==='testing')&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
  const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
  const waiting=open.filter(p=>now.get(p.id)==='approval');
+ const testing=touched.filter(p=>now.get(p.id)==='testing');
  const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=touched.filter(p=>waiting.includes(p));
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
@@ -1321,12 +1324,12 @@ function prFlow(){
  const shown=costShown(),hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
  const tiles=[range==='now'?['open','sapphire','pr','Open',open,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
-  ['ready','violet','check','Ready for review',repaired,'',null],
+  ...(testing.length?[['testing','sapphire','camera','Testing',testing,'',null]]:[]),['ready','violet','check','Ready for review',repaired,'',null],
   ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',landed,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</header>
-  ${flowRow(tiles,6)}
+  ${flowRow(tiles,tiles.length)}
  </section>`;
 }
 function heroGem(tone,ic,value,label,page,filter,title='',span=''){
@@ -1516,7 +1519,7 @@ function onboardingStations(run){
  return {pct,failed,html:`<ol class="jl-stations ob-stations">${stations.join('')}</ol>${failed?`<p class="error-text ob-error">${esc(run.error||'Stopped')}</p>`:''}`};
 }
 function onboardingDialog(){
- const blocked=onboardingBlocker(),override=!blocked&&activeRuns().length===maxAgents(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap');
+ const blocked=onboardingBlocker(),override=!blocked&&reservedWorkers()===maxAgents(),runs=state.runs.filter(r=>r.kind==='command'&&r.action==='bootstrap');
  // One thing at a time: the add that is running or that this dialog started, otherwise the form. Earlier adds live on Activity.
  const run=runs.find(r=>r.status==='running')||runs.find(r=>r.id===ui.onboardingRunId);
  if(run){
@@ -2057,12 +2060,12 @@ function actionAvailability(action,selected,p){
  const watched=open.filter(pr=>pr.watch);
  if(watched.length&&!['status','explain'].includes(action))return `${watched.map(pr=>'#'+pr.number).join(', ')} ${watched.length>1?'are':'is'} watched: another agent owns ${watched.length>1?'them':'it'}. Stop watching to run ${ACTIONS[action]?.label||action} on ${watched.length>1?'them':'it'}.`;
  if(['repair','goal','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
- if(action==='testing'){if(closed)return 'Test works on open PRs only.';const left=open.filter(pr=>!evidenceRun(pr)),free=maxAgents()-activeRuns().length;
+ if(action==='testing'){if(closed)return 'Test works on open PRs only.';const left=open.filter(pr=>!evidenceRun(pr)),free=maxAgents()-reservedWorkers();
   if(!left.length)return open.length>1?'These PRs are already being tested.':'This PR is already being tested.';
   if(left.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once. Select ${free===1?'one PR':`up to ${free} PRs`} to test.`:`All ${maxAgents()} agents are busy.`;}
  if(['autopilot','evidence'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
  if(action==='evidence'&&closed)return 'Gather evidence works on open PRs only.';
- if(action==='repair'){const free=maxAgents()-activeRuns().length;if(selected.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once, one Repair per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
+ if(action==='repair'){const free=maxAgents()-reservedWorkers();if(selected.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once, one Repair per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
  if(action==='chain'&&selected.length<2)return 'Select at least two dependent PRs.';
  return '';
 }
@@ -8717,7 +8720,7 @@ const actions={
   try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you once its PR lands.`);}catch(e){pick.error=e.message;}
   pick.assigning=false;render();},
  launchIssues:t=>{const p=project(),plan=t?.dataset?.plan?state.runs.find(r=>r.id===t.dataset.plan):null,planned=plan&&(plan.issueShortlist?.issues||[]).find(i=>i.url===t.dataset.url),picked=!plan&&t?.dataset?.url&&issuePicks.get(p.id)?.issue,one=planned||picked,urls=one?[one.url]:issueSelections.get(p.id)||[],ready=one?[one]:pickableIssues(p),mustResearch=!one&&urls.some(u=>researchableIssues(p).some(i=>i.url===u));
-  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?esc(issueRef(one)):plural(urls.length,p.catalogue?'item':'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Warp Speed rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">${esc(i?issueRef(i):'')}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?keepGoing():mustResearch?pauseRow(true,{fixed:'Triage could not confirm every selected issue is ready, so Research rechecks them on current main first.'}):pauseRow(true)}${plan&&one?claimSection(p,one):''}</section>${agentLine([p],mustResearch?'research':'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||activeRuns().length>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?esc(issueRef(one)):plural(urls.length,p.catalogue?'item':'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Warp Speed rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">${esc(i?issueRef(i):'')}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?keepGoing():mustResearch?pauseRow(true,{fixed:'Triage could not confirm every selected issue is ready, so Research rechecks them on current main first.'}):pauseRow(true)}${plan&&one?claimSection(p,one):''}</section>${agentLine([p],mustResearch?'research':'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||reservedWorkers()>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=(run&&runProjects(run)[0])||project();
   const own=authorshipHeld(p?.policy,state.settings,'ai-own-description'),w=run?.savedWork;

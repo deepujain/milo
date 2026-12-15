@@ -244,3 +244,14 @@ test('a borrowed project waits for its own recovery only, then returns to pause'
  retry.carriedOn=true;await tick();assert.equal(state.borrowedPaused.a,undefined);
  assert.deepEqual(m.pausedProjects,['a']);assert.equal(p.contributionPaused,true);
 });
+
+test('repair focus frees launch reservations and model-free waits while keeping setup and real turns counted',async()=>{
+ const {occupiesWorker}=await import('../public/shepherd-state.js');
+ const settings={priorityRepairOnly:true,maxAgents:8};
+ assert.equal(repairSlotCap(settings,{launchesWaiting:true}),effectivePoolCap(settings));
+ const run={status:'running',agentExecuting:false};
+ assert.equal(occupiesWorker(run),true);
+ assert.equal(occupiesWorker({...run,goal:{state:'waiting'}}),false);
+ assert.equal(occupiesWorker({...run,providerRetryAt:'later'}),false);
+ assert.equal(occupiesWorker({...run,agentExecuting:true,goal:{state:'waiting'}}),true);
+});

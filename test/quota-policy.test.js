@@ -141,3 +141,10 @@ test('Shepherd diagnosis limits are isolated by provider/model context',()=>{
  assert.match(lookCap({looks},'h',now,'k','cursor:claude'),/8 times/);
  assert.equal(lookCap({looks},'h',now,'k','codex:gpt-6.2-sol'),'');
 });
+
+test('all-project repair focus also blocks resuming a build with no existing PR',()=>{
+ const settings={priorityRepairOnly:true,priorityRepairScope:'all'};
+ const check=spec=>priorityWorkBlock(settings,{scope:[rea],...spec},{settings},now);
+ assert.ok(check({command:'launch',issueTask:'implement',continuation:true}));
+ assert.equal(check({command:'goal'}),null);
+});

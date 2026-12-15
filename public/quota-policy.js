@@ -25,7 +25,7 @@ export function priorityWorkBlock(settings={},spec={},state={settings},now=Date.
  const campaign=(spec.scope||[]).map(p=>repairCampaignHold(state,p)).find(Boolean);if(campaign)return campaign;
  if(!settings.priorityRepairOnly)return null;
  const priority=spec.scope?.length&&spec.scope.every(p=>repairProjectEligible(state,p,now));
- const existing=spec.continuation===true&&spec.command==='launch'&&spec.issueTask==='implement'||!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));
+ const existing=settings.priorityRepairScope!=='all'&&spec.continuation===true&&spec.command==='launch'&&spec.issueTask==='implement'||!spec.issueTask&&(['repair','goal','autopilot','chain','review','deep','fix'].includes(spec.command)||spec.command==='status'&&(spec.explain||spec.decide||spec.reviewTask));
  if(priority&&existing)return null;
  return {message:`Priority PR repair focus: ${repairFocusLabel(settings)} only. New contributions and other projects are paused. Change this in Settings when ready.`};
 }

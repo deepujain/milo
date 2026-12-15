@@ -169,3 +169,67 @@ test('recovery retries admission and hands the saved work to a single PR Goal wi
  await recoverTimedOutRepair({...options,start});await recoverTimedOutRepair({...options,start});
  assert.equal(starts,1);
 });
+
+test('a denied rerun needs a maintainer only for the same failed attempt with no other work',async()=>{
+ const {prStatus,prWorkflowStatus}=await import('../public/pr-status.js');
+ const p=pr(),url='https://github.com/o/r/actions/runs/123/job/1';
+ p.statusCheckRollup[0].detailsUrl=url;
+ const r={...run(),status:'completed',finishedAt:new Date(now-1000).toISOString(),goal:{end:{kind:'blocked',head,deniedReruns:['123']}}};
+ const record=()=>executionRecord({pr:p,runs:[r],now});
+ p.execution=record();
+ assert.equal(p.execution.blocker,'rerun-denied');
+ assert.equal(prStatus(p).key,'approval');assert.equal(prWorkflowStatus(p).key,'approval');
+ assert.equal(record().owner,'maintainer');
+ p.mergeable='CONFLICTING';assert.notEqual(record().state,'external');p.mergeable='MERGEABLE';
+ p.reviewDecision='CHANGES_REQUESTED';assert.notEqual(record().state,'external');delete p.reviewDecision;
+ p.statusCheckRollup.push({name:'other',status:'COMPLETED',conclusion:'FAILURE'});
+ assert.notEqual(record().state,'external');p.statusCheckRollup.pop();
+ p.statusCheckRollup[0].detailsUrl=url.replace('123','456');assert.notEqual(record().state,'external');
+ p.statusCheckRollup[0].detailsUrl=url;p.statusCheckRollup[0].completedAt=new Date(now).toISOString();
+ assert.notEqual(record().state,'external');
+ delete p.statusCheckRollup[0].completedAt;delete r.goal.end.deniedReruns;
+ r.goal.end.reason='GitHub did not accept the failed-job retry on aaaaaaa. network failure';
+ assert.notEqual(record().state,'external');
+ r.goal.end.reason='GitHub did not accept the failed-job retry on aaaaaaa. run 123 cannot be rerun; Must have admin rights to Repository.';
+ assert.equal(record().blocker,'rerun-denied');
+});
+
+test('an interrupted repair recovers the last matching publication once without crossing a stop or a new head',async()=>{
+ const {recoverTimedOutRepair,interruptedPublication}=await import('../lib/pr-execution.js');
+ const p=pr(),commit='c'.repeat(40);
+ const r={...run(),status:'failed',timedOut:'max',permissions:{publish:true},prHeads:{p:head},finishedAt:new Date(now-1000).toISOString()};
+ const source={...r,id:'older',status:'completed',startedAt:new Date(now-120000).toISOString(),goal:{end:{kind:'blocked',head,publication:commit}},prNext:{7:{outcome:'local',localCommit:commit}}};
+ const runs=[r,source],record=()=>executionRecord({pr:p,runs,now});
+ for(const timeout of ['max','idle']){r.timedOut=timeout;assert.equal(record().action,'recover');}
+ const action=p.execution=record(),saved=interruptedPublication(p,r,runs);
+ assert.equal(saved.commit,commit);
+ assert.equal(interruptedPublication(p,r,[...runs,{savedRepairRecovery:saved.key}]),undefined);
+ assert.equal(interruptedPublication(p,r,[{...source,status:'stopped'}]),undefined);
+ assert.equal(interruptedPublication(p,r,[{...source,permissions:{publish:false}}]),undefined);
+ assert.equal(interruptedPublication({...p,headRefOid:'changed'},r,runs),undefined);
+ await recoverTimedOutRepair({pr:p,action,previous:r,runs,project:{id:'o'},start:async(data,batch,opts)=>{
+  assert.equal(data.merge,false);assert.equal(opts.requireOpenPR,true);assert.equal(opts.savedPublication.commit,commit);return {id:'new'};
+ }});
+ assert.equal(r.carriedOn,true);assert.notEqual(record().action,'recover');
+ r.carriedOn=false;r.validationRecovery=true;assert.notEqual(record().action,'recover');
+});
+
+test('a testing lease survives a dashboard refresh without being counted as repair',async()=>{
+ const {prWorkflowStatus}=await import('../public/pr-status.js');
+ const p=pr(),owner={...run(),intent:'testing',action:'repair',phase:'Agent running'};
+ p.execution=executionRecord({pr:p,runs:[owner],live:new Set([owner.id]),now});
+ assert.equal(prWorkflowStatus(p).key,'testing');
+});
+
+test('an unpublished local change survives a workflow approval wait and a timeout',async()=>{
+ const {prWorkflowStatus}=await import('../public/pr-status.js');
+ const p={...pr(),statusCheckRollup:[],readiness:{head,rows:[{state:'blocked',id:'ok-to-test'}]},
+  agentNext:{head,outcome:'local',localCommit:'c'.repeat(40),owner:'you',next:'retry-repair'}};
+ const r={...run(),status:'failed',timedOut:'max',permissions:{publish:true},prHeads:{p:head}};
+ p.execution=executionRecord({pr:p,runs:[r],now});
+ assert.equal(p.execution.action,'recover');
+ assert.equal(prWorkflowStatus(p).key,'queued');
+ p.agentNext.localCommit=head;
+ assert.equal(executionRecord({pr:p,runs:[r],now}).state,'external');
+ assert.equal(prWorkflowStatus(p).key,'approval');
+});

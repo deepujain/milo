@@ -203,3 +203,13 @@ test('cleanup protects only folders that hold a live working folder, not everyth
  assert.ok(p('/Users/me/w/pr-1'));assert.ok(p('/Users/me/w/pr-1/src'));
  assert.equal(p('/Users/me/w/pr-2'),null);
 });
+
+test('a nested lint command losing the shim variable skips another generated wrapper on PATH',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ws-shim-loop-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const stub=join(dir,'git');
+ await writeFile(stub,'#!/bin/sh\n# /another/scripts/agent-shim.mjs git\nexit 99\n',{mode:0o755});
+ const env={...process.env,PATH:dir+':'+process.env.PATH};delete env.WARPSPEED_SHIMS;
+ const result=await run(process.execPath,[SHIM,'git','--version'],{env,timeout:5000});
+ assert.match(result.stdout,/git version/);
+ await assert.rejects(run(process.execPath,[SHIM,'git','--version'],{env:{...env,WARPSPEED_SHIM_DEPTH:'24'}}),/recursive tool dispatch/);
+});

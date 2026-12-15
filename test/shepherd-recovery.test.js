@@ -21,7 +21,7 @@ const completed={id:'old',kind:'command',action:'goal',status:'completed',prIds:
 
 function carry(state){
  const calls=[];
- const context={store:{state,save(){}},shuttingDown:false,preparedPrerequisite,prerequisiteSignature,savedRepairCommit,publicationHookBlocker,
+ const context={store:{state,save(){}},existingPRsOnly:()=>state.settings?.priorityRepairOnly&&state.settings.priorityRepairScope==='all',shuttingDown:false,preparedPrerequisite,prerequisiteSignature,savedRepairCommit,publicationHookBlocker,
   legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,hostPublicationBlocked,maintainerRole:async()=>'maintain',
   SANDBOX_BLOCK:/sandbox/,CARRY_DAY:864e5,CARRY_MAX:3,
   startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {id:'new'};},broadcast(){},event(){}};

@@ -91,3 +91,20 @@ test('delta state stays small when an archived run changes and body updates rema
  assert.equal(JSON.parse(store.serialized()).runs[0].issueShortlist.issues[0].status,'blocked','cached body encoding must not hide nested metadata edits');
  store.flush();
 });
+
+test('startup scans archived progress asynchronously and leaves short histories untouched',async t=>{
+ const dir=fixture(t),store=createStore(dir);
+ store.state.runs.push({id:'short',status:'completed',output:long,progress:[{text:'only'}]},
+  {id:'full',status:'completed',output:long,progress:Array.from({length:250},(_,i)=>({text:String(i),kind:'command'}))});
+ store.save();store.flush();
+ const state=JSON.parse(store.serialized());
+ for(const r of state.runs)delete r.detailsProgressCount;
+ writeFileSync(join(dir,'state.json'),JSON.stringify(state));
+ const reopened=createStore(dir),[short,full]=reopened.state.runs;
+ assert.equal(await reopened.longHistory(short,250),null);
+ assert.equal(short.detailsProgressCount,1);
+ assert.equal((await reopened.longHistory(full,250)).length,250);
+ assert.equal(full.detailsProgressCount,250);
+ reopened.save();reopened.flush();
+ assert.equal(JSON.parse(reopened.serialized()).runs[1].detailsVersion,state.runs[1].detailsVersion);
+});

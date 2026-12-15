@@ -16,7 +16,7 @@ test('HTTP recovery persists its queue, refreshes unchanged GitHub facts, respec
  await Promise.all([data,bin,workspace].map(p=>mkdir(p)));
  const head='a'.repeat(40),base='b'.repeat(40),project={id:'example--repo',repo:'example/repo',name:'Fixture',provider:'github',queueTracked:true};
  const pr={id:'p',repo:project.repo,number:7,url:'https://github.com/example/repo/pull/7',title:'Fixture',state:'OPEN',headRefOid:head,baseRefOid:base,baseRefName:'main',headRefName:'feature',author:{login:'fixture'},mergeable:'MERGEABLE',isDraft:true,statusCheckRollup:[]};
- await writeFile(join(data,'state.json'),JSON.stringify({projects:[project],prs:[pr],runs:[],settings:{agent:'codex',maxAgents:2,workspaces:{[project.repo]:workspace}},monitor:{pausedProjects:[project.id],prs:{}}}));
+ await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[project],prs:[pr],runs:[],settings:{agent:'codex',maxAgents:2,workspaces:{[project.repo]:workspace}},monitor:{pausedProjects:[project.id],prs:{}}}));
  await writeFile(join(bin,'package.json'),'{}');
  const tool=`#!/usr/bin/env node
 const fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),name=path.basename(process.argv[1]);

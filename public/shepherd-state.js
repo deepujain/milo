@@ -26,6 +26,12 @@ export function agentExecuting(run){
  return run.status==='running'&&(typeof run.agentExecuting==='boolean'?run.agentExecuting:run.goal?.state!=='waiting');
 }
 
+// A waiting Goal keeps its PR lock. Polling GitHub and provider backoff
+// do not run an agent. Checkout and publication still reserve capacity.
+export function occupiesWorker(run){
+ return run.status==='running'&&(agentExecuting(run)||(!run.providerRetryAt&&run.goal?.state!=='waiting'));
+}
+
 // Diagnosis, reviews and before/after proof consume an agent without repairing code.
 export function repairExecution(run){
  return !run.readOnly&&!['nudge','review'].includes(run.kind)&&!['testing','evidence'].includes(run.intent)&&['repair','goal','autopilot','chain','fix','launch'].includes(run.action);

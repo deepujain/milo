@@ -98,3 +98,12 @@ test('resuming or pausing contributions rewrites only that project\'s row, and a
  assert.match(off,/\| untracked \| Unknown \| Dashboard visible\. Contributions paused by the user 2026-10-29\. Only approved developers open PRs\. \|$/);
  assert.equal(setContributionCap(reg,'x/y',5),null);
 });
+
+test('authored PR discovery covers new projects without duplicating branches or taking over watched PRs',async()=>{
+ const {missingAuthoredPRs}=await import('../lib/projects.js');
+ const project={repo:'O/R',provider:'github',id:'main'};
+ const projects=[project,{...project,id:'next',branchOf:'main'}];
+ const rows=['o/r','O/R','other/r'].map(nameWithOwner=>({repository:{nameWithOwner},number:12}));
+ assert.deepEqual(missingAuthoredPRs(projects,[],rows),[{project,number:12}]);
+ assert.deepEqual(missingAuthoredPRs(projects,[{repo:'o/R',number:12,watch:true}],rows),[]);
+});

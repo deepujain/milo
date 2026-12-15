@@ -425,12 +425,21 @@ export const PR_WORKFLOW=[
 
 // Approval is an evidenced external boundary, never a generic model hand-back.
 // Independent code, conflict and review work must be settled before parking here.
+export function unpublishedRepair(pr){
+ const a=pr.agentNext;
+ return !!(a&&a.head===pr.headRefOid&&a.outcome==='local'&&a.owner==='you'&&
+  !['wait-upstream','wait-maintainer'].includes(a.next)&&/^[a-f0-9]{40}$/.test(a.localCommit)&&a.localCommit!==pr.headRefOid);
+}
 export function maintainerApprovalRequired(pr){
  if(pr.state!=='OPEN'||pr.mergeable==='CONFLICTING')return null;
  const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr);
+ const rerun=pr.execution?.blocker==='rerun-denied'&&currentExecution(pr);
+ if(unpublishedRepair(pr)&&currentExecution(pr)?.blocker!=='publication-authority')return null;
+ if((rerun?.state==='external'&&rerun.owner==='maintainer'||rerun?.action==='refresh')&&rerun.blocker==='rerun-denied')
+  return {owner:'Maintainer',detail:rerun.reason,evidence:rerun.evidence||pr.url,kind:'rerun-denied'};
  if(ci.failed||['actionable','unknown'].includes(reviewDisposition(pr))||rows.some(r=>
   !['human','protection','promotion','ok-to-test'].includes(r.id)&&r.kind!=='authorization'&&
-  !(held&&r.kind==='checks'&&['missing','blocked'].includes(r.state))&&['failed','blocked','missing','stale'].includes(r.state)))return null;
+  !((held||ci.awaitingOkToTest||rows.some(row=>row.id==='ok-to-test'&&row.state==='blocked'))&&r.kind==='checks'&&['missing','blocked'].includes(r.state))&&['failed','blocked','missing','stale'].includes(r.state)))return null;
  const denial=pr.draftExitTried;
  if(pr.isDraft&&denial?.head===pr.headRefOid&&denial.permissionDenied)
   return {owner:'Maintainer',detail:denial.reason||denial.detail,evidence:pr.url,kind:'draft-promotion'};
@@ -461,9 +470,10 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
   if(run.intent==='testing')return make('testing',run.phase||'Running the before and after test.');
   return make(first?'building':'repairing',run.phase||'Working on this PR.');
  }
- if(execution?.state==='running'&&!live)return make(/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
+ if(execution?.state==='running'&&!live)return make(execution.label==='Testing'?'testing':/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
  if(paused||execution?.state==='paused')return make('paused',execution?.reason||entry?.reason||'Work is deliberately paused.');
  if(approval)return make('approval',approval.detail,approval.owner);
+ if(unpublishedRepair(pr))return make('queued',pr.agentNext.reason||'Checking a saved repair before publication.');
  if(entry?.state==='waiting'&&['you','author'].includes(entry.owner))return make('queued',entry.reason,'You');
  if(entry?.state==='held')return make('queued',entry.reason||entry.hold||'Shepherd will retry when this hold clears.');
  if(!pr.isDraft&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Technical gates pass; human review or merge is next.','Reviewer / maintainer');
@@ -487,11 +497,13 @@ export function prStatus(pr){
  const ci=prSignals(pr).ci,ready=currentReadiness(pr),approval=maintainerApprovalRequired(pr),disposition=reviewDisposition(pr);
  if(pr.isDraft)return approval?make('approval',approval.detail):make('draft','The PR is still a draft.');
  if(pr.mergeable==='CONFLICTING')return make('conflict','The PR conflicts with its base branch.');
+ if(approval?.kind==='rerun-denied')return make('approval',approval.detail);
  if(ci.failed)return make('failed',`${ci.failed} of ${ci.total} checks failed on the current head.`);
  if(pr.reviewDecision==='CHANGES_REQUESTED')return disposition==='addressed'?make('rereview','The follow-up on this head answers the requested changes; that reviewer has not re-reviewed yet.'):
   make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes, and nothing yet shows the follow-up answers them.');
  if(disposition==='actionable')return make('changes','Review comments are waiting to be addressed.');
  if((pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[]).some(r=>r.id==='findings'&&['failed','advisory'].includes(r.state)))return make('changes','Review findings on this head are waiting to be addressed.');
+ if(!approval&&unpublishedRepair(pr))return make('changes','A saved repair still needs verification and publication.');
  if(!ci.pending&&!ci.approvalRequired&&!approval&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
  if(approval)return make('approval',approval.detail);
  if(ci.awaitingOkToTest)return make('approval','A project member must approve CI with /ok-to-test.');

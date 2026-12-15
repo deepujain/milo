@@ -137,7 +137,7 @@ test('Candidates offers Triage Anyway only after a full-pool response for the sa
  const src=app.slice(app.indexOf('let triageAttempt='),app.indexOf('/* ── Triage journey:'));
  const ui={projectId:'ice'},requests=[],errors=[];
  let failure={workerCapacity:true},runs=[];
- const deps={ui,activeRuns:()=>Array(8).fill({}),maxAgents:()=>8,batchHolds:()=>false,holdsWork:()=>false,
+ const deps={ui,activeRuns:()=>Array(8).fill({status:'running'}),reservedWorkers:()=>8,occupiesWorker:r=>r.status==='running',maxAgents:()=>8,batchHolds:()=>false,holdsWork:()=>false,
   issueRuns:()=>runs,issueLaunchBlock:()=>'',goodToLaunch:()=>({good:[]}),launchCandidates:()=>[],researchableIssues:()=>[],
   icon:()=>'',esc:String,TRIAGE_READY:5,triageLeft:()=>3,triageJourney:()=>'',issueRunTable:()=>'',render(){},
   toast:m=>errors.push(m),expandedIssueRuns:new Set(),startCommand:async data=>{
