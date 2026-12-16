@@ -4324,7 +4324,7 @@ function nudgeBoard(m,p){
 }
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
- const p=project(),head=pageHeader('Self-improvement','Warp Speed investigates recurring failures and improves the factory, skills and project checks.',projectSelect('factory-project'));
+ const p=project(),head=pageHeader('Self-improvement','',projectSelect('factory-project'));
  const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`);
  return head+(im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…'));
 }
@@ -4458,34 +4458,100 @@ function tween(){
   if(busy)fxFrame=requestAnimationFrame(step);};
  step();
 }
-// Self-improvement: verified shared engine changes, automatic application and recurring guidance.
-const fxMins=m=>m>=60?`${Math.floor(m/60)}h${m%60?` ${Math.round(m%60)}m`:''}`:`${Math.round(m)}m`;
-function fxRing(frac,label,sub,c='var(--emerald)'){const r=34,len=2*Math.PI*r,f=Math.max(0,Math.min(1,frac));
- return `<div class="fx-ring" style="--c:${c}"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="fx-ring-track"/><circle cx="42" cy="42" r="${r}" class="fx-ring-fill fx-ring-draw" style="--len:${len.toFixed(1)};--off:${(len*(1-f)).toFixed(1)}"/></svg><div><strong>${label}</strong><small>${sub}</small></div></div>`;}
+// Hourly observations and verified changes have different lifetimes. Keep each run's own evidence.
+function improveBadge(label,tone='neutral'){
+ return `<span class="improve-badge ${tone}">${esc(label)}</span>`;
+}
+function improveReceipt(f){
+ if(f.state!=='applied'||!f.commit)return '';
+ return `<span class="improve-commit">Verified local commit <code>${esc(f.commit.slice(0,8))}</code></span>`;
+}
+function improveHourly(h){
+ const fixes=h.fixes||[],last=h.last,results=last?.results||[];
+ const running=['running','queued'].includes(last?.status);
+ const current=h.runId&&h.runId===last?.id;
+ const failed=last?.error||['failed','stopped','interrupted'].includes(last?.status)||results.some(r=>r.state==='failed');
+ const status=running?improveBadge(last.status==='queued'?'Queued':'Investigating','live'):
+  h.wait?improveBadge('Waiting','warn'):!h.at?improveBadge('First scan pending'):
+  current&&failed?improveBadge('Investigation incomplete','error'):
+  fixes.length?improveBadge(plural(fixes.length,'signal'),'live'):improveBadge('No signals','good');
+ const signals=fixes.map(f=>{
+  const key='signal-'+(f.key||f.problem),older=f.observed&&f.observed<Date.parse(h.at);
+  return `<details data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${esc(f.problem)}${older?` <small>Observed ${esc(relative(f.observed))}</small>`:''}</summary><p>${esc(f.evidence||'No sample runs recorded.')}</p></details>`;
+ }).join('');
+ const outcomes=results.map(r=>{
+  const badge=r.state==='applied'?improveBadge('Applied','good'):r.state==='skipped'?improveBadge('Skipped'):improveBadge('Unverified','error');
+  return `<div class="improve-result"><div>${badge}${esc(r.problem||'')}</div>${r.why?`<p>${esc(r.why)}</p>`:''}${improveReceipt(r)}</div>`;
+ }).join('');
+ const message=!last?'No investigations yet.':running?(last.status==='queued'?'Waiting to start.':'Checking the evidence and testing possible fixes.'):
+  failed?'Investigation interrupted or failed.':'No verified change recorded.';
+ return `<section class="panel improve-scan">
+  <header class="panel-head">${icon('activity')}<h3>Hourly factory check</h3><small>${esc(!h.model||h.model==='gpt-6.3-astra'?'GPT-6.3 Astra':h.model)}</small>${status}</header>
+  <div class="improve-columns">
+   <div><h4>Latest scan ${h.at?`<small>${esc(relative(h.at))}</small>`:''}</h4>
+    ${h.at?`<p>${plural(Number(h.worked)||0,'PR')} worked on · ${Number(h.handoffs)||0} reached RFR or Maintainer Approval Required</p>`:''}
+    ${signals||`<p>${h.at?'No recurring issues detected.':'Waiting for the first hourly scan.'}</p>`}
+    ${h.wait?`<p class="improve-wait">${esc(h.wait)}</p>`:''}
+   </div>
+   <div><h4>Latest investigation ${last?.at?`<small>Started ${esc(relative(last.at))}</small>`:''}</h4>
+    ${last?.error?`<p class="improve-error">${esc(last.error)}</p>`:''}
+    ${outcomes||(!last?.error?`<p>${message}</p>`:'')}
+   </div>
+  </div>
+ </section>`;
+}
+function improveFinding(f,projects,automatic){
+ const layers={engine:'Factory engine',library:'Shared skill',project:'Project skill',check:'Project check'};
+ const sources=f.sources?.length?f.sources:[f];
+ const paused=!automatic||sources.every(s=>projects.get(s.projectId)?.automatic===false);
+ const badges={queued:paused?['Paused']:['Queued','live'],running:['Applying','live'],applied:['Applied','good'],skipped:['Skipped'],retry:paused?['Paused']:['Retry scheduled','warn'],blocked:['Needs investigation','warn']};
+ const links=new Set();
+ for(const s of sources){
+  const name=projects.get(s.projectId)?.name||s.repo||s.projectId||'PR';
+  const url=s.url||(sources.length===1?f.url:''),number=s.pr||(sources.length===1?f.pr:null);
+  const label=esc(name+(number?' #'+number:''));
+  links.add(/^https:\/\/[^/]+\//i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noreferrer">${label}</a>`:label);
+ }
+ const [first,...more]=links;
+ const key='finding-'+(f.key||f.problem);
+ const retry=!paused&&f.state==='retry'&&Date.parse(f.retryAt)>Date.now()?`<p>Next attempt eligible in ${until(f.retryAt)}</p>`:'';
+ return `<details class="improve-finding" data-key="${esc(key)}" ${isOpen(key)?'open':''}>
+  <summary>${icon('right')}<span>${esc(f.problem)}<small>${esc(layers[f.fix]||f.fix)} · ${first}${more.length?` +${more.length}`:''}</small></span>${improveBadge(...(badges[f.state]||['Pending']))}</summary>
+  <div>${f.proposal?`<p><strong>Proposal</strong> ${esc(f.proposal)}</p>`:''}${f.why?`<p>${esc(f.why)}</p>`:''}${retry}${improveReceipt(f)}
+   ${more.length?`<p>Other sources · ${more.join(' · ')}</p>`:''}
+   ${f.files?.length?`<p><code>${esc(f.files.join(', '))}</code></p>`:''}
+  </div>
+ </details>`;
+}
+function improveRuns(runs,projects){
+ if(!runs?.length)return '';
+ const history=runs.map(r=>{
+  const label=r.auto==='hourly'?'Hourly check':r.kind==='self-apply'?'Project fixes':'Project analysis';
+  const project=projects.get(r.project)?.name||r.project;
+  const outcome=r.status==='completed'?(r.kind==='self-apply'?plural(r.verifiedApplied||0,'verified fix','verified fixes'):'Analyzed'):r.status;
+  return `<li><span>${esc(label)}${project?' · '+esc(project):''}${r.prs?.length?' · '+esc(r.prs.map(n=>'#'+n).join(', ')):''}</span><span>${esc(outcome)}</span><small>${esc(relative(r.startedAt))}</small>${r.error?`<p class="improve-error">${esc(r.error)}</p>`:''}</li>`;
+ }).join('');
+ return `<details class="improve-runs" data-key="improve-runs" ${isOpen('improve-runs')?'open':''}><summary>Recent runs</summary><ul>${history}</ul></details>`;
+}
 function fxImprove(im,p,panel){
- const findings=im.findings||im.engine||[],applied=findings.filter(f=>f.state==='applied').length,covered=findings.filter(f=>f.state==='skipped').length,pending=findings.filter(f=>!['applied','skipped'].includes(f.state)),automatic=im.automatic===true;
- const pr=x=>`<a href="${esc(x.url)}" target="_blank" rel="noreferrer" title="${esc(x.url)}">#${esc(x.pr)}</a>`;
- const labels={queued:'Queued',running:'Applying',applied:'Applied',skipped:'Already covered',retry:'Automatic retry',blocked:'Needs investigation'};
- const layers={engine:'Engine / factory',library:'Shared skill',project:'Project skill',check:'Project check'};
- const saved=pending.reduce((s,x)=>s+(x.savesMins||0),0);
- const stats=`<div class="fx-imp-stats">
-  <div class="fx-stat fx-rise" style="${fxD(0)}"><small>Verified fixes applied</small><strong>${fxNum(applied)}</strong><span>${covered} already covered · signed local commits</span></div>
-  <div class="fx-stat fx-rise" style="${fxD(90)}"><small>Project automation</small>${fxRing(automatic?1:0,automatic?String(im.automaticTop||3):'Off',automatic?'top fixes per project':'automatic application','var(--sapphire)')}<span>${plural(pending.length,'improvement')} pending${p?'':' across all projects'}</span></div>
-  <div class="fx-stat fx-rise" style="${fxD(180)}"><small>Estimated savings</small><strong>${fxNum(Math.round(saved/60),{suf:'h'})}</strong><span>Based on past PR runs</span></div>
- </div>`;
- const projects=!p&&im.projects?.length?`<ul class="fx-project-queues">${im.projects.map(q=>`<li><a href="/?page=improve&project=${encodeURIComponent(q.repo)}">${esc(q.name)}</a><span>${q.automatic?`${q.pending} pending · top 3 automatically`:'Automatic application paused'}</span></li>`).join('')}</ul>`:'';
- const list=(items,title)=>items.length?`<div class="fx-imp-col"><h4>${title}</h4><ol class="fx-save">${items.map((x,i)=>`<li class="fx-rise" style="${fxD(150+i*40)}"><details><summary><span class="fx-save-pr">${pr(x)}</span><span class="fx-save-what">${esc(x.problem)}<small>${esc(layers[x.fix]||x.fix)}${!p&&x.sources?.length?` · ${esc([...new Set(x.sources.map(s=>im.projects?.find(q=>q.id===s.projectId)?.name||s.repo||s.projectId))].join(', '))}`:''}</small></span><span class="fx-chip fx-save-state">${labels[x.state]||'Queued'}</span><b>${x.savesMins?fxMins(x.savesMins):'–'}</b></summary><p>${esc(x.proposal)}</p>${x.why?`<p class="hint">${esc(x.why)}</p>`:''}${x.commit?`<p>Verified commit <code>${esc(x.commit.slice(0,8))}</code></p>`:''}</details></li>`).join('')}</ol></div>`:'';
- const engine=list(findings.filter(x=>x.fix==='engine'),'Engine and factory'),skills=list(findings.filter(x=>x.fix!=='engine'),'Skills and checks');
- const t0=Math.min(Date.now()-864e5,...im.runs.map(r=>Date.parse(r.startedAt)||Date.now())),span=Math.max(1,Date.now()-t0),TONE={completed:'var(--emerald)',running:'var(--amethyst)',failed:'var(--ruby)'};
- const runs=im.runs.length?`<div class="fx-imp-runs"><h4>Runs</h4><div class="fx-tl"><span class="fx-tl-line fx-grow-x" style="${fxD(100)}"></span>${im.runs.map((r,i)=>`<i class="fx-tl-dot fx-pop" style="${fxD(300+i*70)};left:${(100*((Date.parse(r.startedAt)||Date.now())-t0)/span).toFixed(1)}%;--c:${TONE[r.status]||'var(--muted)'};--s:${8+Math.min(10,r.fixes||0)}px" title="${esc(`${r.kind==='self-apply'?`${plural(r.verifiedApplied||0,'verified fix','verified fixes')}`:'Self-improve'} · ${r.prs.map(n=>'#'+n).join(', ')} · ${dayLabel(r.startedAt)} · ${r.status}${r.error?` · ${r.error.slice(0,140)}`:''}`)}"></i>`).join('')}</div><div class="fx-tl-axis"><small>${esc(dayLabel(new Date(t0).toISOString()))}</small><small>now</small></div></div>`:'';
- const h=im.hourly,last=h?.last;
- const hourly=h?`<details class="fx-save-more"><summary>Hourly factory check · GPT-6.3 Astra · ${esc(h.wait||(!h.at?'First scan pending':last?.status==='running'?'Investigating':h.fixes.length?plural(h.fixes.length,'signal'):'No issues detected'))}</summary>
- <p class="hint">${h.at?`Scanned ${esc(relative(h.at))} · ${h.handoffs} handoffs · ${h.worked} active or attempted PRs`:''}</p>
- ${(h.fixes||[]).map(f=>`<p>${esc(f.problem)} · ${esc(f.evidence)}</p>`).join('')}
- ${last?`<p>Last investigation · ${esc(relative(last.at))} · ${esc(last.error||last.status)}</p>${last.results.map(r=>`<p>${esc(r.state)} ${esc(r.commit?.slice(0,8)||'')} · ${esc(r.why)}</p>`).join('')}`:''}</details>`:'';
- const head=`<header class="panel-head"><h3>Self-improvement</h3><small>${automatic?'Top 3 fixes per project apply automatically':'Project fixes paused'} · shared fixes apply once</small></header>`;
- const status=automatic&&im.error?`<details class="fx-save-more"><summary>Automatic application will retry</summary><p class="hint">${esc(im.error)}</p></details>`:'';
- return `${panel('improve')}${head}<div class="fx-imp">${hourly}${stats}${projects}${status}${engine||skills?`<div class="fx-imp-cols">${engine}${skills}</div>`:'<p class="hint">No improvements queued yet. Engine, factory, skill and check findings appear here automatically.</p>'}${runs}</div></section>`;
+ const findings=im.findings||im.engine||[],projects=new Map((im.projects||[]).map(q=>[q.id,q]));
+ const active=ui.improveFilter?.scope===(p?.id||'')?ui.improveFilter.value:'all';
+ const groups={all:findings,pending:[],applied:[],skipped:[]};
+ for(const f of findings){
+  const group=['applied','skipped'].includes(f.state)?f.state:'pending';
+  groups[group].push(f);
+ }
+ const filters=segmented('improveFilter',Object.entries(groups).map(([k,rows])=>[k,k[0].toUpperCase()+k.slice(1),rows.length]),active);
+ const automatic=im.automatic===true;
+ const mode=automatic?improveBadge(`Auto-apply · Top ${im.automaticTop||3} per project`,'good'):improveBadge('Project fixes paused','warn');
+ const rows=groups[active].map(f=>improveFinding(f,projects,automatic)).join('');
+ return `<div class="improve-page">${!p&&im.hourly?improveHourly(im.hourly):''}
+  ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Project findings</h3><small>Last 28 days</small>${mode}</header>
+   ${automatic&&im.error?`<p class="improve-wait pad">${esc(im.error)}</p>`:''}
+   ${findings.length?`<div class="improve-filters">${filters}</div>`:''}
+   ${rows||`<p class="hint pad">${findings.length?`No ${active} findings.`:'No project findings in the last 28 days.'}</p>`}
+   ${improveRuns(im.runs,projects)}
+  </section></div>`;
 }
 // Project memory: the facts runs left for the next one, what the weekly pass did, and the guidance it proposed.
 function fxMemory(mem,p,panel){
@@ -8667,6 +8733,7 @@ const actions={
   for(const f of files){const a=document.createElement('a');a.href=testingSrc(pr,f,true);a.download=f.name;document.body.append(a);a.click();a.remove();}
  },
  laneDetail:t=>{const c=laneDetails.get(t.dataset.key);if(!c)return;openModal(laneDetailDialog(c),{kind:'dialog lane-detail-dialog',label:'dialog-title'});},
+ improveFilter:t=>{ui.improveFilter={scope:project()?.id||'',value:t.dataset.value};render();},
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
  applySelfFixes:async t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id),run=state.runs.find(r=>r.id===t.dataset.run),project=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo.toLowerCase());if(!run||!project)return;

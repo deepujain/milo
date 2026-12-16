@@ -22,45 +22,87 @@ const {resolve,extname,sep}=require('node:path');
   await page.addInitScript(()=>{window.EventSource=class{static OPEN=1;readyState=1;addEventListener(){}close(){}};});
   const projects=['a/one','b/two'].map(repo=>({id:repo.replace('/','--'),name:repo,repo,provider:'github'}));
   const state={projects,prs:[],runs:[],batches:[],events:[],celebrations:[],settings:{},monitor:{prs:{}},capabilities:{}};
-  const payload={hourly:{at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{at:new Date().toISOString(),status:'completed',results:[{state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
+  const payload={hourly:{model:'gpt-6.3-astra',runId:'scan1',at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{id:'scan1',at:new Date().toISOString(),status:'completed',results:[{problem:'Interrupted worker',state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
    {fix:'engine',sources:[{projectId:'a--one'}],pr:7,url:'https://github.com/a/one/pull/7',problem:'Resume saved work after a recoverable provider interruption instead of losing the existing conversation',proposal:'Preserve and resume the current work.',savesMins:120,state:'queued'},
-   {fix:'library',sources:[{projectId:'b--two'}],pr:7,url:'https://github.com/b/two/pull/7',problem:'Keep the automatic queue after an admission failure',proposal:'Consume attempts only when a worker starts.',savesMins:90,state:'applied'},
+   {fix:'library',sources:[{projectId:'b--two',url:'https://github.com/b/two/pull/7',pr:7},{projectId:'b--two',url:'https://github.com/b/two/pull/10',pr:10}],pr:7,url:'https://github.com/b/two/pull/7',problem:'Keep the automatic queue after an admission failure',proposal:'Consume attempts only when a worker starts.',savesMins:90,state:'applied',commit:'abcdef1234',files:['lib/queue.js']},
    {fix:'project',sources:[{projectId:'b--two'}],pr:8,url:'https://github.com/b/two/pull/8',problem:'Covered by the current dispatcher',proposal:'Verify the current implementation.',state:'skipped'}
   ],runs:[{id:'done',kind:'self-apply',auto:'engine',status:'completed',startedAt:new Date().toISOString(),prs:[7],fixes:3,verifiedApplied:1}]};
   await page.route('**/api/**',async route=>{
    const req=route.request(),url=new URL(req.url());requests.push(url.pathname+url.search);
    if(req.method()!=='GET'){writes.push(url.pathname);return url.pathname.endsWith('/sync')?route.fulfill({json:{openCount:0}}):route.abort();}
    if(url.pathname==='/api/state')return route.fulfill({json:state});
-   if(url.pathname==='/api/factory/improve'){const id=url.searchParams.get('project');return route.fulfill({json:{...payload,findings:id?payload.findings.filter(f=>f.sources.some(s=>s.projectId===id)):payload.findings}});}
+   if(url.pathname==='/api/factory/improve'){const id=url.searchParams.get('project');return route.fulfill({json:{...payload,hourly:id?null:payload.hourly,findings:id?payload.findings.filter(f=>f.sources.some(s=>s.projectId===id)):payload.findings}});}
    return route.fulfill({json:{}});
   });
   const base=`http://127.0.0.1:${server.address().port}`;
   await page.goto(base+'/?page=improve');await page.locator('[data-panel=improve]').waitFor();
-  await page.getByText(/Hourly factory check/).click();
-  assert.match(await page.locator('[data-panel=improve]').innerText(),/Recovered the repair/);
-  assert.ok(requests.includes('/api/factory/improve'),'All projects loads the global endpoint');
-  assert.equal(await page.locator('.fx-save-pr a[href="https://github.com/a/one/pull/7"]').count(),1);
-  assert.equal(await page.locator('.fx-save-pr a[href="https://github.com/b/two/pull/7"]').count(),1);
-  assert.equal(await page.locator('.fx-stat').first().locator('strong').innerText(),'1','only verified fixes count as applied');
-  assert.match(await page.locator('.fx-stat').nth(1).innerText(),/3.*top fixes per project/s);
-  assert.doesNotMatch(await page.locator('[data-panel=improve]').innerText(),/waiting for you|Pick a project/i);
-  assert.equal(await page.locator('.fx-imp-cols').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'engine and skill fixes have separate columns');
-  assert.match(await page.locator('.fx-tl-dot').getAttribute('data-tip'),/1 verified fix/);
-  await page.goto(base+'/?page=improve&project=a--one');await page.locator('[data-panel=improve]').waitFor();
-  assert.ok(requests.includes('/api/factory/improve?project=a--one'));
-  assert.equal(await page.locator('.fx-save-pr a[href="https://github.com/a/one/pull/7"]').count(),1,'project fixes remain visible in their project view');
-  assert.equal(await page.locator('.fx-imp-cols').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1,'a single layer uses the full panel');
-  for(const width of [960,390]){
+  const scan=page.locator('.improve-scan'),panel=page.locator('[data-panel=improve]'),rows=panel.locator('.improve-finding');
+  const filter=value=>panel.locator('[data-do=improveFilter][data-value='+value+']');
+  const reload=async()=>{await page.reload();await panel.waitFor();};
+  const checkWidth=async width=>{
    await page.setViewportSize({width,height:960});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'the page fits the window');
-   for(const badge of await page.locator('.fx-save-state').all())assert.equal(await badge.evaluate(el=>el.scrollWidth>el.clientWidth),false,'state badges never clip');
-  }
-  if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,fullPage:true});
+   for(const badge of await page.locator('.improve-badge').all())assert.equal(await badge.evaluate(el=>el.scrollWidth>el.clientWidth),false,'state badges never clip');
+  };
+  assert.ok(requests.includes('/api/factory/improve'),'All projects loads the global endpoint');
+  assert.match(await scan.innerText(),/GPT-6.3 Astra/);
+  assert.match(await scan.innerText(),/Interrupted worker.*Recovered the repair.*Verified local commit.*12345678/s);
+  await scan.locator('summary').click();
+  assert.match(await scan.innerText(),/one instance/);
+  assert.equal(await panel.getByRole('link',{name:'a/one #7'}).getAttribute('href'),'https://github.com/a/one/pull/7');
+  assert.equal(await panel.getByRole('link',{name:'b/two #7'}).getAttribute('href'),'https://github.com/b/two/pull/7');
+  assert.match(await panel.innerText(),/Top 3 per project/);
+  assert.doesNotMatch(await panel.innerText(),/waiting for you|Pick a project|Estimated savings/i);
+  assert.match(await filter('applied').innerText(),/Applied\s*1/);
+  for(const width of [960,390])await checkWidth(width);
+  await filter('applied').click();
+  assert.equal(await rows.count(),1);
+  await rows.locator('summary').click();
+  assert.match(await rows.innerText(),/Shared skill.*Consume attempts.*abcdef12.*lib\/queue.js/s);
+  assert.equal(await rows.getByRole('link',{name:'b/two #10'}).getAttribute('href'),'https://github.com/b/two/pull/10');
+  await filter('skipped').click();
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.innerText(),/Skipped/);
+  await filter('pending').click();
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.innerText(),/Queued/);
+  assert.equal(requests.filter(path=>path.startsWith('/api/factory/improve')).length,1,'filters reuse the loaded findings');
+  await panel.locator('.improve-runs summary').click();
+  assert.match(await panel.innerText(),/1 verified fix/);
+  await page.locator('#factory-project').click();
+  await page.getByRole('option',{name:'a/one'}).click();
+  await panel.waitFor();
+  assert.equal(await filter('all').getAttribute('aria-pressed'),'true');
+  assert.ok(requests.includes('/api/factory/improve?project=a--one'));
+  assert.equal(await scan.count(),0);
+  assert.equal(await rows.count(),1);
+  assert.equal(await rows.locator('a').getAttribute('href'),'https://github.com/a/one/pull/7');
   payload.automatic=false;
-  await page.reload();await page.locator('[data-panel=improve]').waitFor();
-  assert.match(await page.locator('.fx-stat').nth(1).innerText(),/Off/);
-  assert.doesNotMatch(await page.locator('[data-panel=improve]').innerText(),/Top 3 fixes per project apply automatically/);
+  await reload();
+  assert.match(await panel.innerText(),/Project fixes paused/);
+  assert.doesNotMatch(await panel.innerText(),/Queued|Top 3 per project/);
+  if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,fullPage:true});
+  payload.hourly.wait='Waiting for a free worker';
+  payload.hourly.last={status:'failed',error:'Checkout unavailable',results:[]};
+  payload.findings[0].url='javascript:alert(1)';
+  await page.goto(base+'/?page=improve');await panel.waitFor();
+  assert.match(await scan.innerText(),/Waiting for a free worker.*Checkout unavailable/s);
+  assert.equal(await rows.first().locator('a').count(),0);
+  payload.hourly.last={status:'running',results:[]};
+  delete payload.hourly.wait;
+  await reload();
+  assert.match(await scan.innerText(),/Investigating/);
+  assert.match(await panel.innerText(),/Project fixes paused/);
+  payload.findings=[];payload.runs=[];payload.hourly={model:'gpt-6.3-astra'};
+  await reload();
+  assert.match(await scan.innerText(),/First scan pending/);
+  assert.match(await panel.innerText(),/No project findings/);
+  payload.hourly={at:new Date().toISOString(),fixes:[],last:{status:'completed',results:[]}};
+  await reload();
+  assert.match(await scan.innerText(),/No recurring issues.*No verified change recorded/s);
+  assert.doesNotMatch(await scan.innerText(),/Applied/);
+  await checkWidth(390);
   assert.deepEqual(errors,[]);assert.ok(writes.every(p=>p==='/api/projects/a--one/sync'),'only the existing automatic project refresh was requested, and it was intercepted');
-  console.log('PASS: All projects and scoped views, correct source links, verified applied count, automatic/off state, full-width queue, visible badges and narrow layout.');
+  console.log('PASS: Hourly investigations, project filters, scoped PR links, verified changes, paused, waiting, failed and empty states, narrow layout.');
  }finally{if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

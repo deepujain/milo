@@ -65,10 +65,10 @@ export const PAGE_SCRIPTS={
  ]},
  improve:{title:'Warp Speed Self-improvement',steps:[
   {heading:'Self-improvement',say:'Self-improvement checks for recurring failures, repeated repairs and delays in getting pull requests ready for review.'},
-  {target:'.fx-imp-stats',say:'The summary separates verified fixes from estimated time savings. Those estimates come from earlier runs.'},
-  {target:'.fx-imp',say:'All projects brings shared findings together. Select a project to see its own queue and whether automatic fixes are enabled.'},
-  {target:'.fx-imp-cols',optional:true,say:'An improvement can change a project check, a shared skill or the engine itself. Open a finding to read the evidence behind the proposal.'},
-  {heading:'Self-improvement',say:'Each project gets its own priorities. A fix that helps several projects only needs to land once.'}
+  {target:'.improve-scan',optional:true,say:'The hourly check looks for delays and repeated repairs. Compare the latest scan with the last investigation to see what changed.'},
+  {target:'.improve-page',say:'Project findings cover the last four weeks. The header shows whether Warp Speed applies fixes automatically.'},
+  {target:'.improve-filters',optional:true,say:'Filter by pending, applied or skipped. Open a finding to see the proposal and its source pull requests.'},
+  {heading:'Self-improvement',say:'A shared fix can help several projects. Warp Speed verifies the signed local commit before counting it as applied.'}
  ]},
  factory:{title:'Warp Speed Tokenomics',steps:[
   {heading:'Tokenomics',say:'Tokenomics connects the time and cost of running agents with the results they deliver. Choose a project and a time window to begin.'},

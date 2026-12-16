@@ -46,6 +46,7 @@ with the receipt machine. On narrow screens the menu moves to the bottom.
 | Workspace | Execute work in one project or across eligible projects | Scope selector, Triage, Research (Launch across projects), Live and Pull Requests tabs, then Review and Receipts, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
+| Self-improvement | Trace recurring problems to verified fixes | All projects shows hourly observations and the latest investigation separately. Filter project findings from the past 28 days by outcome and inspect source PRs, reasons, signed local commits and recent runs. |
 | Skills | Inspect guidance | Project and shared skills and references. |
 | Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme, page style and preferences. |
 | Guide | Explain workflows | Short command explanations and examples. |

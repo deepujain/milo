@@ -70,7 +70,10 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.deepEqual(hourly.scope,[]);assert.deepEqual(hourly.prIds,[]);
   assert.equal(hourly.permissions.publish,false);assert.equal(hourly.permissions.fullAccess,false);
   const snapshot=(await get('/api/factory/improve')).hourly;
+  assert.equal(snapshot.last.id,hourly.id);
   assert.equal(snapshot.last.results[0].state,'skipped');
+  assert.equal(snapshot.last.results[0].key,snapshot.fixes[0].key);
+  assert.equal(snapshot.last.results[0].problem,snapshot.fixes[0].problem);
   assert.match(snapshot.fixes[0].problem,/timed out/);
   assert.equal((await get('/api/factory/improve?project=a--one')).hourly,null);
  }finally{

@@ -4305,7 +4305,11 @@ server.on('request',async(req,res)=>{
       const hourly=!project&&f.hourly===true?{...imp.hourly,model:HOURLY_MODEL}:null;
       if(hourly){
        const last=store.state.runs.find(r=>r.autoImprove==='hourly');
-       if(last)hourly.last={at:last.startedAt,status:last.status,results:Object.values(last.improvementResults||{}),error:last.error?.slice(0,200)};
+       if(last){
+        const problems=new Map((last.fixes||[]).map(f=>[f.key,f.problem]));
+        const results=Object.entries(last.improvementResults||{}).map(([key,result])=>({...result,key,problem:problems.get(key)}));
+        hourly.last={id:last.id,at:last.startedAt,status:last.status,results,error:(last.autoApplyError||last.error)?.slice(0,200)};
+       }
       }
       return json(res,200,{hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
     }
