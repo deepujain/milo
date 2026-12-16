@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, copyFile, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, copyFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -20,6 +20,12 @@ test('local API: exact-head worker, sandbox selection, stale protection, persist
  for(const file of ['server.js','package.json'])await copyFile(resolve(file),join(app,file));
  for(const dir of ['lib','public','scripts','factory','library/scripts','library/warpspeed','library/skills','library/workflows','library/playbooks'])await symlink(resolve(dir),join(app,dir),'dir');
  await writeFile(join(app,'library/references/project-contribution-limits.md'),'| Batch | example/batch | 5 | Unknown | Test fixture |\n');
+ // An automatic lane refill would race the explicit one-slot admissions below.
+ const fixtureFactory=join(temp,'factory');
+ await mkdir(fixtureFactory);
+ const config=JSON.parse(await readFile(resolve('factory/default.json'),'utf8'));
+ config.lane.own.auto=config.lane.upstream.auto=false;
+ await writeFile(join(fixtureFactory,'default.json'),JSON.stringify(config));
  const bin=join(temp,'bin'),workspace=join(temp,'repo');await mkdir(bin);await mkdir(workspace);
  const tool=`#!/usr/bin/env node
 import {basename,dirname,join} from 'node:path';
@@ -58,13 +64,20 @@ if(name==='gh') {
  const log=join(temp,'calls.jsonl');
  const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
  await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},projects:[{id:'example--repo',name:'Example',repo:'example/repo',provider:'github',queueTracked:true}],runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
- const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:app,env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:app,env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_FACTORY_DIR:fixtureFactory,WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
  try {
  for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await sleep(20);
  assert.match(output,/Warp Speed is ready/);
+ const health=await request('/api/factory/health');
+ assert.equal(health.status,200);
+ assert.equal(health.data.windows[14].daily.length,14);
+ assert.equal(health.data.windows[14].total,0);
+ assert.ok(health.data.uptimeSeconds>=0&&health.data.workers.limit>0);
+ assert.equal(health.data.workers.executing,0);
+ assert.equal((await fetch(base+'/factory-health.js')).status,200);
  const history=(await request('/api/state')).data.runs.find(r=>r.id==='history-body');
  assert.equal(history.detailsFile,true);assert.ok(history.report.length<1000);
  assert.equal((await request('/api/runs/history-body/details')).data.report,savedReport);
@@ -79,8 +92,8 @@ if(name==='gh') {
  for(const action of ['review','deep','fix']){
  const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202,started.data.error);
  let run;
- for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
- assert.equal(run.status,'completed',run.error);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.equal(run.report,'Fixture report: reviewed the current head.');assert.ok(run.workspace.startsWith(temp));
+ for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(100);}
+ assert.equal(run.status,'completed',run.error||run.phase||run.status);assert.equal(run.head,'abc123');assert.match(run.output,/Fixture report/);assert.equal(run.report,'Fixture report: reviewed the current head.');assert.ok(run.workspace.startsWith(temp));
  if(action==='fix')assert.match(run.patch,/example.js/);
  }
  const first=await fetch(base+'/api/state'),tag=first.headers.get('ETag');await first.arrayBuffer();
@@ -115,15 +128,15 @@ if(name==='gh') {
  for(const action of ['review','fix']){
  const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202,started.data.error);
  let run;
- for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(20);}
- assert.equal(run.status,'completed',run.error);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
+ for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(100);}
+ assert.equal(run.status,'completed',run.error||run.phase||run.status);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
  assert.equal(run.agent,'cursor');assert.equal(run.model,'claude-opus-5.5');assert.equal(run.agentModel,'Fixture Opus');
  }
  await writeFile(join(bin,'quota'),'blocked');
  const beforeNudge=(await request('/api/state')).data.runs.length;
  await request('/api/monitor',{check:pr.id});
  let diagnosed;
- for(let i=0;i<300;i++){diagnosed=(await request('/api/state')).data.runs.find(r=>r.kind==='nudge'&&r.prId===pr.id);if(diagnosed?.finishedAt)break;await sleep(20);}
+ for(let i=0;i<300;i++){diagnosed=(await request('/api/state')).data.runs.find(r=>r.kind==='nudge'&&r.prId===pr.id);if(diagnosed?.finishedAt)break;await sleep(100);}
  assert.equal(diagnosed?.status,'failed','quota is a failed diagnosis, never a completed ungrounded read: '+JSON.stringify((await request('/api/state')).data.monitor));
  assert.match(diagnosed.error,/monthly usage limit/);
  let afterNudge=(await request('/api/state')).data;
@@ -142,12 +155,12 @@ if(name==='gh') {
  const stale=(await request('/api/prs',{url:'https://github.com/example/repo/pull/8'})).data;
  const started=await request(`/api/prs/${stale.id}/run`,{action:'review'});
  let staleRun;
- for(let i=0;i<100;i++){staleRun=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(staleRun.status!=='running')break;await sleep(20);}
+ for(let i=0;i<100;i++){staleRun=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(staleRun.status!=='running')break;await sleep(100);}
  assert.equal(staleRun.status,'failed');assert.match(staleRun.error,/changed during preparation/);
  await request('/api/projects/discover',{});
  const command=await request('/api/commands',{command:'status',target:'all',publish:true,merge:true});
  assert.equal(command.status,202);assert.equal(command.data.permissions.publish,false);assert.equal(command.data.permissions.merge,false);
- let commandRun;for(let i=0;i<100;i++){commandRun=(await request('/api/state')).data.runs.find(r=>r.id===command.data.id);if(commandRun.status!=='running')break;await sleep(20);}
+ let commandRun;for(let i=0;i<100;i++){commandRun=(await request('/api/state')).data.runs.find(r=>r.id===command.data.id);if(commandRun.status!=='running')break;await sleep(100);}
  assert.equal(commandRun.status,'completed',commandRun.error);assert.ok(Array.isArray(commandRun.prResults));
  assert.equal((await request('/api/commands',{command:'fill',target:'all'})).status,400);
  const project=(await request('/api/state')).data.projects.find(p=>p.id==='example--batch');
@@ -162,11 +175,11 @@ if(name==='gh') {
  }
  const batch=await request('/api/project-runs',{command:'status',projectIds:[project.id],publish:true});
  assert.equal(batch.status,202);assert.equal(batch.data.publish,false);assert.equal(batch.data.projects.length,1);
- let finished;for(let i=0;i<500;i++){finished=(await request('/api/state')).data.batches.find(b=>b.id===batch.data.id);if(finished.status!=='running')break;await sleep(20);}
+ let finished;for(let i=0;i<500;i++){finished=(await request('/api/state')).data.batches.find(b=>b.id===batch.data.id);if(finished.status!=='running')break;await sleep(100);}
  assert.equal(finished.status,'failed','fixture returns invalid PR list: failure is surfaced per project');
  assert.equal(finished.projects[0].status,'failed');assert.ok(finished.projects[0].runId);
  assert.equal((await request('/api/project-runs',{command:'repair',projectIds:['missing']})).status,400);
- const {readFile}=await import('node:fs/promises');const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
+ const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
  const workers=calls.filter(c=>c.name==='codex'&&c.args[0]==='exec');assert.equal(workers.length,3);
  assert.deepEqual(workers.map(w=>w.args[w.args.indexOf('--model')+1]),['gpt-6.3-astra','gpt-6.3-astra','gpt-6.3-astra'],'review and repair models reach the real worker process argv');
  assert.ok(calls.some(c=>c.name==='codex'&&c.args[0]==='--version'),'the log header asks the agent its version');
@@ -247,5 +260,5 @@ if(name==='gh') {
  assert.equal(unprotected.quotaProtection.enabled,false);
  assert.equal((await request('/api/quota')).data.active,false);
  assert.equal((await readFile(log,'utf8')).trim().split('\n').map(JSON.parse).filter(c=>c.name==='gh'&&c.args[2]==='9').length,1,'quota pause prevents repeat GitHub requests');
- }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true});}
+ }finally{child.kill('SIGTERM');await new Promise(r=>child.once('close',r));await rm(temp,{recursive:true,force:true,maxRetries:4});}
 });

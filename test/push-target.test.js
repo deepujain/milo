@@ -45,9 +45,9 @@ test('Warp Speed fetches each PR\'s base before the agent starts and pushes to t
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   const preparation=await readFile(new URL('../lib/agent-preparation.js',import.meta.url),'utf8');
   assert.match(server,/preparation=await prepareAgentBases\(/);
-  assert.match(preparation,/'fetch','--quiet','--no-tags','--no-recurse-submodules',remote,`\+refs\/heads\/\$\{pr\.baseRefName\}:\$\{base\}`\],SLOW_GIT_MS/);
+  assert.match(preparation,/'fetch','--quiet','--no-tags','--no-auto-maintenance','--no-recurse-submodules',remote,`\+refs\/heads\/\$\{pr\.baseRefName\}:\$\{base\}`\],SLOW_GIT_MS/);
   assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
-  assert.match(preparation,/'diff','--output=\/dev\/null',from,prepared\.sha\]/,'a partial clone gets the contents a rebase needs before the agent starts');
+  assert.match(preparation,/'diff','--no-ext-diff','--no-textconv','--no-renames','--output=\/dev\/null',from,prepared\.sha\]/,'a partial clone gets the contents a rebase needs before the agent starts');
   assert.match(server,/remote=pushTarget\(baseUrl,pr\.repo,headRepo,baseRemoteName\);if\(!remote\)\{reject\('push-target',[^;]+;continue;\}/);
   assert.match(server,/\['ls-remote',remote,/);
   assert.match(server,/'push',\.\.\.\(rebased\|\|saved\)\?.*?remote,`\$\{head\}:refs\/heads\/\$\{pr\.headRefName\}`/);
@@ -91,4 +91,36 @@ test('saved rebases use the upstream repository and stop if the fork, base or si
   liveBase='';assert.equal((await verify()).code,'base-unverified');liveBase='f'.repeat(40);
   assert.equal((await verify()).code,'base-unverified');liveBase=base;
   signature='G\nN';assert.equal((await verify()).code,'signature');
+});
+
+test('a moving tip is followed only for a verified fast-forward and overlap forces revalidation',async()=>{
+ const {verifySavedCandidate}=await import('../lib/push-target.js');
+ const expectedBase='a'.repeat(40),tip='b'.repeat(40),commit='c'.repeat(40),head='d'.repeat(40);
+ const pr={repo:'o/r',headRefOid:head,headRefName:'fix',baseRefName:'main'};
+ let changed='other',clean=true,forward=true,available=false,signature='G';
+ const git=async(_,args)=>{
+  const [cmd,flag]=args;
+  if(cmd==='remote')return flag?'git@github.com:o/r.git':'origin';
+  if(cmd==='rev-parse')return commit;
+  if(cmd==='log')return flag==='--format='?changed+'\0':flag==='-1'?'G':signature;
+  if(cmd==='ls-remote')return tip+' refs/heads/main';
+  if(cmd==='cat-file')return available?'commit':'';
+  if(cmd==='fetch'){assert.equal(args.at(-1),tip);available=true;return '';}
+  if(cmd==='merge-base'){
+   if(flag!=='--is-ancestor')return expectedBase;
+   if(args[2]===head||!forward)throw Error('diverged');
+   return '';
+  }
+  if(cmd==='diff')return args.at(-1)===commit?'fix.js\0':'other\0';
+  if(cmd==='merge-tree'&&clean)return 'e'.repeat(40);
+  throw Error('cannot verify');
+ };
+ const check=(readHead=async()=>head)=>verifySavedCandidate({git,pr,path:'/repo',commit,headRepo:'me/r',own:true,readHead,expectedBase,followAdvance:true});
+ assert.equal((await check()).rebase.needsRefresh,false);
+ assert.equal(available,true);
+ changed='fix.js';assert.equal((await check()).rebase.needsRefresh,true);
+ changed='other';clean=false;assert.equal((await check()).rebase.needsRefresh,true);
+ forward=false;assert.equal((await check()).code,'base-unverified');
+ forward=true;let reads=0;assert.equal((await check(async()=>reads++?tip:head)).code,'published-head');
+ signature='G\nN';assert.equal((await check()).code,'signature');
 });

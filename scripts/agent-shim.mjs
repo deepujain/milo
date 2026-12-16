@@ -40,6 +40,16 @@ function real(cmd){
 }
 function record(entry){if(!manifest)return;try{appendFileSync(manifest,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}catch{}}
 async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={}){
+ // Breeze starts Docker before it runs these checks. Fail promptly
+ // when Docker is unreachable, including through warpspeed-bound.
+ if(manifest&&basename(bin)==='breeze'&&['run','testing','tests'].includes(argv[0])&&!argv.some(a=>['--help','-h','--dry-run'].includes(a))){
+  const client=real('docker');
+  const probe=client&&spawnSync(client,['info','--format','{{.ServerVersion}}'],{timeout:8000,killSignal:'SIGKILL',encoding:'utf8'});
+  if(probe?.status!==0||!probe.stdout.trim()){
+   say('Docker did not answer the Breeze prerequisite check. Use the project’s supported focused test environment (for Airflow, uv run --project <owning-package> pytest <test>). Keep required Docker checks pending until Docker is available. Do not retry unchanged setup.');
+   process.exit(75);
+  }
+ }
  // A build often calls another wrapped tool. Its descendants share the outer
  // command's registration and time limit.
  const bound=bounded&&!env.WARPSPEED_HEAVY_HELD&&env.WARPSPEED_RUN_BOUNDED&&limit;
@@ -162,6 +172,13 @@ function git(){
  const where=physical(path);
  const homes=String(env.WARPSPEED_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
  if(kind==='worktree'&&homes.includes(dirname(where))&&/^(pr|issue)-\d+$/.test(basename(where))){record({kind:'checkout',path:where});return exec(bin,args);}
+ // One deterministic detached checkout for this PR and signed candidate.
+ const pr=env.WARPSPEED_PR?.match(/#([1-9]\d*)$/)?.[1],sha=args.at(-1);
+ if(kind==='worktree'&&pr&&homes.includes(dirname(where))&&/^[a-f0-9]{40}$/.test(sha)&&
+    basename(where)===`pr-${pr}-publish-${sha.slice(0,12)}`&&args.length===i+5&&args[i+2]==='--detach'&&
+    resolve(cwd,args[i+3])===path&&physical(dirname(path))===dirname(where)&&basename(path)===basename(where)){
+  floor('Publication checkout');record({kind:'checkout',path:where});return exec(bin,args);
+ }
  if(internal(where)){
   const ext=env.WARPSPEED_EXTERNAL_ROOT;
   say(`a ${kind==='clone'?'clone':'worktree'} at ${where} would copy a checkout onto the internal drive, which is not allowed. Reuse the PR's checkout${ext?`, or add a baseline with git worktree add under ${ext}/.scratch and remove it in this run`:'; the external drive is not connected, so no baseline copy can be made'}.`);

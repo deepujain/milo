@@ -58,7 +58,9 @@ test('an index lock a dead git left hours ago is removed; a recent one stays',as
   for(const f of [old,busy,root])await writeFile(f,'');
   const now=Date.now(),then=(now-STALE_LOCK_MS-60000)/1000;
   utimesSync(old,then,then);utimesSync(root,then,then);
-  assert.deepEqual((await clearStaleLocks(common,now)).sort(),[root,old].sort());
+  assert.deepEqual(await clearStaleLocks(common,now),[root]);
+  assert.equal(existsSync(old),true,'unrelated worktrees are untouched');
+  assert.deepEqual(await clearStaleLocks(join(common,'worktrees','old'),now),[old]);
   assert.equal(existsSync(old),false);assert.equal(existsSync(root),false);
   assert.equal(existsSync(busy),true,'a lock a running git may hold is left alone');
  }finally{await rm(common,{recursive:true,force:true});}
@@ -72,7 +74,14 @@ test('an empty index lock a sandboxed git left behind is removed after the slowe
   await writeFile(empty,'');await writeFile(written,'DIRC');await writeFile(fresh,'');
   const now=Date.now(),then=(now-EMPTY_LOCK_MS-60000)/1000;
   utimesSync(empty,then,then);utimesSync(written,then,then);
-  assert.deepEqual(await clearStaleLocks(common,now),[empty]);
+  for(const name of ['written','fresh'])assert.deepEqual(await clearStaleLocks(join(common,'worktrees',name),now),[]);
+  const {open,symlink}=await import('node:fs/promises');
+  const held=await open(empty,'r+');
+  try{assert.deepEqual(await clearStaleLocks(join(common,'worktrees','empty'),now),[]);}
+  finally{await held.close();}
+  await symlink(empty,join(common,'index.lock'));
+  assert.deepEqual(await clearStaleLocks(common,now),[]);
+  assert.deepEqual(await clearStaleLocks(join(common,'worktrees','empty'),now),[empty]);
   assert.equal(existsSync(written),true);assert.equal(existsSync(fresh),true);
  }finally{await rm(common,{recursive:true,force:true});}
 });
@@ -106,6 +115,8 @@ test('host preparation refreshes every distinct saved object store, again on lat
   assert.ok(calls.every(c=>c.includes('--no-recurse-submodules')),'a base refresh never walks submodules');
   assert.ok(timeouts.every(t=>t===SLOW_GIT_MS),'a large checkout on an external drive gets time to fetch');
   await assert.rejects(prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],publicationBase:head}]}),e=>/branch moved/.test(e.message)&&e.code==='base-moved');
+  const followed=await prepareAgentBases({...input,directories:[saved],followAdvance:true,prs:[{...input.prs[0],publicationBase:head}]});
+  assert.equal(followed.bases[0].sha,tip,'a verified fast-forward needs no second base preparation');
   assert.equal(prepared.bases.length,2);assert.ok(prepared.bases.every(b=>b.sha===tip));
   for(const path of [primary,saved,linked]){assert.equal(await git(path,['rev-parse','origin/main']),tip);assert.equal(await git(path,['rev-parse','HEAD']),head,'preparation does not rebase or reset the candidate');}
   assert.equal(await git(other,['rev-parse','origin/main']),head,'an unrelated repository never gets this base');
@@ -217,4 +228,21 @@ test('a pre-agent Git timeout gets one recovery on the same PR head',()=>{
  assert.equal(preparationRecovery(r,pr,[{preparationRecovery:key}]),null);
  assert.equal(preparationRecovery({...r,agentStartedAt:'yes'},pr),null);
  assert.equal(preparationRecovery(r,{...pr,headRefOid:'new'}),null);
+});
+
+test('index recovery stages only literal paths on the intended head',async t=>{
+ const {stageRepair}=await import('../lib/agent-preparation.js');
+ const dir=await mkdtemp(join(tmpdir(),'ws-staging-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const git=gitRunner(promisify(execFile)),message=join(dir,'handoff.txt');
+ await git(dir,['init','-q']);
+ await git(dir,['-c','user.name=Test','-c','user.email=t@example.org','-c','commit.gpgsign=false','commit','-q','--allow-empty','-m','start']);
+ const head=await git(dir,['rev-parse','HEAD']);
+ for(const file of ['a[1]','a1','other'])await writeFile(join(dir,file),'patch');
+ for(const files of [['..'],['.'],['../other'],['a[1]']]){
+  await writeFile(message+'.json',JSON.stringify({head,files}));
+  assert.equal(await stageRepair(git,dir,'b'.repeat(40),message),false);
+  assert.equal(await stageRepair(git,dir,head,message),files[0]==='a[1]');
+ }
+ assert.equal(await git(dir,['diff','--cached','--name-only']),'a[1]');
 });

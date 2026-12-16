@@ -1,6 +1,24 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+// A handoff has a dated, verified result. Legacy observations without a
+// head could have been created by a startup refresh and have no reliable date.
+export function targetForRun(run){
+ if(run.historyExpired)return run.healthFacts?.target;
+ const goal=run.goal,end=goal?.end;
+ if(end?.kind==='rfr')return 'ready';
+ if(end?.kind==='blocked'&&(end.publicationCode==='publication-authority'||
+    goal.approvalWait?.head&&goal.approvalWait.head===end.head&&!goal.approvalWait.released||
+    end.deniedReruns?.length&&end.owner==='maintainer'))return 'approval';
+ return null;
+}
+export function handoffReceipt(run,pr){
+ const direct=run.finishedAt&&!(run.prIds?.length>1)&&targetForRun(run);
+ if(direct)return {outcome:direct,at:run.finishedAt,head:run.goal?.end?.head||run.healthFacts?.head||run.prHeads?.[pr.id]};
+ const seen=run.healthTargets?.[pr.id];
+ if(seen?.head)return seen;
+}
+
 const finishedStates=new Set(['completed','failed','interrupted','stopped','blocked','skipped']);
 export function pastActivityWindow(run,now=Date.now()){
  if(!finishedStates.has(run.status))return false;

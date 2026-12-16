@@ -11,7 +11,7 @@ import {agentHealth,providerFailure} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
-import {pastActivityWindow,shepherdApprovalWait,approvalWaitSummary,journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
+import {handoffReceipt,pastActivityWindow,shepherdApprovalWait,approvalWaitSummary,journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
 import {handoffClear,bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
@@ -41,6 +41,7 @@ import {mountCodeMap,focusCodeMap,indexMap,prView,overlapView,heatView,heatColor
 /* ───────────────────────── Primitives ───────────────────────── */
 
 const ICONS={
+ bars:'<path d="M3 3v18h18M8 16V9m5 7V5m5 11v-4"/>',
  grid:'<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
  workspace:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
  pr:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/>',
@@ -425,6 +426,40 @@ const diskGone=k=>k==='closed'||k==='leftover';
 const DISK_WHY={MERGED:'PR merged',CLOSED:'PR closed',COPY:'An older copy of an open PR',LANDED:'No PR, and its commits are on the default branch',IDLE:'No PR',IDLE_PROJECT:'Project without open PRs',PROJECT_CACHE:'Build cache. Recreated when needed'};
 const diskPos=(x,y,w,h)=>`left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%`;
 const diskWhen=d=>`${d.at?`measured ${relative(d.at)}`:'Not yet measured'}${d.busy?' · updating…':''}`;
+// Poll a single snapshot only while visible. A deferred server restart may
+// still be serving the old static file list, so load this view on demand.
+const healthView={days:14,loaded:0,timer:0,busy:false};
+async function loadHealth(){
+ const view=healthView;
+ clearTimeout(view.timer);view.timer=0;
+ if(view.busy||document.hidden||ui.page!=='health')return;
+ view.busy=true;
+ try{
+  const data=await api('/api/factory/health',undefined,{signal:AbortSignal.timeout(10000)});
+  if(!data.windows?.[14])throw Error('Incomplete factory health data.');
+  view.render??=(await import('./factory-health.js')).renderHealth;
+  view.data=data;view.error='';
+ }catch(e){view.error=e.status===404?'Factory health will load after the server update.':'Could not refresh factory health.';}
+ finally{
+  view.busy=false;view.loaded=Date.now();
+  if(ui.page==='health')renderSoon();
+ }
+}
+document.addEventListener('visibilitychange',()=>{
+ if(ui.page==='health'&&!document.hidden){
+  if(Date.now()-healthView.loaded>=20000)loadHealth();
+  else renderSoon();
+ }
+});
+function healthPage(){
+ const v=healthView;
+ if(!document.hidden&&!v.busy&&!v.timer)v.timer=setTimeout(loadHealth,Math.max(0,20000-(Date.now()-v.loaded)));
+ const range=[7,14,30].map(n=>`<button type="button" id="health-days-${n}" data-do="healthDays" data-value="${n}" aria-pressed="${n===v.days}">${n} days</button>`).join('');
+ const header=pageHeader('Factory health','',`<div class="fh-range" role="group" aria-label="Reporting period">${range}</div>`);
+ const error=v.error?`<p role="status">${esc(v.error)} ${v.data?'Showing the last snapshot. ':''}<button class="button" data-do="healthRetry">Retry</button></p>`:'';
+ return header+error+(v.data?v.render(v.data,v.days,{icon,esc}):error?'':loadingBlock('Reading PR outcomes…'));
+}
+
 /* Disk health: internal free space against the 50 GB floor and the 20 GB stop line, Colima's disk, an idle second
    Docker runtime, the last cleanup sweep and each run's Cleanup line, with leftovers flagged. */
 let diskHealthAsked=0;
@@ -643,10 +678,10 @@ const runTitle=run=>`${ACTIONS[runAction(run)]?.label||run.action} · ${runScope
 
 /* ───────────────────────── Data ───────────────────────── */
 
-async function api(path,data){
+async function api(path,data,{signal}={}){
  if(path==='/api/commands'&&data?.resumeRunId&&!state.capabilities?.issueRecovery)throw Object.assign(new Error('Server update pending.'),{data:{reloading:true}});
  if(path==='/api/commands'&&((data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)||(data?.intent==='testing'&&!state.capabilities?.beforeAfter)))throw new Error('Server update pending. Wait for the active run to finish before restarting Warp Speed.');
- const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const r=await fetch(path,data===undefined?{signal}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let json={};try{json=await r.json();}catch{}
  if(!r.ok)throw Object.assign(new Error(json.error||'Something went wrong.'),{data:json,status:r.status});
  return json;
@@ -758,7 +793,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 /* ───────────────────────── Routing ───────────────────────── */
 
 const PR_FILTERS=['open','you','stalled','waiting','closed'];
-const PAGES=['projects','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','nudge','health','factory','resources','improve','skills','guide','settings'];
 const WORKSPACE_SCOPE_KEY='warpspeed-workspace-scope';
 const allWorkspaceTab=tab=>tab==='triage'?'issues':['assigned','issues','prs','live','receipt'].includes(tab)?tab:'prs';
 function readRoute({startup=false}={}){
@@ -770,6 +805,7 @@ function readRoute({startup=false}={}){
  if(scope!==ui.projectId)ui.closedWeeks=1;
  ui.projectId=scope;
  const page=q.get('page');
+ if(page==='health')healthView.days=[7,30].includes(Number(q.get('days')))?Number(q.get('days')):14;
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
  ui.tab=['assigned','triage','issues','live','review','receipt','map','settings'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
@@ -795,6 +831,7 @@ function focusParam(p){
 function writeRoute(replace=false){
  const url=new URL(location.href),named=url.searchParams.get('project');url.search='';
  if(ui.page!=='projects')url.searchParams.set('page',ui.page);
+ if(ui.page==='health'&&healthView.days!==14)url.searchParams.set('days',healthView.days);
  const p=project(),repo=p?(p.branch?`${p.repo}@${p.branch}`:p.repo):ui.projectId!=='all'&&!state.projects.length?named:null;
  if(repo&&['workspace','prs','activity','nudge','factory','improve','skills','settings'].includes(ui.page))url.searchParams.set('project',repo);
  if(ui.page==='workspace'){
@@ -889,9 +926,9 @@ function drawPage(){
  const main=document.getElementById('main'),pageClass=`page page-${ui.page}`;
  if(main.className!==pageClass)main.className=pageClass;
  if(next.workspace)drawWorkspace(main,next.workspace,chromeMarkup?.workspace);
- else main.innerHTML=next.content;
+ else if(ui.page!=='health'||chromeMarkup?.health!==next.content)main.innerHTML=next.content;
  const navChanged=next.nav!==chromeMarkup?.nav;
- chromeMarkup={header:next.header,nav:next.nav,workspace:next.workspace};
+ chromeMarkup={header:next.header,nav:next.nav,workspace:next.workspace,health:ui.page==='health'?next.content:null};
  for(const [path,top] of scrolled){const e=scrollFind(path);if(e){e.scrollTop=top;if(e.scrollTop>0)scrolledPanes.add(e);}}
  for(const e of app.querySelectorAll(SCROLL_PIN)){const top=pinned.get(scrollPath(e));e.scrollTop=top??e.scrollHeight;}
  // A rebuilt rail starts closed and would animate open again under the pointer; it stays open until the pointer leaves.
@@ -914,7 +951,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['health','factory','Factory health'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -970,6 +1007,7 @@ function pageBody(){
   case 'prs':return prsPage();
   case 'activity':return activityPage();
   case 'nudge':return pageHeader('Shepherd','Shepherds every open PR until it lands.',projectSelect('nudge-project')+shepherdPause())+monitorWorkspace();
+  case 'health':return healthPage();
   case 'factory':return factoryPage();
   case 'resources':return resourcesPage();
   case 'improve':return improvePage();
@@ -1310,15 +1348,23 @@ function prFlow(){
  const from=range==='now'?new Date().setHours(0,0,0,0):range==='week'?Date.now()-7*864e5:range==='month'?Date.now()-30*864e5:d.getTime();
  const since=range==='now'?'':range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
  const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
- const rfrIds=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&after(r.finishedAt)).flatMap(r=>r.prIds||[]));
+ const reached=p=>{
+  if(range==='now')return true;
+  let first=Infinity;
+  for(const run of runsForPR(p)){
+   const receipt=handoffReceipt(run,p);
+   if(receipt?.head&&receipt.head===p.headRefOid)first=Math.min(first,Date.parse(receipt.at));
+  }
+  return first!==Infinity&&first>=from;
+ };
  const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
  const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||p.acceptance));
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&(prWork(r)||r.intent==='testing')&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
- const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||rfrIds.has(p.id)||worked(p));
+ const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||worked(p));
  const waiting=open.filter(p=>now.get(p.id)==='approval');
  const testing=touched.filter(p=>now.get(p.id)==='testing');
- const underRepair=touched.filter(p=>busy.has(p.id)),repaired=touched.filter(p=>ready.includes(p)),approval=touched.filter(p=>waiting.includes(p));
+ const underRepair=touched.filter(p=>busy.has(p.id)),repaired=ready.filter(reached),approval=waiting.filter(reached);
  // What the range cost, priced on the server: one row per model with its share of the spend.
  const spent=factoryData(`/api/usage?from=${Math.floor(from/6e5)*6e5}`)?.data,COST_COLORS=['var(--amethyst)','var(--sapphire)','var(--emerald)','var(--topaz)'];
  const costModels=(spent?.models||[]).filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,4),costTop=costModels[0]?.usd||1;
@@ -8542,6 +8588,9 @@ function setStyle(style){
 
 const actions={
  nav:t=>go(t.dataset.page),
+ healthDays:t=>{healthView.days=Number(t.dataset.value);writeRoute();render();},
+ healthRetry:loadHealth,
+ healthDetail:t=>toast(t.dataset.tip),
  runContext:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;
   const view=ctxView={id:run.id,title:run.command||runAction(run)||'',data:null,sel:0,focus:'',live:false};

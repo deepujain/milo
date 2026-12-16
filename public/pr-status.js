@@ -74,11 +74,14 @@ export const okToTest=pr=>(pr?.labels||[]).some(l=>(typeof l==='string'?l:l?.nam
 export const maintainerCIRequest=body=>/^(?:(?:could|can|would)\s+)?(?:a |an |the |any )?(?:maintainers?|project members?|repo(?:sitory)? admins?)[,:]?\s+(?:please\s+)?(?:approve|authorize|enable|start|trigger|run)\s+(?:the |this |these )?(?:ci(?: (?:runs?|checks?|workflows?))?|workflows?(?: runs?)?|github actions(?: runs?)?|tests?)(?: (?:on|for) (?:this|the) (?:one|pr|pull request|branch|fork))?(?: please)?[?!.]*$/i.test(String(body||'').trim().replace(/\s+/g,' '));
 /* What people other than the author said on the PR, in a comment or a review's text, after the author's last comment or
    review: each needs an answer before the PR is called ready, a question or an offer of help as much as a change request. */
+// An offer to review needs no code change. Keep this deliberately narrow:
+// questions, mixed comments and requests for changes still reach Repair.
+export const reviewOffer=text=>/^(?:@[\w-]+[,:]?\s+)?(?:i (?:can|will)(?: volunteer to)?|i['’]m happy to|happy to) review(?: (?:this|the pr|this pr))?[.!]?$/i.test(String(text||'').trim());
 export function unansweredPeople(pr){
  const me=String(pr?.author?.login||'').toLowerCase(),at=x=>Date.parse(x?.createdAt||x?.submittedAt||0)||0,who=x=>String(x?.author?.login||'');
  const said=[...(pr?.comments||[]).filter(c=>!c.isMinimized),...(pr?.reviews||[]).filter(r=>String(r.body||'').trim()&&r.state!=='APPROVED')];
  const last=Math.max(0,...said.filter(x=>who(x).toLowerCase()===me).map(at));
- return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last&&!maintainerCIRequest(x.body)).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
+ return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last&&!maintainerCIRequest(x.body)&&!(x.createdAt&&!x.submittedAt&&reviewOffer(x.body))).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
 }
 // Bots that fail until the owning teams approve report the review, not the code; the review row reads that.
 export const APPROVAL_BOT=/^(?:codeowners?[-_ ]approvals?|multi[-_ ]approval[-_ ]bot(?:[-_ ]summary)?|check[-_ ]approvals?|approval[-_ ]check)$/i;

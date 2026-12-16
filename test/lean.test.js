@@ -83,14 +83,16 @@ test('the server schedules the Lean station, records its rank and holds core dra
  assert.match(s,/recordLean\(pr,\{head:run\.leanHead\|\|result\.head\|\|pr\.headRefOid,result,runId:run\.id\}\)/);
  assert.match(s,/if\(pr\.lean\?\.slimRunId&&pr\.lean\.head===pr\.headRefOid\)\{delete pr\.lean\.slimRunId;pr\.lean\.slimAttempts=\(pr\.lean\.slimAttempts\|\|0\)\+1;\}/,'a slim-down round that pushed nothing retries without burning leanSlims');
  assert.match(s,/if\(lp&&lp\.headRefOid&&typeof run\.leanTrim==='string'&&lp\.headRefOid!==run\.leanTrim\)\{lp\.leanSlims=\(lp\.leanSlims\|\|0\)\+1;/,'leanSlims counts only rounds that pushed a new head');
- assert.match(s,/if\(lock&&\(await stat\(lock\)\.catch\(\(\)=>null\)\)\?\.size===0\)await rm\(lock,\{force:true\}\);\n\s*await git\(d,\['add','-A'\]\)/,'a message the sandbox could not stage is staged outside it');
+ assert.match(s,/await recoverIndexLock\(git,d\)/);
+ assert.match(s,/await stageRepair\(git,d,pr.headRefOid,msgFile\)/);
+ assert.doesNotMatch(s,/await git\(d,\['add','-A'\]\)/);
 });
 
 test('a slim-down round blocked by the sandbox index lock hands its change to Warp Speed instead of stopping',()=>{
  const projects=[{id:'a',name:'A',repo:'owner/a'}],known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
  const p=commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1'],leanTrim:bloated},projects,'',known),'/lib');
  assert.match(p,/When git cannot write the index here \(an index\.lock you may not remove, or deleting files under \.git is refused\), do not stop and do not report tooling/);
- assert.match(p,/Warp Speed clears the lock, stages the whole change, makes the signed commit with every hook and pushes it/);
+ assert.match(p,/Warp Speed checks for stale locks, stages the listed files on that head and runs every hook before publication/);
 });
 
 test('retried Repairs on a Bloated head carry the Lean trims',()=>{

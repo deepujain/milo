@@ -61,9 +61,10 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(app,/ <\/section>\n \$\{prFlow\(\)\}\n <div class="toolbar">/);
  const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)&&\(p\.state!=='CLOSED'\|\|p\.acceptance\)\);/,'a PR closed without landing is not counted as opened');
- assert.match(f,/r\.goal\?\.end\?\.kind==='rfr'&&after\(r\.finishedAt\)/);
- assert.match(f,/const touched=range==='now'\?open:open\.filter\(p=>after\(p\.createdAt\)\|\|rfrIds\.has\(p\.id\)\|\|worked\(p\)\);/);
- assert.match(f,/const underRepair=touched\.filter\(p=>busy\.has\(p\.id\)\),repaired=touched\.filter\(p=>ready\.includes\(p\)\),approval=touched\.filter\(p=>waiting\.includes\(p\)\);/);
+ assert.match(f,/handoffReceipt\(run,p\)/);
+ assert.match(f,/receipt\.head===p\.headRefOid/);
+ assert.match(f,/first!==Infinity&&first>=from/);
+ assert.match(f,/repaired=ready\.filter\(reached\),approval=waiting\.filter\(reached\)/);
  assert.doesNotMatch(f,/\['stuck',/,'stuck PRs are on the Shepherd page');
  assert.match(f,/\['approval','topaz','clock','Maintainer approval',approval,/,'PRs waiting on a maintainer sit in the first row beside ready for review');
  assert.doesNotMatch(app,/heroGem\('(violet|topaz)'/,'ready and approval counts live in the first row, not the top right');assert.doesNotMatch(app,/Stalled now/);

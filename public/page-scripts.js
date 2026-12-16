@@ -70,6 +70,14 @@ export const PAGE_SCRIPTS={
   {target:'.fx-imp-cols',optional:true,say:'An improvement can change a project check, a shared skill or the engine itself. Open a finding to read the evidence behind the proposal.'},
   {heading:'Self-improvement',say:'Each project gets its own priorities. A fix that helps several projects only needs to land once.'}
  ]},
+ health:{title:'Warp Speed Factory health',steps:[
+  {heading:'Factory health',say:'Factory health shows how often one agent round gets a pull request ready for review or as far as a required maintainer approval.'},
+  {target:'.fh-recovery',say:'Autonomous recovery shows how often the factory got there on a later attempt without a manual retry or a note from you.'},
+  {target:'.fh-attention',say:'Needs attention lists overdue next steps. Open a pull request to see what held it up.'},
+  {target:'.fh-outcomes',say:'The daily chart counts each pull request once. The median includes retries and time spent waiting for checks.'},
+  {target:'.fh-snapshot',say:'The server snapshot shows uptime and how many agents are executing right now.'},
+  {heading:'Factory health',say:'Switch between seven, fourteen and thirty days to compare the results.'}
+ ]},
  factory:{title:'Warp Speed Tokenomics',steps:[
   {heading:'Tokenomics',say:'Tokenomics connects the time and cost of running agents with the results they deliver. Choose a project and a time window to begin.'},
   {heading:'Ready for review',say:'Start with the share of pull requests that reached review. The figures below the gauge show how many merged, how many were reverted and how many are still in progress.'},
@@ -119,6 +127,7 @@ const OVERVIEW=[
  ['prs',{heading:'Pull requests',say:'Pull requests brings changes from different repositories together. Find a change and check who can take the next step.'}],
  ['activity',{heading:'Activity',say:'Activity shows live agents and seven days of history. Open a report to see what changed and what passed.'}],
  ['nudge',{heading:'Shepherd',say:'Shepherd checks for new failures and review comments. When a maintainer needs to approve a workflow, it waits for that decision.'}],
+ ['health',{heading:'Factory health',say:'Factory health shows how often agents reach review or a maintainer decision in one round, and which repairs are overdue.'}],
  ['factory',{heading:'Tokenomics',say:'Tokenomics compares time to review, repair rounds and spend. Use the ledger to investigate individual changes.'}],
  ['resources',{heading:'Resources',say:'Resources shows how much processor time, memory and storage the factory uses on your machine.'}],
  ['improve',{heading:'Self-improvement',say:'Self-improvement turns recurring problems into proposed fixes for the engine, project checks or shared skills.'}],

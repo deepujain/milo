@@ -292,3 +292,12 @@ test('an unpublished local change survives a workflow approval wait and a timeou
  assert.equal(executionRecord({pr:p,runs:[r],now}).state,'external');
  assert.equal(prWorkflowStatus(p).key,'approval');
 });
+
+test('publication takes the next slot in its tier without starving overdue continuations',()=>{
+ const work=['recover','continue','publish'].map((action,id)=>({id,state:'OPEN',execution:{state:'scheduled',action,retryAt:new Date(now-1000+id).toISOString()}}));
+ const first=rank=>executionBatch(work,{now,limit:1,reads:0,rank})[0].id;
+ assert.equal(first(),2);
+ assert.equal(first(p=>p.id===1?0:1),1);
+ work[0].execution.retryAt=new Date(now-31*60000).toISOString();
+ assert.equal(first(),0);
+});

@@ -58,7 +58,7 @@ test('normalizeWorkerPool validates ranges and merges partial updates', () => {
   assert.equal(next.schedule, true);
   assert.equal(next.heavySlots, undefined);
   assert.equal(normalizeWorkerPool({}, {...next,heavySlots:1}).heavySlots, undefined);
-  assert.equal(next.dayAgents, 8);
+  assert.equal(next.dayAgents, WORKER_POOL_DEFAULT.dayAgents);
   assert.equal(loopBreakerLimit({ workerPool: next }), 3);
 
   assert.throws(() => normalizeWorkerPool({ dayAgents: 0 }), /Day agents/);

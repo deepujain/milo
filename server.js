@@ -16,7 +16,7 @@ import {needsDependencyPreparation,prepareDependencies} from './lib/dependency-p
 import {draftExitFailure,draftExitNote} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
 import {authorshipHolds} from './public/authorship.js';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
+import {recoverIndexLock,stageRepair,prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
 import {CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
 import {perplexityConnection} from './lib/perplexity-bridge.js';
 import {agentHealth} from './public/agent-health.js';
@@ -185,6 +185,9 @@ async function noteSavedWork(run){
    for the user to write its message. Reports from before the handover field name it only in the blocked reason. Runs
    from before per-issue handovers kept one run.handover; it stays in the list even once its worktree is committed. */
 const heldPolicy=text=>authorshipHolds(policyLabels(text),store.state.settings);
+// Standing authorship permission cannot turn a human-only response into
+// an actionable code change for a worker.
+const personalReplies=project=>project?.policy?.some(l=>l.id==='ai-no-replies');
 const handoversOf=run=>run.handovers||(run.handover?.kind==='commit-message'?[run.handover]:[]);
 async function noteHandover(run){
  if(run.issueTask!=='implement'||run.handovers)return false;
@@ -1055,7 +1058,8 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
 const AGENT_LIMITS={min:1,max:50,default:10};
 const existingPRsOnly=()=>store.state.settings.priorityRepairOnly&&store.state.settings.priorityRepairScope==='all';
 const maxAgents=()=>effectivePoolCap(store.state.settings,new Date(),AGENT_LIMITS.default);
-import {occupiesWorker} from './public/shepherd-state.js';
+import {factoryHealth,measureTurn} from './lib/factory-health.js';
+import {agentExecuting,occupiesWorker} from './public/shepherd-state.js';
 function workerCount(){
  let count=processes.size;
  for(const run of store.state.runs){
@@ -1296,7 +1300,7 @@ async function startRun(pr, action) {
       await noteAgent(run,worker,runtime,cmd.args,action!=='fix');store.save();broadcast();
       const local=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings));
       const child = spawn(local.binary,local.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(cmd.cwd?{cwd:cmd.cwd}:{})});
-      processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;store.save();broadcast();
+      processes.set(run.id,child);trackGroup(run,child);measureTurn(run,child);run.agentExecuting=true;store.save();broadcast();
       child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
       let buffer='', errorText='';
       const track=reportTracker();
@@ -2356,7 +2360,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     catch(e){run.error=`Could not send the turn to ${remote.host}: ${cleanDiagnostic(e.message)}`;return 1;}}
    const exe=remote?remote.x.command(c):{binary:runtime.binary,args:c.args,input:c.input};if(remote)c={...c,input:exe.input};
    const launch=priorityCommand(exe.binary,exe.args,remote?'normal':localPriority(store.state.settings,compute.priority));
-   const child=spawn(launch.binary,launch.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;
+   const child=spawn(launch.binary,launch.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);measureTurn(run,child);run.agentExecuting=true;
    if(c.publicationRound)child.once('spawn',()=>{c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
    run.agentPathVersion=1;
    child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
@@ -2877,9 +2881,10 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     for(let attempt=1;;attempt++){
       const base=await publicationBase(pr,repo,gh);
       try{
-        const prepared=await prepareAgentBases({directories:[path],prs:[{...pr,baseRefName:pr.baseRefName||'main',publicationBase:base}],exec,previousBases:run.preparedBases});
-        if(prepared.bases.length!==1||prepared.bases[0].sha!==base)throw Error('The saved checkout could not prepare the verified upstream tip.');
-        return base;
+        const prepared=await prepareAgentBases({directories:[path],prs:[{...pr,baseRefName:pr.baseRefName||'main',publicationBase:base}],exec,previousBases:run.preparedBases,followAdvance:true});
+        if(prepared.bases.length!==1||!/^[0-9a-f]{40}$/.test(prepared.bases[0].sha))throw Error('The saved checkout could not prepare the verified upstream tip.');
+        run.preparedBases=[...prepared.bases,...(run.preparedBases||[]).filter(b=>b.common!==prepared.bases[0].common||b.number!==pr.number)];
+        return prepared.bases[0].sha;
       }catch(error){if(error.code!=='base-moved'||attempt>=3)throw error;}
     }
   };
@@ -2889,16 +2894,16 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(!repo||!login)return {publication:{commit,code:'identity-unverified',blocked:'GitHub could not verify the destination or signed-in account. The repair is saved.'}};
     let base;
     try{base=await prepareBase(path,repo);}catch(error){return {publication:{commit,code:'base-unverified',blocked:error.message}};}
-    const publication=await verifySavedCandidate({git,path,pr,commit,restore,headRepo:repo,own:ownFork(pr.repo,repo,login),expectedBase:base,
+    const publication=await verifySavedCandidate({git,path,pr,commit,restore,headRepo:repo,own:ownFork(pr.repo,repo,login),expectedBase:base,followAdvance:true,
       readHead:()=>live.prState==='OPEN'&&live.headOid===pr.headRefOid&&live.headBranch===pr.headRefName&&live.baseBranch===(pr.baseRefName||'main')?branchHead(pr,live):''});
-    if(publication.code==='base-moved'||publication.rebase&&publication.rebase.base!==base){
+    if(publication.code==='base-moved'){
       if(attempt<3&&!stopped())return verify(path,commit,restore,attempt+1);
       return {publication:{commit,code:'base-moved',blocked:'The upstream base kept changing during verification. The signed repair is saved.'}};
     }
     if(publication.blocked)return {publication};
     try{
       const pins=await hookToolchainPins({git,dir:path,commit});
-      return {publication:{...publication,base,toolchain:{pins}}};
+      return {publication:{...publication,base:publication.rebase?.base||base,toolchain:{pins}}};
     }catch(error){return {publication:{commit,base,code:'toolchain',blocked:error.message}};}
   };
   if(candidate&&!hostPush){
@@ -2945,11 +2950,13 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(!reportedTree&&!await mine(d))continue;
     // A repair the hooks could not commit in the sandbox waits staged, with its message beside the worktree; it commits here.
     const msgFile=commitFileFor(d);
-    // A sandboxed git can leave this worktree's index lock behind, empty, so the agent could not stage what its message describes.
-    if(!saved&&existsSync(msgFile)&&!await git(d,['diff','--cached','--name-only']).catch(()=>'')){
-      const lock=await git(d,['rev-parse','--path-format=absolute','--git-path','index.lock']).catch(()=>'');
-      if(lock&&(await stat(lock).catch(()=>null))?.size===0)await rm(lock,{force:true});
-      await git(d,['add','-A']).catch(()=>'');
+    // The message authorizes the staged patch only. Never stage stray edits.
+    let stagedFromList=false;
+    if(!saved&&existsSync(msgFile)){
+     await recoverIndexLock(git,d);
+     if(!await git(d,['diff','--cached','--name-only']).catch(()=>'')&&
+       !(stagedFromList=await stageRepair(git,d,pr.headRefOid,msgFile).catch(()=>false)))
+      return {pushFailed:{stage:true,commit:pr.headRefOid,output:`No staged patch in ${d}. Confirm the current PR head, preserve unrelated edits and stage only the intended files. If Git cannot stage them, write ${msgFile}.json with {"head":"${pr.headRefOid}","files":["relative/file"]} listing each intended file. Leave the complete commit message in ${msgFile} and report outcome local.`}};
     }
     if(!saved&&existsSync(msgFile)&&await git(d,['diff','--cached','--name-only']).catch(()=>'')){
       const before=await git(d,['rev-parse','HEAD']).catch(()=>''),wrong=prTextProblems(await readFile(msgFile,'utf8'),{login:you.github,name:you.name,home:homedir()});
@@ -2964,6 +2971,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
         return {pushFailed:{commit:before,output}};
       }
       await rm(msgFile,{force:true});
+      if(stagedFromList)await rm(msgFile+'.json',{force:true}).catch(()=>{});
       if(stopped())return;
       saved=await git(d,['rev-parse','HEAD']);
       run.prNext[pr.number]={...entry,outcome:'local',localCommit:saved,reason:`Signed commit ${saved} is saved for guarded publication.`};
@@ -3026,12 +3034,24 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     const inputs=saved?{repo:pr.repo,number:pr.number,head:pr.headRefOid,base:verifiedBase,baseBranch,headRepo,headBranch:pr.headRefName,commit:head,path:d,remote,
      policy:createHash('sha256').update(JSON.stringify([rules,tests,checks,files,pr.title,env.PATH])).digest('hex'),toolchain}:null;
     const validationKey=inputs?JSON.stringify(inputs):'';
-    const priorValidation=inputs&&[run,...store.state.runs].map(r=>r.evidence?.[head]?.publicationValidation).find(v=>v?.key===validationKey&&v.complete);
-    const receipts={...priorValidation?.receipts};
-    if(priorValidation)Object.assign(pack,priorValidation.receipts);
-    const needsValidation=saved?!priorValidation:!run.goal.published?.[head];
+    // Resume at the first unfinished gate, even if the previous run
+    // ended before the push. Never carry failures or skipped checks over.
+    const prior=inputs&&[run,...store.state.runs].map(r=>r.evidence?.[head]?.publicationValidation).find(v=>v?.key===validationKey);
+    const receipts={};
+    const passed=prior?.receipts;
+    if(passed?.preflight?.failed?.length===0&&passed.preflight.skipped?.length===0)receipts.preflight=passed.preflight;
+    if(passed?.tests?.result==='passed')receipts.tests=passed.tests;
+    if((passed?.review?.ran||passed?.review?.noRules)&&passed.review.findings===0)receipts.review=passed.review;
+    if(passed?.lean?.ran&&['lean','fit'].includes(passed.lean.rank))receipts.lean=passed.lean;
+    Object.assign(pack,receipts);
+    const checkpoint=()=>{
+     if(!inputs)return;
+     pack.publicationValidation={...inputs,key:validationKey,receipts:{...receipts},complete:false};
+     store.save();
+    };
+    const needsValidation=Boolean(saved)||!run.goal.published?.[head];
     // Preflight failures are deterministic, so unlike the local review they hold the push however often they recur.
-    if(checks&&needsValidation){
+    if(checks&&needsValidation&&!receipts.preflight){
      const base=pr.baseRefName||'main';
      const changed=await git(d,['diff','--name-only','--diff-filter=d',`${verifiedBase||`refs/remotes/${baseRemoteName}/${base}`}...${head}`]).catch(()=>null);
      if(saved&&changed===null)return {publication:{commit:head,base:verifiedBase,code:'base-unverified',blocked:'Git could not compare the saved candidate with its verified base.'}};
@@ -3051,6 +3071,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
        return tries+1>=PREFLIGHT_TRIES?{preflightStuck:{commit:head,failed}}:{preflight:{failed,tries},commit:head};
       }
       delete run.goal.preflightFails;
+      if(!skipped.length)checkpoint();
       addProgress(run,'checks',`The preflight passes on ${head.slice(0,7)}.`);store.save();broadcast();
      }
     }
@@ -3059,7 +3080,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     // reaches LOCAL_PASSES and the review and fix turns would alternate without a push.
     const passKey=`${pr.repo}#${pr.number}@${pr.headRefOid}`;
     const passes=store.state.runs.reduce((n,r)=>n+(r.goal?.localPasses?.[passKey]||0),0);
-    if(tests&&files.length&&worker&&passes<LOCAL_PASSES&&needsValidation){
+    if(tests&&files.length&&worker&&passes<LOCAL_PASSES&&needsValidation&&!receipts.tests){
      run.phase='Rerunning the failed tests before pushing';
      const command=tests.replace('{files}',files.map(f=>`'${f.replace(/'/g,'')}'`).join(' '));
      addProgress(run,'checks',`Warp Speed is rerunning the ${files.length} test file${files.length>1?'s':''} CI failed on ${pr.headRefOid.slice(0,7)} against the agent's commit ${head.slice(0,7)} before pushing it.`);store.save();broadcast();
@@ -3071,20 +3092,21 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       if(!tree)output='The commit does not merge cleanly with the base, so the merge result CI tests could not be built here.';
       else await exec('sh',['-c',command],{cwd:tree,env,timeout:LOCAL_TESTS_MS,maxBuffer:32*1024*1024});
      }
-     catch(e){output=`${e.stdout||''}\n${e.stderr||''}`;failed=testsFailed(output);}
+     catch(e){output=`${e.stdout||''}\n${e.stderr||''}`;failed=testsFailed(output);output||=e.message||'Command exited without a test result.';}
      finally{if(tree)await dropCheckout(d,tree);}
      if(stopped())return;
      pack.tests=receipts.tests={command,files:files.length,result:!output?'passed':failed?'failed':'no test result'};
      if(failed){run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
       return {tests:{command,output},commit:head,pass:passes+1};}
+     if(!output)checkpoint();
      addProgress(run,'checks',output?`The local test run on ${head.slice(0,7)} did not produce a test result, so CI decides: ${output.trim().split('\n').slice(-2).join(' ').slice(0,200)}`:`The tests CI failed pass on ${head.slice(0,7)}.`);
     }
     // The reviewer's sandbox may refuse git, so Warp Speed lists the base's rule files itself; with none there is nothing to review against.
-    const ruleFiles=rules&&needsValidation&&/^[\w./-]+$/.test(rules.replace(/[*?]/g,''))&&/[*?]/.test(rules)?await git(work,['ls-tree','-r','--name-only',verifiedBase||`refs/remotes/${baseRemoteName}/${baseBranch}`,'--',rules.replace(/[^/]*[*?[].*$/,'')||'.']).then(o=>o.split('\n').filter(Boolean),()=>null):null;
+    const ruleFiles=rules&&needsValidation&&!receipts.review&&/^[\w./-]+$/.test(rules.replace(/[*?]/g,''))&&/[*?]/.test(rules)?await git(work,['ls-tree','-r','--name-only',verifiedBase||`refs/remotes/${baseRemoteName}/${baseBranch}`,'--',rules.replace(/[^/]*[*?[].*$/,'')||'.']).then(o=>o.split('\n').filter(Boolean),()=>null):null;
     if(rules&&needsValidation&&Array.isArray(ruleFiles)&&!ruleFiles.length&&!receipts.review){
      pack.review=receipts.review={ran:false,noRules:true,findings:0,specialists:0};
      addProgress(run,'review',`${baseBranch} has no review-gate rule files matching ${rules}, so there is nothing to review ${head.slice(0,7)} against before pushing it.`);store.save();broadcast();
-    }else if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation){
+    }else if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation&&!receipts.review){
      run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Warp Speed is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
      if(stopped())return;
@@ -3095,13 +3117,14 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      pack.review=receipts.review={ran:Boolean(found),findings:found?.blocking.length||0,specialists:found?.specialists?.length||0};
      if(found?.blocking.length){addProgress(run,'review',`The local review would block ${head.slice(0,7)} on ${found.blocking.length} finding${found.blocking.length>1?'s':''}, so it is not pushed: ${found.blocking.map(f=>`${f.file}${f.line?`:${f.line}`:''}`).join(', ').slice(0,300)}.`);store.save();broadcast();
       return {findings:found.blocking,commit:head,pass:passes+1};}
+     if(found)checkpoint();
      addProgress(run,'review',found?`The local review found nothing that would block ${head.slice(0,7)}.`:`The local review of ${head.slice(0,7)} gave no result, so Warp Speed pushes it and the review gates on GitHub decide.`);
     }else if(rules&&needsValidation&&passes>=LOCAL_PASSES&&!receipts.review){
      pack.review=receipts.review={ran:false,limit:true,findings:0,specialists:0};
      addProgress(run,'review',`${head.slice(0,7)} follows ${LOCAL_PASSES} local reviews of ${pr.headRefOid.slice(0,7)}, so Warp Speed pushes it and the review gates on GitHub decide.`);store.save();broadcast();
     }
     const leanPasses=store.state.runs.reduce((n,r)=>n+(r.goal?.localLeanPasses?.[passKey]||0),0);
-    if(worker&&needsValidation&&leanPasses<LEAN_SLIMS){
+    if(worker&&needsValidation&&!receipts.lean&&leanPasses<LEAN_SLIMS){
      run.phase='Checking PR leanness before pushing';
      addProgress(run,'review',`Warp Speed is running the Lean fitness check on ${head.slice(0,7)} before pushing it (local lean check ${leanPasses+1} of ${LEAN_SLIMS}).`);store.save();broadcast();
      if(stopped())return;
@@ -3116,7 +3139,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       addProgress(run,'review',`The local Lean check ranked ${head.slice(0,7)} Bloated, so it is not pushed: ${leanFound.reason||'diff exceeds minimal fix'}.`);store.save();broadcast();
       return {lean:leanFound,commit:head,pass:leanPasses+1};
      }
-     if(leanFound){recordLean(pr,{head,result:leanFound,runId:run.id});addProgress(run,'review',`The local Lean check ranked ${head.slice(0,7)} ${leanFound.rank==='lean'?'Lean':'Fit'}.`);store.save();broadcast();}
+     if(leanFound){checkpoint();recordLean(pr,{head,result:leanFound,runId:run.id});addProgress(run,'review',`The local Lean check ranked ${head.slice(0,7)} ${leanFound.rank==='lean'?'Lean':'Fit'}.`);store.save();broadcast();}
      else{addProgress(run,'review',`The local Lean check of ${head.slice(0,7)} gave no result, so Warp Speed pushes it.`);store.save();broadcast();}
     }else if(worker&&needsValidation&&leanPasses>=LEAN_SLIMS&&!receipts.lean){
      pack.lean=receipts.lean={ran:false,limit:true};
@@ -3126,7 +3149,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(verifiedBase&&!hostPush&&await readBase()!==verifiedBase)return saved?verify(d,head):{publication:{commit:head,base:verifiedBase,code:'base-moved',blocked:'The upstream base moved during validation. The saved commit was not pushed.'}};
     if(await git(work,['rev-parse','HEAD']).catch(()=>'')!==head)return {publication:{commit:head,code:'worktree-head',blocked:'The validated worktree changed. The saved commit was not pushed.'}};
     if(inputs){
-     const complete=(!checks||receipts.preflight&&!receipts.preflight.skipped.length)&&
+     const complete=(!checks||receipts.preflight&&!receipts.preflight.failed.length&&!receipts.preflight.skipped.length)&&
       (!tests||!files.length||receipts.tests?.result==='passed')&&(!rules||reviewed);
      pack.publicationValidation={...inputs,key:validationKey,receipts,complete};
      store.save();
@@ -3241,7 +3264,7 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
   run.agentExecuting=true;store.save();broadcast();
   const held=processes.has(run.id),previous=processes.get(run.id);let helper;
   const local=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings));
-  try{return await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
+  try{return await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{measureTurn(run,child);helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
   finally{if(processes.get(run.id)===helper){if(held)processes.set(run.id,previous);else processes.delete(run.id);}run.agentExecuting=false;store.save();broadcast();}
  }catch(e){run.error=cleanDiagnostic(e.message);appendRunLog(dataDir,run.id,'error',run.error);store.save();broadcast();return null;}
 }
@@ -3516,7 +3539,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   const openThreads=(pr.readinessFacts?.threadsRequired||pr.readinessFacts?.threads?.unresolved)?await reviewThreads(gh,pr.repo,pr.number).then(({withOutdated:t})=>t.unresolved?{count:t.unresolved,url:t.url,items:t.rabbitItems}:null).catch(()=>null):null;
   const replyAdapter=prProject(pr)?.adapter,replyPolicy=replyAdapter?await readFile(replyAdapter,'utf8').catch(()=>''):'';
-  const reviewRepliesAllowed=!manualGitHubMessages(pr.repo)&&!quietKubernetes(pr.repo)&&!heldPolicy(replyPolicy).some(l=>l.id==='ai-no-replies');
+  const reviewRepliesAllowed=!personalReplies(project)&&!manualGitHubMessages(pr.repo)&&!quietKubernetes(pr.repo)&&!heldPolicy(replyPolicy).some(l=>l.id==='ai-no-replies');
   const publication=local?.publication;
   if(publication&&!publication.blocked&&!heldCommit)run.goal.savedPublication={head:publicationHead,commit:publication.commit,base:publication.base,toolchain:publication.toolchain};
   if(!publication&&!prerequisite)await settleLocalClaim(run,pr);
@@ -3555,18 +3578,18 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);delete pr.draftExitTried;updatePR(pr,await fetchPR(pr));}catch(e){pr.draftExitTried=draftExitFailure(pr,e);d={stop:'blocked',owner:pr.draftExitTried.permissionDenied?'maintainer':'warpspeed',reason:pr.draftExitTried.reason};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
-   if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
+   if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';schedulePoolRefill();waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
   }
   if(d.rerun&&!advisorMayWrite)d={stop:'blocked',owner:'you',reason:'Rerunning hosted checks requires publication authority for this Goal.'};
   if(d.rerun){
    const done=[],deniedReruns=[];let denied='';for(const t of d.rerun){try{await gh(['run','rerun',String(t.id),...(t.full?[]:['--failed']),'--repo',pr.repo]);done.push(t.name);}catch(error){denied=cleanDiagnostic(String(error.stderr||error.message||'')).trim().split('\n').at(-1);if(/must have (?:admin|write) rights to repository/i.test(denied))deniedReruns.push(String(t.id));}}
    if(!done.length)d={stop:'blocked',deniedReruns,owner:deniedReruns.length===d.rerun.length?'maintainer':run.prNext?.[pr.number]?.owner,reviewGate:d.reviewGate,reason:`GitHub did not accept the ${d.rerun.some(t=>t.full)?'full workflow retry':'failed-job retry'} on ${String(pr.headRefOid||'').slice(0,7)}.${denied?` ${denied}`:''}`};
    else{const at=new Date().toISOString();run.goal.rounds.push({round:run.goal.round,head:pr.headRefOid,signature:d.signature,retryKeys:d.retryKeys,at,ended:at,by:'warpspeed'});
-    run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();
+    run.goal.state='waiting';schedulePoolRefill();waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}: ${done.join(', ')}. Waiting for the rerun.`);store.save();broadcast();
     await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr,run);continue;}
   }
   if(d.wait){
-   if(run.goal.state!=='waiting'){run.goal.state='waiting';waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Warp Speed checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
+   if(run.goal.state!=='waiting'){run.goal.state='waiting';schedulePoolRefill();waitedFrom=Date.now();addProgress(run,'checks',`${d.reason}. The agent is paused; Warp Speed checks GitHub every ${GOAL_POLL_MS/60000} minutes at no model cost.`);}
    else if(run.goal.waitingFor&&run.goal.waitingFor!==d.reason)addProgress(run,'checks',`Now: ${d.reason}.`);
    run.goal.waitingFor=d.reason;run.phase=d.reason;store.save();broadcast();
    if(Date.now()-waitedFrom<(d.long?GOAL_BASE_WAIT_MS:GOAL_WAIT_MS)){await nap(GOAL_POLL_MS);if(stopped())return;await goalPoll(pr,run);continue;}
@@ -3622,7 +3645,7 @@ function reconcilePRExecutions(){
    if(hold?.kind==='quota')hold={...hold,until:quotaBlock(state,[project],agent)?.until};
    holds.set(project.id||project.repo,hold);
   }
-  return {hold,health,role:project.maintainer?'maintain':'',eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
+  return {hold,health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
  }});
 }
 // A slow GitHub read or Shepherd diagnosis must not block independent
@@ -4277,6 +4300,11 @@ server.on('request',async(req,res)=>{
       return json(res,200,{available:avail.length,kinds,configs:f.benchmark?.configs||[],prices:f.prices,
         benchmarks:benches.slice(0,5).map(b=>({...b,summary:benchSummary(b.results)}))});
     }
+    if(url.pathname==='/api/factory/health' && req.method==='GET'){
+      const executing=store.state.runs.filter(r=>processes.has(r.id)&&agentExecuting(r)).length;
+      return json(res,200,{...factoryHealth(store.state),uptimeSeconds:Math.floor(process.uptime()),
+        workers:{executing,limit:maxAgents(),commands:builds.status().busy}});
+    }
     if(url.pathname==='/api/factory/compute' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
@@ -4307,7 +4335,7 @@ server.on('request',async(req,res)=>{
       if(!name){
         const t=await readTesting(dir),project=repoProject(pr.repo);
         // A project that takes no AI-written comments gets no draft to post, and Kubernetes gets no bot comments at all.
-        const quiet=manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+        const quiet=personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
         const comparison=!t.images.length&&await savedTestingComparison(dataDir,pr,store.state.runs);
         if(comparison)return json(res,200,{...t,quiet,draft:null,comparisonHead:comparison.head,
           at:comparison.at||t.at,images:comparison.images.map(({body,type,...image})=>({...image,head:comparison.head}))});
@@ -4754,7 +4782,7 @@ server.on('request',async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/factory-health.js':'factory-health.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // Only serve Orbit scripts, styles and sounds.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
@@ -5891,6 +5919,7 @@ async function leanTick(){
       if(pr.lean?.slimRunId&&pr.lean.head===pr.headRefOid){delete pr.lean.slimRunId;pr.lean.slimAttempts=(pr.lean.slimAttempts||0)+1;}
       const ended=runs.find(r=>r.intent==='lean'&&r.leanHead===pr.headRefOid&&['completed','failed','stopped'].includes(r.status));
       if(ended&&pr.lean?.head!==pr.headRefOid){recordLean(pr,{head:pr.headRefOid,runId:ended.id});store.save();broadcast();continue;}
+      if(maintainerApprovalRequired(pr))continue;
       const core=leanCore(pr);
       const step=leanStep(pr,{core,idle:!core&&autoTestIdle(pr,{entry:m[pr.id],approval:maintainerApprovalRequired(pr),
         approvalWait:()=>approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)}))})});
@@ -6090,7 +6119,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       monitorBusyAt=Date.now();if(m.prs[pr.id]?.diagnosing)continue;
       const runs=store.state.runs.filter(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)),busy=runs.some(r=>processes.has(r.id));
       const role=await maintainerRole(pr.repo).catch(()=>''),project=repoProject(pr.repo);
-      const quiet=manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
+      const quiet=personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
       // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
       if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
       let cls=monitorClassify({pr,runs,busy,role,quiet}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
@@ -6185,6 +6214,8 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       e.checkedAt=new Date().toISOString();
       if(advisorNudge&&last?.permissions?.publish!==true&&['review','close'].includes(d?.action))
        d={action:'wait',owner:'you',why:'The Advisor follow-up has no authority to write to GitHub.'};
+      if(plan.repeat&&d?.action==='goal'&&e.nudges?.slice(-2).some(n=>n.direction&&n.direction===String(d.direction||'').slice(0,600)))
+       weak='The same recovery already failed on this head. Identify a different step or changed prerequisite.';
       if(weak)closeDiag([`**No agent started.** The diagnosis was not grounded: ${weak} Shepherd tries again at the next check.`]);
       else if(d.action==='wait')closeDiag([`**Wait.** ${d.why||d.direction}`]);
       if(weak)e.ungrounded=cls.key;else delete e.ungrounded;

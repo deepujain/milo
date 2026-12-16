@@ -536,3 +536,23 @@ test('a superseded comment does not wake Repair while CI awaits approval, but a 
  assert.equal(nudgePlan({cls}).act,'skip');
  assert.equal(classify({pr:{...target,mergeable:'CONFLICTING'},runs:[run]}).state,'stalled');
 });
+
+test('a standalone review offer does not reopen a verified approval gate or earn repeated credit',()=>{
+ const target=pr(),before=nudgeFacts(target),run=goal({kind:'blocked'});
+ target.evidence={head:target.headRefOid,workflows:[{status:'completed',conclusion:'action_required'}]};
+ target.comments=[{author:{login:'reviewer'},createdAt:'2026-11-14T12:00:00Z',body:'Happy to review this PR!'}];
+ const cls=classify({pr:target,runs:[run]});
+ assert.equal(cls.approval,true);assert.equal(nudgePlan({cls}).act,'skip');
+ const outcome=nudgeOutcome({nudge:{facts:before},run,pr:target});
+ assert.equal(outcome.approval,true);
+ assert.equal(nudgeReward({outcome}),nudgeReward({outcome:{win:true,rfr:true}}));
+ assert.equal(nudgeOutcome({nudge:{facts:nudgeFacts(target)},run,pr:target}).win,false);
+ target.comments[0].body='Happy to review this PR! Can you add a regression?';
+ assert.equal(classify({pr:target,runs:[run]}).state,'stalled');
+});
+test('publication retries use the typed blocker and candidate, independent of agent wording',()=>{
+ const key=(reason,code='base-moved',commit='b'.repeat(40))=>classify({pr:pr(),runs:[goal({kind:'blocked',publication:commit,publicationCode:code,reason},{permissions:{publish:true}})]}).key;
+ assert.equal(key('first'),key('second'));
+ assert.notEqual(key('first'),key('first','signature'));
+ assert.notEqual(key('first'),key('first','base-moved','c'.repeat(40)));
+});

@@ -213,3 +213,30 @@ test('a nested lint command losing the shim variable skips another generated wra
  assert.match(result.stdout,/git version/);
  await assert.rejects(run(process.execPath,[SHIM,'git','--version'],{env:{...env,WARPSPEED_SHIM_DEPTH:'24'}}),/recursive tool dispatch/);
 });
+
+test('only a matching PR and SHA allow the managed detached publication checkout',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root);
+ const ix=await openManifest({dataDir,run:{id:'publication'},scratchRoot:join(dataDir,'scratch')});
+ const home=join(root,'repo'),sha='a'.repeat(40);
+ await mkdir(home);
+ await writeFile(join(d.bin,'git'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+ const env={...d.env,WARPSPEED_MANIFEST:ix.file,WARPSPEED_CHECKOUT_HOMES:home,WARPSPEED_PR:'org/repo#5'};
+ const add=(pr,oid,flag='--detach')=>run(process.execPath,[SHIM,'git','worktree','add',flag,join(home,`pr-${pr}-publish-${sha.slice(0,12)}`),oid],{env});
+ await add(5,sha);
+ await assert.rejects(add(6,sha),/internal drive/);
+ await assert.rejects(add(5,'b'.repeat(40)),/internal drive/);
+ await assert.rejects(add(5,sha,'--force'),/internal drive/);
+ assert.equal((await readEntries(ix.file)).filter(e=>e.kind==='checkout').length,1);
+});
+test('Breeze checks fail fast when Docker is unavailable, while help still works',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root);
+ const ix=await openManifest({dataDir,run:{id:'breeze'},scratchRoot:join(dataDir,'scratch')});
+ const breeze=join(d.bin,'breeze');
+ await writeFile(breeze,'#!/bin/sh\necho invoked\n',{mode:0o755});
+ const call=(...args)=>run(process.execPath,[SHIM,...args],{env:{...d.env,WARPSPEED_MANIFEST:ix.file}});
+ await assert.rejects(call('breeze','run','pytest'),e=>e.code===75&&/prerequisite/.test(e.stderr));
+ await assert.rejects(call('warpspeed-bound','30',breeze,'testing','helm-tests'),e=>e.code===75);
+ assert.match((await call('breeze','run','--help')).stdout,/invoked/);
+ await writeFile(join(d.bin,'docker'),'#!/bin/sh\necho 27.0\n');
+ assert.match((await call('breeze','run','pytest')).stdout,/invoked/);
+});

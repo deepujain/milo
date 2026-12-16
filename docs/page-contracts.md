@@ -4,12 +4,10 @@ Use this document when deciding where UI belongs. New functionality must fit a
 page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
-Primary navigation has five pages: Projects, Workspace, Pull requests,
-Activity and Performance. Performance (`?page=factory`) measures how well Warp
-Speed carries PRs to ready for review and holds the tools that change it:
-benchmark replays, self-improvement fixes and the project's settings, shown as
-readable rows from the factory file. Skills, Guide, theme, page style and Settings are icon buttons in the
-top bar. The T button opens the page style menu (`public/style-menu.js`):
+The main menu contains Projects, Workspace, Pull requests, Activity, Shepherd,
+Factory health, Tokenomics, Resources, Self-improvement and Settings.
+Tokenomics (`?page=factory`) shows time, cost and outcomes by project.
+Skills, Guide, theme and page style are in the top bar. The T button opens the page style menu (`public/style-menu.js`):
 Normal (default), Aura, Crayon or Whiskers (`game`). Halloween is out of season. The choice is saved on the device under
 `warpspeed-style` (retired `classic` and `varsity` values and Sketchbook read as Normal) and applied by
 `public/theme.js` before first paint as `data-style` on the root.
@@ -40,9 +38,7 @@ playing (still under reduced motion), with `aria-pressed` and a "Music on" or
 saved on waits for the first click or key press. `app.js` makes the engine once,
 outside `render()`, so it keeps playing across pages and re-renders; a style
 change crossfades, and a hidden tab suspends it. It shares one AudioContext
-with the receipt machine. On
-narrow screens the four pages move to a bottom bar. Do not add a fifth primary
-page without removing one.
+with the receipt machine. On narrow screens the menu moves to the bottom.
 
 | Page | Purpose | Allowed content and actions |
 | --- | --- | --- |
@@ -50,9 +46,39 @@ page without removing one.
 | Workspace | Execute work in one project or across eligible projects | Scope selector, Triage, Research (Launch across projects), Live and Pull Requests tabs, then Review and Receipts, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
+| Factory health | Measure reliability across projects | Compare PR outcomes, inspect overdue work and see current worker utilization. |
 | Skills | Inspect guidance | Project and shared skills and references. |
 | Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme, page style and preferences. |
 | Guide | Explain workflows | Short command explanations and examples. |
+
+## Factory health
+
+`?page=health` shows 14 calendar days by default. Select 7, 14 or 30 days
+in the server's time zone. Each PR contributes its latest measured outcome.
+Another handoff on a new PR head counts as a new cycle. Rechecking an
+unchanged head preserves its first handoff date, including across restarts.
+A target is Ready for review or a verified maintainer approval gate.
+A process exit alone does not qualify.
+
+- First-pass success means reaching a target in one Build or Repair round
+  without recorded help. Hosted retries, polling and optional evidence are excluded.
+- Autonomous recovery is the share of missed first passes that reached a target
+  without a user note or manual retry in Warp Speed. Interventions count distinct
+  PRs with that help. Actions outside Warp Speed may be invisible.
+- Handoffs per 100 agent-hours counts distinct PRs reaching either target
+  in timed Build and Repair runs. Time comes from agent process intervals
+  within the window, including failed attempts. Hosted waits and optional
+  tests are excluded. Earlier runs without timings do not enter the rate.
+- Median time includes retries and CI waits from the first attempt to a target.
+- Needs attention is a current list of work overdue by at least an hour, including
+  work that has yet to start. Only PRs with agent attempts enter the gauges.
+  Active workers, CI waits, pauses and external blockers are excluded.
+- Server uptime is elapsed time since process start. Worker utilization compares
+  executing agents to the current pool limit. Local commands are counted separately.
+
+The page reads `GET /api/factory/health` every 20 seconds while visible.
+Compact counts and confirmed targets survive the seven-day activity cleanup.
+Older records with missing details leave gaps, marked as partial history.
 
 ## Workspace
 

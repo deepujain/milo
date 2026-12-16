@@ -13,8 +13,9 @@ const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const APP=read('public/app.js'),SERVER=read('server.js');
 const PAGES=JSON.parse(APP.match(/const PAGES=(\[[^\]]*\]);/)[1].replace(/'/g,'"'));
 // A heading the app renders, or a selector whose classes the app's markup carries.
+const MARKUP=APP+read('public/factory-health.js');
 const rendered=s=>s.heading?[`<h3>${s.heading}</h3>`,`title:'${s.heading}'`,`pageHeader('${s.heading}'`,`label:'${s.heading}'`].some(x=>APP.includes(x))
- :(s.target.match(/\.[\w-]+/g)||[]).every(c=>APP.includes(c.slice(1)));
+ :(s.target.match(/\.[\w-]+/g)||[]).every(c=>MARKUP.includes(c.slice(1)));
 
 test('every page has a script, and every line is read whole by the voice and names a part its page renders',()=>{
   assert.deepEqual(Object.keys(PAGE_SCRIPTS).sort(),[...PAGES,'journey'].sort(),'Record narrates every page, and the Workspace\'s PR Journey tab');

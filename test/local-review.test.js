@@ -128,9 +128,16 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  delete run.evidence[commit].publicationValidation;
  const baseRace=await context.publish(run,pr,[path],opts);
  assert.equal(baseRace.publication.base,moved);assert.equal(baseRace.publication.rebase.needsRefresh,true);assert.equal(calls.some(a=>a.includes('push')),false);
+ // A restart between independent review and the next gate must reuse
+ // the passed review but still run the missing check and the push hook.
+ run.evidence[commit].publicationValidation.complete=false;
+ run.evidence[commit].publicationValidation.receipts.lean={ran:false};
+ let leanAttempts=0;
+ context.readOnlyTurn=async()=>{leanAttempts++;return null;};
  currentBase=base;mode='deny';
  const denied=await context.publish(run,pr,[path],opts);
  assert.equal(denied.publication.code,'publication-authority');assert.equal(denied.publication.base,base);
+ assert.equal(leanAttempts,1);
  assert.equal(reviews,2,'an unchanged candidate reuses its verified review and check receipts');
  assert.equal(run.evidence[commit].publicationValidation.complete,true);
  const push=calls.find(a=>a.includes('push'));
@@ -162,7 +169,7 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
 });
 
 test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in the owning worker',()=>{
-  assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation\)\{/);
+  assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation&&!receipts\.review\)\{/);
   assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[passKey\]:\(run\.goal\.localPasses\?\.\[passKey\]\|\|0\)\+1\}/);
   // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.
   assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[passKey\]\|\|0\),0\);/);
