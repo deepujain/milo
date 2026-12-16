@@ -4574,30 +4574,38 @@ function improveHourly(h){
   </div>
  </section>`;
 }
-function improveFinding(f,projects,automatic,platform){
+function improveFinding(f,projects,automatic,platform,projectId){
  const layers={engine:'Platform · Engine',library:'Platform · Shared skill',project:'Project · Skill',check:'Project · Check'};
  const sources=f.sources?.length?f.sources:[f];
  const shared=['engine','library'].includes(f.fix);
  const paused=shared?!platform:!automatic||sources.every(s=>projects.get(s.projectId)?.automatic===false);
  const badges={queued:paused?['Paused']:['Queued','live'],running:['Applying','live'],applied:['Applied','good'],skipped:['Skipped'],retry:paused?['Paused']:['Retry scheduled','warn'],blocked:['Needs investigation','warn']};
- const links=new Set();
- for(const s of sources){
-  const name=projects.get(s.projectId)?.name||s.repo||s.projectId||'PR';
+ const source=sources.find(s=>projectId&&s.projectId===projectId)||sources.find(s=>f.url&&s.url===f.url)||sources[0];
+ const name=s=>projects.get(s.projectId)?.name||s.repo||s.projectId||'—';
+ const link=(s,full=false)=>{
   const url=s.url||(sources.length===1?f.url:''),number=s.pr||(sources.length===1?f.pr:null);
-  const label=esc(name+(number?' #'+number:''));
-  links.add(/^https:\/\/[^/]+\//i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noreferrer">${label}</a>`:label);
- }
- const [first,...more]=links;
- const key='finding-'+(f.key||f.problem);
+  const ref=number?'#'+number:'—',label=esc(name(s)+' '+ref),text=full?label:esc(ref);
+  return /^https:\/\/[^/]+\//i.test(url)?`<a href="${esc(url)}" aria-label="${label}" target="_blank" rel="noreferrer">${text}</a>`:text;
+ };
+ const others=sources.filter(s=>s!==source);
+ const key='finding-'+(f.key||f.problem),open=isOpen(key);
  const retry=!paused&&f.state==='retry'&&Date.parse(f.retryAt)>Date.now()?`<p>Next attempt eligible in ${until(f.retryAt)}</p>`:'';
- return `<details class="improve-finding" data-key="${esc(key)}" ${isOpen(key)?'open':''}>
-  <summary>${icon('right')}<span>${esc(f.problem)}<small>${esc(layers[f.fix]||f.fix)} · ${plural(links.size,'PR')}${f.recurred?' · Recurred':''}${f.savesMins?` · Est. ${esc(f.savesMins)} min per PR`:''}</small></span>${improveBadge(...(badges[f.state]||['Pending']))}</summary>
-  <div>${f.proposal?`<p><strong>Proposal</strong> ${esc(f.proposal)}</p>`:''}${f.why?`<p>${esc(f.why)}</p>`:''}${retry}${improveReceipt(f)}
-   <p>Sources · ${[first,...more].join(' · ')}</p>
+ return `<tbody class="improve-finding">
+  <tr class="rsi-row">
+   <td class="rsi-project">${esc(name(source))}</td>
+   <td class="rsi-pr">${link(source)}${others.length?` <small title="Expand the problem for all sources">+${others.length}</small>`:''}</td>
+   <td class="rsi-problem"><button type="button" data-do="toggleDetails" data-key="${esc(key)}" aria-expanded="${open}">${icon('right')}<span>${esc(f.problem)}${f.recurred?' <small>Recurred</small>':''}</span></button></td>
+   <td class="rsi-type">${esc(layers[f.fix]||f.fix)}</td>
+   <td class="rsi-status">${improveBadge(...(badges[f.state]||['Pending']))}</td>
+  </tr>
+  ${open?`<tr class="rsi-evidence"><td colspan="5"><div>
+   ${f.proposal?`<p><strong>Proposal</strong> ${esc(f.proposal)}</p>`:''}${f.why?`<p>${esc(f.why)}</p>`:''}${retry}${improveReceipt(f)}
+   ${f.savesMins?`<p>Estimated time saved per PR · ${esc(f.savesMins)} min</p>`:''}
+   ${others.length?`<p>Other sources · ${others.map(s=>link(s,true)).join(' · ')}</p>`:''}
    ${f.previousCommit?`<p>Recurred after <code>${esc(f.previousCommit.slice(0,8))}</code></p>`:''}
    ${f.files?.length?`<p><code>${esc(f.files.join(', '))}</code></p>`:''}
-  </div>
- </details>`;
+  </div></td></tr>`:''}
+ </tbody>`;
 }
 function improveRuns(runs,projects){
  if(!runs?.length)return '';
@@ -4623,12 +4631,14 @@ function fxImprove(im,p,panel){
  const mode=im.platformAutomatic===undefined?improveBadge(automatic?'Auto-apply · On':'Auto-apply · Off',automatic?'good':'warn'):improveBadge(platform?`Platform · Top ${im.automaticTop||3} hourly`:'Platform backlog paused',platform?'good':'warn')+
   improveBadge(automatic?'Project skills and checks · Auto':'Project skills and checks paused',automatic?'good':'warn');
  const expanded=ui.improveFilter?.scope===(p?.id||'')&&ui.improveFilter.expanded;
- const list=groups[active],rows=(expanded?list:list.slice(0,5)).map(f=>improveFinding(f,projects,automatic,im.platformAutomatic??automatic)).join('');
+ const list=groups[active],rows=(expanded?list:list.slice(0,5)).map(f=>improveFinding(f,projects,automatic,im.platformAutomatic??automatic,p?.id)).join('');
  return `${!p&&im.hourly?improveHourly(im.hourly):''}
   ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Improvement backlog</h3><small>Last 28 days</small>${mode}</header>
    ${automatic&&im.error!==im.hourly?.wait?improveNotice(im.error):''}
    ${findings.length?`<div class="improve-filters">${filters}</div>`:''}
-   ${rows||`<p class="hint pad">${findings.length?`No ${active} findings.`:'No problems in the last 28 days.'}</p>`}
+   ${rows?`<table class="data-table rsi-backlog" aria-label="Improvement backlog">
+    <thead><tr><th scope="col">Project</th><th scope="col">PR</th><th scope="col">Problem</th><th scope="col">Fix type</th><th scope="col">Status</th></tr></thead>
+    ${rows}</table>`:`<p class="hint pad">${findings.length?`No ${active} findings.`:'No problems in the last 28 days.'}</p>`}
    ${list.length>5?`<div class="improve-filters"><button type="button" class="button ghost small" data-do="improveMore" aria-expanded="${!!expanded}">${expanded?'Show top 5':`Show all ${list.length}`}</button></div>`:''}
    ${improveRuns(im.runs,projects)}
   </section>`;

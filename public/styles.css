@@ -2858,15 +2858,39 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .improve-commit{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--emerald-ink)}
 .improve-commit code{padding:1px 5px;background:var(--emerald-soft);border-radius:4px}
 .improve-filters{padding:16px 20px}
-.improve-finding,.improve-runs{border-top:1px solid var(--line)}
-.improve-finding summary{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 20px;list-style:none;font-weight:500}
-.improve-finding summary::-webkit-details-marker{display:none}
-.improve-finding summary>.icon{width:15px;color:var(--muted)}
-.improve-finding[open] summary>.icon{transform:rotate(90deg)}
-.improve-finding summary:hover,.improve-finding[open]{background:var(--muted-soft)}
-.improve-finding summary small{display:block;margin-top:4px}
-.improve-finding>div{display:grid;gap:6px;padding:0 20px 16px 48px}
-.improve-finding>div p{color:var(--ink-2);font-size:13px}
+.improve-runs,.rsi-backlog,.improve-finding+.improve-finding{border-top:1px solid var(--line)}
+.rsi-backlog{table-layout:fixed;font-size:13px}
+.rsi-backlog th,.rsi-backlog td{padding-inline:10px}
+.rsi-backlog :is(th,td):first-child{padding-left:20px}
+.rsi-backlog th:first-child{width:18%}
+.rsi-backlog th:nth-child(2){width:110px}
+.rsi-backlog th:nth-child(4){width:18%}
+.rsi-backlog th:last-child{width:168px}
+.rsi-backlog :is(th,.rsi-status):last-child{text-align:right;padding-right:20px}
+.rsi-project{font-weight:550}
+.rsi-pr{font-variant-numeric:tabular-nums}
+.rsi-pr a{font-weight:550;color:var(--sapphire-ink)}
+.rsi-pr a:hover{text-decoration:underline}
+.rsi-type{color:var(--muted);font-size:12px}
+.rsi-row:hover,.improve-finding:has([aria-expanded=true]){background:var(--muted-soft)}
+.rsi-problem button{display:flex;align-items:flex-start;gap:8px;width:100%;border:0;background:none;text-align:left;font-weight:500;line-height:1.5;padding:0}
+.rsi-problem button span{min-width:0;overflow-wrap:anywhere}
+.rsi-problem button:hover{color:var(--sapphire-ink)}
+.rsi-problem .icon{flex:none;width:15px;height:19px;color:var(--muted)}
+.rsi-problem [aria-expanded=true] .icon{transform:rotate(90deg)}
+.rsi-backlog .improve-badge{max-width:100%;text-align:left}
+.rsi-evidence td>div{display:grid;gap:6px}
+.improve-page .rsi-evidence p{color:var(--ink-2);font-size:13px}
+@container (max-width:760px){
+ .rsi-backlog,.improve-finding,.rsi-evidence{display:block}
+ .rsi-backlog thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .rsi-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px}
+ .rsi-backlog .rsi-row td{padding:0;border:0}
+ .rsi-pr{text-align:right}
+ .rsi-problem{grid-column:1/-1}
+ .rsi-type,.rsi-status{align-self:center}
+ .rsi-backlog .rsi-evidence td{display:block;padding:12px 14px}
+}
 .improve-runs{padding:14px 20px;color:var(--muted)}
 .improve-runs ul{list-style:none;margin:12px 0 0;padding:0}
 .improve-runs li{display:grid;grid-template-columns:1fr auto auto;gap:4px 16px;padding:6px 0;border-top:1px solid var(--line)}
@@ -2876,14 +2900,11 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
  .improve-columns>div+div{border-left:0;border-top:1px solid var(--line)}
 }
 @media(max-width:600px){
- .improve-page .panel-head,.improve-columns>div,.improve-filters,.improve-finding summary,.improve-runs{padding:14px}
+ .improve-page .panel-head,.improve-columns>div,.improve-filters,.improve-runs{padding:14px}
  .improve-page .panel-head>.improve-badge{margin-left:0}
  .improve-page .panel-head+.rsi-notice{margin:14px 14px 0}
  .improve-filters .segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .improve-filters button{justify-content:center;padding:0 4px}
- .improve-finding summary{grid-template-columns:16px minmax(0,1fr);gap:8px}
- .improve-finding summary>.improve-badge{grid-column:2;justify-self:start}
- .improve-finding>div{padding-left:38px}
  .improve-runs li{grid-template-columns:1fr auto}
  .improve-runs small{grid-column:1/-1}
 }
