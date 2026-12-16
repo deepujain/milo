@@ -1146,7 +1146,8 @@ function projectsPage(){
  const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
-  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1></div>
+  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1>
+   <p>${plural(state.prs.filter(p=>p.state==='OPEN'&&!p.watch&&projectOf(p)).length,'open PR')} across ${plural(total,'project')}.</p></div>
   <div class="hero-gems">
    ${heroGem('sapphire','layers',total,total===1?'project':'projects','projects','','Go to the project view',visible===total?'':`${visible} shown`)}
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
@@ -4349,7 +4350,7 @@ function improvementProgress(runs){
 let localTrends;
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
- const p=project(),head=pageHeader('Recursive Self-improvement','',projectSelect('factory-project'));
+ const p=project(),head=pageHeader('Recursive Self-improvement','Recurring issues, proposed fixes and verified changes.',projectSelect('factory-project'));
  const live=activeRuns().filter(r=>isImproving(r)&&(!p||r.autoImprove==='hourly'||r.improvementProject===p.id||runInProject(r,p)));
  const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`,live.map(r=>r.id).sort().join(','));
  let days=im?.data?.trends;
