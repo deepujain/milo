@@ -24,6 +24,16 @@
         "rust",
         "clippy"
       ]
+    },
+    {
+      "name": "Managed gateway tests on an authorized Docker runner",
+      "run": "cargo ci live-docker",
+      "files": "^crates/(?:nemoclaw-provider/tests/managed_gateway_live(?:/.*)?|nemoclaw-build/src/run_ci/live_docker)\\.rs$",
+      "requires": [
+        "rust",
+        "live-bundle",
+        "live-docker"
+      ]
     }
   ],
   "stations": [
@@ -80,6 +90,20 @@
       "name": "Python 3",
       "run": "python3 --version",
       "optional": true
+    },
+    {
+      "id": "live-bundle",
+      "name": "Linux bundle and nextest",
+      "run": "case \"$(uname -sm)\" in 'Linux x86_64') arch=amd64;; 'Linux aarch64'|'Linux arm64') arch=arm64;; *) exit 1;; esac; test -x \"dist/linux_$arch/bin/nemoclaw\" && cargo nextest --version",
+      "optional": true,
+      "hint": "Prepare the host bundle with cargo ci bundle and use the pinned nextest on Linux."
+    },
+    {
+      "id": "live-docker",
+      "name": "Authorized local Docker engine with the containerd image store",
+      "run": "test \"$WARPSPEED_NEMOCLAW_LIVE_DOCKER\" = 1 && docker context inspect --format '{{.Endpoints.docker.Host}}' | grep -q '^unix://' && docker info --format '{{json .DriverStatus}}' | grep -Fq '\"io.containerd.snapshotter.v1\"'",
+      "optional": true,
+      "hint": "Set WARPSPEED_NEMOCLAW_LIVE_DOCKER=1 only on an authorized runner with local Docker and the containerd image store."
     }
   ]
 }
