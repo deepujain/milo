@@ -6,7 +6,7 @@ import {authorshipAuthority,authorshipHeld} from './authorship.js';
 import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
-import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage,occupiesWorker} from './shepherd-state.js';
+import {improvementTrends,shepherdEntry,repairExecution,agentExecuting,repairStorageMessage,occupiesWorker} from './shepherd-state.js';
 import {agentHealth,providerFailure} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
@@ -4322,11 +4322,24 @@ function nudgeBoard(m,p){
   </div>
  </section>`;
 }
+// Static assets can reload hours before the server finishes active work.
+// Reuse the browser's run snapshot while the findings request is pending or
+// the server predates trends. Bound recomputation to the findings cache TTL.
+let localTrends;
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
  const p=project(),head=pageHeader('Self-improvement','',projectSelect('factory-project'));
  const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`);
- return head+(im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…'));
+ let days=im?.data?.trends;
+ if(!days?.length){
+  if(!localTrends||localTrends.scope!==p?.id||Date.now()-localTrends.at>120000){
+   localTrends={scope:p?.id,at:Date.now(),days:improvementTrends(served||state,p)};
+  }
+  days=localTrends.days;
+ }
+ const findings=im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):
+  im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…');
+ return `${head}<div class="improve-page">${improveTrends(days)}${findings}</div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
 /* The Tokenomics page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
@@ -4571,13 +4584,13 @@ function fxImprove(im,p,panel){
  const automatic=im.automatic===true;
  const mode=automatic?improveBadge(`Auto-apply · Top ${im.automaticTop||3} per project`,'good'):improveBadge('Project fixes paused','warn');
  const rows=groups[active].map(f=>improveFinding(f,projects,automatic)).join('');
- return `<div class="improve-page">${improveTrends(im.trends)}${!p&&im.hourly?improveHourly(im.hourly):''}
+ return `${!p&&im.hourly?improveHourly(im.hourly):''}
   ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Project findings</h3><small>Last 28 days</small>${mode}</header>
    ${automatic&&im.error?`<p class="improve-wait pad">${esc(im.error)}</p>`:''}
    ${findings.length?`<div class="improve-filters">${filters}</div>`:''}
    ${rows||`<p class="hint pad">${findings.length?`No ${active} findings.`:'No project findings in the last 28 days.'}</p>`}
    ${improveRuns(im.runs,projects)}
-  </section></div>`;
+  </section>`;
 }
 // Project memory: the facts runs left for the next one, what the weekly pass did, and the guidance it proposed.
 function fxMemory(mem,p,panel){

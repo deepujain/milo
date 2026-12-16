@@ -116,6 +116,19 @@ const {resolve,extname,sep}=require('node:path');
   await reload();
   assert.match(await scan.innerText(),/No recurring issues.*No verified change recorded/s);
   assert.doesNotMatch(await scan.innerText(),/Applied/);
+  // While the dev server drains, updated static assets see the previous API.
+  delete payload.trends;delete payload.hourly;
+  const at=new Date().toISOString();
+  state.prs=projects.map((p,i)=>({id:'p'+i,repo:p.repo,state:'OPEN',number:7,headRefOid:'abc',url:'https://github.com/'+p.repo+'/pull/7'}));
+  state.runs=state.prs.map((pr,i)=>({id:'turn'+i,kind:'command',action:'goal',prIds:[pr.id],startedAt:at,agentStartedAt:at,finishedAt:at,status:'completed',
+   goal:{end:{kind:i?'blocked':'rfr',head:'abc'},...(i&&{approvalWait:{head:'abc'}})}}));
+  await reload();
+  assert.deepEqual(await page.locator('.rsi-chart strong').allTextContents(),['100%','100%','2']);
+  assert.match(await page.locator('.rsi-chart.throughput p').textContent(),/1 RFR.*1/);
+  await page.locator('#factory-project').click();
+  await page.getByRole('option',{name:'a/one'}).click();
+  await panel.waitFor();
+  assert.equal(await page.locator('.rsi-chart.throughput strong').textContent(),'1');
   await checkWidth(390);
   assert.deepEqual(errors,[]);assert.ok(writes.every(p=>p==='/api/projects/a--one/sync'),'only the existing automatic project refresh was requested, and it was intercepted');
   console.log('PASS: Hourly investigations, project filters, scoped PR links, verified changes, paused, waiting, failed and empty states, narrow layout.');

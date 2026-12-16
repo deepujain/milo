@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+// A turn a Warp Speed restart cut off did not finish, so it neither repeats a problem nor spends the budget.
+export const agentRounds=rounds=>rounds.filter(r=>r.by!=='warpspeed'&&!r.retryKeys?.length&&!r.local&&!r.interrupted);
+
 // A handoff has a dated, verified result. Legacy observations without a
 // head could have been created by a startup refresh and have no reliable date.
 export function targetForRun(run){

@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {hookMissingCommit,hookToolEnv,publicationAuthorityDenied} from '../lib/git-hooks.js';
 import {localReviewRules,localReviewPrompt,parseLocalReview,localFindingsMessage,LOCAL_GATE,LOCAL_PASSES,localTestCommand,failedTestFiles,testsFailed,localTestsMessage,pushFailedMessage} from '../lib/local-review.js';
-import {resumePrompt} from '../lib/goal.js';
+import {resumePrompt,agentRounds} from '../lib/goal.js';
 import {evidenceFor} from '../lib/evidence.js';
 import {savedRepairCommit} from '../public/live-journey.js';
 import {SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from '../lib/agent-preparation.js';
@@ -194,7 +194,7 @@ test('a review-fix turn resumes the same conversation without using a Goal round
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:message\+githubMessageGuidance\(\[pr\.repo\]\),local:true\}\)/);
   assert.match(block,/continue;/);
-  assert.match(readFileSync(new URL('../lib/goal.js',import.meta.url),'utf8'),/const agentRounds=rounds=>rounds\.filter\(r=>r\.by!=='warpspeed'&&!r\.retryKeys\?\.length&&!r\.local&&!r\.interrupted\);/);
+  assert.deepEqual(agentRounds([{by:'warpspeed'},{retryKeys:['retry']},{local:true},{interrupted:true},{by:'agent'}]),[{by:'agent'}]);
 });
 
 test('the failing test files come from the CI log: Vitest GitHub Actions and FAIL lines, Jest and pytest',()=>{

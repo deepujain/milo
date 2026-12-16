@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {projectAutomationHold} from './quota-policy.js';
-import {runCoversPR} from './run-progress.js';
-import {inProject} from './project-lines.js';
+import {runCoversPR,agentRounds,handoffReceipt,indexRunCoverage} from './run-progress.js';
+import {inProject,indexProjectLines} from './project-lines.js';
 import {currentExecution} from './pr-status.js';
 
 // Explain a zero-worker dashboard using current project holds, rather than
@@ -35,6 +35,54 @@ export function occupiesWorker(run){
 // Diagnosis, reviews and before/after proof consume an agent without repairing code.
 export function repairExecution(run){
  return !run.readOnly&&!['nudge','review'].includes(run.kind)&&!['testing','testing-proof','evidence'].includes(run.intent)&&['repair','goal','autopilot','chain','fix','launch'].includes(run.action);
+}
+
+// Seven local calendar days from the same build and repair records as the hourly check.
+// No extra polling, stored snapshots or log reads. An empty denominator is unknown.
+export function improvementTrends({runs,prs,projects},project,now=Date.now()){
+ const stamp=s=>Date.parse(s)||0;
+ const midnight=value=>new Date(value).setHours(0,0,0,0);
+ const days=Array.from({length:7},(_,i)=>{
+  const date=new Date(midnight(now));
+  return {day:date.setDate(date.getDate()+i-6),runs:0,stable:0,measured:0,first:0,ready:0,approval:0};
+ });
+ const daily=new Map(days.map(d=>[d.day,d]));
+ const recent=runs.filter(r=>repairExecution(r)&&!r.historyExpired&&r.status!=='running'&&
+  (stamp(r.finishedAt)>=days[0].day||Object.values(r.healthTargets||{}).some(t=>stamp(t.at)>=days[0].day)))
+  .sort((a,b)=>stamp(a.startedAt)-stamp(b.startedAt));
+ const covering=indexRunCoverage(recent),matched=new Set();
+ const lines=project&&indexProjectLines(projects,prs);
+ for(const pr of prs){
+  if(project&&lines.projectOf(pr)?.id!==project.id)continue;
+  const heads=new Set(),counted=new Set();
+  let rounds=0;
+  for(const r of covering(pr)){
+   matched.add(r);
+   if(r.agentStartedAt)rounds+=1+agentRounds(r.goal?.rounds||[]).filter(step=>!/^(?:rerun failed jobs|(?:re)?dispatch E2E) on /.test(step.signature)).length;
+   const receipt=handoffReceipt(r,pr),at=stamp(receipt?.at);
+   if(!receipt?.head||!['ready','approval'].includes(receipt.outcome)||at>now||at<stamp(r.startedAt))continue;
+   const day=daily.get(midnight(at));
+   if(day&&!heads.has(receipt.head)&&!counted.has(day)){
+    day[receipt.outcome]++;
+    if(rounds){day.measured++;if(rounds===1)day.first++;}
+    counted.add(day);
+   }
+   heads.add(receipt.head);
+   rounds=0;
+  }
+ }
+ for(const r of recent){
+  if(project&&!matched.has(r)){
+   // A launch can fail before it has a PR. Only attribute it to a known project.
+   if(r.prIds?.length||r.prId||!(r.projectIds?.length?r.projectIds.includes(project.id):
+    !project.branch&&r.scope?.some(repo=>repo.toLowerCase()===project.repo.toLowerCase())))continue;
+  }
+  const at=stamp(r.finishedAt),day=daily.get(midnight(at));
+  if(!day||at>now||!['completed','blocked','failed','interrupted'].includes(r.status))continue;
+  day.runs++;
+  if(!['failed','interrupted'].includes(r.status)&&!r.timedOut&&!r.validationTimeout&&r.boundStop?.kind!=='timeout')day.stable++;
+ }
+ return days;
 }
 
 // A saved Shepherd entry is a diagnosis, not a live execution handle. Overlay
