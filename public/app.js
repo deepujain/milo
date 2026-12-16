@@ -915,7 +915,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','RSI'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -4466,6 +4466,32 @@ function improveReceipt(f){
  if(f.state!=='applied'||!f.commit)return '';
  return `<span class="improve-commit">Verified local commit <code>${esc(f.commit.slice(0,8))}</code></span>`;
 }
+function improveTrends(days){
+ if(!days?.length)return '';
+ const sum=key=>days.reduce((n,d)=>n+d[key],0);
+ const percent=(n,total)=>total?Math.round(100*n/total):null;
+ const chart=(label,tone,values,total,caption,detail,unit='%')=>{
+  const max=unit?100:Math.max(1,...values);
+  const format=v=>v==null?'—':v+unit;
+  const bars=days.map((d,i)=>{
+   const date=new Date(d.day),v=values[i],tip=date.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})+' · '+detail(d);
+   return `<span class="rsi-day" role="img" aria-label="${esc(tip)}" title="${esc(tip)}"><b>${format(v)}</b><span><i style="height:${100*v/max}%"></i></span><small>${i===days.length-1?'Today':date.toLocaleDateString(undefined,{weekday:'short'})}</small></span>`;
+  }).join('');
+  return `<section class="panel rsi-chart ${tone}"><header><h3>${label}</h3><strong>${format(total)}</strong></header><p>${caption}</p><div>${bars}</div></section>`;
+ };
+ const handoffs=d=>d.ready+d.approval;
+ return `<div class="rsi-trends" role="group" aria-label="Last seven days including today">
+  ${chart('Stability','stable',days.map(d=>percent(d.stable,d.runs)),percent(sum('stable'),sum('runs')),
+    sum('runs')?`${sum('stable')} of ${sum('runs')} runs without errors or timeouts`:'No finished builds or repairs',
+    d=>d.runs?`${d.stable} of ${d.runs} runs without failure, interruption or timeout`:'No finished runs')}
+  ${chart('Reliability','reliable',days.map(d=>percent(d.first,d.measured)),percent(sum('first'),sum('measured')),
+    sum('measured')?`${sum('first')} of ${sum('measured')} handoffs in one round`:'No handoffs with recorded agent rounds',
+    d=>d.measured?`${d.first} of ${d.measured} handoffs in one agent round`:'No measured handoffs')}
+  ${chart('Throughput','throughput',days.map(handoffs),sum('ready')+sum('approval'),
+    `${sum('ready')} RFR · ${sum('approval')} need maintainer approval`,
+    d=>`${handoffs(d)} PRs · ${d.ready} RFR · ${d.approval} Maintainer Approval Required`,'')}
+ </div>`;
+}
 function improveHourly(h){
  const fixes=h.fixes||[],last=h.last,results=last?.results||[];
  const running=['running','queued'].includes(last?.status);
@@ -4545,7 +4571,7 @@ function fxImprove(im,p,panel){
  const automatic=im.automatic===true;
  const mode=automatic?improveBadge(`Auto-apply · Top ${im.automaticTop||3} per project`,'good'):improveBadge('Project fixes paused','warn');
  const rows=groups[active].map(f=>improveFinding(f,projects,automatic)).join('');
- return `<div class="improve-page">${!p&&im.hourly?improveHourly(im.hourly):''}
+ return `<div class="improve-page">${improveTrends(im.trends)}${!p&&im.hourly?improveHourly(im.hourly):''}
   ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Project findings</h3><small>Last 28 days</small>${mode}</header>
    ${automatic&&im.error?`<p class="improve-wait pad">${esc(im.error)}</p>`:''}
    ${findings.length?`<div class="improve-filters">${filters}</div>`:''}

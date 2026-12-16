@@ -5,7 +5,7 @@ page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
 The main menu contains Projects, Workspace, Pull requests, Activity, Shepherd,
-Tokenomics, Resources, Self-improvement and Settings.
+Tokenomics, Resources, RSI (Self-improvement) and Settings.
 Tokenomics (`?page=factory`) shows time, cost and outcomes by project.
 Skills, Guide, theme and page style are in the top bar. The T button opens the page style menu (`public/style-menu.js`):
 Normal (default), Aura, Crayon or Whiskers (`game`). Halloween is out of season. The choice is saved on the device under
@@ -46,7 +46,7 @@ with the receipt machine. On narrow screens the menu moves to the bottom.
 | Workspace | Execute work in one project or across eligible projects | Scope selector, Triage, Research (Launch across projects), Live and Pull Requests tabs, then Review and Receipts, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |
-| Self-improvement | Trace recurring problems to verified fixes | All projects shows hourly observations and the latest investigation separately. Filter project findings from the past 28 days by outcome and inspect source PRs, reasons, signed local commits and recent runs. |
+| RSI (Self-improvement) | Trace recurring problems to verified fixes | The last seven calendar days show stable runs, one-round handoffs and daily PR throughput for the selected scope. Each PR counts at most once per day and repeated confirmations of the same revision count once across the window. All projects shows hourly observations and the latest investigation separately. Filter project findings from the past 28 days by outcome and inspect source PRs, reasons, signed local commits and recent runs. |
 | Skills | Inspect guidance | Project and shared skills and references. |
 | Settings | Configure connections and preferences | GitHub/Codex connection state, workspace configuration, theme, page style and preferences. |
 | Guide | Explain workflows | Short command explanations and examples. |

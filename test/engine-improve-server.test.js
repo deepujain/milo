@@ -69,7 +69,10 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.equal(hourly.agent,'codex');assert.equal(hourly.model,'gpt-6.3-astra');
   assert.deepEqual(hourly.scope,[]);assert.deepEqual(hourly.prIds,[]);
   assert.equal(hourly.permissions.publish,false);assert.equal(hourly.permissions.fullAccess,false);
-  const snapshot=(await get('/api/factory/improve')).hourly;
+  const {hourly:snapshot,trends}=await get('/api/factory/improve');
+  assert.equal(trends.length,7);
+  assert.equal(trends.reduce((n,d)=>n+d.runs,0),1);
+  assert.equal(trends.reduce((n,d)=>n+d.stable,0),0);
   assert.equal(snapshot.last.id,hourly.id);
   assert.equal(snapshot.last.results[0].state,'skipped');
   assert.equal(snapshot.last.results[0].key,snapshot.fixes[0].key);

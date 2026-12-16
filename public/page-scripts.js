@@ -65,6 +65,7 @@ export const PAGE_SCRIPTS={
  ]},
  improve:{title:'Warp Speed Self-improvement',steps:[
   {heading:'Self-improvement',say:'Self-improvement checks for recurring failures, repeated repairs and delays in getting pull requests ready for review.'},
+  {target:'.rsi-trends',optional:true,say:'These seven days show how often runs finished without errors, how many handoffs took one round, and how many pull requests reached review or maintainer approval.'},
   {target:'.improve-scan',optional:true,say:'The hourly check looks for delays and repeated repairs. Compare the latest scan with the last investigation to see what changed.'},
   {target:'.improve-page',say:'Project findings cover the last four weeks. The header shows whether Warp Speed applies fixes automatically.'},
   {target:'.improve-filters',optional:true,say:'Filter by pending, applied or skipped. Open a finding to see the proposal and its source pull requests.'},

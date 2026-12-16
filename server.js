@@ -36,7 +36,7 @@ import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,launchCa
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
-import {AUTO_APPLY_MAX,HOURLY_MODEL,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
+import {AUTO_APPLY_MAX,HOURLY_MODEL,improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
 import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,executionBatch,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
 import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
@@ -4311,7 +4311,7 @@ server.on('request',async(req,res)=>{
         hourly.last={id:last.id,at:last.startedAt,status:last.status,results,error:(last.autoApplyError||last.error)?.slice(0,200)};
        }
       }
-      return json(res,200,{hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
+      return json(res,200,{trends:improvementTrends(store.state,project),hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
     }
     if(url.pathname==='/api/factory/improve/run'&&req.method==='POST'){const data=await body(req);if(data.project&&!store.state.projects.some(p=>p.id===data.project))throw Error('Choose a tracked project.');await autoImproveTick(data.project||'');return json(res,202,{queued:true});}
     if(url.pathname==='/api/factory/benchmark'){

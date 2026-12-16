@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
+import {improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
 import {commandSpec} from '../lib/commands.js';
 import {priorityWorkBlock} from '../public/quota-policy.js';
 import {selfApplyPrompt} from '../lib/run-archive.js';
@@ -141,4 +141,32 @@ test('hourly scan counts both handoffs, excludes optional evidence and ignores i
  assert.equal(scan.handoffs,2);
  assert.equal(hourlyPlan(scan,runs,now),undefined);
  assert.equal(hourlyScan({runs:[],prs:[]},now).fixes.length,0);
+});
+
+test('RSI separates run stability, single-round handoffs and distinct PR throughput by local day and project',()=>{
+ const now=new Date(2026,2,10,12).getTime(),at=minutes=>new Date(now-minutes*60000).toISOString();
+ const projects=['a','b'].map(id=>({id,repo:id+'/r'}));
+ const prs=projects.map(p=>({...p,number:7,state:'OPEN',headRefOid:'new'}));
+ const turn=(id,min,extra={})=>({id:id+min,action:'goal',prIds:[id],agentStartedAt:at(min+1),startedAt:at(min+1),finishedAt:at(min),status:'completed',...extra});
+ const ready={goal:{end:{kind:'rfr',head:'old'}}};
+ const runs=[
+  turn('a',1,ready),turn('a',3,ready),turn('a',5,{status:'failed'}),
+  turn('b',4,{goal:{end:{kind:'blocked',head:'v2'},approvalWait:{head:'v2'}}}),
+  turn('a',1440,{goal:{rounds:[{signature:'repair'}]},healthTargets:{a:{at:at(1439),outcome:'ready',head:'v1'}}}),
+  turn('a',6,{intent:'testing',status:'failed'}),turn('b',7,{status:'stopped'}),
+  turn('b',8,{validationTimeout:true}),turn('a',9,{status:'interrupted',historyExpired:true}),
+  turn('a',8*1440,ready),turn('a',-10,{status:'failed'})
+ ];
+ for(const r of runs)Object.defineProperty(r,'report',{get(){throw Error('read a report');}});
+ const state={runs,prs,projects},days=improvementTrends(state,null,now);
+ assert.equal(days.length,7);
+ assert.equal(new Set(days.map(d=>d.day)).size,7);
+ assert.equal(days[0].runs,0);
+ assert.deepEqual(days.at(-1),{day:new Date(now).setHours(0,0,0,0),runs:5,stable:3,ready:1,approval:1,measured:2,first:0});
+ assert.equal(days.at(-2).first,0);
+ assert.equal(days.at(-2).ready,1);
+ const scoped=improvementTrends(state,projects[0],now).at(-1);
+ assert.equal(scoped.runs,3);assert.equal(scoped.approval,0);
+ const quick=improvementTrends({...state,runs:[runs[3]]},projects[1],now).at(-1);
+ assert.equal(quick.approval,1);assert.equal(quick.first,1);
 });
