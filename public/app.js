@@ -916,9 +916,11 @@ addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRow
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
 const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','RSI'],['settings','settings','Settings']];
+const isImproving=r=>r.intent==='self-improve'||r.intent==='self-apply'||Boolean(r.autoImprove);
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
- const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
+ const improving=runs.some(isImproving);
+ const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':id==='improve'&&improving?'<i class="nav-live" aria-label="Self-improvement running"></i>':''}</button>`).join('');
  const login=connections.github?.login;
  const banners=storageBanner()+quotaBanner()+agentFailureBanner(),page=pageBody();
  return {header:`<header class="topbar" data-topbar><div class="topbar-inner">
@@ -4326,6 +4328,21 @@ function nudgeBoard(m,p){
   </div>
  </section>`;
 }
+// The agent supplies a phase, not a percent complete. Live run state updates
+// independently of the cached findings and includes manually started analyses.
+function improvementProgress(runs){
+ if(!runs.length)return '';
+ return `<div class="rsi-progress${reducedMotion()?' is-still':''}">${runs.map(r=>{
+  const hourly=r.autoImprove==='hourly';
+  const task=hourly?'Hourly factory check':r.intent==='self-apply'?'Applying fixes':'Analyzing PRs';
+  const scope=hourly?'':runScopeName(r);
+  const label=scope?`${task} · ${scope}`:task;
+  const phase=r.phase||'Running';
+  const started=r.startedAt?`Started ${relative(r.startedAt)}`:'';
+  return `<div class="rsi-run"><div><strong>${esc(label)}</strong><span>${esc(phase)}</span><small>${esc(started)}</small></div>
+   <div class="rsi-track" role="progressbar" aria-label="${esc(label)}" aria-valuetext="${esc(phase)}"></div></div>`;
+ }).join('')}</div>`;
+}
 // Static assets can reload hours before the server finishes active work.
 // Reuse the browser's run snapshot while the findings request is pending or
 // the server predates trends. Bound recomputation to the findings cache TTL.
@@ -4333,7 +4350,8 @@ let localTrends;
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
  const p=project(),head=pageHeader('Recursive Self-improvement','',projectSelect('factory-project'));
- const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`);
+ const live=activeRuns().filter(r=>isImproving(r)&&(!p||r.autoImprove==='hourly'||r.improvementProject===p.id||runInProject(r,p)));
+ const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`,live.map(r=>r.id).sort().join(','));
  let days=im?.data?.trends;
  if(!days?.length){
   if(!localTrends||localTrends.scope!==p?.id||Date.now()-localTrends.at>120000){
@@ -4343,17 +4361,17 @@ function improvePage(){
  }
  const findings=im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):
   im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…');
- return `${head}<div class="improve-page">${improveTrends(days)}${findings}</div>`;
+ return `${head}<div class="improve-page">${improvementProgress(live)}${improveTrends(days)}${findings}</div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
 /* The Tokenomics page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
    for review, how often someone had to start a PR again, reverts and spend, plus the settings from the factory file. */
 const factoryCache=new Map();
-function factoryData(path){
+function factoryData(path,revision){
  const c=factoryCache.get(path);
- if(!c?.loading&&(!c||Date.now()-c.at>120000)){
+ if(!c?.loading&&(!c||c.revision!==revision||Date.now()-c.at>120000)){
   factoryCache.set(path,{...c,loading:true});
-  api(path).then(data=>{factoryCache.set(path,{data,at:Date.now()});render();},error=>{factoryCache.set(path,{error:String(error?.message||error),at:Date.now()});render();});
+  api(path).then(data=>{factoryCache.set(path,{data,revision,at:Date.now()});render();},error=>{factoryCache.set(path,{error:String(error?.message||error),revision,at:Date.now()});render();});
  }
  return factoryCache.get(path);
 }
