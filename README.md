@@ -277,7 +277,8 @@ Runtime state lives in the ignored `.warpspeed/` folder. The server binds to
 loopback only.
 
 ```sh
-npm run dev      # hot reload; waits for running agents before restarting
+npm run dev      # hot reload waits for protected work
+npm stop         # stop this checkout and its dev supervisor on macOS
 npm run check
 python3 -m unittest discover -s library/tests -p 'test_*.py'
 ```

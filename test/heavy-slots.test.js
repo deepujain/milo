@@ -61,7 +61,7 @@ test('real bounded commands run alongside other commands and nested tools inheri
  await writeFile(runner,`#!/bin/sh\nexec "${process.execPath}" "${shim}" warpspeed-bound "$@"\n`,{mode:0o755});
  await writeFile(fake,'#!/bin/sh\necho tested "$CARGO_BUILD_JOBS" "$CMAKE_BUILD_PARALLEL_LEVEL" "$MAX_JOBS" "$UV_CONCURRENT_BUILDS"\n',{mode:0o755});
  const keys=JSON.parse(githubAgentArgs(false).find(x=>x.startsWith('shell_environment_policy.include_only=')).split('=')[1]);
- const vars={...env,PATH:dir+':'+process.env.PATH,WARPSPEED_MANIFEST:join(dir,'log'),WARPSPEED_SHIMS:join(dir,'shims'),WARPSPEED_RUN_BOUNDED:bound,WARPSPEED_HEAVY_RUNNER:runner,WARPSPEED_BOUND_MINUTES:'1'};
+ const vars={...env,PATH:dir+':'+process.env.PATH,WARPSPEED_MANIFEST:join(dir,'log'),WARPSPEED_SHIMS:join(dir,'shims'),WARPSPEED_RUN_BOUNDED:bound,WARPSPEED_HEAVY_RUNNER:runner,WARPSPEED_BOUND_MINUTES:'1',WARPSPEED_TURN_DEADLINE_MS:String(Date.now()+3600000)};
  for(const k of [...Object.keys(vars),'ZDOTDIR'])assert.ok(keys.includes(k),k);
  const exec=(file,args)=>promisify(execFile)(file,args,{env:vars,timeout:20000});
  const release=await registerCommand(env,()=>{});
@@ -73,5 +73,7 @@ test('real bounded commands run alongside other commands and nested tools inheri
  release();
  await until(()=>pool.status().busy===0);
  await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===42);
+ vars.WARPSPEED_TURN_DEADLINE_MS=String(Date.now()+120000);
+ await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===75&&/turn is ending/.test(e.stderr));
  await until(()=>pool.status().busy===0);
 });

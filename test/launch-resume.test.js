@@ -58,9 +58,9 @@ test('missing session detection distinguishes a fresh-session recovery from quot
  const {missingAgentSession}=await import('../lib/agent-runtime.js');
  for(const message of ['no rollout found for thread id abc','Session abc not found','No conversation found with id abc','The session has expired','Error: thread/resume: thread/resume failed: list_turns is not supported yet (code -32601)'])assert.equal(missingAgentSession(message),true,message);
  for(const message of ['Monthly usage limit reached','No space left on device','Permission denied','Regression test failed'])assert.equal(missingAgentSession(message),false,message);
- assert.match(server,/const lostThread=resumed\?\.threadId\|\|\(data\.continueTest&&continued\?run\.threadId:''\);/,'a resumed test conversation recovers like a resumed launch');
+ assert.match(server,/const lostThread=resumed\?\.threadId\|\|\(data\.continueTest&&continued\?run\.threadId:''\)\|\|carried\?\.threadId;/,'a resumed test conversation recovers like a resumed launch');
  assert.match(server,/code!==0&&lostThread&&run\.status!=='stopped'&&!shuttingDown&&missingAgentSession/);
- assert.match(server,/code=await once\(freshLaunch\(\),'The previous session is unavailable/);
+ assert.match(server,/code=await once\(carried\?command\(prompt\):freshLaunch\(\),'The previous session is unavailable/);
 });
 
 test('a later PR on a launched issue is not the launch\'s, so its journey is not drawn as before Warp Speed',async()=>{

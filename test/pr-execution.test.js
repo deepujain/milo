@@ -257,6 +257,10 @@ test('an interrupted repair recovers the last matching publication once without 
  for(const timeout of ['max','idle']){r.timedOut=timeout;assert.equal(record().action,'recover');}
  const action=p.execution=record(),saved=interruptedPublication(p,r,runs);
  assert.equal(saved.commit,commit);
+ const lost={...r,goal:{savedPublication:{head,commit}}};
+ assert.equal(interruptedPublication(p,lost,[]).commit,commit);
+ assert.equal(interruptedPublication(p,{...lost,goal:{savedPublication:{head:'stale',commit}}},[]),undefined);
+ assert.equal(interruptedPublication(p,{...lost,prNext:{7:{outcome:'pushed'}}},[]),undefined);
  assert.equal(interruptedPublication(p,r,[...runs,{savedRepairRecovery:saved.key}]),undefined);
  assert.equal(interruptedPublication(p,r,[{...source,status:'stopped'}]),undefined);
  assert.equal(interruptedPublication(p,r,[{...source,permissions:{publish:false}}]),undefined);

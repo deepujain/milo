@@ -990,6 +990,10 @@ test('a Goal that stopped on an untested head is taken up again once tests run o
   const pr={id:'p',state:'OPEN',number:38,headRefOid:head,baseRefName:'master',mergeable:'MERGEABLE',labels:[],statusCheckRollup:[],reviews:[],comments:[],readinessFacts:{head,workflowFiles:0,required:[]}};
   const cleared=classify({pr,runs:[last],now:Date.parse(at)+60000});
   assert.equal(cleared.state,'stalled');assert.match(cleared.reason,/No CI is configured/);
+  const {agentStateKey}=await import('../public/pr-status.js');
+  const handed={...pr,readiness:{head,state:'handoff',key:agentStateKey(pr)}};
+  assert.equal(classify({pr:handed,runs:[last]}).owner,'reviewers');
+  assert.equal(classify({pr:{...handed,mergeable:'CONFLICTING'},runs:[last]}).state,'stalled');
   delete pr.readinessFacts;
   assert.equal(classify({pr,runs:[last],now:Date.parse(at)+60000}).state,'waiting');
   const tested=classify({pr:{...pr,statusCheckRollup:[run('unit','SUCCESS')]},runs:[last],now:Date.parse(at)+60000});

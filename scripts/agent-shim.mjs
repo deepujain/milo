@@ -69,6 +69,19 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_B
   release?.();say('This command already timed out. Use a different focused check or report the required evidence that is missing.');process.exit(124);
  }
  if(lost){say('Worker pool disconnected before validation started.');process.exit(75);}
+ // Leave time for the agent to persist a repair receipt before the hard
+ // turn cutoff. A shortened check is incomplete, not a full command timeout.
+ let closing=false;
+ const deadline=Number(env.WARPSPEED_TURN_DEADLINE_MS);
+ if(bound&&Number.isFinite(deadline)&&deadline>0){
+  const seconds=Math.floor((deadline-Date.now())/1000)-180;
+  if(seconds<=0){
+   release?.();say('The turn is ending. Save the current work and report completed checks and missing evidence now.');process.exit(75);
+  }
+  if(seconds<parseInt(limit,10)*(String(limit).endsWith('s')?1:60)){
+   limit=seconds+'s';closing=true;
+  }
+ }
  const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
  const childEnv={...(bound&&buildDefaults),...env,WARPSPEED_SHIM_DEPTH:String(depth+1)};
  if(bound){
@@ -81,10 +94,11 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_B
  child.on('error',e=>{release?.();say(`${basename(bin)} could not start: ${e.message}`);process.exit(127);});
  child.on('exit',(code,signal)=>{
   if(bound)record({kind:'heavyDone',pid:child.pid});
-  if(bound&&!lost&&code===124)record({kind:'commandTimeout',key,cmd,minutes:Number.parseInt(limit,10)/(String(limit).endsWith('s')?60:1)});
+  if(bound&&!lost&&!closing&&code===124)record({kind:'commandTimeout',key,cmd,minutes:Number.parseInt(limit,10)/(String(limit).endsWith('s')?60:1)});
   release?.();
   if(lost){say('Worker pool disconnected during the command.');process.exit(75);}
-  if(bound&&code===124&&checkout)say('Git checkout timed out. Inspect HEAD, status, the index and git worktree list before continuing. Preserve staged edits and the saved commit. Do not reset, delete locks or repeat the switch. Use a verified clean checkout if needed.');
+  if(closing&&code===124)say('The turn is ending. This check is incomplete. Preserve local changes, inspect Git status and report the exact candidate and missing checks now.');
+  else if(bound&&code===124&&checkout)say('Git checkout timed out. Inspect HEAD, status, the index and git worktree list before continuing. Preserve staged edits and the saved commit. Do not reset, delete locks or repeat the switch. Use a verified clean checkout if needed.');
   else if(bound&&code===124)say(`${basename(bin)} hit its ${String(limit).endsWith('s')?limit:limit+'-minute'} limit and was stopped with its child processes. Do not retry it. Continue with a distinct focused check or allowed CI. If required evidence is still missing, preserve the work and report the blocker. Never skip a required gate.`);
   process.exit(signal?128+({SIGINT:2,SIGTERM:15,SIGKILL:9,SIGHUP:1}[signal]||1):code??1);
  });

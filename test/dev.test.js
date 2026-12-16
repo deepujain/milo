@@ -12,6 +12,7 @@ import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import net from 'node:net';
 import http from 'node:http';
+import {stopSpeed} from '../scripts/stop.js';
 import {checkReloadBusy,createSupervisor,serverFile} from '../scripts/dev.js';
 import {ignoredPath,watchPublic,reloadEvent,busyCount,createReloadHold,PORT_IN_USE_EXIT} from '../lib/dev.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -27,6 +28,20 @@ function fakeServer({refuse=()=>false}={}){
  return {spawned,spawnServer};
 }
 const opts={debounceMs:10,pollMs:15,exitWaitMs:60};
+
+test('stop targets the supervisor, leaves unrelated services alone and detects port races',async()=>{
+ const sent=[],signal=(...args)=>sent.push(args),wait=async()=>{};
+ const server={parent:42,command:'/bin/node server.js',cwd:resolve('.')};
+ const inspect=async pid=>pid===43?server:{command:'node scripts/dev.js',cwd:resolve('.')};
+ const ports=[43,43,null],owner=async()=>ports.shift();
+ assert.match(await stopSpeed(4317,{owner,inspect,signal,wait}),/is free/);
+ assert.deepEqual(sent,[[42,'SIGTERM']]);
+ ports.push(43,44);
+ await assert.rejects(stopSpeed(4317,{owner,inspect,signal,wait}),/listener changed/);
+ server.cwd='/other';
+ await assert.rejects(stopSpeed(4317,{owner:async()=>43,inspect,signal,wait}),/does not belong/);
+ assert.equal(sent.length,1);
+});
 
 test('repeated reload polls during storage work leave Shepherd and Repair admission open',()=>{
  let now=1000;const hold=createReloadHold({now:()=>now});

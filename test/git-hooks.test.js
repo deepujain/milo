@@ -26,6 +26,23 @@ test('a saved publication receipt is consumed only for the same commit, base and
  assert.equal(savedPublicationDecision(run,pr,{...candidate,toolchain:{versions:{node:'24.19.0'}}},opts).resume,true);
 });
 
+test('upstream churn cannot dispatch the same unchanged repair in every round',()=>{
+ const head='h',pr={repo:'o/r',number:7,headRefOid:head},commit='a'.repeat(40);
+ const run={goal:{round:1,rounds:[]}},opts={canResume:true,cap:12};
+ const decide=(base,sha=commit)=>savedPublicationDecision(run,pr,{commit:sha,path:'/tree'+base,base},opts);
+ for(const base of ['one','two']){
+  const d=decide(base);assert.equal(d.resume,true);
+  run.goal.rounds.push({head,signature:d.signature,publication:d.publication,publicationStarted:'started',refusal:'Missing pinned dependency.'});
+ }
+ const stalled=decide('three');
+ assert.equal(stalled.stop,'blocked');assert.match(stalled.reason,/Missing pinned dependency/);
+ assert.equal(decide('three','b'.repeat(40)).resume,true);
+ run.goal.rounds[0].interrupted=true;
+ assert.equal(decide('three').resume,true);
+ run.prNext={7:{outcome:'local',next:'retry-repair',localReview:'changes-requested'}};
+ assert.match(decide('three').signature,/repair review findings/);
+});
+
 test('a base that keeps moving never withholds the push of a validated candidate',()=>{
  const pr={repo:'o/r',number:7,headRefOid:'old',baseRefOid:'base',url:'https://github.com/o/r/pull/7'};
  const opts={canResume:true,cap:4};

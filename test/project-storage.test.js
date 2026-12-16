@@ -12,13 +12,13 @@ import net from 'node:net';
 import {resolveCheckout} from '../lib/checkouts.js';
 import {projectDisk} from '../public/project-priority.js';
 import {realpath} from 'node:fs/promises';
-import {prepareExternalHome,configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
+import {movingPath,prepareExternalHome,configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
 const exec=promisify(execFile);
 
 test('where a project is stored never limits how many agents work on it',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),slot=/function assertAgentSlot\([^)]*\)\{[\s\S]*?\n\}/.exec(server)[0];
  assert.doesNotMatch(slot,/external/i);
- assert.match(slot,/processes\.size>=maxAgents\(\)/);
+ assert.match(slot,/!rsiWorker&&workerCount\(\)>=maxAgents\(\)/);
 });
 async function fixture(){
  const dir=await mkdtemp(join(tmpdir(),'ws-storage-')),home=join(dir,'internal','owner','repo'),checkout=join(home,'checkout'),destination=join(dir,'external','owner','repo');
@@ -44,6 +44,32 @@ test('external moves preserve dirty worktrees, ignored files and existing paths,
   assert.equal(await readFile(join(f.tree,'cache','saved'),'utf8'),'ignored build');
   await assert.rejects(stat(f.destination),{code:'ENOENT'});
  }finally{await rm(f.dir,{recursive:true,force:true});}
+});
+
+test('verification yields before switching and recovery handles a retired clean publication tree',async t=>{
+ const f=await fixture();t.after(()=>rm(f.dir,{recursive:true,force:true}));
+ const scratch=join(f.home,'pr-7-publish-abcdefabcdef');
+ const git=args=>exec('git',['-C',f.checkout,...args]);
+ await git(['worktree','add','--quiet','--detach',scratch,'HEAD']);
+ const move=await moveProjectStorage({...f.options,location:'external',yieldForReload:()=>true});
+ assert.equal(move.phase,'verifying');
+ assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+ assert.equal(movingPath([move],scratch),true);
+ assert.equal(movingPath([move],f.home+'-other'),false);
+ assert.equal(movingPath([move],move.stage),true);
+ await git(['worktree','remove',scratch]);
+ const dirty=structuredClone(move);
+ dirty.proof.find(r=>r.path.startsWith('pr-7-publish-')).status=' M saved';
+ await assert.rejects(recoverStorageMove(dirty,{exec}));
+ assert.equal(dirty.phase,'verifying');
+ assert.equal((await lstat(f.home)).isSymbolicLink(),false);
+ const seen=[];
+ await recoverStorageMove(move,{exec,checkpoint:async m=>seen.push(m.phase)});
+ assert.ok(seen.includes('copying'));
+ assert.equal(move.phase,'completed');
+ assert.equal(movingPath([move],scratch),false);
+ assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
+ assert.equal(await readFile(join(f.tree,'cache/saved'),'utf8'),'ignored build');
 });
 
 test('an interrupted alias switch recovers from its checkpoint before deleting the original',async()=>{

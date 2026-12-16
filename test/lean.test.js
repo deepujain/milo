@@ -122,6 +122,10 @@ test('Lean leaves current handoffs alone, including an earlier Bloated rank',()=
  assert.equal(leanStep(ready,{core:true}),null);
  assert.equal(leanStep(ready,{idle:true}),null);
  assert.equal(leanStep(ranked),null);
+ const refreshed={...ranked,lastRfrHead:H,readiness:null,checksIncomplete:true};
+ assert.equal(leanStep(refreshed,{idle:true}),null,'evidence refresh cannot reopen a handed-off head for trimming');
+ assert.equal(leanStep({...refreshed,lean:null},{idle:true}),null,'no new ranking for the same head');
+ assert.equal(leanStep({...refreshed,headRefOid:G,checksIncomplete:false},{idle:true}),'review','a different revision has its own review');
  assert.equal(leanStep({...ranked,leanSlims:LEAN_SLIMS}),null);
  assert.equal(leanStep({...ranked,isDraft:true,draftExitTried:{head:H,permissionDenied:true}}),null);
  assert.equal(leanStep({...ranked,reviewDecision:'CHANGES_REQUESTED'}),'slim');

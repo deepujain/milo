@@ -9,6 +9,7 @@
   "scripts": {
     "start": "UV_THREADPOOL_SIZE=${UV_THREADPOOL_SIZE:-32} node server.js",
     "dev": "node scripts/dev.js",
+    "stop": "node scripts/stop.js",
     "test": "node --test test/*.test.js",
     "rebrand": "node scripts/rebrand.js",
     "release:check": "node --test release/*.test.js",
