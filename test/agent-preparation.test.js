@@ -8,7 +8,24 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,clearStaleLocks,STALE_LOCK_MS,EMPTY_LOCK_MS} from '../lib/agent-preparation.js';
+import {fetchBase,prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,clearStaleLocks,STALE_LOCK_MS,EMPTY_LOCK_MS} from '../lib/agent-preparation.js';
+
+test('retry only a transient packed-refs read failure, once, after a successful local read',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ws-packed-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const denied=Error("fatal: couldn't read .git/packed-refs: Operation not permitted");
+ let calls=0;
+ const fetch=async()=>{if(++calls===1)throw denied;return 'ok';};
+ const wait=async ms=>assert.equal(ms,1000);
+ await assert.rejects(fetchBase(fetch,dir,wait),e=>e===denied);
+ assert.equal(calls,1,'metadata is still missing');
+ await writeFile(join(dir,'packed-refs'),'# pack-refs');
+ calls=0;assert.equal(await fetchBase(fetch,dir,wait),'ok');assert.equal(calls,2);
+ calls=0;await assert.rejects(fetchBase(async()=>{calls++;throw denied;},dir,wait),e=>e===denied);
+ assert.equal(calls,2);
+ calls=0;await assert.rejects(fetchBase(async()=>{calls++;throw Error('fatal: Authentication failed');},dir,assert.fail),/Authentication/);
+ assert.equal(calls,1);
+});
 
 test('a lookup that fails once is tried again, and one that keeps failing reports its last cause',async()=>{
  const waits=[],wait=async ms=>{waits.push(ms);};

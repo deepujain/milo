@@ -27,6 +27,12 @@ test('approval is not presented as merge authorization',()=>{
  const s=summarizePR({state:'OPEN',reviewDecision:'APPROVED'});assert.equal(s.merged,false);assert.match(s.status,/gates to verify/);
 });
 test('closed unmerged PR is not a success',()=>{assert.equal(summarizePR({state:'CLOSED'}).stage,'closed');});
+test('an old GitHub snapshot cannot resurrect a hold, replace an owner or forget an RFR announcement',()=>{
+ const current={state:'OPEN',lastRfrHead:'h',execution:{state:'running',runId:'new'}};
+ const merged=mergePR(current,{state:'OPEN',title:'refreshed',execution:{state:'scheduled'},executionHold:{kind:'storage'},lastRfrHead:'old'});
+ assert.deepEqual(merged,{...current,title:'refreshed'});
+});
+
 test('cached snapshots cannot reopen a merge or replace a newer head, while real reopen and CI updates still apply',()=>{
  const merged={state:'MERGED',updatedAt:'2026-11-27T18:01:10Z',mergedAt:'2026-11-27T18:01:10Z',headRefOid:'final'};
  for(const state of ['OPEN','CLOSED'])assert.equal(mergePR(merged,{state,mergedAt:null,headRefOid:'old',observedAt:'2099-01-01'}),merged);

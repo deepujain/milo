@@ -22,6 +22,25 @@ test('a finished run previews every stage and message but only its last ten comm
  assert.equal(progressPreviews(undefined),undefined);
 });
 
+test('reopening a 600-character preview does not read or overwrite the archived direction and diagnostics',t=>{
+ const dir=fixture(t),store=createStore(dir),direction=long+'final instruction',diagnostics=long+'last diagnostic';
+ store.state.runs.push({id:'history',status:'completed',direction,diagnostics,progress:[{text:'saved'}]});
+ store.save();store.flush();
+ const before=JSON.parse(store.serialized()).runs[0];
+ assert.equal(before.direction.length,602);
+ const read=fs.readFileSync;let reads=0;
+ t.mock.method(fs,'readFileSync',(path,...args)=>{if(String(path).includes('/run-details/'))reads++;return read(path,...args);});
+ syncBuiltinESMExports();
+ try{
+  const reopened=createStore(dir),saved=JSON.parse(reopened.serialized()).runs[0];
+  assert.equal(reads,0,'restart should use the stored previews');
+  assert.equal(saved.detailsVersion,before.detailsVersion);
+  const full=reopened.fullRun(reopened.state.runs[0]);
+  assert.equal(full.direction===direction,true);
+  assert.equal(full.diagnostics===diagnostics,true);
+ }finally{t.mock.restoreAll();syncBuiltinESMExports();}
+});
+
 test('historical bodies leave live state without losing full reports, logs or issue results',t=>{
  const dir=fixture(t),run={id:'history',status:'completed',output:long+'FINAL',report:long+'REPORT',issueShortlist:{issues:[{url:'https://github.com/o/r/issues/7',status:'ready'}]},progress:[{kind:'message',stage:'review',at:'2026-11-27',text:long}]};
  writeFileSync(join(dir,'state.json'),JSON.stringify({runs:[run]}));

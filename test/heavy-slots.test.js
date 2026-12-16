@@ -65,12 +65,26 @@ test('a run with parallel checks yields its next turn and only gets credit while
  assert.equal(clock.read().wait,0);
  first.destroy();assert.deepEqual(grants,['a1','b1']);
  now=30;assert.equal(pool.status().oldestWaitMs,30);
- assert.equal(clock.read().waiting,true);assert.equal(clock.read().wait,20);
+ assert.equal(pool.running('a'),false);assert.equal(pool.running('b'),true);
+ assert.equal(clock.read().waiting,true);assert.equal(clock.read().building,false);assert.equal(clock.read().wait,20);
  other.destroy();assert.deepEqual(grants,['a1','b1','a2']);
- now=50;assert.deepEqual(clock.read(),{wait:20,waiting:false,lastBuild:50});
+ now=50;assert.deepEqual(clock.read(),{wait:20,waiting:false,building:true,lastBuild:50});
  pool.cancel('a');assert.equal(second.destroyed,true);assert.equal(third.destroyed,true);
  assert.equal(grants.length,3);assert.equal(pool.status().waiting,0);
  clock.close();const next=pool.track('a');assert.equal(next.read().wait,0);next.close();
+});
+
+test('a pending reload drains active checks without blocking non-resumable work',()=>{
+ let draining=false;
+ const pool=heavySlots(()=>1,Date.now,id=>!draining||id==='launch'),started=[];
+ function submit(id){
+  const res=Object.assign(new EventEmitter(),{writeHead(){},flushHeaders(){started.push(id);}});
+  pool.enqueue(id,res);return res;
+ }
+ const first=submit('first'),second=submit('second'),launch=submit('launch');
+ draining=true;first.emit('close');assert.deepEqual(started,['first','launch']);
+ launch.emit('close');assert.equal(pool.status().busy,0);assert.equal(pool.status().waiting,1);
+ draining=false;pool.pump();assert.equal(pool.running('second'),true);second.emit('close');
 });
 
 test('duplicate validation is refused per run only until release',async t=>{

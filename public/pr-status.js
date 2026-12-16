@@ -7,7 +7,7 @@ export const hasConflict = pr => pr?.mergeable === 'CONFLICTING' || pr?.mergeSta
 export const EXECUTION_VERSION=1;
 export const EXECUTION_STATES=['running','waiting','scheduled','external','paused','ready','done'];
 export function executionFacts(pr){
- const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','mergeStateStatus','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
+ const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','mergeStateStatus','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','parkedRuns','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
  const text=JSON.stringify(fields.map(k=>pr?.[k]??null));let a=2166136261,b=2246822519;
  for(let i=0;i<text.length;i++){a=Math.imul(a^text.charCodeAt(i),16777619);b=Math.imul(b^text.charCodeAt(i),3266489917);}
  return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
@@ -323,7 +323,7 @@ export function stationApplies(pr,station,{project={},rows}={}){
  const ev=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
  if(station==='review')return has(r=>r.kind==='gate')||Boolean(ev?.expected?.length||ev?.linked?.length);
  if(station==='rabbit')return has(r=>r.id==='coderabbit'||r.id==='findings'&&r.tally?.rabbit>0)||
-  Boolean(pr.readinessFacts?.head===pr.headRefOid&&pr.readinessFacts.coderabbitConfig)||
+  Boolean(pr.headRefOid&&pr.readinessFacts?.head===pr.headRefOid&&pr.readinessFacts.coderabbitConfig)||
   (pr.statusCheckRollup||[]).some(c=>/coderabbit/i.test(c.name||c.context||''))||
   (pr.reviews||[]).some(r=>rabbitName(r.author?.login));
  if(station==='images')return project?.images!==false&&has(r=>r.id==='checks:images'&&r.state!=='skipped'&&
@@ -361,7 +361,7 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  // The readiness checklist reads GitHub live, so when it is newer than the agent's verdict it decides the step.
  // A waiting or ready step never hides a failed check; the status column reports the failure, so the step names it too.
  // Nor a pending CI approval, and a handoff to review does not outrank an approval already recorded.
- const ready=currentReadiness(pr),overruled=ready&&ready.state!=='blocked'&&(ci.failed||ci.approvalRequired||ready.state==='handoff'&&pr.reviewDecision==='APPROVED');
+ const ready=currentReadiness(pr),overruled=ready&&ready.state!=='blocked'&&(ci.failed||ci.approvalRequired||ready.state==='handoff'&&(pr.reviewDecision==='APPROVED'||!handoffClear(pr,ci)));
  const readyStep=ready&&!overruled&&READINESS_STEPS[ready.state]?.(ready,pr);
  // A current agent verdict already weighed the blocking gates it saw, so a blocked readiness read does not replace it.
  // A crashed gate run or missing E2E coverage is read straight from the gate, so it names the step more exactly than a verdict.
@@ -378,7 +378,7 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  if(hasConflict(pr))return {owner:'You',label:'Repair conflicts',detail:'Resolve branch conflicts, then rerun checks.',action:'repair'};
  const review=reviewDisposition(pr);
  if(ci.awaitingOkToTest)return {owner:'Maintainer',label:'Waiting for /ok-to-test',detail:'No tests have started. Prow runs them only after a project member comments /ok-to-test.',action:null};
- if(ci.approvalRequired)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
+ if(ci.approvalRequired&&!ci.failed)return {owner:'Maintainer',label:'Approve CI workflows',detail:'Current-head workflows need approval before checks can run. Required review may still be pending.',action:null};
  if(ci.failed&&labelOnlyFailure(pr))return {owner:'Maintainer',label:'Add required labels',detail:'Only the label check is failing. Labels need triage access, so a code repair cannot fix it. Ask a maintainer to add the required labels, or add them yourself if you have triage access.',action:null};
  if(ci.failed&&ci.linkedFailed?.length===ci.failed){const names=[...new Set(ci.linkedFailed.map(n=>n.split(/\s+(?:PR\s+)?#\d/)[0]))].join(', ');return {owner:'You',label:'Repair review gate findings',detail:`${names} failed on this head. Its findings must be repaired before the PR is ready for review.`,action:'repair'};}
  if(ci.failed)return {owner:'You',label:'Investigate CI failures',detail:'Repair reproducible failures; some failures may be infrastructure related.',action:'repair'};
@@ -431,6 +431,16 @@ export function unpublishedRepair(pr){
  return !!(a&&a.head===pr.headRefOid&&a.outcome==='local'&&a.owner==='you'&&
   !['wait-upstream','wait-maintainer'].includes(a.next)&&/^[a-f0-9]{40}$/.test(a.localCommit)&&a.localCommit!==pr.headRefOid);
 }
+// A handoff from branch protection alone is insufficient. CI and the
+// approval gate can change independently on the same published commit.
+export function handoffClear(pr,ci=prSignals(pr).ci){
+ return pr.state==='OPEN'&&!!pr.headRefOid&&!pr.isDraft&&!pr.error&&!pr.checksIncomplete&&
+  !(pr.readiness?.state==='handoff'&&pr.readiness.key&&!currentReadiness(pr))&&
+  !(pr.evidence?.head===pr.headRefOid&&pr.evidence?.ciError)&&
+  !hasConflict(pr)&&!unpublishedRepair(pr)&&!ci.failed&&!ci.pending&&
+  !ci.approvalRequired&&!ci.reviewApprovalRequired&&!ci.awaitingOkToTest&&!approvalHeld(pr)&&
+  !['actionable','unknown'].includes(reviewDisposition(pr));
+}
 export function maintainerApprovalRequired(pr){
  if(pr.state!=='OPEN'||hasConflict(pr))return null;
  const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr);
@@ -480,7 +490,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  if(unpublishedRepair(pr))return make('queued',pr.agentNext.reason||'Checking a saved repair before publication.');
  if(entry?.state==='waiting'&&['you','author'].includes(entry.owner))return make('queued',entry.reason,'You');
  if(entry?.state==='held')return make('queued',entry.reason||entry.hold||'Shepherd will retry when this hold clears.');
- if(!pr.isDraft&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Technical gates pass; human review or merge is next.','Reviewer / maintainer');
+ if(ready?.state==='handoff'&&handoffClear(pr,ci)&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Technical gates pass; human review or merge is next.','Reviewer / maintainer');
  const repair=hasConflict(pr)||ci.failed||['actionable','unknown'].includes(reviewDisposition(pr));
  if(!repair&&(ci.pending||execution?.state==='waiting'||['draft-running','review-running'].includes(ready?.state)))return make('checks',ready?.detail||execution?.reason||'Automated validation is underway.','GitHub');
  return make('queued',pr.error||execution?.reason||entry?.reason||nextAction(pr,{execution:false}).detail||ready?.detail||'Shepherd will continue this PR.');
@@ -506,9 +516,9 @@ export function prStatus(pr){
  if(pr.reviewDecision==='CHANGES_REQUESTED')return disposition==='addressed'?make('rereview','The follow-up on this head answers the requested changes; that reviewer has not re-reviewed yet.'):
   make('changes',disposition==='actionable'?'Review comments are waiting to be addressed.':'A reviewer requested changes, and nothing yet shows the follow-up answers them.');
  if(disposition==='actionable')return make('changes','Review comments are waiting to be addressed.');
- if((pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[]).some(r=>r.id==='findings'&&['failed','advisory'].includes(r.state)))return make('changes','Review findings on this head are waiting to be addressed.');
+ if((pr.headRefOid&&pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[]).some(r=>r.id==='findings'&&['failed','advisory'].includes(r.state)))return make('changes','Review findings on this head are waiting to be addressed.');
  if(!approval&&unpublishedRepair(pr))return make('changes','A saved repair still needs verification and publication.');
- if(!ci.pending&&!ci.approvalRequired&&!approval&&ready?.state==='handoff'&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
+ if(!approval&&ready?.state==='handoff'&&handoffClear(pr,ci)&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
  if(approval)return make('approval',approval.detail);
  if(ci.awaitingOkToTest)return make('approval','A project member must approve CI with /ok-to-test.');
  if(ci.approvalRequired)return make('approval','A maintainer must approve the CI workflows before they can run.');
@@ -530,7 +540,7 @@ export function projectChecks(pr){
 export function watchReport(pr){
  const {ci}=prSignals(pr),own=latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
  const named=test=>own.filter(test).map(c=>({name:c.name||c.context||'Check',url:c.detailsUrl||c.targetUrl||`${pr.url}/checks`}));
- const evidence=pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null;
+ const evidence=pr.headRefOid&&pr.evidence?.head===pr.headRefOid&&!pr.evidence.ciError?pr.evidence:null;
  const gate=(test)=>(evidence?.linked||[]).filter(test).map(w=>({name:/^Advisor\b/.test(w.name||'')?'PR Review Advisor':String(w.name||'Gate').replace(/ PR #\d+ head .*$/,''),url:w.url||`${pr.url}/checks`}));
  // Dispatched E2E is not in the checks list, so a green list alone would read as all clear.
  const runs=(evidence?.dispatched||[]).filter(w=>!w.earlier),e2e=test=>runs.filter(test).map(w=>({name:/\bE2E\b/i.test(w.label||'')?w.label:`E2E: ${w.label||w.name}`,url:w.url||`${pr.url}/checks`}));
@@ -559,7 +569,7 @@ export function watchReport(pr){
  const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,old.length&&`Not rerun on this head: ${list(old)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
   pr.watch?.runsOn?`Runs on ${pr.watch.runsOn==='cloud'||pr.watch.runsOn==='local'?pr.watch.runsOn:'another machine'}. Warp Speed there runs its agents; this one only watches.`:'Another agent owns this PR. Warp Speed only watches it.'].filter(Boolean).join(' ');
  // Live's caption only adds what the ticket's label does not say: the label already counts failing and running checks.
- const rows=pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
+ const rows=pr.headRefOid&&pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
  const short=[hasConflict(pr)||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',old.length&&!running.length&&`${old.length} selected E2E not rerun`,!failing.length&&!running.length&&ci.total&&unknown&&'activity unknown'].filter(Boolean);
  return {owner:'Agent',watching:true,label,detail,short:short.length?short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.':'',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }
@@ -695,7 +705,7 @@ export function campaignReady(pr){
  if(maintainerApprovalRequired(pr))return true;
  if(pr.isDraft)return false;
  const ready=currentReadiness(pr),ci=prSignals(pr).ci;
- return ready?.state==='handoff'&&!ci.failed&&!ci.pending&&!ci.approvalRequired&&nextAction(pr,{execution:false}).action!=='repair';
+ return ready?.state==='handoff'&&handoffClear(pr,ci)&&nextAction(pr,{execution:false}).action!=='repair';
 }
 export function repairCampaignHold(state,project){
  const c=state.settings?.repairCampaign;

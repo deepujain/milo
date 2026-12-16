@@ -3,7 +3,7 @@
 
 import './lib/brand.js';
 import {heavySlots} from './lib/heavy-slots.js';
-import {updateRepairCampaign} from './public/pr-status.js';
+import {handoffClear,updateRepairCampaign} from './public/pr-status.js';
 import {storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota} from './lib/provider-quota.js';
@@ -301,7 +301,7 @@ function applyLiveStatus(items){
   for(const [id,patch] of items){
     const i=store.state.prs.findIndex(p=>p.id===id);if(i<0)continue;
     const old={...store.state.prs[i]},next=mergePR(store.state.prs[i],patch);if(next===store.state.prs[i])continue;next.summary=summarizePR(next);
-    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
+    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&Boolean(old.checksIncomplete)===Boolean(next.checksIncomplete)&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
     next.observedAt=new Date().toISOString();updatePR(store.state.prs[i],next);changed=true;
     if(canCelebrate(old,next))recordLanding(next);
     else if(old.headRefOid&&next.headRefOid!==old.headRefOid)store.event('push',`New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`,id);
@@ -422,10 +422,14 @@ const fields = 'closingIssuesReferences,number,title,url,state,isDraft,headRefOi
 // carries a changelog entry, and whether it is behind its base.
 const COMMENT_READS_PER_SYNC=10;
 export const commentsStale=(pr,row)=>!pr.commentsAt||(Date.parse(row.updatedAt||0)||0)>(Date.parse(pr.commentsAt)||0);
-async function fetchPR(pr) {
+async function fetchPRPatch(pr) {
  const result=JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json',`${fields},comments,files`]));
  const refs=await refPRs(pr.repo,result),latest=store.state.prs.find(p=>p.id===pr.id)||pr;
- const next=mergePR(latest,{...result,commentsAt:result.updatedAt,refPRs:refs,dependsOn:keptDependency(latest,result)});
+ return {...result,commentsAt:result.updatedAt,refPRs:refs,dependsOn:keptDependency(latest,result),error:null};
+}
+async function fetchPR(pr) {
+ const patch=await fetchPRPatch(pr),latest=store.state.prs.find(p=>p.id===pr.id)||pr;
+ const next=mergePR(latest,patch);
  return {...next,summary:summarizePR(next),observedAt:next===latest?latest.observedAt:new Date().toISOString(),error:null};
 }
 // GitHub writes an issue and a pull request the same way, #number, so each one a description names is looked up once.
@@ -1516,7 +1520,12 @@ const shimDir=join(dataDir,'shims'),CLEANUP_SCRIPT=join(root,'library','scripts'
 const shellDir=join(shimDir,'zsh');
 const BOUND_EXTERNAL_MINUTES=30,BOUND_NVIDIA_MINUTES=90,DISK_FLOOR_GB=DISK_RESERVE_BYTES/2**30;
 const runManifests=new Map();
-const builds=heavySlots(()=>activeHeavySlots(store.state.settings));
+// During a reload let active checks finish. Keep granting slots to work
+// that cannot resume, or the supervisor would wait on its own drain.
+const builds=heavySlots(()=>activeHeavySlots(store.state.settings),Date.now,id=>{
+ if(!devDraining())return true;
+ return !resumesAfterRestart(store.state.runs.find(r=>r.id===id),processes.get(id));
+});
 async function writeShims(){
  await mkdir(shimDir,{recursive:true});const script=join(root,'scripts','agent-shim.mjs');
  for(const t of SHIM_TOOLS)await writeFile(join(shimDir,t),`#!/bin/sh\nexec '${process.execPath}' '${script}' ${t} "$@"\n`,{mode:0o755});
@@ -2309,16 +2318,23 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
       several issues runs well past an hour. TURN_MAX_MS still bounds a turn that never stops. */
    // A reconnect notice is the agent waiting on its model, not working, so it does not count as activity.
    const validationClock=builds.track(run.id);
+   let checkPhase=null,priorPhase;
+   const showCheck=({waiting,building}={})=>{
+    const phase=waiting?'Waiting for a local validation slot':building?'Running local validation':null;
+    if(checkPhase&&run.phase===checkPhase)run.phase=priorPhase;
+    if(phase){priorPhase=run.phase;run.phase=phase;}
+    if(phase!==checkPhase){checkPhase=phase;store.save();broadcast();}
+   };
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
     if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;endTimedOutTurn(child);return;}
-    const validation=validationClock.read();
+    const validation=validationClock.read();showCheck(validation);
     const timeout=turnTimeout({now:Date.now(),began,lastActivity:Date.parse(run.lastActivityAt)||0,validation});
     if(timeout){clearInterval(timer);run.timedOut=timeout;run.error=commandTimeoutMessage(run);endTimedOutTurn(child);return;}
     if(worker.agent==='cursor'&&!remote&&!validation.waiting&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
    child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const raw of lines){const line=scrub(raw);try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){noteStatus(run,e.text);const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    let errBuffer='';child.stderr.on('data',chunk=>{errBuffer+=chunk.toString();const cut=errBuffer.lastIndexOf('\n')+1;if(!cut&&errBuffer.length<8000)return;const text=scrub(cut?errBuffer.slice(0,cut):errBuffer);errBuffer=cut?errBuffer.slice(cut):'';appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>{
-    clearTimeout(timer);const {wait}=validationClock.read();validationClock.close();
+    clearTimeout(timer);const {wait}=validationClock.read();validationClock.close();showCheck();
     if(wait)run.validationQueueMs=(run.validationQueueMs||0)+wait;
    });
    if(errBuffer){const text=scrub(errBuffer);appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);}
@@ -3557,49 +3573,79 @@ function reconcilePRExecutions(){
   return {hold,health,role:project.maintainer?'maintain':'',eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
  }});
 }
-let executionRecovering=false;
+// A slow GitHub read or Shepherd diagnosis must not block independent
+// continuations. Each path is single-flight and uses the same admission gates.
+const executionBusy=new Set();
+let preferUrgent=true;
+const reading=action=>action==='refresh'||action==='poll';
 async function executionRecoveryTick({refill=false}={}){
- if(!executionReady||executionRecovering||shuttingDown||devDraining('repair'))return;
- executionRecovering=true;
- try{
-  if(!refill)await watchGoalClosures();
-  if(reconcilePRExecutions())store.save();
-  const reads=backgroundReads(store.state.rateLimit);
-  const due=executionBatch(store.state.prs,{
-   limit:Math.max(0,Math.min(NUDGES_PER_TICK,repairSlots()-workerCount())),
-   reads:refill?0:reads,canDiagnose:!!reads&&!monitorBusy,
-   rank:p=>projectPriority(prProject(p)||{repo:p.repo},store.state).rank
-  }).map(pr=>({pr,action:{...pr.execution}}));
-  for(const {pr,action} of due){
-   if(shuttingDown||devDraining('repair'))break;
-   // An earlier action may have changed this PR or claimed the last slot.
-   if(pr.state!=='OPEN'||pr.execution?.key!==action.key||pr.execution.runId!==action.runId)continue;
-   if(action.action==='diagnose'&&monitorBusy)continue;
-   if(!['refresh','poll'].includes(action.action)&&workerCount()>=repairSlots())continue;
-   // Reserve the retry before awaiting I/O. Failure is a recorded retry, never a lost action.
-   deferExecution(pr,{key:action.key});store.save();
-   try{
-    if(pr.executionHold?.kind==='storage'){
-     await storageAssert({scope:[prProject(pr)||{repo:pr.repo}]});delete pr.executionHold;
-    }
-    if(action.action==='refresh'||action.action==='poll'){
-     if(!backgroundReads(store.state.rateLimit))continue;
-     const fresh=await fetchPR(pr),evidence=await fetchEvidence(fresh,gh);
-     updatePR(pr,{...fresh,observedAt:new Date().toISOString()},{evidence});
-    }else if(action.action==='recover'){
-     const previous=store.state.runs.find(r=>r.id===action.runId);
-     const run=await recoverTimedOutRepair({pr,action,previous,runs:store.state.runs,project:prProject(pr),start:startCommand});
-     if(run)event('goal',`Shepherd resumed Repair for ${pr.repo} #${pr.number} after a timeout.`,pr.id);
-    }else if(action.action==='continue')await resumeGoals({only:pr.id});
-    else if(action.action==='publish')await carryOnGoals({only:pr.id});
-    else await monitorTick({only:pr.id,recovery:true});
-   }catch(error){deferExecution(pr,{key:action.key,reason:cleanDiagnostic(error.message)});}
-   if(reconcilePRExecutions())store.save();
-  }
-  if(!refill)await continueTestingProof();
- }finally{executionRecovering=false;store.save();broadcast();}
+ if(!executionReady||shuttingDown||devDraining('repair'))return;
+ if(reconcilePRExecutions())store.save();
+ const budget=backgroundReads(store.state.rateLimit);
+ const reads=refill||executionBusy.has('refresh')?0:budget;
+ const due=executionBatch(store.state.prs,{
+  limit:Math.max(0,Math.min(NUDGES_PER_TICK,repairSlots()-workerCount())),
+  reads,preferUrgent,canDiagnose:!!budget&&!monitorBusy&&!executionBusy.has('diagnose'),
+  rank:p=>projectPriority(prProject(p)||{repo:p.repo},store.state).rank
+ }).map(pr=>({pr,action:{...pr.execution}}));
+ const groups={refresh:[],work:[],diagnose:[]};
+ for(const item of due){
+  const kind=item.action.action;
+  groups[reading(kind)?'refresh':kind==='diagnose'?'diagnose':'work'].push(item);
+ }
+ // With a single read, alternate urgent and oldest-first passes.
+ if(reads===1&&groups.refresh.length)preferUrgent=!preferUrgent;
+ await Promise.all(Object.entries(groups).map(async([group,items])=>{
+  if(executionBusy.has(group)||!items.length&&(refill||group==='diagnose'))return;
+  executionBusy.add(group);
+  try{
+   if(group==='refresh')await watchGoalClosures();
+   for(const item of items)await runExecution(item);
+   if(!refill&&group==='work')await continueTestingProof();
+  }finally{executionBusy.delete(group);}
+ }));
 }
-setInterval(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick();},EXECUTION_POLL_MS).unref();
+async function runExecution({pr,action}){
+ const current=()=>!shuttingDown&&!devDraining('repair')&&pr.state==='OPEN'&&
+  store.state.prs.includes(pr)&&pr.execution?.key===action.key&&pr.execution.state===action.state&&
+  pr.execution.runId===action.runId&&executionFacts(pr)===action.facts;
+ if(!current()||pr.execution.retryAt!==action.retryAt)return;
+ const read=reading(action.action);
+ if((read||action.action==='diagnose')&&!backgroundReads(store.state.rateLimit))return;
+ if((!read&&workerCount()>=repairSlots())||(action.action==='diagnose'&&monitorBusy))return;
+ // Reserve the retry before awaiting I/O. A later claim or newer observation wins.
+ deferExecution(pr,{key:action.key});store.save();
+ try{
+  if(pr.executionHold?.kind==='storage'){
+   await storageAssert({scope:[prProject(pr)||{repo:pr.repo}]});
+   if(!current())return;
+   delete pr.executionHold;
+   // Removing the hold changes the eligibility and possibly the action.
+   // Recalculate before dispatching or consuming a worker slot.
+   return;
+  }
+  if(read){
+   const patch=await fetchPRPatch(pr);
+   if(!current())return;
+   const fresh=mergePR(pr,patch);
+   if(fresh===pr)return;
+   const evidence=fresh.state==='OPEN'?await fetchEvidence(fresh,gh):null;
+   if(current())updatePR(pr,{...patch,observedAt:new Date().toISOString()},{evidence});
+  }else if(action.action==='recover'){
+   const previous=store.state.runs.find(r=>r.id===action.runId);
+   const run=await recoverTimedOutRepair({pr,action,previous,runs:store.state.runs,project:prProject(pr),start:startCommand});
+   if(run)event('goal',`Shepherd resumed Repair for ${pr.repo} #${pr.number} after a timeout.`,pr.id);
+  }else if(action.action==='continue')await resumeGoals({only:pr.id});
+   else if(action.action==='publish')await carryOnGoals({only:pr.id});
+   else await monitorTick({only:pr.id,recovery:true});
+ }catch(error){
+  if(current())deferExecution(pr,{key:action.key,reason:cleanDiagnostic(error.message)});
+ }finally{reconcilePRExecutions();store.save();broadcast();}
+}
+function pollExecutions(){
+ if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick().catch(e=>logError('goal',cleanDiagnostic(e.message)));
+}
+setInterval(pollExecutions,EXECUTION_POLL_MS).unref();
 /* The page refetches state on every change, so the body is the store's own serialization, kept until the store
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
@@ -4831,7 +4877,7 @@ async function runBenchmark(bench,project){
  if(bench.status==='running')bench.status='completed';bench.finishedAt=new Date().toISOString();save();
 }
 async function backfillArchive(){for(const run of [...store.state.runs].reverse())if(run.status!=='running'&&!run.archive?.length&&!pastActivityWindow(run))await archive(run);}
-queueMicrotask(()=>{ executionReady=true;reconcilePRExecutions();store.save();console.log(`Warp Speed is ready at http://localhost:${port}`); void watchGoalClosures(); void refreshYou().then(()=>{if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick();}); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); setInterval(()=>void autoImproveTick(),60000); setTimeout(()=>void autoImproveTick(),30000).unref(); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
+queueMicrotask(()=>{ executionReady=true;reconcilePRExecutions();store.save();console.log(`Warp Speed is ready at http://localhost:${port}`); void watchGoalClosures(); void refreshYou().then(pollExecutions); if(!process.env.WARPSPEED_DATA_DIR){ discover(); void backfillRepairSizes(); void backfillArchive(); setInterval(()=>void improveTick().catch(()=>{}),600000); setInterval(()=>void autoImproveTick(),60000); setTimeout(()=>void autoImproveTick(),30000).unref(); void readChatTouches(); setInterval(()=>void readChatTouches(),600000); void backfillGateJobs(store.state.prs,gh).then(n=>{if(n){store.save();broadcast();}},()=>{}); } });
 /* Reads the PR, its CI evidence and repository facts live, then stores the readiness summary on the PR so the row, Live
    and the details panel all show the same next step. cached reuses reads from the last minute. */
 // The model and effort a resumed conversation runs at: those of its last round, else the run's own.
@@ -4858,14 +4904,18 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   // Live stations read these rows, so the journey and the readiness table report the same gates.
   const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
   const parent=await stacked;
+  // A cached or slow readiness read can finish after a newer status poll.
+  if(Date.parse(latest.observedAt)>Date.parse(fresh.observedAt)&&fresh.state!=='MERGED'){
+   return {pr:{...latest},readiness:readiness(latest,latest.readinessFacts||{})};
+  }
   if(JSON.stringify(latest.parent||null)!==JSON.stringify(parent)){latest.parent=parent||undefined;broadcast();}
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
-  const wasReady=latest.readiness?.state==='handoff'&&latest.readiness?.head===r.head;
+  const wasReady=latest.readiness?.state==='handoff'&&latest.readiness?.head===r.head&&handoffClear(latest);
   updatePR(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
   if(recordReadyHead(latest,r.head,wasReady))logInfo('rfr',`${latest.repo}#${latest.number} reached RFR (${r.head.slice(0,7)})`);
   store.save();if(changed)broadcast();
   // Reaching ready for review starts its before and after test now, not at the next five-minute pass.
-  if(r.summary.state==='handoff'&&!wasReady)setTimeout(()=>{void autoTest();},2000).unref();
+  if(r.summary.state==='handoff'&&!wasReady&&handoffClear(latest))setTimeout(()=>{void autoTest();},2000).unref();
   const current=store.state.prs.find(p=>p.id===pr.id)||latest;
   return {pr:{...current},readiness:current.state!==view.state||current.headRefOid!==view.headRefOid?readiness(current,current.readinessFacts||{}):r};
 }
@@ -4927,7 +4977,7 @@ async function sweepReadiness(){
        label or push), which the GraphQL sync reads for every PR at once. A day with nothing new costs nothing; a safety
        read every two hours catches what updatedAt misses. */
     // GitHub can report a just-pushed signed commit as unverified for a while, and a Goal re-signs on that row.
-    const unsignedStale=pr=>pr.readiness?.head===pr.headRefOid&&pr.readiness.rows?.some(x=>x.id==='signatures'&&x.state==='failed')&&Date.now()-Date.parse(pr.readiness.at||0)>5*60000;
+    const unsignedStale=pr=>pr.headRefOid&&pr.readiness?.head===pr.headRefOid&&pr.readiness.rows?.some(x=>x.id==='signatures'&&x.state==='failed')&&Date.now()-Date.parse(pr.readiness.at||0)>5*60000;
     const due=pr=>{const r=pr.readiness;if(!r||r.key!==agentStateKey(pr)||settledMerge(pr)||uncounted(pr)||unsignedStale(pr))return true;
       const age=Date.now()-Date.parse(r.at);
       if(['draft-running','review-running'].includes(r.state))return age>4*60000;
@@ -4938,13 +4988,16 @@ async function sweepReadiness(){
     const rank=pr=>!pr.readiness?0:pr.readiness.key!==agentStateKey(pr)?1:['draft-running','review-running'].includes(pr.readiness.state)?2:3;
     // Reads go to PRs something here acts on; paused projects' in-progress PRs would otherwise starve the rest.
     const queue=store.state.prs.filter(p=>p.state==='OPEN'&&repos.has(p.repo.toLowerCase())&&!idleHere(prProject(p))&&due(p)).sort((a,b)=>rank(a)-rank(b)||(rank(a)?String(a.readiness?.at||'').localeCompare(String(b.readiness?.at||'')):String(b.createdAt||'').localeCompare(String(a.createdAt||''))));
-    for(const pr of queue.slice(0,backgroundReads(store.state.rateLimit))){
+    let remaining=backgroundReads(store.state.rateLimit);
+    for(const pr of queue){
+      if(!remaining||!backgroundReads(store.state.rateLimit))break;
       if(!unsignedStale(pr)&&store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))continue;
+      remaining--;
       try{await liveReadiness(pr,false);}catch{}
     }
   }finally{readinessSweeping=false;}
 }
-setInterval(()=>{void sweepReadiness();},60000).unref();
+setInterval(()=>{void sweepReadiness().catch(e=>logError('readiness',cleanDiagnostic(e.message)));},60000).unref();
 /* Open PRs in tracked projects that ask the signed-in user for review, directly or through a team. GitHub drops a request
    once the user reviews, so the list is exactly what still waits on them. New requests raise one notification each. */
 import {missingAuthoredPRs} from './lib/projects.js';
@@ -5067,7 +5120,7 @@ function goalTurn(run) { return Boolean(run && ['goal', 'launch'].includes(run.a
 // Runs that shutdown saves and startup carries on in the same conversation; a reload never needs to wait for them.
 // A host commit runs the repository's hooks for up to half an hour; a reload would restart them from the beginning.
 const hostCommits=new Set();
-function resumesAfterRestart(run, child) { return Boolean(run && !hostCommits.has(run.id) && (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu || goalWaiting(run, child) || goalTurn(run))); }
+function resumesAfterRestart(run, child) { return Boolean(run && !hostCommits.has(run.id) && !builds.running(run.id) && (run.intent === 'testing' && run.threadId && !run.brev && !run.gpu || goalWaiting(run, child) || goalTurn(run))); }
 /* A Goal a crash or kill cut off (a clean stop already set resumeGoal) carries on in the same run, like one a restart
    interrupted, and so does one that could not reach GitHub before its agent started, a few minutes later. Each run
    gets at most RESUME_MAX of each, so a run that crashes Warp Speed every time does not loop. */

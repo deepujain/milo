@@ -8,7 +8,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {executionRecord,reconcileExecutions,claimExecutions,executionBatch,dueExecutions,deferExecution,EXECUTION_POLL_MS} from '../lib/pr-execution.js';
 import {currentExecution} from '../public/pr-execution.js';
-import {nextAction,agentStateKey} from '../public/pr-status.js';
+import {reviewGate} from '../public/readiness.js';
+import {recordReadyHead} from '../lib/domain.js';
+import {autoTestIdle} from '../lib/testing.js';
+import {nextAction,agentStateKey,campaignReady} from '../public/pr-status.js';
 import {createStore} from '../lib/store.js';
 
 const now=Date.parse('2026-11-30T20:00:00Z'),head='a'.repeat(40);
@@ -27,6 +30,42 @@ test('old refreshes cannot starve saved work, and a busy pool still refreshes ev
  items[4].execution.retryAt=new Date(now+1).toISOString();
  assert.deepEqual(batch({canDiagnose:false}),[5,6,0,1]);
  assert.deepEqual(batch({}),[5,6,0,1,3]);
+});
+
+test('urgent reads and oldest overdue work share a tight read budget across tiers',()=>{
+ const items=[0,1,2].map(id=>({...pr(),id,statusCheckRollup:id===2?pr().statusCheckRollup:[],
+  execution:{state:'scheduled',action:'refresh',retryAt:new Date(now-100+id).toISOString()}}));
+ const read=(opts={})=>executionBatch(items,{limit:0,reads:1,rank:p=>p.id===1?0:1,now,...opts}).map(p=>p.id);
+ assert.deepEqual(read(),[2]);
+ assert.deepEqual(read({preferUrgent:false}),[0]);
+ assert.deepEqual(read({reads:2}),[2,0]);
+ items[2].execution.lastAttemptAt=new Date(now-100).toISOString();
+ assert.deepEqual(read(),[0]);
+ assert.deepEqual(read({reads:0}),[]);
+});
+
+test('a current handoff cannot hide a separate failed build, approval gate, conflict or pending check',()=>{
+ const p=pr(),refresh=()=>{p.readiness={head,key:agentStateKey(p),state:'handoff'};};
+ p.evidence={head,workflows:[{name:'Deploy',status:'completed',conclusion:'action_required'}]};
+ refresh();
+ assert.equal(nextAction(p).action,'repair');
+ assert.equal(executionRecord({pr:p,now}).state,'scheduled');
+ assert.equal(campaignReady(p),false);
+ assert.ok(reviewGate(p));
+ assert.equal(autoTestIdle(p,{entry:{state:'waiting',owner:'reviewers'}}),false);
+ assert.equal(recordReadyHead(p,head,false),false);
+ p.statusCheckRollup=[];refresh();
+ assert.equal(executionRecord({pr:p,now}).state,'external');
+ p.evidence.workflows=[];p.mergeStateStatus='DIRTY';refresh();
+ assert.equal(nextAction(p).action,'repair');
+ assert.equal(executionRecord({pr:p,now}).state,'scheduled');
+ p.mergeStateStatus='CLEAN';p.statusCheckRollup=[{name:'Build',status:'IN_PROGRESS'}];refresh();
+ assert.notEqual(executionRecord({pr:p,now}).state,'ready');
+ assert.ok(reviewGate(p));
+ p.statusCheckRollup=[{name:'Build',status:'COMPLETED',conclusion:'SUCCESS'}];refresh();
+ assert.equal(executionRecord({pr:p,now}).state,'ready');
+ assert.equal(reviewGate(p),'');assert.equal(recordReadyHead(p,head,false),true);
+ assert.equal(campaignReady(p),true);assert.equal(autoTestIdle(p),true);
 });
 
 test('a saved publication authority denial stays external even when the published head conflicts',()=>{
@@ -95,6 +134,8 @@ test('a model hand-back is not external evidence, but current-head workflow appr
  p.agentNext={head,key:agentStateKey(p),next:'wait-maintainer',owner:'maintainer',reason:'Need help'};
  let e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');
  p.evidence={head,workflows:[{name:'CI',conclusion:'action_required',status:'completed'}]};
+ e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled','an unrelated failed job still needs repair');
+ p.statusCheckRollup=[];
  e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'external');assert.equal(e.owner,'maintainer');assert.equal(e.evidence,p.url);
 });
 

@@ -43,8 +43,8 @@ test('repeated reload polls during storage work leave Shepherd and Repair admiss
 test('a reload waits only for runs a restart would lose, and lets resumable Goals and tests start meanwhile',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const hostCommits=new Set();
- const resumes=new Function('goalWaiting','goalTurn','hostCommits',/function resumesAfterRestart\(run, child\) \{[^\n]+/.exec(source)[0]+';return resumesAfterRestart;')(
-  (run,child)=>!child&&run.goal?.state==='waiting',run=>['goal','launch'].includes(run.action)&&run.prIds?.length===1,hostCommits);
+ const resumes=new Function('goalWaiting','goalTurn','hostCommits','builds',/function resumesAfterRestart\(run, child\) \{[^\n]+/.exec(source)[0]+';return resumesAfterRestart;')(
+  (run,child)=>!child&&run.goal?.state==='waiting',run=>['goal','launch'].includes(run.action)&&run.prIds?.length===1,hostCommits,{running:()=>false});
  assert.equal(resumes({action:'goal',prIds:['a']},{}),true,'a Goal mid-turn resumes in its conversation');
  hostCommits.add('c');assert.equal(resumes({id:'c',action:'goal',prIds:['a']},{}),false,'running commit hooks would start over');hostCommits.clear();
  assert.equal(resumes({intent:'testing',threadId:'t',prIds:['a']},{}),true);

@@ -6,7 +6,7 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,approvalHeld,APPROVAL_BOT} from './pr-status.js';
+import {handoffClear,hasConflict,latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,approvalHeld,APPROVAL_BOT} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 /* NVIDIA's copy-pr-bot runs no workflow from an outside author until a vetter comments "/ok to test <sha>" naming the
@@ -125,7 +125,7 @@ function mergeRow(pr,facts){
  // CI checks out refs/pull/N; when GitHub fails to move it, every run tests an older commit than the PR shows.
  if(facts.pullRef&&pr.headRefOid&&facts.pullRef!==pr.headRefOid)return {id:'pull-ref',name:'Mergeability and base',kind:'merge',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'GitHub',
   reason:`GitHub's pull ref still points at ${facts.pullRef.slice(0,7)}, not the PR head ${pr.headRefOid.slice(0,7)}, so CI runs against the wrong commit. Close and reopen the PR, or push a new commit, to make GitHub refresh it.`,at:pr.observedAt||''};
- const state=pr.mergeable==='CONFLICTING'?'failed':pr.mergeable==='MERGEABLE'?'passed':'pending';
+ const state=hasConflict(pr)?'failed':pr.mergeable==='MERGEABLE'?'passed':'pending';
  return {id:'merge',name:'Mergeability and base',kind:'merge',applicability:'required',draft:'required',after:'required',state,owner:state==='failed'?'You':null,
   reason:state==='failed'?'Conflicts with the base branch.':state==='passed'?`No conflicts with ${pr.baseRefName||'the base branch'}. Being behind alone is not a blocker.`:'GitHub is still computing mergeability.',at:pr.observedAt||''};
 }
@@ -379,6 +379,7 @@ export function reviewGate(pr){
  const r=pr?.readiness;
  if(!r||!pr.headRefOid||r.head!==pr.headRefOid)return 'Readiness has not been read on this head yet.';
  if(r.state!=='handoff')return `Not ready for review yet. ${r.detail||r.label||''}`.trim();
+ if(!handoffClear(pr))return 'Not ready for review yet. Refresh the current checks and review findings.';
  if(r.rereview&&!r.replied)return 'Changes were requested on an earlier commit: answer them before asking for review.';
  return '';
 }

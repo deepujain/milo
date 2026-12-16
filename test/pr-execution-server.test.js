@@ -9,7 +9,46 @@ import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import net from 'node:net';
+import vm from 'node:vm';
+import {executionBatch,deferExecution} from '../lib/pr-execution.js';
+import {executionFacts} from '../public/pr-status.js';
+import {mergePR} from '../lib/domain.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+test('a slow refresh cannot block recovery or replace a new claim or a newer GitHub result',async()=>{
+ const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('const executionBusy='),source.indexOf('function pollExecutions()'));
+ const due=(id,action)=>{
+  const pr={id,state:'OPEN',headRefOid:'head'};
+  pr.execution={key:id,state:'scheduled',action,retryAt:new Date(0).toISOString(),facts:executionFacts(pr)};
+  return pr;
+ };
+ for(const change of ['claim','new head','new checks','unrelated']){
+  const slow=due('slow','refresh'),prs=[slow],started=[],reading=Promise.withResolvers(),finish=Promise.withResolvers();
+  let reads=0;
+  const context={executionReady:true,shuttingDown:false,devDraining:()=>false,monitorBusy:false,
+   store:{state:{prs},save(){}},broadcast(){},reconcilePRExecutions:()=>0,backgroundReads:()=>1,
+   executionBatch,deferExecution,executionFacts,NUDGES_PER_TICK:3,repairSlots:()=>2,workerCount:()=>0,
+   projectPriority:()=>({rank:0}),prProject:()=>null,watchGoalClosures:async()=>{},continueTestingProof:async()=>{},
+   fetchPRPatch:async()=>{reads++;return {state:'OPEN',headRefOid:'head',title:'remote'};},
+   fetchEvidence:async()=>{reading.resolve();return finish.promise;},gh(){},mergePR,cleanDiagnostic:String,
+   updatePR:(pr,patch,extra)=>Object.assign(pr,patch,extra),resumeGoals:async({only})=>started.push(only)};
+  vm.runInNewContext(code,context);
+  const pass=context.executionRecoveryTick();
+  await reading.promise;
+  prs.push(due('independent','continue'));
+  await context.executionRecoveryTick({refill:true});
+  assert.deepEqual(started,['independent']);assert.equal(reads,1);
+  if(change==='claim')slow.execution={...slow.execution,state:'running',runId:'new-owner'};
+  if(change==='new head')slow.headRefOid='pushed';
+  if(change==='new checks')slow.statusCheckRollup=[{name:'Build',conclusion:'FAILURE'}];
+  slow.localNote='kept';
+  finish.resolve({head:'head'});await pass;
+  assert.equal(slow.title,change==='unrelated'?'remote':undefined,change);
+  assert.equal(slow.localNote,'kept');
+  if(change==='claim')assert.equal(slow.execution.runId,'new-owner');
+ }
+});
 
 test('HTTP recovery persists its queue, refreshes unchanged GitHub facts, respects pauses and dispatches one owner under concurrent requests',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'ws-execution-api-')),data=join(dir,'data'),bin=join(dir,'bin'),workspace=join(dir,'workspace'),calls=join(dir,'calls');

@@ -14,7 +14,7 @@ import * as projectLines from './project-lines.js';
 import {pastActivityWindow,shepherdApprovalWait,approvalWaitSummary,journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
-import {bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
+import {handoffClear,bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
@@ -622,7 +622,7 @@ const reviewBlocker=()=>{const runs=activeRuns();if(reservedWorkers()<maxAgents(
 // Runs that never change the PR's code: they are not repair rounds and do not move its journey.
 const sideRun=r=>Boolean(r.readOnly)||['testing','evidence'].includes(r.intent);
 // Ready for review: every gate passed on this head, whether or not a reviewer has been asked yet.
-const prReady=pr=>pr?.state==='OPEN'&&!pr.isDraft&&pr.readiness?.head===pr.headRefOid&&pr.readiness?.state==='handoff';
+const prReady=pr=>pr?.state==='OPEN'&&!pr.isDraft&&pr.readiness?.head===pr.headRefOid&&pr.readiness?.state==='handoff'&&handoffClear(pr);
 function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.intent==='lean'?'lean':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
@@ -1134,11 +1134,14 @@ function projectsPage(){
  const hidden=state.projects.filter(dashboardHidden).length;
  const shown=state.projects.filter(p=>!dashboardHidden(p));
  const list=homeShown();
+ const total=state.projects.length;
+ const visible=ui.projectSort==='lanes'?list.filter(p=>p.queueTracked!==false).length:list.length;
  const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
   <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
   <div class="hero-gems">
+   ${heroGem('sapphire','layers',total,total===1?'project':'projects','projects','','Go to the project view',visible===total?'':`${visible} shown`)}
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
    ${heroGem('amethyst','sparkles',activeRuns().filter(agentExecuting).length,'agents running','activity','',reservedWorkers()>=maxAgents()?capacityMessage(activeRuns()):'',activeRuns().some(r=>!agentExecuting(r))?`${activeRuns().filter(r=>!agentExecuting(r)).length} waiting`:'')}
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
@@ -4134,7 +4137,7 @@ const PUSHING=['repair','goal','autopilot','chain'],QUIET_DAYS=14;
 function prStall(pr){
  if(pr.state!=='OPEN'||isBusy([pr.repo],[pr.id]))return null;
  // Ready for human review on its latest commit, it waits on reviewers, and runs that push nothing are expected.
- if(pr.readiness?.state==='handoff'&&pr.readiness.head===pr.headRefOid)return null;
+ if(prReady(pr))return null;
  // Shepherd's own reading wins: a PR it judged waiting on others, or is moving, is not stalled.
  if(['waiting','working','held'].includes(state.monitor?.prs?.[pr.id]?.state))return null;
  const still=noProgressRuns(pr);
@@ -8558,7 +8561,9 @@ const actions={
  },
  ctxStep:t=>{if(!ctxView?.data)return;ctxView.sel=+t.dataset.i;refreshModal();},
  ctxRegion:t=>{if(!ctxView?.data)return;ctxView.focus=ctxView.focus===t.dataset.region?'':t.dataset.region;refreshModal();},
- heroGem:t=>{if(t.dataset.page==='nudge'){ui.projectId='all';go('nudge');if(t.dataset.filter){ui.flowFocus={key:t.dataset.filter,until:Date.now()+2500};render();setTimeout(render,2600);requestAnimationFrame(()=>document.querySelector(`.shepherd-flow [data-flow="${t.dataset.filter}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}));}return;}
+ heroGem:t=>{
+  if(t.dataset.page==='projects'){document.getElementById('home-view-button')?.focus();return;}
+  if(t.dataset.page==='nudge'){ui.projectId='all';go('nudge');if(t.dataset.filter){ui.flowFocus={key:t.dataset.filter,until:Date.now()+2500};render();setTimeout(render,2600);requestAnimationFrame(()=>document.querySelector(`.shepherd-flow [data-flow="${t.dataset.filter}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}));}return;}
   if(t.dataset.page==='prs'){ui.projectId='all';ui.prState=t.dataset.filter==='merged'?'merged':'open';ui.prAttention=t.dataset.filter==='needs'?'needs-you':'';if(ui.prState==='merged')loadHistory();}go(t.dataset.page);},
  // While projects are being picked on the home page, a card click adds or removes it instead of opening it.
  openProject:t=>{

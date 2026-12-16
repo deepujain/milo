@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {addReviewers} from '../lib/review-rule.js';
 import {recommendReviewers,reviewGate} from '../public/readiness.js';
 
 const head='a'.repeat(40);
@@ -32,7 +33,8 @@ test('reviewers are asked only once the PR reached ready for review on its head'
 
 test('every reviewer request goes through the gate and the one recommendation helper',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.equal((server.match(/--add-reviewer/g)||[]).length,3,'the dialog endpoint, the review rule and Shepherd');
+ assert.equal((server.match(/--add-reviewer/g)||[]).length,2,'the dialog endpoint and the review rule');
+ assert.match(server,/await addReviewers\(gh,pr,add\)/,'Shepherd uses the shared GitHub helper');
  assert.match(server,/const not=reviewGate\(pr\);if\(not\)return json\(res,409,\{error:not\}\);/,'the request-review endpoint refuses a PR not ready for review');
  assert.match(server,/async function reviewTick[\s\S]*?const not=reviewGate\(pr\);[\s\S]*?who=await recommendFor\(pr,rule\.reviewers\)/,'the review rule');
  assert.match(server,/async function monitorReviewAction[\s\S]*?const add=\(approval\|\|reviewGate\(pr\)\?\[\]:await recommendFor\(pr\)/,'Shepherd asks only recommended reviewers, and only when ready');
@@ -62,7 +64,7 @@ test('Airflow Shepherd requests a reviewer without posting its generated note',a
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const fn=source.slice(source.indexOf('async function monitorReviewAction'),source.indexOf('async function monitorAskReview'));
  const writes=[],entry={pingDraft:{text:'A saved note'}};
- const review=new Function('repoProject','heldPolicy','manualGitHubMessages','githubCommentProblem','localReference','reviewGate','reviewNoteHeld','recommendFor','gh','monitorLog','event',`${fn}\nreturn monitorReviewAction;`)(()=>null,policyLabels,manualGitHubMessages,githubCommentProblem,()=>null,()=>'',()=>'',async()=>['reviewer'],async args=>{writes.push(args);},()=>{},()=>{});
+ const review=new Function('addReviewers','repoProject','heldPolicy','manualGitHubMessages','githubCommentProblem','localReference','reviewGate','reviewNoteHeld','recommendFor','gh','monitorLog','event',`${fn}\nreturn monitorReviewAction;`)(addReviewers,()=>null,policyLabels,manualGitHubMessages,githubCommentProblem,()=>null,()=>'',()=>'',async()=>['reviewer'],async args=>{writes.push(args);},()=>{},()=>{});
  await review({}, {repo:'apache/airflow',number:42,headRefOid:'a',author:{login:'author'}},entry,{key:'review'},{comment:'Generated note',why:'Awaiting review.'});
  assert.deepEqual(writes,[['pr','edit','42','-R','apache/airflow','--add-reviewer','reviewer']]);
  assert.equal(entry.pingDraft,undefined);

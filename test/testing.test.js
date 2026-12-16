@@ -36,7 +36,7 @@ test('a test that ended on this head, started by hand or not, is never started a
 
 test('idle time for the test: ready for review, waiting on review or a maintainer; a draft only at a maintainer approval',async()=>{
  const {autoTestIdle}=await import('../lib/testing.js');
- const head='a'.repeat(40),pr={id:'pr',headRefOid:head,readiness:{head,state:'blocked'}},approval={kind:'ci-approval'};
+ const head='a'.repeat(40),pr={id:'pr',state:'OPEN',headRefOid:head,readiness:{head,state:'blocked'}},approval={kind:'ci-approval'};
  assert.equal(autoTestIdle(pr),false);
  assert.equal(autoTestIdle({...pr,readiness:{head,state:'handoff'}}),true);
  assert.equal(autoTestIdle({...pr,readiness:{head:'old',state:'handoff'}}),false,'readiness of another head says nothing');

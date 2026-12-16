@@ -893,7 +893,7 @@ test('a saved repair the agent did not push is pushed by Warp Speed, even when t
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/\['local','tooling','blocked','nothing-to-fix'\]\.includes\(entry\.outcome\)/);
  assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)\{reject\('push-limit',[^;]+;continue;\}/);
- assert.match(server,/const builds=heavySlots\(\(\)=>activeHeavySlots\(store\.state\.settings\)\);/,'local validation has its own capacity limit');
+ assert.match(server,/const builds=heavySlots\(\(\)=>activeHeavySlots\(store\.state\.settings\),Date\.now,/,'local validation has its own capacity limit');
  assert.equal(JSON.parse(readFileSync(new URL('../factory/default.json',import.meta.url),'utf8')).compute.maxAgents,2);
  assert.match(server,/const newPublication=[^\n]+;[\s\S]*?if\(d\.publication\)command\.publicationRound=round;\n  const code=await once\(command,/);
  assert.match(server,/\}finally\{release\(\);\}/);

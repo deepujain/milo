@@ -14,6 +14,12 @@ const repo='NVIDIA/NemoClaw';
 const pr=(number,extra={})=>({id:`p${number}`,number,repo,state:'OPEN',isDraft:false,headRefOid:`h${number}`,author:{login:'me'},reviewRequests:[],...extra});
 const rfr=(p,head=p.headRefOid,at='2026-11-10T10:00:00Z')=>({id:`r${p.number}${head}`,status:'completed',prIds:[p.id],finishedAt:at,goal:{end:{kind:'rfr',head}}});
 
+test('a failed check after handoff delays both reviewer requests and the next launch',()=>{
+ const failed=[{status:'COMPLETED',name:'Build',conclusion:'FAILURE'}];
+ const a=pr(1,{statusCheckRollup:failed}),b=pr(2,{statusCheckRollup:failed,reviewRequests:[{login:'reviewer'}]});
+ assert.deepEqual(reviewSteps({},{prs:[a,b],repo,runs:[rfr(a),rfr(b)]}),{ask:[],launch:[]});
+});
+
 test('reviewers are GitHub logins, written with commas or spaces',()=>{
  assert.deepEqual(checkReviewers('prekshivyas, @rsliter rsliter'),['prekshivyas','rsliter']);
  assert.deepEqual(checkReviewers(['a-b']),['a-b']);
