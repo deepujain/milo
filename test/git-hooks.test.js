@@ -80,6 +80,8 @@ test('the hook toolchain probes checked-in pins in the supplied environment',asy
 
 test('host publication runs hooks with the worktree tools as a fallback to the host PATH',()=>{
   const env=hookToolEnv(['/pr-worktree','/checkout','/pr-worktree'],{PATH:'/usr/bin'});
+  assert.equal(env.CARGO_BUILD_JOBS,'1');
+  assert.equal(hookToolEnv([],{MAX_JOBS:'2'}).MAX_JOBS,'2');
   assert.deepEqual(env.PATH.split(delimiter),['/usr/bin','/pr-worktree/node_modules/.bin','/checkout/node_modules/.bin']);
   assert.equal(hostPublicationBlocked('pre-commit: line 13: exec: prek: not found'),true);
   assert.equal(hostPublicationBlocked('The host must fetch missing receipt commit 3acbec263ff0 before validation.'),true);

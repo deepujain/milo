@@ -300,9 +300,9 @@ test('same-head testing proof survives refused admission and reload until an acc
  const last={id:'parent',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head'}}};
  const tested={id:'test',intent:'testing',status:'completed',head:'head',startedAt:'2026-01-02',prIds:['p']};
  const state={prs:[pr],projects:[project],runs:[tested,last]},calls=[];
- let proof={images:[],comment:'',at:null},mode='busy',saved=0;
+ let proof={images:[],comment:'',at:null},mode='busy',saved=0,spare=true;
  const install=target=>{
-  const context={shuttingDown:false,devDraining:()=>false,createHash,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,proofNeedsAttempt,backgroundReads:()=>1,
+  const context={shuttingDown:false,devDraining:()=>false,spareForTesting:()=>spare,createHash,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,proofNeedsAttempt,backgroundReads:()=>1,
    cleanDiagnostic:String,store:{state:target,save(){},flush(){saved++;return true;}},dataDir:'/d',prDataDir:()=>'/d',testingDir:()=>'/d/testing',
    readTesting:async()=>proof,broadcast(){},startCommand:async (data,_batch,opts)=>{
     assert.ok(saved,'queue saved before admission');calls.push({data,opts});
@@ -317,7 +317,8 @@ test('same-head testing proof survives refused admission and reload until an acc
  const invoke=install(state);
  await invoke('p');assert.equal(calls.length,0,'no proof, no queue');
  proof={images:[{name:'7-after.png'}],comment:'Before: hangs. After: completes.',at:'2026-01-02T01:00:00Z'};
- await Promise.all([invoke('p'),invoke('p')]);
+ spare=false;await invoke('p');assert.equal(tested.proofContinuation,undefined);assert.equal(calls.length,0);
+ spare=true;await Promise.all([invoke('p'),invoke('p')]);
  assert.equal(calls.length,1);assert.equal(tested.proofContinuation.error,'worker busy');
  assert.equal(tested.proofContinuation.childRunId,undefined);
  const reloaded=JSON.parse(JSON.stringify(state)),resumed=install(reloaded);

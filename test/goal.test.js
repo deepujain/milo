@@ -50,8 +50,8 @@ test('a just-pushed head with no checks yet waits for CI to start, later it does
  assert.equal(goalDecision({entry:ready,pr:pr(),round:1,settling:true}).wait,true);
  const later=goalDecision({entry:ready,pr:pr(),round:1,settling:false});
  assert.equal(later.stop,'blocked');assert.match(later.reason,/No tests have run on abc1234/);
- const bare=goalDecision({entry:ready,pr:pr([],{readinessFacts:{workflowFiles:0,required:[]}}),round:1,settling:true});
- assert.notEqual(bare.wait,true,'a repository with no CI has nothing to wait for');assert.match(bare.reason,/the repository has no CI/);
+ const bare=goalDecision({entry:ready,pr:pr([],{readinessFacts:{head:'abc1234def',workflowFiles:0,required:[]}}),round:1,settling:true});
+ assert.equal(bare.stop,'rfr','optional evidence cannot hold a repository without CI');
 });
 
 test('all green with no new review activity stops at ready for review',()=>{
@@ -377,7 +377,7 @@ test('E2E failing only in jobs tied to an open fix elsewhere stops the Goal with
 test('a Goal stopped only because nothing tested its head is not carried on into another repair Goal',()=>{
  const bare={headRefOid:'e27fd6a1aa15',statusCheckRollup:[],labels:[]};
  const stop=untested(bare);
- assert.ok(stop,'a head with no CI and no posted test is not ready');
+ assert.ok(stop,'a head with unknown CI requirements is not ready');
  assert.equal(untestedStop({kind:stop.stop,reason:stop.reason}),true);
  assert.equal(untestedStop({kind:'blocked',reason:untested({...bare,labels:[{name:'needs-ok-to-test'}]}).reason}),true,'waiting for /ok-to-test is the same stop');
  assert.equal(untestedStop({kind:'blocked',reason:'Review findings remain on e27fd6a.'}),false);
@@ -691,7 +691,7 @@ test('a Goal waiting on GitHub when Warp Speed restarts carries on in the same r
  assert.match(server,/else if \(goalTurn\(run\)\) \{ const turn = run\.goal\?\.rounds\?\.at\(-1\); if \(turn && !turn\.ended\) turn\.interrupted = true; run\.resumeGoal = true;/,'shutdown keeps a Goal stopped mid-turn resumable too');
  assert.match(server,/const runs = \[\.\.\.processes\]\.filter\(\(\[id, child\]\) => \{ const run = store\.state\.runs\.find\(r => r\.id === id\); return !resumesAfterRestart\(run, child\)/,'a waiting or mid-turn Goal does not hold a dev restart');
  assert.match(server,/continueGoal: run\.id/,'the boot resume reuses the run');
- assert.match(server,/if \(shuttingDown\) return;\n    const target/,'a server stopping again leaves the Goal to the next one');
+ assert.match(server,/if \(shuttingDown\) return;\n    if\(run.prIds\?\.length===1\)/,'a server stopping again leaves the Goal to the next one');
  assert.match(server,/catch \(e\) \{ if \(shuttingDown\) return; if\(e.busy\)continue;/);
  assert.match(server,/const run=made\|\|Object\.assign\(waited,\{status:'running'/);
  assert.match(server,/run\.goal=run\.goalStage==='rounds'&&run\.goal\?\{\.\.\.run\.goal,state:'working'\}/,'rounds and promotion survive');
@@ -893,7 +893,6 @@ test('a saved repair the agent did not push is pushed by Warp Speed, even when t
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/\['local','tooling','blocked','nothing-to-fix'\]\.includes\(entry\.outcome\)/);
  assert.match(server,/\(run\.goal\.published\?\.\[head\]\|\|0\)>=2\)\{reject\('push-limit',[^;]+;continue;\}/);
- assert.match(server,/const builds=heavySlots\(\(\)=>activeHeavySlots\(store\.state\.settings\),Date\.now,/,'local validation has its own capacity limit');
  assert.equal(JSON.parse(readFileSync(new URL('../factory/default.json',import.meta.url),'utf8')).compute.maxAgents,2);
  assert.match(server,/const newPublication=[^\n]+;[\s\S]*?if\(d\.publication\)command\.publicationRound=round;\n  const code=await once\(command,/);
  assert.match(server,/\}finally\{release\(\);\}/);
@@ -932,19 +931,20 @@ test('a project that settles every CodeRabbit finding gives a minor one a round:
  assert.equal(goalDecision({entry:ready,pr:green,round:3,rounds:[{signature:sig},{signature:sig}],openThreads:open,rabbitChallenge:true,rabbitSettle:true}).stop,'blocked');
 });
 
-test('a PR no tests ran on is never ready for review', async ()=>{
+test('only a verified absence of CI removes the check requirement', async ()=>{
   const {untested}=await import('../lib/goal.js');
   const ok=c=>({__typename:'StatusContext',context:c,state:'SUCCESS'});
   assert.match(untested({headRefOid:'5644412b',labels:[{name:'needs-ok-to-test'}],statusCheckRollup:[ok('EasyCLA')]}).reason,/No tests have run on 5644412: Prow runs them only after/);
   assert.match(untested({headRefOid:'5644412b',labels:[],statusCheckRollup:[ok('EasyCLA'),{__typename:'StatusContext',context:'tide',state:'PENDING'}]}).reason,/only EasyCLA, tide reported/);
   assert.equal(untested({headRefOid:'a87dcb40',labels:[{name:'ok-to-test'}],statusCheckRollup:[ok('EasyCLA'),ok('pull-kubernetes-unit')]}),null);
-  const head='d0e335b05b89bf87ab4a7db0ec4c8a3e98e9ad19',bare={headRefOid:head,labels:[],statusCheckRollup:[],readinessFacts:{workflowFiles:0,required:[]}};
-  assert.match(untested(bare).reason,/No tests have run on d0e335b: the repository has no CI, and no before and after test has been posted/);
-  assert.equal(untested({...bare,testingPosted:{head}}),null,'without CI, the before and after test posted on this head is the test run');
-  assert.ok(untested({...bare,testingPosted:{head:'a'.repeat(40)}}),'a test posted for an earlier head does not count');
-  assert.match(untested({...bare,testingPosted:{head},readinessFacts:{workflowFiles:2,required:[]}}).reason,/so it is not ready for review/,'a repository with workflows waits for them');
-  assert.ok(untested({...bare,testingPosted:{head},readinessFacts:{workflowFiles:0,required:['ci/jenkins']}}),'required external checks still have to run');
-  assert.ok(untested({...bare,testingPosted:{head},readinessFacts:{workflowFiles:null,required:[]}}),'an unknown workflow count proves nothing');
+  const head='d0e335b05b89bf87ab4a7db0ec4c8a3e98e9ad19',bare={headRefOid:head,labels:[],statusCheckRollup:[],readinessFacts:{head,workflowFiles:0,required:[]}};
+  assert.equal(untested(bare),null,'no evidence comment required');
+  assert.ok(untested({...bare,checksIncomplete:true}));
+  assert.ok(untested({...bare,readinessFacts:{...bare.readinessFacts,head:'old'}}));
+  assert.ok(untested({...bare,labels:['needs-ok-to-test']}));
+  assert.match(untested({...bare,testingPosted:{head},readinessFacts:{head,workflowFiles:2,required:[]}}).reason,/so it is not ready for review/,'a repository with workflows waits for them');
+  assert.ok(untested({...bare,testingPosted:{head},readinessFacts:{head,workflowFiles:0,required:['ci/jenkins']}}),'required external checks still have to run');
+  assert.ok(untested({...bare,testingPosted:{head},readinessFacts:{head,workflowFiles:null,required:[]}}),'an unknown workflow count proves nothing');
 });
 
 test('an unverified commit keeps a PR from being handed over as ready, even where signing is advisory', async ()=>{
@@ -962,9 +962,12 @@ test('a Goal that stopped on an untested head is taken up again once tests run o
   const {classify}=await import('../lib/monitor.js');
   const head='d0e335b05b89bf87ab4a7db0ec4c8a3e98e9ad19',at='2026-12-02T19:27:33.237Z';
   const last={id:'g',action:'goal',status:'completed',finishedAt:at,prIds:['p'],goal:{end:{kind:'blocked',owner:'maintainer',head,reason:'No tests have run on d0e335b, so it is not ready for review.'}}};
-  const pr={id:'p',state:'OPEN',number:38,headRefOid:head,baseRefName:'master',mergeable:'MERGEABLE',labels:[],statusCheckRollup:[],reviews:[],comments:[],readinessFacts:{workflowFiles:0,required:[]}};
+  const pr={id:'p',state:'OPEN',number:38,headRefOid:head,baseRefName:'master',mergeable:'MERGEABLE',labels:[],statusCheckRollup:[],reviews:[],comments:[],readinessFacts:{head,workflowFiles:0,required:[]}};
+  const cleared=classify({pr,runs:[last],now:Date.parse(at)+60000});
+  assert.equal(cleared.state,'stalled');assert.match(cleared.reason,/No CI is configured/);
+  delete pr.readinessFacts;
   assert.equal(classify({pr,runs:[last],now:Date.parse(at)+60000}).state,'waiting');
-  const tested=classify({pr:{...pr,testingPosted:{head}},runs:[last],now:Date.parse(at)+60000});
+  const tested=classify({pr:{...pr,statusCheckRollup:[run('unit','SUCCESS')]},runs:[last],now:Date.parse(at)+60000});
   assert.equal(tested.state,'stalled');assert.match(tested.reason,/Tests have now run on d0e335b/);
 });
 

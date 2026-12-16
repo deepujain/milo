@@ -12,7 +12,7 @@
    Without WARPSPEED_MANIFEST every command passes straight through. */
 import {createHash} from 'node:crypto';
 import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
-import {acquireHeavySlot} from '../lib/heavy-slots.js';
+import {buildDefaults,registerCommand} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
 import {accessSync,appendFileSync,constants,readFileSync,realpathSync,statSync,statfsSync} from 'node:fs';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
@@ -41,17 +41,16 @@ function real(cmd){
 function record(entry){if(!manifest)return;try{appendFileSync(manifest,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}catch{}}
 async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={}){
  // A build often calls another wrapped tool. Its descendants share the outer
- // command's slot and time limit, even when the machine has only one slot.
+ // command's registration and time limit.
  const bound=bounded&&!env.WARPSPEED_HEAVY_HELD&&env.WARPSPEED_RUN_BOUNDED&&limit;
  const key=bound&&createHash('sha256').update(JSON.stringify([process.cwd(),basename(bin),argv])).digest('hex');
  let child,release,lost=false;
  if(bound&&env.WARPSPEED_POOL_PORT){
-  try{release=await acquireHeavySlot(env,()=>{lost=true;child?.kill('SIGTERM');},key);}
-  catch(e){say(`Could not acquire a local build slot: ${e.message}`);process.exit(75);}
+  try{release=await registerCommand(env,()=>{lost=true;child?.kill('SIGTERM');},key);}
+  catch(e){say(`Could not register the command: ${e.message}`);process.exit(75);}
   if(lost)process.exit(75);
   if(env.WARPSPEED_DISK_FLOOR_GB)floor('Local build or test');
  }
- // Check after queueing in case an earlier holder timed out while we waited.
  // Old manifests only have the display text. New entries distinguish working
  // directories, argument boundaries and commands with the same long prefix.
  const cmd=[basename(bin),...argv].join(' ').slice(0,300);
@@ -60,9 +59,11 @@ async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={
  }
  if(lost){say('Worker pool disconnected before validation started.');process.exit(75);}
  const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
- const childEnv={...env,WARPSPEED_SHIM_DEPTH:String(depth+1)};
- if(bound)childEnv.WARPSPEED_HEAVY_HELD='1';
- if(bound)delete childEnv.WARPSPEED_POOL_TICKET;
+ const childEnv={...(bound&&buildDefaults),...env,WARPSPEED_SHIM_DEPTH:String(depth+1)};
+ if(bound){
+  childEnv.WARPSPEED_HEAVY_HELD='1';
+  delete childEnv.WARPSPEED_POOL_TICKET;
+ }
  child=spawn(file,list,{stdio:'inherit',env:childEnv});
  if(bound)record({kind:'heavy',pid:child.pid,cmd});
  for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{try{child.kill(s);}catch{}});

@@ -82,22 +82,18 @@ test('capacity recovery executes the saved-session retry and reconciles complete
  }
 });
 
-test('turns bound work and silence independently of validation queue time',async()=>{
+test('active commands refresh the idle clock but never extend the hard turn limit',async()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   const {TURN_IDLE_MS,TURN_MAX_MS,turnTimeout,commandTimeoutMessage}=await import('../lib/agent-runtime.js');
   assert.equal(TURN_IDLE_MS,3600000);assert.equal(TURN_MAX_MS,4*3600000);
   assert.doesNotMatch(server,/child\.kill\('SIGTERM'\);\},60\*60000\);/,'no fixed one-hour turn');
   assert.match(server,/const timeout=turnTimeout\(\{now:Date\.now\(\),began,lastActivity:.*validation\}\)/);
   const hour=TURN_IDLE_MS;
-  const expiry=(now,lastActivity,wait=0,waiting=false,lastBuild=0)=>turnTimeout({now,began:0,lastActivity,validation:{wait,waiting,lastBuild}});
+  const expiry=(now,lastActivity,lastBuild=0)=>turnTimeout({now,began:0,lastActivity,validation:{lastBuild}});
   assert.equal(expiry(hour,0),'idle');
-  assert.equal(expiry(2*hour,0,2*hour,true),null);
-  assert.equal(expiry(2*hour,0,hour,false,2*hour),null);
-  assert.equal(expiry(3*hour,0,hour,false,2*hour),'idle');
-  assert.equal(expiry(4*hour,4*hour),'max');
-  assert.equal(expiry(4*hour,4*hour,hour),null);
-  assert.equal(expiry(5*hour,5*hour,hour),'max');
-  assert.equal(expiry(6*hour,0,6*hour,true),'max');
+  assert.equal(expiry(2*hour,0,2*hour),null);
+  assert.equal(expiry(3*hour,0,2*hour),'idle');
+  assert.equal(expiry(4*hour,4*hour,4*hour),'max');
   // A reconnect notice is not work: it never refreshes the silence timer, and a reconnect that brings nothing back
   // restarts the turn as a model error, which Warp Speed retries on the same conversation.
   const {RECONNECT_STALL_MS,transientAgentError,cleanDiagnostic}=await import('../lib/agent-runtime.js');

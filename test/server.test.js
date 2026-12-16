@@ -186,13 +186,13 @@ if(name==='gh') {
  // permits one explicit project setup, never a concurrent second setup.
  const pool=async patch=>(await request('/api/settings',{workerPool:patch})).data.workerPool;
  assert.equal((await pool({schedule:true,mode:'night',dayAgents:8,nightAgents:12,heavySlots:3})).mode,'night');
- assert.equal((await request('/api/state')).data.activeHeavySlots,3);
+ assert.equal((await request('/api/state')).data.settings.workerPool.heavySlots,undefined);
  const compute=(await request('/api/factory/compute')).data;
  assert.equal(compute.maxAgents,12);
- assert.equal(compute.heavy.limit,3);
- assert.equal((await request('/api/worker/heavy',{})).status,403,'only a live run can claim build capacity');
+ assert.deepEqual(compute.localCommands,{busy:0,runningRuns:0});
+ assert.equal((await request('/api/worker/heavy',{})).status,403,'only a live run can register commands');
  assert.equal((await pool({mode:'day'})).mode,'day');
- assert.equal((await request('/api/state')).data.activeHeavySlots,2);
+ assert.equal((await request('/api/state')).data.activeHeavySlots,undefined);
  assert.equal((await pool({mode:'auto'})).mode,'auto');
  assert.equal((await request('/api/settings',{workerPool:{mode:'other'}})).status,400);
  const fixed=await request('/api/settings',{maxAgents:1,workerPool:{schedule:false}});
@@ -212,10 +212,11 @@ if(name==='gh') {
  assert.equal((await request(endpoint,{command:'status',target:'all',overrideCapacity:true},pageHeaders)).data.workerCapacity,true);
 
  await rm(join(bin,'slow'));
- for(let i=0;i<200;i++){
-  if(!(await request('/api/state')).data.runs.some(r=>[hold.data.id,setup.data.id].includes(r.id)&&!r.finishedAt))break;
-  await sleep(25);
- }
+ // Cleanup may still be closing commands after their worker exits.
+ const released=async()=>!(await request('/api/state')).data.runs.some(r=>[hold.data.id,setup.data.id].includes(r.id)&&!r.finishedAt);
+ const deadline=Date.now()+15000;
+ while(Date.now()<deadline&&!await released())await sleep(100);
+ assert.ok(await released(),'the review and setup workers both finished before the next admission test');
  // An explicit triage override is scoped to a single read-only scan.
  await writeFile(join(bin,'slow'),'hold');
  const occupied=await request(`/api/prs/${pr.id}/run`,{action:'review'},pageHeaders);

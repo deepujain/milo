@@ -476,6 +476,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  if(landed(pr))return make('merged','GitHub confirms this change landed.','None');
  if(pr.state==='CLOSED')return make('closed','Closed without merging.','None');
  const live=run?.status==='running',approval=maintainerApprovalRequired(pr);
+ if(live&&run.intent==='testing-proof')return make('testing',run.phase||'Updating before and after evidence.');
  if(live&&run.kind!=='nudge'){
   if(run.goal?.state==='waiting'&&run.agentExecuting!==true)return approval?make('approval',approval.detail,approval.owner):make('checks',run.goal.waitingFor||run.phase,'GitHub');
   if(run.agentExecuting===false&&(!run.agentStartedAt||/Starting|Preparing|Checkout/i.test(run.phase||'')))return make('queued',run.phase||'Preparing the worker.');

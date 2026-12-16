@@ -9,7 +9,7 @@ import vm from 'node:vm';
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const src=server.slice(server.indexOf('/* Agent rounds share maxAgents slots.'),server.indexOf('/* The lines the change before this head'));
 const slotted=()=>{
- const context={slotPools:{rounds:{busy:0,queue:[]},checks:{busy:0,queue:[]}},agentSlots:()=>1,quotaAssertRun(){},addProgress(){},store:{save(){}},broadcast(){},setTimeout,clearTimeout};
+ const context={roundPool:{busy:0,queue:[]},agentSlots:()=>1,quotaAssertRun(){},addProgress(){},store:{save(){}},broadcast(){},setTimeout,clearTimeout};
  vm.runInNewContext(src+'\nglobalThis.agentSlot=agentSlot;',context);
  return context;
 };
@@ -27,8 +27,8 @@ test('agent slots go to waiting rounds in order, so a Goal asking again does not
  releaseWaiting();
  (await again)();
  assert.deepEqual(order,['waiting','again']);
- assert.equal(context.slotPools.rounds.busy,0);
- assert.equal(context.slotPools.rounds.queue.length,0);
+ assert.equal(context.roundPool.busy,0);
+ assert.equal(context.roundPool.queue.length,0);
 });
 
 test('a stopped round leaves the queue without holding up the rounds behind it',async()=>{
@@ -42,21 +42,13 @@ test('a stopped round leaves the queue without holding up the rounds behind it',
  assert.equal(await stopped,null);
  hold();
  (await next)();
- assert.equal(context.slotPools.rounds.queue.length,0);
+ assert.equal(context.roundPool.queue.length,0);
 });
 
-test('the check before a push has its own slot, so a finished commit is not held behind long agent rounds',async()=>{
- const context=slotted();
- const round=await context.agentSlot(run(),never);
- const waiting=run();
- const check=await context.agentSlot(waiting,never,'checks');
- assert.equal(typeof check,'function');
- assert.equal(waiting.phase,'','it did not wait');
- const second=run(),queued=context.agentSlot(second,never,'checks');
- await new Promise(r=>setTimeout(r,20));
- assert.equal(second.phase,'Waiting for the pre-push check slot');
- check();(await queued)();round();
- assert.equal(context.slotPools.checks.busy,0);
+test('pre-push checks run inside the owning worker with stop and quota guards',()=>{
+ const checks=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
+ assert.doesNotMatch(checks,/agentSlot\(/);
+ assert.equal(checks.match(/if\(stopped\(\)\)return;\s+quotaAssertRun\(run\);/g)?.length,3);
 });
 
 test('the initial launch, repair, tests and retries share a slot and release on errors',async()=>{
@@ -70,14 +62,14 @@ test('the initial launch, repair, tests and retries share a slot and release on 
   Object.assign(spec,{command:kind==='testing'?'repair':kind,testing:kind==='testing'});
   const release=await context.agentSlot(run(),never),promise=context.turn(kind,'');
   await new Promise(r=>setImmediate(r));
-  assert.equal(context.slotPools.rounds.queue.length,1);assert.ok(!calls.includes(kind));
-  release();assert.equal(await promise,0);assert.equal(context.slotPools.rounds.busy,0);
+  assert.equal(context.roundPool.queue.length,1);assert.ok(!calls.includes(kind));
+  release();assert.equal(await promise,0);assert.equal(context.roundPool.busy,0);
  }
  await assert.rejects(context.turn('retry',''),/backoff/);
- assert.equal(context.slotPools.rounds.busy,0);
+ assert.equal(context.roundPool.busy,0);
  const hold=await context.agentSlot(run(),never);
- spec.readOnly=true;assert.equal(await context.turn('triage',''),0);
- spec.readOnly=false;context.remoteFor=()=>({host:'other'});assert.equal(await context.turn('remote',''),0);
+ spec.readOnly=true;context.run.triageOverride=true;assert.equal(await context.turn('triage',''),0);
+ spec.readOnly=false;delete context.run.triageOverride;context.remoteFor=()=>({host:'other'});assert.equal(await context.turn('remote',''),0);
  hold();assert.deepEqual(calls,['launch','goal','testing','retry','triage','remote']);
 });
 
@@ -87,8 +79,8 @@ test('a queued night run honors a lower daytime limit without killing existing b
  const a=await c.agentSlot(run(),never),b=await c.agentSlot(run(),never);
  const queued=c.agentSlot(run(),never);slots=1;a();
  await new Promise(r=>setImmediate(r));
- assert.equal(c.slotPools.rounds.busy,1);assert.equal(c.slotPools.rounds.queue.length,1);
- b();(await queued)();assert.equal(c.slotPools.rounds.busy,0);
+ assert.equal(c.roundPool.busy,1);assert.equal(c.roundPool.queue.length,1);
+ b();(await queued)();assert.equal(c.roundPool.busy,0);
 });
 
 test('an explicit one-time setup can start while builds are full and does not grant another command a slot',async()=>{
@@ -97,19 +89,19 @@ test('an explicit one-time setup can start while builds are full and does not gr
  Object.assign(c,{spec,run:r,shuttingDown:false,root:'.',worker:{},placed:[],remoteFor:()=>null,loadFactory:async()=>({config:{}}),executeTurn:async()=>0});
  vm.runInNewContext(body+'\nglobalThis.turn=turn;',c);
  const release=await c.agentSlot(run(),never);
- assert.equal(await c.turn('bootstrap',''),0);assert.equal(c.slotPools.rounds.busy,1);
+ assert.equal(await c.turn('bootstrap',''),0);assert.equal(c.roundPool.busy,1);
  spec.command='repair';const next=c.turn('repair','');await new Promise(r=>setImmediate(r));
- assert.equal(c.slotPools.rounds.queue.length,1);release();await next;
+ assert.equal(c.roundPool.queue.length,1);release();await next;
 });
 
-test('Night admits 13 coding rounds while the local build cap stays at three',async()=>{
+test('Night admits 13 coding rounds and holds the fourteenth',async()=>{
  const c=slotted();
  c.maxAgents=()=>13;
  vm.runInNewContext(server.match(/const agentSlots=[^\n]+/)[0],c);
  const releases=await Promise.all(Array.from({length:13},()=>c.agentSlot(run(),never)));
- assert.equal(c.slotPools.rounds.busy,13);
+ assert.equal(c.roundPool.busy,13);
  const next=c.agentSlot(run(),never);
- assert.equal(c.slotPools.rounds.queue.length,1);
+ assert.equal(c.roundPool.queue.length,1);
  releases.pop()();(await next)();for(const release of releases)release();
- assert.equal(c.slotPools.rounds.busy,0);
+ assert.equal(c.roundPool.busy,0);
 });

@@ -37,7 +37,7 @@ needed.
 | `prices.<model>` | US dollars per million `input`, `cachedInput` and `output` tokens. `*` applies to any model without its own entry. |
 | `routing.<kind>` | `model` and `effort` for one kind of round. Kinds are `conflict`, `ci`, `review`, `e2e`, `local` and `default`; a kind's route sits on top of `default`. A model applies to Codex rounds only. |
 | `compute.priority` | `normal`, `low` or `background`. Low and background run agents at a lower CPU priority so the laptop stays usable. |
-| `compute.maxAgents` | Legacy field, 1 to 16. Settings → Agents → Worker pool sets the active run and heavy command limits. |
+| `compute.maxAgents` | Legacy field, 1 to 16. Settings → Agents → Worker pool sets the active worker limit. Each worker runs its own builds and checks. |
 | `compute.remote` | `null`, or `{"host": "...", "root": "...", "enabled": true}` to run Goal rounds over SSH on another machine. `host` is an SSH host name and `root` is a folder on that machine. |
 | `scorers.rules` | Which free rule scorers run over stored runs. |
 | `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |

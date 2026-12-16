@@ -231,8 +231,9 @@ Warp Speed writes the project's adapter; it does not start a contribution.
 - Every action opens a dialog that lists the PRs and permissions first; nothing starts from selection alone.
 - Reload and Explain are read-only. Other actions prepare work locally and push only when you allow it for that run.
 - Repairs run in isolated worktrees, so your local changes are safe.
-- **Settings → Agents → Worker pool** controls concurrent runs. A run waiting on GitHub still occupies a worker. The dashboard counts executing agents and shows waiting runs separately.
-- Local commands launched through Warp Speed’s tool wrappers or `library/scripts/run-bounded.sh` share the heavy build and test limit. Nested commands use the same slot. The host has a separate slot for pre-push checks.
+- **Settings → Agents → Worker pool** controls concurrent work. Runs waiting on hosted CI release their workers.
+- Each Repair or Build runs its own checks, including pre-push checks. Managed commands run at low priority with disk and time limits. Nested tools share the outer command’s time limit.
+- Automatic before-and-after tests, explanations and evidence updates use spare workers after repairs and builds. Required project checks stay with the agent doing the work.
 - With an external drive configured, new Active and Quiet projects start there. Use **Settings → Projects** to choose a disk and confirm a move. The repository and its branch worktrees move together once idle. Core projects stay internal.
 - Warp Speed never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 

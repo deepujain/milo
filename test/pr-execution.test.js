@@ -270,9 +270,14 @@ test('an interrupted repair recovers the last matching publication once without 
 
 test('a testing lease survives a dashboard refresh without being counted as repair',async()=>{
  const {prWorkflowStatus}=await import('../public/pr-status.js');
- const p=pr(),owner={...run(),intent:'testing',action:'repair',phase:'Agent running'};
- p.execution=executionRecord({pr:p,runs:[owner],live:new Set([owner.id]),now});
- assert.equal(prWorkflowStatus(p).key,'testing');
+ const {repairExecution}=await import('../public/shepherd-state.js');
+ for(const intent of ['testing','testing-proof']){
+  const p=pr(),owner={...run(),intent,action:'repair',phase:'Agent running'};
+  p.execution=executionRecord({pr:p,runs:[owner],live:new Set([owner.id]),now});
+  assert.equal(repairExecution(owner),false);
+  assert.equal(prWorkflowStatus(p).key,'testing');
+  assert.equal(prWorkflowStatus(p,{run:owner}).key,'testing');
+ }
 });
 
 test('an unpublished local change survives a workflow approval wait and a timeout',async()=>{

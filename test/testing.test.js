@@ -52,10 +52,68 @@ test('idle time for the test: ready for review, waiting on review or a maintaine
 const scheduler=async(context)=>{
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const {autoTestIdle,testedHead}=await import('../lib/testing.js');
- Object.assign(context,{devDraining:()=>false,testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,retryAutoTest,processes:new Map(),maxAgents:()=>10,cleanDiagnostic:String,...context});
+ Object.assign(context,{devDraining:()=>false,spareForTesting:()=>true,testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,retryAutoTest,processes:new Map(),maxAgents:()=>10,cleanDiagnostic:String,...context});
  vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+'\nglobalThis.invoke=autoTest;',context);
  return context;
 };
+test('automatic evidence only takes capacity left over after ready and starting primary work',async()=>{
+ const {executionBatch}=await import('../lib/pr-execution.js');
+ const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const state={projects:[{id:'project'}],prs:[],runs:[],settings:{},prQueue:{items:[]}};
+ let free=0;
+ const context={store:{state},maxAgents:()=>13,workerCount:()=>13-free,shuttingDown:false,devDraining:()=>false,
+  roundPool:{queue:[]},dispatchingWork:new Set(),executionBatch,backgroundReads:()=>1,onePR:()=>false,
+  projectAutomationHeld:()=>false,createContinuationStarts:start=>start,processes:new Map(),sameLine:()=>true};
+ vm.runInNewContext(source.slice(source.indexOf('const startingWork='),source.indexOf('async function startCommandRun'))+
+  '\nglobalThis.spare=spareForTesting;globalThis.start=startCommand;',context);
+ assert.equal(context.spare(),false);
+ const scheduled=(id,action,extra={})=>({id,state:'OPEN',execution:{state:'scheduled',action,...extra}});
+ state.prs.push(scheduled('read','refresh'),scheduled('poll','poll'),scheduled('later','continue',{retryAt:'2099-01-01'}),
+  scheduled('held','diagnose',{blocker:'quota'}),scheduled('disk','diagnose',{blocker:'disk'}),
+  scheduled('paused','none',{state:'paused'}),{...scheduled('remote','diagnose'),watch:true});
+ free=1;assert.equal(context.spare(),true);
+ for(const action of ['recover','continue','publish','diagnose']){
+  state.prs.push(scheduled('repair',action));
+  assert.equal(context.spare(),false,action);
+  free=2;assert.equal(context.spare('idle'),true);
+  assert.equal(context.spare('repair'),false);
+  free=1;state.prs.pop();
+ }
+ context.dispatchingWork.add('preparing');assert.equal(context.spare(),false);context.dispatchingWork.clear();
+ state.prQueue.items.push({prId:'queued',status:'queued'});assert.equal(context.spare(),false);state.prQueue.items=[];
+ state.projects[0].repo='a/b';
+ state.runs.push({id:'elsewhere',scope:['c/d'],issueTask:'implement'});context.processes.set('elsewhere',null);
+ state.lane={project:{launch:'issue'}};assert.equal(context.spare(),false,'an unrelated active launch cannot hide a pending one');
+ state.settings.priorityRepairOnly=true;assert.equal(context.spare(),true,'disabled launches reserve no capacity');
+ free=3;
+ state.prs.push({...scheduled('same','publish'),repo:'a/b'},{id:'evidence',repo:'a/b',state:'OPEN'});
+ context.onePR=repo=>repo==='a/b';context.projectBusy=()=>false;
+ assert.equal(context.spare('evidence'),false,'the repair has priority on an exclusive checkout');
+ assert.equal(context.spare('other'),true);
+ state.prs.splice(-2);free=1;
+ for(const command of ['repair','goal','launch']){
+  const pending=Promise.withResolvers();
+  context.startCommandRun=()=>pending.promise;
+  const starting=context.start({command,target:'project'});
+  assert.equal(context.spare(),false);
+  pending.resolve();await starting;assert.equal(context.spare(),true);
+ }
+});
+
+test('full pool, a lost race and a busy response leave evidence eligible on the next pass',async()=>{
+ const head='a'.repeat(40),pr={id:'p',number:1,state:'OPEN',headRefOid:head,readiness:{head,state:'handoff'}};
+ let spare=false,reads=0,starts=0;
+ const context=await scheduler({shuttingDown:false,dataDir:'/unused',spareForTesting:()=>spare,
+  store:{state:{prs:[pr],runs:[]},save(){}},githubIdentity:async()=>{reads++;return '';},prProject:()=>({id:'project'}),
+  savedTestingPlan:async()=>{spare=false;return null;},testingCovered:()=>false,e2eCovered:()=>false,event(){},
+  startCommand:async()=>{starts++;if(starts===1)throw Object.assign(Error('busy'),{busy:true,testingDeferred:true});return {id:'test'};}});
+ await context.invoke();assert.equal(reads,0);
+ spare=true;await context.invoke();assert.equal(starts,0,'a worker was claimed while reading saved proof');
+ context.savedTestingPlan=async()=>null;spare=true;
+ await context.invoke();assert.equal(pr.testingStartError,undefined);assert.equal(pr.autoTest,undefined);
+ await context.invoke();assert.equal(pr.autoTest.runId,'test');
+});
+
 test('automatic testing uses a draft parked at a maintainer approval and never restarts a test that failed on the same head',async()=>{
  const head='a'.repeat(40),pr={id:'pr',number:7,headRefOid:head,state:'OPEN',isDraft:true,readiness:{head,state:'blocked'}},runs=[],starts=[];
  const context=await scheduler({dataDir:'/nowhere',shuttingDown:false,store:{state:{prs:[pr],runs,monitor:{prs:{pr:{state:'waiting',owner:'maintainer'}}}},save(){}},
@@ -189,7 +247,7 @@ test('automatic testing reuses a same-head app comparison and regression and sco
  const before=[launch],starts=[],source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const context={dataDir:root,shuttingDown:false,devDraining:()=>false,store:{state:{prs:[pr],runs:before},save(){}},
   githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan,e2eCovered:()=>false,testingCovered:()=>false,
-  testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
+  spareForTesting:()=>true,testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
   event(){},startCommand:async (...args)=>{starts.push(args);return {id:'new-test'};}};
  vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+
   '\nglobalThis.invoke=autoTest;',context);
@@ -296,7 +354,7 @@ test('a paused project starts no automatic testing or testing explanation',async
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const context={dataDir:'/nowhere',shuttingDown:false,devDraining:()=>false,store:{state:{prs:[pr],runs:[],monitor:{pausedProjects:['project']}},save(){}},
   githubIdentity:async()=>'',prProject:()=>({id:'project'}),retryAutoTest,savedTestingPlan:async()=>null,e2eCovered:()=>true,testingCovered:()=>false,
-  testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
+  spareForTesting:()=>true,testsHere:()=>false,maintainerApprovalRequired:()=>null,autoTestIdle,testedHead,
   explainTesting:p=>explained.push(p.id),event(){},startCommand:async(...a)=>{starts.push(a);return {id:'t'};}};
  vm.runInNewContext(source.slice(source.indexOf('const AUTO_TESTS_AT_ONCE'),source.indexOf('setInterval(() => { void autoTest();'))+'\nglobalThis.invoke=autoTest;',context);
  await context.invoke();

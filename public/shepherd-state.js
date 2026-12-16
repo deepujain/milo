@@ -34,7 +34,7 @@ export function occupiesWorker(run){
 
 // Diagnosis, reviews and before/after proof consume an agent without repairing code.
 export function repairExecution(run){
- return !run.readOnly&&!['nudge','review'].includes(run.kind)&&!['testing','evidence'].includes(run.intent)&&['repair','goal','autopilot','chain','fix','launch'].includes(run.action);
+ return !run.readOnly&&!['nudge','review'].includes(run.kind)&&!['testing','testing-proof','evidence'].includes(run.intent)&&['repair','goal','autopilot','chain','fix','launch'].includes(run.action);
 }
 
 // A saved Shepherd entry is a diagnosis, not a live execution handle. Overlay

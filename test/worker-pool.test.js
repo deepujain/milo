@@ -13,7 +13,6 @@ import {
   effectivePoolCap,
   reservedLaunchSlots,
   repairSlotCap,
-  heavyTestSlots,
   loopBreakerLimit,
   BORROW_GRACE_MS,
   shouldRestoreBorrow,
@@ -57,13 +56,12 @@ test('repairSlotCap reserves launch slots only when launches are waiting, and bo
 test('normalizeWorkerPool validates ranges and merges partial updates', () => {
   const next = normalizeWorkerPool({ schedule: true, heavySlots: 4, loopBreakerLimit: 3 }, WORKER_POOL_DEFAULT);
   assert.equal(next.schedule, true);
-  assert.equal(next.heavySlots, 4);
+  assert.equal(next.heavySlots, undefined);
+  assert.equal(normalizeWorkerPool({}, {...next,heavySlots:1}).heavySlots, undefined);
   assert.equal(next.dayAgents, 8);
-  assert.equal(heavyTestSlots({ workerPool: next }, 2), 4);
   assert.equal(loopBreakerLimit({ workerPool: next }), 3);
 
   assert.throws(() => normalizeWorkerPool({ dayAgents: 0 }), /Day agents/);
-  assert.throws(() => normalizeWorkerPool({ heavySlots: 20 }), /Heavy test/);
   assert.throws(() => normalizeWorkerPool({ loopBreakerLimit: -1 }), /PR loop breaker/);
 });
 
@@ -91,14 +89,13 @@ test('nudgePlan loop breaker pauses auto-repair after N consecutive attempts on 
   assert.equal(disabled.act, 'diagnose');
 });
 
-test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU, RAM, and disk', () => {
+test('recommendWorkerPool scales day/night/reserved counts to host CPU, RAM, and disk', () => {
   // Apple M4: 10 cores, 24 GB RAM, 373 GB free disk
   assert.deepEqual(recommendWorkerPool({ cores: 10, ramGB: 24, diskGB: 373 }), {
     dayAgents: 8,
     nightAgents: 12,
     reservedLaunchDay: 1,
     reservedLaunchNight: 2,
-    heavySlots: 3,
     loopBreakerLimit: 3,
     bottleneck: 'balanced',
   });
@@ -108,7 +105,6 @@ test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU, RA
     nightAgents: 8,
     reservedLaunchDay: 1,
     reservedLaunchNight: 1,
-    heavySlots: 2,
     loopBreakerLimit: 3,
     bottleneck: 'ram',
   });
@@ -118,7 +114,6 @@ test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU, RA
     nightAgents: 19,
     reservedLaunchDay: 2,
     reservedLaunchNight: 3,
-    heavySlots: 5,
     loopBreakerLimit: 3,
     bottleneck: 'cpu',
   });
@@ -128,7 +123,6 @@ test('recommendWorkerPool scales day/night/heavy/reserved counts to host CPU, RA
     nightAgents: 4,
     reservedLaunchDay: 1,
     reservedLaunchNight: 1,
-    heavySlots: 2,
     loopBreakerLimit: 3,
     bottleneck: 'disk',
   });
@@ -190,27 +184,23 @@ test('a running repair satisfies the reserve so the last free worker can launch'
  assert.equal(launchCapacity(8,11,true),0);
 });
 
-test('scheduled local builds yield to desktop work and use the full configured limit at night',async()=>{
- const {activeHeavySlots,localPriority}=await import('../lib/worker-pool.js');
- const settings={workerPool:{schedule:true,heavySlots:3,dayAgents:8,nightAgents:12}};
- assert.equal(activeHeavySlots(settings,atHour(7)),2);
- assert.equal(activeHeavySlots(settings,atHour(22)),3);
+test('scheduled local builds yield to desktop work during the day',async()=>{
+ const {localPriority}=await import('../lib/worker-pool.js');
+ const settings={workerPool:{schedule:true,dayAgents:8,nightAgents:12}};
  assert.equal(localPriority(settings,'low',atHour(11),'darwin'),'background');
  assert.equal(localPriority(settings,'low',atHour(23),'darwin'),'low');
  assert.equal(localPriority(settings,'background',atHour(23),'darwin'),'background');
  assert.equal(localPriority(settings,'normal',atHour(11),'linux'),'normal');
- settings.workerPool.heavySlots=1;assert.equal(activeHeavySlots(settings,atHour(11)),1);
- settings.workerPool.schedule=false;settings.workerPool.heavySlots=3;
- assert.equal(activeHeavySlots(settings,atHour(11)),3);
+ settings.workerPool.schedule=false;
  assert.equal(localPriority(settings,'low',atHour(11),'darwin'),'low');
 });
 
-test('one-click worker mode switches capacity, reservations, heavy turns and new Mac process priority together',async()=>{
- const {activeHeavySlots,localPriority}=await import('../lib/worker-pool.js');
- const settings={maxAgents:5,workerPool:{schedule:true,dayAgents:8,nightAgents:12,heavySlots:3,reservedLaunchDay:1,reservedLaunchNight:2}};
+test('one-click worker mode switches capacity, reservations and new Mac process priority together',async()=>{
+ const {localPriority}=await import('../lib/worker-pool.js');
+ const settings={maxAgents:5,workerPool:{schedule:true,dayAgents:8,nightAgents:12,reservedLaunchDay:1,reservedLaunchNight:2}};
  const set=mode=>settings.workerPool=normalizeWorkerPool({mode},settings.workerPool);
- const current=hour=>[effectivePoolCap(settings,atHour(hour)),reservedLaunchSlots(settings,atHour(hour)),activeHeavySlots(settings,atHour(hour)),localPriority(settings,'normal',atHour(hour),'darwin')];
- const night=[12,2,3,'normal'],day=[8,1,2,'background'];
+ const current=hour=>[effectivePoolCap(settings,atHour(hour)),reservedLaunchSlots(settings,atHour(hour)),localPriority(settings,'normal',atHour(hour),'darwin')];
+ const night=[12,2,'normal'],day=[8,1,'background'];
  set('night');assert.deepEqual(current(10),night);
  set('day');assert.deepEqual(current(23),day);
  set('auto');assert.deepEqual(current(10),day);assert.deepEqual(current(23),night);
@@ -225,6 +215,7 @@ test('the settings panel and server agree on the active manual profile',async()=
  const state={settings:{workerPool:{schedule:true,dayAgents:4,nightAgents:9,mode:'night'}}};
  const src=app.slice(app.indexOf('const WORKER_POOL_DEFAULT='),app.indexOf('const maxAgents=')).concat(app.match(/const maxAgents=[^\n]+/)[0],app.slice(app.indexOf('function workerPoolPanel('),app.indexOf('function capacityPlannerPanel(')));
  const panel=Function('state','esc',src+';return workerPoolPanel;')(state,String);
+ assert.doesNotMatch(panel(),/poolHeavySlots|Heavy test/);
  assert.match(panel(),/Night · 9 agents · Manual/);assert.match(panel(),/data-value="night" aria-pressed="true"/);
  state.settings.workerPool.mode='day';assert.match(panel(),/Day · 4 agents · Manual/);
  assert.match(panel(),/data-value="auto"/);assert.doesNotMatch(panel(),/switches to/);

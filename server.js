@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import './lib/brand.js';
-import {heavySlots} from './lib/heavy-slots.js';
+import {localCommands} from './lib/heavy-slots.js';
 import {handoffClear,updateRepairCampaign} from './public/pr-status.js';
 import {storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
@@ -32,7 +32,7 @@ import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
-import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,activeHeavySlots,launchCapacity,localPriority,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate} from './lib/worker-pool.js';
+import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,launchCapacity,localPriority,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate} from './lib/worker-pool.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
@@ -164,6 +164,7 @@ const store = createStore(dataDir,{onStorageChange(warning){
   else console.info('Warp Speed saved its pending changes.');
   queueMicrotask(broadcast);
 }});
+if(store.state.settings.workerPool)delete store.state.settings.workerPool.heavySlots;
 const narrator=recordVoice({dataDir,dir:process.env.WARPSPEED_VOICE_DIR});
 const catVoice = catSpeech({dir:resolve(process.env.WARPSPEED_VOICE_DIR||join(dataDir,'voice')),cache:join(dataDir,'cat-voice')});
 // A restart cannot know whether queued PR runs are still wanted.
@@ -1520,12 +1521,7 @@ const shimDir=join(dataDir,'shims'),CLEANUP_SCRIPT=join(root,'library','scripts'
 const shellDir=join(shimDir,'zsh');
 const BOUND_EXTERNAL_MINUTES=30,BOUND_NVIDIA_MINUTES=90,DISK_FLOOR_GB=DISK_RESERVE_BYTES/2**30;
 const runManifests=new Map();
-// During a reload let active checks finish. Keep granting slots to work
-// that cannot resume, or the supervisor would wait on its own drain.
-const builds=heavySlots(()=>activeHeavySlots(store.state.settings),Date.now,id=>{
- if(!devDraining())return true;
- return !resumesAfterRestart(store.state.runs.find(r=>r.id===id),processes.get(id));
-});
+const builds=localCommands();
 async function writeShims(){
  await mkdir(shimDir,{recursive:true});const script=join(root,'scripts','agent-shim.mjs');
  for(const t of SHIM_TOOLS)await writeFile(join(shimDir,t),`#!/bin/sh\nexec '${process.execPath}' '${script}' ${t} "$@"\n`,{mode:0o755});
@@ -1855,7 +1851,7 @@ function brevFollowUp(run,spec){
  if(sshRefused(run.agent)){addProgress(run,'result',`This test needs one Brev ${g.type}, but ${agentLabels[run.agent]||run.agent} may not use ssh on this machine, so its agent could not reach the box. Warp Speed starts none; run this test with an agent that can use ssh.`);store.save();broadcast();return;}
  addProgress(run,'checks',`This machine cannot run the scenario, so Warp Speed tests it on one Brev ${g.type}${g.gpu?` (${g.gpu})`:''} at $${Number(g.price).toFixed(2)}/hr and deletes it when the test ends.`);store.save();broadcast();
  setTimeout(()=>startCommand({command:'repair',intent:'testing',target:runProjectId(run),prIds:run.prIds,prUrls:'',publish:false,fullAccess:Boolean(run.permissions?.fullAccess),workspace:'',gpu:g.type,agent:run.agent},null,{testingFollowUp:run.testingFollowUp})
-  .catch(err=>{addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
+  .catch(err=>{if(err.testingDeferred){run.pendingGpuTest=true;store.save();return;}addProgress(run,'result',`The Brev test could not start: ${err.message}`);store.save();broadcast();}),1000);
 }
 async function closedProject(repo){
  if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return '';
@@ -1865,11 +1861,63 @@ async function closedProject(repo){
  }
  return '';
 }
-const startCommand=createContinuationStarts(startCommandRun);
+// A repair can be between selecting its PR and claiming a worker (GitHub,
+// storage, or checkout preparation). Give it priority throughout that gap.
+const startingWork=new Set();
+function spareForTesting(prId){
+ const free=maxAgents()-workerCount();
+ if(free<=0||shuttingDown||devDraining()||roundPool.queue.some(t=>!t.held()))return false;
+ const state=store.state,needed=new Set(dispatchingWork);
+ // Even with another worker available, evidence must not take a repository's
+ // exclusive checkout ahead of a ready repair or build.
+ const repo=prId&&state.prs.find(p=>p.id===prId)?.repo;
+ const exclusive=repo&&onePR(repo);
+ if(exclusive&&projectBusy(repo))return false;
+ for(const item of state.prQueue?.items||[]){
+  if(item.status!=='queued')continue;
+  const project=state.projects.find(p=>p.id===item.projectId);
+  if(project&&projectAutomationHeld(project))continue;
+  needed.add(item.prId);
+  if(state.prQueue.serial)break;
+ }
+ for(const data of startingWork)needed.add(data.prIds?.[0]||data.target||data);
+ const due=executionBatch(state.prs,{limit:Infinity,reads:0,canDiagnose:!!backgroundReads(state.rateLimit)});
+ for(const pr of due){
+  if(pr.watch||['disk','storage'].includes(pr.execution.blocker))continue;
+  if(onePR(pr.repo)){
+   if(projectBusy(pr.repo))continue;
+   if(exclusive&&pr.repo===repo)return false;
+   needed.add(pr.repo);
+  }else needed.add(pr.id);
+ }
+ if(!state.settings.priorityRepairOnly){
+  for(const project of state.projects){
+   const lane=state.lane?.[project.id];
+   if(!lane||project.repairOnly||project.queueTracked===false||projectAutomationHeld(project))continue;
+   if(!lane.launch&&!/agent slot/.test(lane.wait||''))continue;
+   if(state.runs.some(r=>processes.has(r.id)&&r.scope?.includes(project.repo)&&sameLine(r,project)&&r.issueTask))continue;
+   needed.add(project.id);
+  }
+  for(const run of state.runs)if(run.launchRetry?.reason==='Waiting for a worker'&&pendingLaunch(run))needed.add(runProjectId(run));
+ }
+ if(exclusive&&(state.prs.some(p=>p.repo===repo&&needed.has(p.id))||state.projects.some(p=>p.repo===repo&&needed.has(p.id))))return false;
+ return free>needed.size&&(!prId||!needed.has(prId));
+}
+const startCommand=createContinuationStarts(async(data,batchId,options)=>{
+ const primary=['goal','repair','launch'].includes(data.command)&&data.intent!=='testing'&&!options?.proofContinuation;
+ if(primary)startingWork.add(data);
+ try{return await startCommandRun(data,batchId,options);}
+ finally{startingWork.delete(data);}
+});
 async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
  // A one-PR Goal or a local test carries on after a reload, and a pending reload never refuses what someone started on the page; the reload waits instead.
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
+ const optionalTest=proofContinuation||data.intent==='testing'&&data.origin!=='page';
+ const assertSpare=()=>{
+  if(optionalTest&&!spareForTesting(data.prIds?.[0]))throw Object.assign(busyError('Automatic testing will retry when a worker is free.'),{testingDeferred:true});
+ };
  assertRunStartAllowed(accepted);
+ assertSpare();
  if(activeBatch&&activeBatch.id!==batchId){const b=batchHolding({projectId:data.target});if(b)throw busyError(batchHeldMessage(b));}
  {const tests=data.intent==='testing'&&(store.state.testsHere||[]).includes(data.target);
   // Until this machine has read once which place runs each project, it runs none: an unread assignment is never ours.
@@ -1999,6 +2047,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  await diskAdmission.reserve(diskRunId,diskSpec(spec,data));
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
  try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();
+  assertSpare();
   // Repeat the singleton check after all awaits, immediately before claiming the run.
   if(spec.command==='bootstrap')assertOnboarding();
   else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');
@@ -2268,8 +2317,6 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
      for(const {path} of placed)if(await access(join(path,'.git')).then(()=>true,()=>false)){worktree=path;break;}
     }
     const remote=remoteFor(run,spec,worker,worktree,compute);
-    // Coding and review consume worker capacity. Only the local commands
-    // launched by the run's shims consume heavy slots.
     const execute=()=>executeTurn(c,label,compute,remote);
     // Only a single adapter setup can take this path. It does no PR builds.
     if(remote||run.triageOverride||spec.command==='bootstrap'&&run.onboardingOverride)return execute();
@@ -2319,8 +2366,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    // A reconnect notice is the agent waiting on its model, not working, so it does not count as activity.
    const validationClock=builds.track(run.id);
    let checkPhase=null,priorPhase;
-   const showCheck=({waiting,building}={})=>{
-    const phase=waiting?'Waiting for a local validation slot':building?'Running local validation':null;
+   const showCheck=({building}={})=>{
+    const phase=building?'Running local command':null;
     if(checkPhase&&run.phase===checkPhase)run.phase=priorPhase;
     if(phase){priorPhase=run.phase;run.phase=phase;}
     if(phase!==checkPhase){checkPhase=phase;store.save();broadcast();}
@@ -2330,12 +2377,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     const validation=validationClock.read();showCheck(validation);
     const timeout=turnTimeout({now:Date.now(),began,lastActivity:Date.parse(run.lastActivityAt)||0,validation});
     if(timeout){clearInterval(timer);run.timedOut=timeout;run.error=commandTimeoutMessage(run);endTimedOutTurn(child);return;}
-    if(worker.agent==='cursor'&&!remote&&!validation.waiting&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
+    if(worker.agent==='cursor'&&!remote&&!validation.building&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
    child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const raw of lines){const line=scrub(raw);try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){noteStatus(run,e.text);const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
    let errBuffer='';child.stderr.on('data',chunk=>{errBuffer+=chunk.toString();const cut=errBuffer.lastIndexOf('\n')+1;if(!cut&&errBuffer.length<8000)return;const text=scrub(cut?errBuffer.slice(0,cut):errBuffer);errBuffer=cut?errBuffer.slice(cut):'';appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>{
-    clearTimeout(timer);const {wait}=validationClock.read();validationClock.close();showCheck();
-    if(wait)run.validationQueueMs=(run.validationQueueMs||0)+wait;
+    clearTimeout(timer);validationClock.close();showCheck();
    });
    if(errBuffer){const text=scrub(errBuffer);appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);}
    if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
@@ -3017,7 +3063,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      run.phase='Rerunning the failed tests before pushing';
      const command=tests.replace('{files}',files.map(f=>`'${f.replace(/'/g,'')}'`).join(' '));
      addProgress(run,'checks',`Warp Speed is rerunning the ${files.length} test file${files.length>1?'s':''} CI failed on ${pr.headRefOid.slice(0,7)} against the agent's commit ${head.slice(0,7)} before pushing it.`);store.save();broadcast();
-     const release=await agentSlot(run,stopped,'checks');if(!release)return;
+     if(stopped())return;
+     quotaAssertRun(run);
      let output='',failed=false,tree=null;
      try{
       tree=await mergedCheckout(d,head,baseBranch,baseRemoteName,verifiedBase);
@@ -3025,7 +3072,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       else await exec('sh',['-c',command],{cwd:tree,env,timeout:LOCAL_TESTS_MS,maxBuffer:32*1024*1024});
      }
      catch(e){output=`${e.stdout||''}\n${e.stderr||''}`;failed=testsFailed(output);}
-     finally{release();if(tree)await dropCheckout(d,tree);}
+     finally{if(tree)await dropCheckout(d,tree);}
      if(stopped())return;
      pack.tests=receipts.tests={command,files:files.length,result:!output?'passed':failed?'failed':'no test result'};
      if(failed){run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};addProgress(run,'checks',`The failed tests still fail on ${head.slice(0,7)}, so it is not pushed.`);store.save();broadcast();
@@ -3040,8 +3087,9 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     }else if(rules&&worker&&passes<LOCAL_PASSES&&needsValidation){
      run.goal.localPasses={...run.goal.localPasses,[passKey]:(run.goal.localPasses?.[passKey]||0)+1};run.phase='Reviewing the commit before pushing it';
      addProgress(run,'review',`Warp Speed is reviewing the agent's commit ${head.slice(0,7)} on this machine against ${pr.repo}'s review-gate rules before pushing it (local review ${passes+1} of ${LOCAL_PASSES}).`);store.save();broadcast();
-     const release=await agentSlot(run,stopped,'checks');if(!release)return;
-     let found;try{found=await reviewLocally({run,worker,dir:work,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,remote:rebased?verifiedBase:pr.headRefOid,commit:head,rules})+userAuthority+(userAuthority?'\nThis independent review remains read-only. Standing user approval does not waive any technical finding or validation requirement.':'')});}finally{release();}
+     if(stopped())return;
+     quotaAssertRun(run);
+     const found=await reviewLocally({run,worker,dir:work,stopped,prompt:localReviewPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,remote:rebased?verifiedBase:pr.headRefOid,commit:head,rules})+userAuthority+(userAuthority?'\nThis independent review remains read-only. Standing user approval does not waive any technical finding or validation requirement.':'')});
      if(stopped())return;
      if(found)run.goal.localReviews={...run.goal.localReviews,[head]:found};
      pack.review=receipts.review={ran:Boolean(found),findings:found?.blocking.length||0,specialists:found?.specialists?.length||0};
@@ -3056,8 +3104,9 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(worker&&needsValidation&&leanPasses<LEAN_SLIMS){
      run.phase='Checking PR leanness before pushing';
      addProgress(run,'review',`Warp Speed is running the Lean fitness check on ${head.slice(0,7)} before pushing it (local lean check ${leanPasses+1} of ${LEAN_SLIMS}).`);store.save();broadcast();
-     const release=await agentSlot(run,stopped,'checks');if(!release)return;
-     let leanOut;try{leanOut=await readOnlyTurn({run,worker,dir:work,stopped,localOnly:true,prompt:localLeanPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,commit:head,root})});}finally{release();}
+     if(stopped())return;
+     quotaAssertRun(run);
+     const leanOut=await readOnlyTurn({run,worker,dir:work,stopped,localOnly:true,prompt:localLeanPrompt({repo:pr.repo,number:pr.number,base:baseBranch,baseRef:verifiedBase,commit:head,root})});
      if(stopped())return;
      const leanFound=leanOut==null?null:parseLean(leanOut);
      pack.lean=receipts.lean=leanFound?{ran:true,rank:leanFound.rank}:{ran:false};
@@ -3158,9 +3207,14 @@ function explainTesting(pr,problem){
  const cov=e2eCovered(pr);if(!cov||pr.testingWhy?.head===pr.headRefOid&&typeof pr.testingWhy.covers==='boolean')return false;
  if(explaining.has(pr.id))return true;
  if(pr.testingWhy?.head===pr.headRefOid&&Date.now()-(Date.parse(pr.testingWhy.at)||0)<3600000)return false;
+ if(!spareForTesting(pr.id))return false;
+ const project=prProject(pr);
+ if(!project||!testsHere(pr)&&(pr.watch||projectAutomationHeld(project)||store.state.testedBy?.[project.id]))return false;
+ if(store.state.runs.some(r=>processes.has(r.id)&&r.prIds?.includes(pr.id)))return false;
  explaining.add(pr.id);
  const head=pr.headRefOid,groups=e2eScenarios(cov.names);
  const run={id:crypto.randomUUID(),kind:'nudge',action:'explain',command:`Warp Speed explains the testing of ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent().agent,phase:'Tying the E2E scenarios to the change',progress:[]};
+ processes.set(run.id,null);
  store.state.runs.unshift(run);store.save();broadcast();
  void (async()=>{
   try{
@@ -3172,7 +3226,7 @@ function explainTesting(pr,problem){
    live.testingWhy=safe?{head,at:new Date().toISOString(),...out}:{head,at:new Date().toISOString(),failed:true};
    run.status=safe?'completed':'failed';if(!safe)run.error='The agent gave no usable explanation.';
   }catch(e){run.status='failed';run.error=String(e.message||e).slice(0,300);}
-  finally{explaining.delete(pr.id);run.finishedAt=new Date().toISOString();store.save();broadcast();}
+  finally{processes.delete(run.id);explaining.delete(pr.id);run.finishedAt=new Date().toISOString();store.save();broadcast();}
  })();
  return true;
 }
@@ -3325,8 +3379,7 @@ function earlierRounds(run,pr){
  const from=dayStart();
  return pastRounds(run,pr).filter(r=>r.by!=='warpspeed'&&!r.retryKeys?.length&&!r.local&&!r.interrupted&&!/^dispatch E2E on /.test(String(r.signature||''))&&(Date.parse(r.at)||0)>=from).length;
 }
-// The model pool and the pre-push lane are independent of local build commands.
-const slotPools={rounds:{busy:0,queue:[]},checks:{busy:0,queue:[]}};
+const roundPool={busy:0,queue:[]};
 const CODEX_HOME=process.env.CODEX_HOME||join(homedir(),'.codex');
 /* A run's agent turns go to the factory's remote machine when it is enabled, for a write run on one PR worktree with
    Codex. The conversation then lives on that machine, so a run that started there stays there. */
@@ -3340,20 +3393,19 @@ function remoteFor(run,spec,worker,worktree,compute){
  return {host:r.host,x:remotes.get(key)};
 }
 const agentSlots=()=>maxAgents();
-/* Agent rounds share maxAgents slots. The read-only review and test rerun before a push have one slot of their own, so a
-   finished commit is not held behind another PR's round, which can run for hours. */
-async function agentSlot(run,stopped,kind='rounds'){
+/* Agent rounds share maxAgents slots. A run's pre-push checks stay within its worker. */
+async function agentSlot(run,stopped){
  quotaAssertRun(run);
  let said=false;
- const pool=slotPools[kind]||slotPools.rounds,limit=()=>pool===slotPools.checks?1:agentSlots(),ticket={};
- const repo=pool===slotPools.rounds&&!run.readOnly?String(run.scope?.[0]||'').toLowerCase():'',solo=Boolean(repo&&onePR(repo));
+ const pool=roundPool,ticket={};
+ const repo=!run.readOnly?String(run.scope?.[0]||'').toLowerCase():'',solo=Boolean(repo&&onePR(repo));
  ticket.held=()=>solo&&projectBusy(repo,run.id);
  // First come, first served: a Goal that just released a slot and asks again goes behind the rounds already waiting.
  // A round held by its project's one PR at a time lets the rounds behind it go.
  pool.queue.push(ticket);if(solo)soloWaiting.add(run.id);
  try{
-  while((pool.busy>=limit()||ticket.held()||pool.queue.find(t=>!t.held?.())!==ticket)&&!stopped()){
-   if(!said){said=true;const own=ticket.held();run.phase=pool===slotPools.checks?'Waiting for the pre-push check slot':own?'Waiting for its turn in the project':'Waiting for a free agent slot';addProgress(run,'checks',pool===slotPools.checks?'Another commit is being checked before its push, so this one waits for it to finish.':own?`${repoProject(repo)?.name||repo} works on one PR at a time and another agent is working there, so this round waits for it to finish.`:'Waiting for an agent slot.');store.save();broadcast();}
+  while((pool.busy>=agentSlots()||ticket.held()||pool.queue.find(t=>!t.held?.())!==ticket)&&!stopped()){
+   if(!said){said=true;const own=ticket.held();run.phase=own?'Waiting for its turn in the project':'Waiting for a free agent slot';addProgress(run,'checks',own?`${repoProject(repo)?.name||repo} works on one PR at a time and another agent is working there, so this round waits for it to finish.`:'Waiting for an agent slot.');store.save();broadcast();}
    await new Promise(r=>{const timer=setTimeout(r,5000);ticket.wake=()=>{clearTimeout(timer);r();};});
   }
  }finally{pool.queue.splice(pool.queue.indexOf(ticket),1);if(solo)soloWaiting.delete(run.id);pool.queue.find(t=>!t.held())?.wake?.();}
@@ -3575,7 +3627,7 @@ function reconcilePRExecutions(){
 }
 // A slow GitHub read or Shepherd diagnosis must not block independent
 // continuations. Each path is single-flight and uses the same admission gates.
-const executionBusy=new Set();
+const executionBusy=new Set(),dispatchingWork=new Set();
 let preferUrgent=true;
 const reading=action=>action==='refresh'||action==='poll';
 async function executionRecoveryTick({refill=false}={}){
@@ -3600,7 +3652,11 @@ async function executionRecoveryTick({refill=false}={}){
   executionBusy.add(group);
   try{
    if(group==='refresh')await watchGoalClosures();
-   for(const item of items)await runExecution(item);
+   for(const item of items){
+    if(group==='refresh'){await runExecution(item);continue;}
+    dispatchingWork.add(item.pr.id);
+    try{await runExecution(item);}finally{dispatchingWork.delete(item.pr.id);}
+   }
    if(!refill&&group==='work')await continueTestingProof();
   }finally{executionBusy.delete(group);}
  }));
@@ -3650,7 +3706,7 @@ setInterval(pollExecutions,EXECUTION_POLL_MS).unref();
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
-const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,activeHeavySlots:activeHeavySlots(store.state.settings),borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
+const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
   // Execution reconciles on mutations and its recovery tick; reads serve the saved projection.
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;
@@ -3712,7 +3768,7 @@ server.on('request',async(req,res)=>{
       const id=req.headers['x-warp-run'],m=runManifests.get(id);
       if(shuttingDown||!m||!processes.has(id)||m.ticket!==req.headers['x-warp-ticket'])return json(res,403,{error:'Inactive run.'});
       req.resume();
-      return builds.enqueue(id,res,req.headers['x-warp-check']);
+      return builds.register(id,res,req.headers['x-warp-check']);
     }
     if(url.pathname==='/api/cat/say' && req.method==='POST'){
       const {text,narration}=await body(req);
@@ -4002,9 +4058,8 @@ server.on('request',async(req,res)=>{
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
       if(data.workerPool!==undefined){
        const wp=store.state.settings.workerPool=normalizeWorkerPool(data.workerPool,store.state.settings.workerPool);
-       logInfo('pool',`Worker pool updated: ${wp.schedule?`Day/Night ${wp.mode||'auto'} (${wp.dayAgents} day / ${wp.nightAgents} night, active cap ${maxAgents()})`:`Day/Night schedule OFF (fixed cap ${maxAgents()})`}, borrow paused ${wp.borrowPaused?'ON':'OFF'}, reserved launch ${wp.reservedLaunchDay}/${wp.reservedLaunchNight}, heavy slots ${wp.heavySlots}, loop breaker ${wp.loopBreakerLimit} (${workerCount()}/${maxAgents()} worker slots occupied).`);
-       builds.pump();
-       slotPools.rounds.queue.find(t=>!t.held())?.wake?.();
+       logInfo('pool',`Worker pool updated: ${wp.schedule?`Day/Night ${wp.mode||'auto'} (${wp.dayAgents} day / ${wp.nightAgents} night, active cap ${maxAgents()})`:`Day/Night schedule OFF (fixed cap ${maxAgents()})`}, borrow paused ${wp.borrowPaused?'ON':'OFF'}, reserved launch ${wp.reservedLaunchDay}/${wp.reservedLaunchNight}, loop breaker ${wp.loopBreakerLimit} (${workerCount()}/${maxAgents()} worker slots occupied).`);
+       roundPool.queue.find(t=>!t.held())?.wake?.();
        schedulePoolRefill();
       }
       if(data.worktreeRoot!==undefined){const dir=String(data.worktreeRoot||'').trim().replace(/\/+$/,'');if(dir!==worktreeBase()&&Object.keys(store.state.settings.projectStorage||{}).length)throw Error('Move external projects back before changing the internal worktree folder.');if(!dir.startsWith('/')||!safePath(dir))throw new Error('Enter the worktree folder as a full path, like /Users/you/oss/worktrees.');
@@ -4226,7 +4281,7 @@ server.on('request',async(req,res)=>{
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
       const check=r&&url.searchParams.get('check')==='1'?await remoteExecutor({host:r.host,root:r.root},{warpspeedRoot:root,worktree:root}).check('codex'):null;
-      return json(res,200,{priority:localPriority(store.state.settings,c.priority),maxAgents:agentSlots(),busy:store.state.runs.filter(r=>r.status==='running'&&r.agentExecuting&&!r.remote).length,heavy:builds.status(),remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
+      return json(res,200,{priority:localPriority(store.state.settings,c.priority),maxAgents:agentSlots(),busy:store.state.runs.filter(r=>r.status==='running'&&r.agentExecuting&&!r.remote).length,localCommands:builds.status(),remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
     }
     // The Cursor model a stage starts on, saved in the shared factory file; an empty model uses the settings model.
     if(url.pathname==='/api/factory/routing' && req.method==='POST'){
@@ -5216,9 +5271,17 @@ async function driverTick(){
 setTimeout(()=>{void driverTick();},5000).unref();setInterval(driverTick,5*60000).unref();
 const TEST_RESUME='Warp Speed restarted while you ran this before and after test, which stopped your last command. Your worktrees, build trees, logs and anything you saved are where you left them. First check what already finished (the build logs and their last step, the scenario output each side saved, the result folder) and continue from there: rerun an interrupted build in its same tree so it picks up where it stopped, and never redo a side that finished. Then complete the test exactly as the original task asked, ending with the same report and warpspeed-prs block.';
 async function resumeTests() {
+  for(const run of store.state.runs.filter(r=>r.pendingGpuTest)){
+    if(!spareForTesting())return;
+    const pr=store.state.prs.find(p=>p.id===run.prIds?.[0]);
+    const latest=pr&&store.state.runs.find(r=>r.intent==='testing'&&r.prIds?.includes(pr.id));
+    delete run.pendingGpuTest;
+    store.save();
+    if(latest===run&&pr.state==='OPEN'&&pr.headRefOid===(run.head||run.prHeads?.[pr.id]))brevFollowUp(run,{});
+  }
   for (const run of store.state.runs.filter(r => r.resumeTest && r.intent === 'testing' && r.status !== 'running')) {
     if(quotaRunProjects(run).some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id)&&!(store.state.testsHere||[]).includes(p.id)))continue;
-    if (shuttingDown) return;
+    if (!spareForTesting()) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
     try { await startCommand({ command: 'repair', intent: 'testing', target, prIds: run.prIds, prUrls: '', publish: false, fullAccess: run.permissions?.fullAccess, workspace: '', direction: run.direction, continueTest: run.id }); }
     catch (e) { if (shuttingDown) return; if (e.busy) continue; run.resumeTest = undefined; run.error = `The test could not carry on after Warp Speed restarted: ${e.message}`; store.save(); broadcast(); }
@@ -5756,7 +5819,7 @@ setInterval(() => { void promoteGreenDrafts(); }, 120000).unref();
 const AUTO_TESTS_AT_ONCE = 2;
 let autoTesting=false;
 async function autoTest() {
-  if (shuttingDown||autoTesting||devDraining()) return;
+  if (autoTesting||!spareForTesting()) return;
   autoTesting=true;
   try{await scheduleAutoTests();}finally{autoTesting=false;}
 }
@@ -5783,9 +5846,11 @@ async function scheduleAutoTests() {
     if (!autoTestIdle(pr, { entry: m[pr.id], approval: maintainerApprovalRequired(pr),
         approvalWait: () => approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})) })) continue;
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
+    if(!spareForTesting(pr.id))continue;
     const head=pr.headRefOid,draft=pr.isDraft,at=new Date(now).toISOString(),saved=await savedTestingPlan(dataDir,pr,runs).catch(()=>null);
     if(pr.headRefOid!==head||pr.state!=='OPEN'||pr.isDraft!==draft||pr.watch&&!testsHere(pr)||
        store.state.runs.some(r=>r.prIds?.includes(pr.id)&&['running','queued'].includes(r.status)))continue;
+    if(!spareForTesting(pr.id))continue;
     if(saved?.covered){pr.autoTest={head,at,covered:true};store.save();continue;}
     if (e2eCovered(pr) && !(pr.testingWhy?.head === pr.headRefOid && (typeof pr.testingWhy.covers === 'boolean' || pr.testingWhy.failed))) { explainTesting(pr, ''); continue; }
     if (testingCovered(pr)) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), covered: true }; store.save(); continue; }
@@ -5797,7 +5862,8 @@ async function scheduleAutoTests() {
       event('testing', `Warp Speed started the before and after test of #${pr.number}: it has no code work left on ${head.slice(0, 7)}.`, pr.id);
     } catch (error) {
       // A full agent pool or a GitHub pause stops every start; anything else belongs to this PR alone.
-      if (workerCount() >= maxAgents() || /rate limit/i.test(error.message)) return;
+      if (error.testingDeferred||error.workerCapacity||/rate limit/i.test(error.message)) return;
+      if (error.busy) continue;
       pr.testingStartError = { head, at, reason: cleanDiagnostic(error.message).split('\n')[0].slice(0, 200) }; store.save();
     }
   }
@@ -5810,7 +5876,7 @@ const leanCore=pr=>projectPriority(prProject(pr)||{repo:pr.repo},store.state).ti
 let leanBusy=false;
 async function leanTick(){
   if(shuttingDown||leanBusy||devDraining())return;
-  if(builds.status().waiting||workerCount()>=repairSlots())return;
+  if(workerCount()>=repairSlots())return;
   leanBusy=true;
   try{
     const me=await githubIdentity().catch(()=>''),m=store.state.monitor?.prs||{},paused=store.state.monitor?.pausedProjects||[];
@@ -5847,7 +5913,7 @@ const proofStarting=new Set();
 const proofKey=(head,proof)=>createHash('sha256').update(JSON.stringify([head,proof.at,proof.comment,proof.images])).digest('hex');
 const proofRead=pr=>readTesting(testingDir(prDataDir(pr),pr,store.state.projects));
 async function continueTestingProof(only=null){
-  if(shuttingDown||devDraining())return;
+  if(!spareForTesting())return;
   for(const pr of store.state.prs.filter(p=>p.state==='OPEN'&&!p.watch&&(!only||p.id===only))){
     if(proofStarting.has(pr.id))continue;
     const project=prProject(pr);
@@ -5857,6 +5923,7 @@ async function continueTestingProof(only=null){
     const tested=runs.find(r=>r.intent==='testing');
     const head=pr.headRefOid,latest=runs.find(r=>r.action==='goal'||r.action==='launch');
     if(!head||tested?.status!=='completed'||tested.testingSettled===false||(tested.head||tested.prHeads?.[pr.id])!==head)continue;
+    if(!spareForTesting(pr.id))continue;
     proofStarting.add(pr.id);
     try{
       const proof=await proofRead(pr);
@@ -5871,6 +5938,7 @@ async function continueTestingProof(only=null){
         if(queued?.key===key&&queued.childRunId!==child.id){queued.childRunId=child.id;store.save();broadcast();}
         continue;
       }
+      if(!spareForTesting(pr.id))continue;
       const receipt=tested.proofContinuation=saved?queued:{key,head,testRunId:tested.id,parentRunId:parent.id,prId:pr.id,queuedAt:new Date().toISOString()};
       store.save();
       if(!store.flush())continue;
@@ -5880,6 +5948,7 @@ async function continueTestingProof(only=null){
         receipt.childRunId=accepted.id;delete receipt.error;store.save();broadcast();
       }
     }catch(error){
+      if(error.busy)continue;
       if(tested.proofContinuation){tested.proofContinuation.error=cleanDiagnostic(error.message);store.save();broadcast();}
     }finally{proofStarting.delete(pr.id);}
   }

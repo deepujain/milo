@@ -82,8 +82,8 @@ test('a coverage-only local receipt returns to repair before the production push
   return {stdout:''};
  };
  const src=server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'));
- const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','hookToolEnv','store','LOCAL_PASSES','addProgress','broadcast','agentSlot','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues','SLOW_GIT_MS','gitTimeout','hostCommits',src+'return publishSaved;')(
-  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,()=>({}),{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},async()=>()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[],SLOW_GIT_MS,gitTimeout,new Set());
+ const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','savedRepairCommit','hookToolEnv','store','LOCAL_PASSES','addProgress','broadcast','quotaAssertRun','reviewLocally','localReviewPrompt','headRepoOf','pushTarget','baseRemote','ownFork','githubIdentity','commitFileFor','existsSync','evidenceFor','basename','linkedIssues','SLOW_GIT_MS','gitTimeout','hostCommits',src+'return publishSaved;')(
+  async()=>[],()=>'/fixture',()=>'/fixture',exec,()=>[],savedRepairCommit,()=>({}),{state:{runs:[run]},save(){}},LOCAL_PASSES,()=>{},()=>{},()=>{},async()=>parseReceipt(v),localReviewPrompt,async()=>'o/r',pushTarget,baseRemote,ownFork,async()=>'me',p=>`${p}.commit.txt`,()=>false,evidenceFor,p=>String(p).split('/').pop(),()=>[],SLOW_GIT_MS,gitTimeout,new Set());
  const result=await publish(run,{number:7,repo:'o/r',headRefName:'feature',headRefOid:remote},['/repair'],{rules:'specialists/*.md',worker:{}});
  assert.match(result.findings[0].finding,/real process failure scenario/);
  assert.equal(calls.some(args=>args.includes('push')),false);
@@ -110,7 +110,7 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
    return {stdout:''};
   },
   savedRepairCommit,publicationHookBlocker:()=>false,linkedIssues:()=>[],basename:d=>d.split('/').at(-1),commitFileFor:()=>'',existsSync:()=>false,
-  store:{state:{runs:[run]},save(){},flush:()=>true},LOCAL_PASSES,addProgress(){},broadcast(){},agentSlot:async()=>()=>{},
+  store:{state:{runs:[run]},save(){},flush:()=>true},LOCAL_PASSES,addProgress(){},broadcast(){},quotaAssertRun(){},
   reviewLocally:async()=>{reviews++;if(mode==='move')pr.headRefOid=currentHead=moved;if(mode==='base-move')currentBase=moved;return {blocking:[]};},
   localReviewPrompt,headRepoOf:async(_pr,live)=>{Object.assign(live,{headRepo:'me/r',prState:'OPEN',headOid:currentHead,headBranch:'fix',baseOid:base,baseBranch:'main'});return 'me/r';},
   pushTarget,baseRemote,ownFork,githubIdentity:async()=> 'me',evidenceFor,hookToolEnv,hookMissingCommit,publicationAuthorityDenied,
@@ -161,14 +161,14 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
   assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&!d\.prerequisite&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\),prerequisite:Boolean\(d\.prerequisite\)\}\)/);
 });
 
-test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in an agent slot',()=>{
+test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in the owning worker',()=>{
   assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation\)\{/);
   assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[passKey\]:\(run\.goal\.localPasses\?\.\[passKey\]\|\|0\)\+1\}/);
   // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.
   assert.match(server,/const passes=store\.state\.runs\.reduce\(\(n,r\)=>n\+\(r\.goal\?\.localPasses\?\.\[passKey\]\|\|0\),0\);/);
   // A new candidate commit (each fix) must not reset the count, or the review and fix turns alternate without a push.
   assert.match(server,/const passKey=`\$\{pr\.repo\}#\$\{pr\.number\}@\$\{pr\.headRefOid\}`;/);
-  assert.match(server,/const release=await agentSlot\(run,stopped,'checks'\);if\(!release\)return;\n\s+let found;try\{found=await reviewLocally\(/);
+  assert.match(server,/quotaAssertRun\(run\);\s+const found=await reviewLocally\(/);
   assert.match(server,/if\(found\?\.blocking\.length\)\{[^\n]*\n\s+return \{findings:found\.blocking,commit:head,pass:passes\+1\};\}/);
   assert.match(server,/agentCommand\(\{agent:worker\.agent,readOnly:true,cwd:dir,/,'the reviewer is read-only');
 });
@@ -204,7 +204,7 @@ test('NemoClaw reruns failed tests with its CLI shard command, on the commit mer
   const fn=server.slice(server.indexOf('const dropCheckout='),server.indexOf('async function reviewLocally'));
   assert.match(fn,/'merge','--quiet','--no-commit','--no-ff',baseSha/,'the merge is never committed, so no hook runs');
   assert.match(fn,/catch\{await dropCheckout\(d,tree\);return null;\}/,'a conflicted merge is no test tree');
-  assert.match(server,/finally\{release\(\);if\(tree\)await dropCheckout\(d,tree\);\}/,'the throwaway checkout is always removed');
+  assert.match(server,/finally\{if\(tree\)await dropCheckout\(d,tree\);\}/,'the throwaway checkout is always removed');
 });
 
 test('failed job logs are read with their terminal escapes, so the CI cause is never silently lost',()=>{

@@ -543,7 +543,7 @@ function diskMap(){
 // Drops deleted folders from the last measurement so the map matches what is on disk.
 function diskForget(removed){ui.disk=forgetStorage(ui.disk,removed);}
 const sizeText=b=>!b?'0 GB':b>=2**30?`${(b/2**30).toFixed(1)} GB`:`${Math.max(1,Math.round(b/2**20))} MB`;
-const WORKER_POOL_DEFAULT={schedule:false,mode:'auto',borrowPaused:false,dayAgents:8,nightAgents:12,dayStartHour:7,nightStartHour:22,reservedLaunchDay:1,reservedLaunchNight:2,heavySlots:3,loopBreakerLimit:3};
+const WORKER_POOL_DEFAULT={schedule:false,mode:'auto',borrowPaused:false,dayAgents:8,nightAgents:12,dayStartHour:7,nightStartHour:22,reservedLaunchDay:1,reservedLaunchNight:2,loopBreakerLimit:3};
 const workerPool=()=>({...WORKER_POOL_DEFAULT,...(state.hostMachine?.recommended||{}),...(state.settings?.workerPool||{})});
 const poolIsNight=(p=workerPool(),now=new Date())=>{if(p.schedule&&['day','night'].includes(p.mode))return p.mode==='night';const h=now.getHours();if(p.nightStartHour===p.dayStartHour)return false;return p.nightStartHour>p.dayStartHour?h>=p.nightStartHour||h<p.dayStartHour:h>=p.nightStartHour&&h<p.dayStartHour;};
 const maxAgents=()=>{const p=workerPool();if(p.schedule)return poolIsNight(p)?p.nightAgents:p.dayAgents;return Number.isInteger(state.settings?.maxAgents)?state.settings.maxAgents:10;};
@@ -620,10 +620,10 @@ const reviewBlocker=()=>{const runs=activeRuns();if(reservedWorkers()<maxAgents(
  const what=[...new Set(runs.map(r=>r.issueTask==='implement'?`launch #${(r.issueUrls||[]).map(u=>u.split('/').pop()).join(', #')}`:(ACTIONS[runAction(r)]?.label||'agent').toLowerCase()))];
  return {long:`${capacityMessage(runs)} ${what.join(', ')}`,short:'Worker pool full'};};
 // Runs that never change the PR's code: they are not repair rounds and do not move its journey.
-const sideRun=r=>Boolean(r.readOnly)||['testing','evidence'].includes(r.intent);
+const sideRun=r=>Boolean(r.readOnly)||['testing','testing-proof','evidence'].includes(r.intent);
 // Ready for review: every gate passed on this head, whether or not a reviewer has been asked yet.
 const prReady=pr=>pr?.state==='OPEN'&&!pr.isDraft&&pr.readiness?.head===pr.headRefOid&&pr.readiness?.state==='handoff'&&handoffClear(pr);
-function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':run.intent==='testing'?'testing':run.intent==='lean'?'lean':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
+function runAction(run){return run.reviewTask?'review':run.intent==='explain'?'explain':run.intent==='decide'?'decide':run.intent==='evidence'?'evidence':['testing','testing-proof'].includes(run.intent)?'testing':run.intent==='lean'?'lean':run.issueTask==='discover'?'discover':['assess','implement'].includes(run.issueTask)?'launch':run.action;}
 function runRepos(run){if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?[pr.repo]:[];}return run.scope||[];}
 function runProjects(run){
  if(run.prId)return [projectOf(state.prs.find(p=>p.id===run.prId))].filter(Boolean);
@@ -1200,7 +1200,7 @@ function laneState(l,p){
   return ['run','Triaging','sapphire',[`${checked}${of?` of ${of}`:''} checked`,`${short} shortlisted`].join(' · '),'triage'];}
  const launch=live.find(r=>['implement','assess'].includes(r.issueTask)&&!r.prIds?.length);
  if(launch)return ['run',launch.issueTask==='assess'?'Researching':'Opening a PR','sapphire',runScopeName(launch),'issues'];
- const test=live.filter(r=>r.intent==='testing'),fix=live.filter(r=>repairExecution(r)&&(r.prId||r.prIds?.length));
+ const test=live.filter(r=>['testing','testing-proof'].includes(r.intent)),fix=live.filter(r=>repairExecution(r)&&(r.prId||r.prIds?.length));
  if(fix.length)return ['run',`Repairing ${plural(fix.length,'PR')}`,'sapphire',nums(fix),'prs'];
  if(test.length)return ['run',`Testing ${plural(test.length,'PR')}`,'sapphire',nums(test),'prs'];
  const w=String(l.next?.wait||'');
@@ -1274,7 +1274,7 @@ const isReadyNow=p=>workflowOf(p).key==='ready';
 // A PR that is not ready and whose next step is a maintainer's or reviewer's (approving CI, a rerun, a required approval).
 function workflowOf(pr){
  const cached=renderReads?.workflow?.get(pr);if(cached)return cached;
- const runs=runsForPR(pr),run=runs.find(r=>r.status==='running'&&(repairExecution(r)||r.kind==='nudge'||r.intent==='testing'));
+ const runs=runsForPR(pr),run=runs.find(r=>r.status==='running'&&(repairExecution(r)||r.kind==='nudge'||['testing','testing-proof'].includes(r.intent)));
  const entry=shepherdView(pr),paused=entry.state==='held'&&!entry.retryAt&&!entry.diskHold&&!pr.executionHold;
  const workflow=prWorkflowStatus(pr,{run,entry,paused});
  if(renderReads)(renderReads.workflow||=new WeakMap()).set(pr,workflow);
@@ -4635,7 +4635,7 @@ function factoryPage(){
  const cp=factoryData(`/api/factory/compute?${q}${ui.remoteCheck?'&check=1':''}`)?.data,ck=cp?.check;
  const PRIO={normal:'normal priority',low:'low priority, so the machine stays usable',background:'background priority, slowest and lightest'};
  const compute=cp?`${panel('compute')}<header class="panel-head"><h3>Compute</h3><small>${cp.busy} of ${cp.maxAgents} agents running here</small></header><div class="fx-compute">
-  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}.${cp.heavy?` Local builds and tests use ${cp.heavy.busy} of ${cp.heavy.limit} slots. ${cp.heavy.waiting} waiting.`:''}</p>
+  <p>Agents run here at ${esc(PRIO[cp.priority]||cp.priority)}.${cp.localCommands?.busy?` Running local commands: ${cp.localCommands.busy}.`:''}</p>
   ${cp.remote?`<p>Remote machine <code>${esc(cp.remote.host)}</code> at <code>${esc(cp.remote.root)}</code>: ${cp.remote.enabled?`on for Codex runs on one PR${cp.remote.running?`, ${plural(cp.remote.running,'run')} there now`:''}`:'set but off'}. ${ck?ck.reachable?`Reachable; git ${ck.git?'found':'missing'}, Codex ${ck.agent?'found':'missing'}.`:`Not reachable: ${esc(ck.error)}`:`<button class="link-button" data-do="remoteCheck">Check it</button>`}</p>`:'<p>No remote machine. Set <code>compute.remote</code> in the settings file to run agent turns on one over SSH.</p>'}
  </div></section>`:'';
  const mem=p?factoryData(`/api/memory/${encodeURIComponent(p.id)}`)?.data:null,memory=mem?fxMemory(mem,p,panel):'';
@@ -8095,7 +8095,7 @@ function confirmSetting(title,detail,button,save){
 }
 
 const confirmedInputs=new Set(['agentModel','codexEffort','codexStageModel','claudeStageModel','perplexityStageModel','cursorStageModel','stageModel','projectProvider',
- 'maxAgents','poolSchedule','poolDayAgents','poolNightAgents','poolReserveDay','poolReserveNight','poolHeavySlots','poolLoopBreaker','poolBorrowPaused','repairFocus']);
+ 'maxAgents','poolSchedule','poolDayAgents','poolNightAgents','poolReserveDay','poolReserveNight','poolLoopBreaker','poolBorrowPaused','repairFocus']);
 function confirmInput(t,save){
  const name=t.dataset.change,label=t.getAttribute('aria-label')||t.closest('.setting-row')?.querySelector('strong')?.textContent;
  const value=t.closest('[data-tpick]')?.querySelector('.pick-label')?.textContent.trim()||t.value;
@@ -8332,9 +8332,8 @@ function planCapacity({cores=8,ramGB=16,diskGB=250}={}){
  const cpuNight=Math.max(cpuDay,Math.round(c*1.2)),ramNight=Math.max(ramDay,Math.floor(g/2));
  const dayAgents=clamp(Math.min(cpuDay,ramDay,diskCap),diskCap>=2?2:1,50);
  const nightAgents=clamp(Math.min(cpuNight,ramNight,diskCap),dayAgents,50);
- const heavySlots=clamp(Math.min(Math.floor(c/3),Math.floor(g/8),Math.max(1,Math.floor(diskCap/2))),1,16);
  const bottleneck=diskCap<Math.min(cpuNight,ramNight)?'Free disk — add storage or an external drive':ramNight<cpuNight?'Memory (RAM) — adding RAM unlocks more agents':cpuNight<ramNight?'CPU cores — more cores unlock more agents':'CPU and RAM are balanced';
- return {dayAgents,nightAgents,heavySlots,bottleneck};
+ return {dayAgents,nightAgents,bottleneck};
 }
 function plannerState(){
  const hm=state.hostMachine||{};
@@ -8343,7 +8342,7 @@ function plannerState(){
 function plannerSummaryText(plan){
  const est=planCapacity(plan),base=state.hostMachine?.recommended;
  const diff=(a,b)=>{if(b==null)return '';const d=a-b;return d===0?'':` (${d>0?'+':''}${d})`;};
- return `Hypothetical capacity: ${est.dayAgents} day${diff(est.dayAgents,base?.dayAgents)} · ${est.nightAgents} night${diff(est.nightAgents,base?.nightAgents)} · ${est.heavySlots} heavy test/build slots · Bottleneck: ${est.bottleneck}`;
+ return `Hypothetical capacity: ${est.dayAgents} day${diff(est.dayAgents,base?.dayAgents)} · ${est.nightAgents} night${diff(est.nightAgents,base?.nightAgents)} · Bottleneck: ${est.bottleneck}`;
 }
 function workerPoolPanel(){
  const p=workerPool(),night=poolIsNight(p),cap=maxAgents(),hm=state.hostMachine,rec=hm?.recommended;
@@ -8351,7 +8350,7 @@ function workerPoolPanel(){
  const status=p.schedule?`${night?'Night':'Day'} · ${cap} agents · ${p.mode==='auto'?'Automatic':'Manual'}`:`Fixed · ${cap} agents`;
  const modes=['auto','day','night'].map(mode=>`<button type="button" data-do="poolMode" data-value="${mode}" aria-pressed="${p.mode===mode}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join('');
  const hostLine=hm?`${hm.cpuModel} · ${hm.cores} cores · ${hm.ramGB} GB RAM${hm.diskFreeGB!=null?` · ${hm.diskFreeGB} GB free`:''}${hm.hostname?` (${hm.hostname})`:''}`:'Detecting host machine…';
- const recLine=rec?`Recommended for this machine: ${rec.dayAgents} day · ${rec.nightAgents} night · ${rec.heavySlots} heavy test/build slots · ${rec.reservedLaunchDay}/${rec.reservedLaunchNight} reserved launch slots`:'';
+ const recLine=rec?`Recommended for this machine: ${rec.dayAgents} day · ${rec.nightAgents} night · ${rec.reservedLaunchDay}/${rec.reservedLaunchNight} reserved launch slots`:'';
  const row=(label,hint,ctrl)=>`<div class="setting-row"><span><strong>${label}</strong><small>${hint}</small></span>${ctrl}</div>`;
  return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)}</small></header>
   ${row('Running on',esc(`${hostLine}${recLine?` — ${recLine}`:''}`),rec?`<button type="button" class="button ghost small" data-do="poolRecommended">Use recommended</button>`:'')}
@@ -8360,7 +8359,6 @@ function workerPoolPanel(){
   ${row(`Day agents (${hourLabel(p.dayStartHour)} – ${hourLabel(p.nightStartHour)})`,'Max concurrent agents during working hours.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolDayAgents" value="${p.dayAgents}" aria-label="Day agents">`)}
   ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when this machine is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
-  ${row('Heavy test / build slots',`Up to ${state.activeHeavySlots||p.heavySlots} managed builds or tests at once. Coding uses the worker limit. Pre-push checks use one separate slot.`,`<input class="field narrow" type="number" min="1" max="16" step="1" data-change="poolHeavySlots" value="${p.heavySlots}" aria-label="Heavy test and build slots">`)}
   ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
   <label class="setting-row switch-setting"><span><strong>Borrow paused projects when idle</strong><small>When active projects have no work left and workers sit idle, temporarily unpause a paused project (respecting its upstream Open PR cap) and restore its paused state once its work reaches a terminal state.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
  </section>`;
@@ -9136,7 +9134,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  },
  poolRecommended:()=>{
   const rec=state.hostMachine?.recommended;if(!rec)return;
-  confirmSetting('Apply recommended worker settings?',`Switch to Auto with ${rec.dayAgents} day agents and ${rec.nightAgents} night agents. Reset launch slots, heavy work limits and the PR loop breaker.`,'Apply settings',async()=>{
+  confirmSetting('Apply recommended worker settings?',`Switch to Auto with ${rec.dayAgents} day agents and ${rec.nightAgents} night agents. Reset launch slots and the PR loop breaker.`,'Apply settings',async()=>{
    state.settings=await api('/api/settings',{workerPool:{...rec,schedule:true,mode:'auto'}});
    render();toast('Recommended worker settings applied.','success');
   });
@@ -9210,7 +9208,6 @@ const changes={
  poolNightAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{nightAgents:Number(t.value)}});render();toast(`Night cap set to ${workerPool().nightAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
  poolReserveDay:async t=>{try{state.settings=await api('/api/settings',{workerPool:{reservedLaunchDay:Number(t.value)}});render();toast(`Day reserved launch slots set to ${workerPool().reservedLaunchDay}.`);}catch(e){toast(e.message,'error');render();}},
  poolReserveNight:async t=>{try{state.settings=await api('/api/settings',{workerPool:{reservedLaunchNight:Number(t.value)}});render();toast(`Night reserved launch slots set to ${workerPool().reservedLaunchNight}.`);}catch(e){toast(e.message,'error');render();}},
- poolHeavySlots:async t=>{try{state.settings=await api('/api/settings',{workerPool:{heavySlots:Number(t.value)}});render();toast(`Heavy test / build slots set to ${workerPool().heavySlots}.`);}catch(e){toast(e.message,'error');render();}},
  poolLoopBreaker:async t=>{try{state.settings=await api('/api/settings',{workerPool:{loopBreakerLimit:Number(t.value)}});render();toast(workerPool().loopBreakerLimit?`PR loop breaker set to ${workerPool().loopBreakerLimit} non-progress attempts.`:'PR loop breaker turned off.');}catch(e){toast(e.message,'error');render();}},
  poolBorrowPaused:async t=>{try{state.settings=await api('/api/settings',{workerPool:{borrowPaused:t.checked}});render();toast(t.checked?'Idle workers will borrow paused projects and restore their paused state when done.':'Idle workers will leave paused projects untouched.');}catch(e){toast(e.message,'error');render();}},
  agentModel:t=>saveAgent({model:t.value}),
