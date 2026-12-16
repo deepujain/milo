@@ -34,6 +34,53 @@ test('a saved versioned manifest supplies only new stage guidance and changed po
  assert.match(checks.prompt,/checks policy/);assert.doesNotMatch(checks.prompt,/repair policy/);
 });
 
+test('testing keeps policy and local validation without loading review or publication instructions',async()=>{
+ const {texts,options}=setup(),adapter='/p/library/projects/demo/SKILL.md';
+ texts.set(adapter,[
+  'project policy','## 2. Issue selection (new contributions only)','pick a ticket',
+  '## 4.1 Build and test locally (before push or PR)','run the harness',
+  '```sh','## Review','keep this example','```',
+  '## 5. Commit (sign-off required)  - the agent runs commit directly','sign the commit',
+  '## 6. Push and open PR','publish the branch','## PR review','assign reviewers',
+  '## Security and authority','never expose secrets',
+  '## Contribution loop','1. **Pick and claim the issue.**','   claim a ticket',
+  '2. **Validate the feature specifically.**','   verify both sides','3. **Commit and push.**','   create a commit',
+ ].join('\n'));
+ const testing={...options,stage:'testing'};
+ const first=await stageGuidance(testing);
+ assert.equal(first.manifest.stage,'testing');
+ assert.match(first.prompt,/Testing excerpt/);
+ for(const rule of ['entry policy','project policy','run the harness','keep this example','never expose secrets','verify both sides','upstream policy'])assert.ok(first.prompt.includes(rule),rule);
+ assert.doesNotMatch(first.prompt,/review policy|pr-review|pick a ticket|publish the branch|assign reviewers|sign the commit|claim a ticket|create a commit/);
+ const previous=JSON.parse(JSON.stringify(first.manifest));
+ texts.set(adapter,texts.get(adapter).replace('pick a ticket','find a ticket'));
+ const same=await stageGuidance({...testing,previous});
+ assert.match(same.prompt,/No policy changed/);
+ assert.doesNotMatch(same.prompt,/run the harness|upstream policy/);
+ const review=await stageGuidance({...options,previous});
+ assert.match(review.prompt,/review policy/);
+ assert.match(review.prompt,/publish the branch/,'an excerpt cannot stand in for the full adapter');
+ texts.set(adapter,texts.get(adapter).replace('run the harness','run the new harness'));
+ const refresh=await stageGuidance({...testing,previous});
+ assert.match(refresh.prompt,/run the new harness/);
+ assert.doesNotMatch(refresh.prompt,/publish the branch|upstream policy/);
+});
+
+test('testing preserves mixed sections, repository rules and recovery after a missing adapter',async()=>{
+ const {texts,options}=setup(),adapter='/p/library/projects/demo/SKILL.md';
+ const testing={...options,stage:'testing'};
+ texts.set('/repo/AGENTS.md','## Publication\nDo not publish test logs.');
+ texts.delete(adapter);
+ const missing=await stageGuidance(testing);
+ assert.match(missing.prompt,/Policy unavailable or removed/);
+ assert.match(missing.prompt,/Do not publish test logs/);
+ texts.set(adapter,'## Review and validation\nCheck prerequisites.\n1. **Commit and push.**\n   Skip me.\n2. Run tests offline.');
+ const recovered=await stageGuidance({...testing,previous:missing.manifest});
+ assert.match(recovered.prompt,/Check prerequisites/);
+ assert.match(recovered.prompt,/Run tests offline/);
+ assert.doesNotMatch(recovered.prompt,/Skip me|Do not publish test logs/);
+});
+
 test('manifest versions invalidate old content; removed policy and read failures are explicit',async()=>{
  const {texts,options}=setup();
  const {manifest}=await stageGuidance(options);
@@ -43,13 +90,13 @@ test('manifest versions invalidate old content; removed policy and read failures
  await assert.rejects(stageGuidance({...options,read:async()=>{throw Object.assign(new Error('denied'),{code:'EACCES'});}}),/denied/);
 });
 
-test('review, repair and checks omit the command table even when a saved manifest includes it',async()=>{
+test('only delivery includes the command table even when a saved manifest includes it',async()=>{
  const {options}=setup();
  const commands='/p/library/references/commands.md';
  const delivery=await stageGuidance({...options,stage:'delivery'});
  assert.match(delivery.prompt,/command policy/);
  const previous={...delivery.manifest,files:{...delivery.manifest.files,[commands]:'old hash'}};
- for(const stage of ['review','repair','checks']){
+ for(const stage of ['testing','review','repair','checks']){
   for(const saved of [undefined,previous]){
    const {manifest,prompt}=await stageGuidance({...options,stage,previous:saved});
    assert.equal(Object.hasOwn(manifest.files,commands),false,stage);
@@ -62,6 +109,9 @@ test('server attaches refreshes to every actual turn, preserving both agent tran
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const turn=server.slice(server.indexOf('   const turn=async(c,label)=>{'),server.indexOf('   const kept=waited?'));
  assert.match(turn,/await stageGuidance/);
+ assert.match(turn,/stage:spec\.testing\?'testing':run\.guidanceStage/);
+ assert.match(turn,/previous:spec\.testing&&!run\.threadId\?undefined:run\.stageManifest/);
+ assert.match(server,/if\(!spec\.testing&&[^\n]*prompt\+=exemplarPrompt/);
  assert.match(turn,/c\.args\[c\.args\.length-1\]\+='\\n'\+guidance.prompt;else c.input\+='\\n'\+guidance.prompt/);
  assert.match(turn,/if\(code===0\)\{run.stageManifest=await loadedGuidance\(\{manifest:guidance.manifest,commands:policyReads\}\);store.save\(\);\}/);
 });

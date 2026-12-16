@@ -2200,7 +2200,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     prompt+='\nCheckpoint saved work and validation results before expensive steps. Reuse matching receipts on resume and report the exact unfinished step before the time limit.';
     if(existingPRsOnly())prompt+='\nExisting PRs only. Do not create new pull requests, including prerequisites.';
    }
-   if(!spec.readOnly&&spec.scope.length===1&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=exemplarPrompt(exemplars(store.state.prs,store.state.runs,spec.scope[0].repo,{branch:spec.scope[0].branch||null,others:store.state.projects.filter(p=>p.branchOf===spec.scope[0].id).map(p=>p.branch)}),spec.scope[0].repo);
+   if(!spec.testing&&!spec.readOnly&&spec.scope.length===1&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=exemplarPrompt(exemplars(store.state.prs,store.state.runs,spec.scope[0].repo,{branch:spec.scope[0].branch||null,others:store.state.projects.filter(p=>p.branchOf===spec.scope[0].id).map(p=>p.branch)}),spec.scope[0].repo);
    if(spec.issueTask==='implement'&&spec.publish)prompt+=LAUNCH_GOAL;
    let resumeOpening='';
    if(spec.issueTask==='implement'&&worker.agent==='cursor'&&dirs[0]){
@@ -2368,7 +2368,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     }
     const prepared=await refreshPreparation();
     if(run.status==='stopped'||shuttingDown)return 0;
-    const guidance=await stageGuidance({root,scope:spec.selfApply||spec.selfImprove?[]:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,stage:run.guidanceStage||'review',previous:run.stageManifest});
+    const guidance=await stageGuidance({root,scope:spec.selfApply||spec.selfImprove?[]:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,
+     stage:spec.testing?'testing':run.guidanceStage||'review',previous:spec.testing&&!run.threadId?undefined:run.stageManifest});
     const policyReads=[];
     c={...c,args:[...c.args]};
     const duplicate=`Read ${root}/SKILL.md, ${root}/library/references/commands.md and the relevant project adapters before execution.`;

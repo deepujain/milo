@@ -166,6 +166,9 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   const spec=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],publish:true,merge:true,markReady:true,fullAccess:true},projects,'',known);
   assert.equal(spec.testing,true);assert.equal(spec.publish,false,'it never posts, even when asked');assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Warp Speed testing /);
   const p=commandPrompt(spec,'/lib',{testingDir:'/data/archive/a/7/testing'});
+  assert.match(p,/attached testing guidance/);
+  assert.doesNotMatch(p,/Read \/lib\/SKILL\.md|project adapter first/);
+  assert.match(p,/trusted default branch.*AGENTS\.md, contributor, testing and E2E docs/);
   assert.match(p,/save the result in \/data\/archive\/a\/7\/testing/);assert.match(p,/7-before\.png and 7-after\.png/);assert.match(p,/problem\.md/);assert.match(p,/comment\.md/);
   assert.match(p,/never posts, comments, reviews, edits, commits or pushes anything/);assert.match(p,/merge base of the PR with its base branch/);
   assert.match(p,/A documentation change is a user-visible difference[^\n]*build the docs the way the repository does on both sides and screenshot the page section/,'a docs PR gets the rendered page, before and after');
