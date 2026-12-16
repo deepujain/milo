@@ -94,7 +94,10 @@ the last hour of local activity for timeouts, repeat repairs, unpublished
 work and delays reaching review or maintainer approval. It starts at most
 one GPT-6.3 Astra investigation per hour, only when there is evidence.
 The worker can fix up to three confirmed factory problems in a signed
-local commit. A full pool or unfinished edits defer work. Evidence stays
+local commit. RSI has one dedicated worker in addition to the regular pool.
+Hourly checks, project fixes and PR analyses take turns on it. A full pool
+of 13 regular agents still allows one RSI worker. Other work cannot borrow it.
+Disk, quota, project and clean checkout checks still apply. Evidence stays
 queued for up to a day, with at most three attempts per signal in that time.
 See the latest scan and results under Self-improvement in All projects.
 

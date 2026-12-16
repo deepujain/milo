@@ -2841,7 +2841,11 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .improve-badge.warn{color:var(--topaz-ink);background:var(--topaz-soft)}
 .improve-badge.error{color:var(--ruby-ink);background:var(--ruby-soft)}
 .improve-page .improve-error{color:var(--ruby-ink)}
-.improve-page .improve-wait{color:var(--topaz-ink)}
+.rsi-notice{display:flex;align-items:flex-start;gap:10px;background:var(--topaz-soft);border-radius:10px;padding:12px 14px;color:var(--topaz-ink);line-height:1.5}
+.rsi-notice>.icon{flex:none;width:16px;height:16px;margin-top:2px}
+.rsi-notice>div{min-width:0}
+.improve-page .rsi-notice p{margin-top:3px;color:var(--ink-2)}
+.improve-page .panel-head+.rsi-notice{margin:16px 20px 0}
 .improve-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .improve-columns>div{display:flex;flex-direction:column;gap:8px;padding:18px 20px}
 .improve-columns>div+div{border-left:1px solid var(--line)}
@@ -2874,6 +2878,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 @media(max-width:600px){
  .improve-page .panel-head,.improve-columns>div,.improve-filters,.improve-finding summary,.improve-runs{padding:14px}
  .improve-page .panel-head>.improve-badge{margin-left:0}
+ .improve-page .panel-head+.rsi-notice{margin:14px 14px 0}
  .improve-filters .segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .improve-filters button{justify-content:center;padding:0 4px}
  .improve-finding summary{grid-template-columns:16px minmax(0,1fr);gap:8px}

@@ -29,7 +29,7 @@ export function agentExecuting(run){
 // A waiting Goal keeps its PR lock. Polling GitHub and provider backoff
 // do not run an agent. Checkout and publication still reserve capacity.
 export function occupiesWorker(run){
- return run.status==='running'&&(agentExecuting(run)||(!run.providerRetryAt&&run.goal?.state!=='waiting'));
+ return !run.rsiWorker&&run.status==='running'&&(agentExecuting(run)||(!run.providerRetryAt&&run.goal?.state!=='waiting'));
 }
 
 // Diagnosis, reviews and before/after proof consume an agent without repairing code.

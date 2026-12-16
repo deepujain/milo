@@ -1062,7 +1062,8 @@ import {occupiesWorker,recordServiceMinute} from './public/shepherd-state.js';
 function workerCount(){
  let count=processes.size;
  for(const run of store.state.runs){
-  if(run.status==='running'&&processes.get(run.id)===null&&!occupiesWorker(run))count--;
+  if(run.rsiWorker&&processes.has(run.id))count--;
+  else if(run.status==='running'&&processes.get(run.id)===null&&!occupiesWorker(run))count--;
  }
  return count;
 }
@@ -1221,9 +1222,9 @@ async function tidyPlans(){
     }catch(e){return {repo,error:String(e.stderr||e.message).trim().split('\n').pop(),moves:[],kept:[]};}
   }));
 }
-function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask=''){
+function assertAgentSlot(repos,prIds=[],issueUrls=[],issueTask='',rsiWorker=false){
  if(shuttingDown)throw new Error('Warp Speed is shutting down.');
- if(workerCount()>=maxAgents())throw capacityError();
+ if(!rsiWorker&&workerCount()>=maxAgents())throw capacityError();
  const want=new Set(repos.map(r=>r.toLowerCase()));
  if([...want].some(r=>cleaningProjects.has(r)))throw busyError('Project storage is being cleaned. Try again when it finishes.');
  const solo=[...want].find(r=>onePR(r)&&projectBusy(r));
@@ -1941,7 +1942,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const override=batchId===null&&onboardingOverride(data);
  const triageRequest=batchId===null&&manualTriage(data);
  // Check project eligibility and duplicate scans before offering a capacity override.
- if(batchId===null&&!override&&!triageRequest&&workerCount()>=maxAgents())throw capacityError();
+ const rsiRequest=data.command==='learn'&&['self-improve','self-apply'].includes(data.intent);
+ if(batchId===null&&!override&&!triageRequest&&!rsiRequest&&workerCount()>=maxAgents())throw capacityError();
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
  // A Goal that was waiting on GitHub when Warp Speed restarted carries on in the same run.
  // A before and after test a restart cut off carries on in the same run and agent conversation, keeping what it built.
@@ -1999,9 +2001,15 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
   spec.merge=spec.publish&&spec.merge&&waited.permissions?.merge===true;
   spec.fullAccess=spec.fullAccess&&waited.permissions?.fullAccess===true;
  }
+ // Only a validated RSI command may claim the dedicated worker. Hold it
+ // through preparation, execution and cleanup, including between turns.
+ const rsiWorker=spec.command==='learn'&&Boolean(spec.selfImprove||spec.selfApply);
+ if(rsiWorker&&waited)throw busyError('RSI cannot continue a PR run.');
  const automaticFix=spec.selfApply&&improvementKeys.length>0;
  const automaticRSI=automaticFix||Boolean(spec.selfImprove&&data.autoImprove);
- const assertEngineWriter=()=>{if(spec.selfApply&&store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))throw busyError('Warp Speed is already applying an improvement. The next fixes stay queued.');};
+ const assertRSIWorker=()=>{
+  if(rsiWorker&&rsiBusy())throw busyError('The RSI worker is busy. Only one improvement can run at a time.');
+ };
  const selected=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
  if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!(data.origin==='page'&&spec.direction)){
    const parked=approvalWaitOwner(selected,store.state.runs);
@@ -2010,7 +2018,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const assertImprovementCheckout=async()=>{
   if(spec.selfApply&&data.autoImprove&&(await exec('git',['-C',root,'status','--porcelain','--untracked-files=normal'],{timeout:15000})).stdout.trim())throw busyError('Automatic improvements are queued while this checkout has unfinished changes. Retrying automatically.');
  };
- assertEngineWriter();await assertImprovementCheckout();
+ assertRSIWorker();await assertImprovementCheckout();
  // Only the validated saved launch above may continue work already selected.
  // A client flag must never turn a fresh issue launch into a continuation.
  spec.continuation=Boolean(previous&&data.origin==='page');
@@ -2057,7 +2065,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const diskRunId=waited?.id||crypto.randomUUID();
  await diskAdmission.reserve(diskRunId,diskSpec(spec,data));
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
- try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();
+ try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertRSIWorker();
   assertSpare();
   if(data.origin!=='page'&&(spec.lean||spec.leanTrim)){
    const current=store.state.prs.find(p=>p.id===selected?.id);
@@ -2066,8 +2074,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
   }
   // Repeat the singleton check after all awaits, immediately before claiming the run.
   if(spec.command==='bootstrap')assertOnboarding();
-  else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');
-  else assertReadSlot();
+  else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'',rsiWorker);
+  else if(!rsiWorker)assertReadSlot();
   if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
  catch(e){diskAdmission.release(diskRunId);throw e;}
  const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:hourly?'hourly':(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
@@ -2076,6 +2084,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  if(timeoutRecovery){run.carriedFrom=timeoutRecovery.id;run.previousTimeout=timeoutRecovery.boundStop;run.validationRecovery=true;}
  if(previous?.boundStop?.kind==='timeout'||previous?.previousTimeout)run.previousTimeout=previous.previousTimeout||previous.boundStop;
  if(previous?.validationTimeout||previous?.validationRecovery||run.previousTimeout)run.validationRecovery=true;
+ if(rsiWorker)run.rsiWorker=true;
  if(override&&workerCount()>=maxAgents())run.onboardingOverride=true;
  if(extraTriage&&workerCount()>=maxAgents())run.triageOverride=true;
  if(previous?.openedPRs?.length)run.openedPRs=[...new Set(previous.openedPRs)];
@@ -2340,8 +2349,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     }
     const remote=remoteFor(run,spec,worker,worktree,compute);
     const execute=()=>executeTurn(c,label,compute,remote);
-    // Only a single adapter setup can take this path. It does no PR builds.
-    if(remote||run.triageOverride||spec.command==='bootstrap'&&run.onboardingOverride)return execute();
+    // Dedicated RSI work never queues behind PR rounds or takes their slots.
+    if(remote||run.rsiWorker||run.triageOverride||spec.command==='bootstrap'&&run.onboardingOverride)return execute();
     const release=await agentSlot(run,()=>run.status==='stopped'||shuttingDown);
     if(!release)return 0;
     try{return await execute();}finally{release();}
@@ -4348,7 +4357,7 @@ server.on('request',async(req,res)=>{
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
       const turns=store.state.runs.filter(x=>x.remote&&x.status==='running').length;
       const check=r&&url.searchParams.get('check')==='1'?await remoteExecutor({host:r.host,root:r.root},{warpspeedRoot:root,worktree:root}).check('codex'):null;
-      return json(res,200,{priority:localPriority(store.state.settings,c.priority),maxAgents:agentSlots(),busy:store.state.runs.filter(r=>r.status==='running'&&r.agentExecuting&&!r.remote).length,localCommands:builds.status(),remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
+      return json(res,200,{priority:localPriority(store.state.settings,c.priority),maxAgents:agentSlots(),busy:store.state.runs.filter(r=>r.status==='running'&&r.agentExecuting&&!r.remote&&!r.rsiWorker).length,localCommands:builds.status(),remote:r?{host:r.host,root:r.root,enabled:Boolean(r.enabled),running:turns}:null,check});
     }
     // The Cursor model a stage starts on, saved in the shared factory file; an empty model uses the settings model.
     if(url.pathname==='/api/factory/routing' && req.method==='POST'){
@@ -4902,6 +4911,10 @@ async function learningEntries(project=null){
  return entries;
 }
 let autoImproving=false;
+function rsiBusy(){
+ return store.state.runs.some(r=>(r.rsiWorker&&processes.has(r.id))||
+  (['self-apply','self-improve'].includes(r.intent)&&['running','queued'].includes(r.status)));
+}
 async function reconcileImprovements(){
  for(const run of store.state.runs.filter(r=>r.improvementKeys?.length&&!r.improvementResults&&!['running','queued'].includes(r.status))){
   run.improvementResults=await verifyApplication({run,report:runReportText(run),root,exec});store.save();
@@ -4915,14 +4928,17 @@ async function autoImproveTick(projectId=''){
   await reconcileImprovements();
   const cfg=(await loadFactory(root,'')).config.improve||{};
   const scan=!projectId&&cfg.hourly===true?(imp.hourly=hourlyScan(store.state)):null;
-  if(store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))return;
+  if(rsiBusy()){
+   if(scan)delete scan.wait;
+   delete imp.applyError;
+   return;
+  }
   const entries=cfg.autoApply===false?[]:(await learningEntries()).filter(e=>Date.now()-Date.parse(e.at)<=28*864e5);
   const queue=improvementQueue(entries,{runs:store.state.runs});
   if(scan){
    const plan=hourlyPlan(scan,store.state.runs,Date.now(),queue);
    if(plan){
     try{
-     if(workerCount()>=maxAgents()){scan.wait='Waiting for a free worker';return;}
      const run=await startCommand({command:'learn',intent:'self-apply',agent:'codex',autoImprove:'hourly'},null,
       {hourly:plan,improvementKeys:plan.keys,projectReport:false});
      scan.runId=run.id;delete scan.wait;delete imp.applyError;
@@ -4940,7 +4956,6 @@ async function autoImproveTick(projectId=''){
   const plan=improvementPlan(entries,{queue,runs:store.state.runs,prs:store.state.prs,projectIds,projectId});
   if(!plan){delete imp.applyError;return;}
   const target=plan.projectId;if(!target)return;
-  if(workerCount()>=maxAgents()){imp.applyError='Waiting for a free worker';return;}
   const run=await startCommand({command:'learn',agent:'codex',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{improvementKeys:plan.keys,improvementProject:target});
   imp.applyRun=run.id;delete imp.applyError;event('improve',`Applying ${plan.fixes.length} improvements for ${store.state.projects.find(p=>p.id===target)?.name||target} automatically.`);
  }catch(error){imp.applyError=String(error.message||error).slice(0,300);}
@@ -4956,7 +4971,7 @@ async function improveTick(){
   if(!project.branchOf&&cfg.memory?.use!==false&&cfg.memory?.weekly!==false&&!memoryTidying.size&&memoryDue(await readMemory(memoryFile(dataDir,project.id)),now))
    try{if(await tidyMemory(project))return;}catch(e){imp.error=`memory: ${String(e.message||e).slice(0,200)}`;store.save();}
   const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id);
-  if(f.afterLand&&workerCount()<maxAgents()){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
+  if(f.afterLand&&!rsiBusy()){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
    if(pr)try{await startCommand({command:'learn',agent:'codex',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
   if((f.prune??f.weekly)&&project.adapter&&pruneDue(imp.prune?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
    const since=now-PRUNE_WINDOW_DAYS*864e5,runs=store.state.runs.filter(r=>(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&Date.parse(r.startedAt)>=since&&r.agentStartedAt&&!r.intent);

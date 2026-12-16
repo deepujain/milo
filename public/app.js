@@ -4531,6 +4531,15 @@ function improveTrends(days){
     d=>d.expected?`${d.available} of ${d.expected} minutes with a server heartbeat`:'No availability history')}
  </div>`;
 }
+function improveNotice(message){
+ if(!message)return '';
+ // An older server may still report the shared pool while it drains.
+ const capacity=/^Worker pool full \((\d+)\/(\d+)\)\. Wait for a free slot\.$/.exec(message);
+ const pool=capacity||message==='Waiting for a free worker';
+ const detail=capacity?`${capacity[1]} of ${capacity[2]} workers in use. Warp Speed will retry automatically.`:
+  pool?'Warp Speed will retry when a worker is available.':message;
+ return `<div class="rsi-notice" role="status">${icon('clock')}<div><strong>${pool?'RSI queued':'RSI waiting'}</strong><p>${esc(detail)}</p></div></div>`;
+}
 function improveHourly(h){
  const fixes=h.fixes||[],last=h.last,results=last?.results||[];
  const running=['running','queued'].includes(last?.status);
@@ -4556,7 +4565,7 @@ function improveHourly(h){
    <div><h4>Latest scan ${h.at?`<small>${esc(relative(h.at))}</small>`:''}</h4>
     ${h.at?`<p>${plural(Number(h.worked)||0,'PR')} worked on · ${Number(h.handoffs)||0} reached RFR or Maintainer Approval Required</p>`:''}
     ${signals||`<p>${h.at?'No recurring issues detected.':'Waiting for the first hourly scan.'}</p>`}
-    ${h.wait?`<p class="improve-wait">${esc(h.wait)}</p>`:''}
+    ${improveNotice(h.wait)}
    </div>
    <div><h4>Latest investigation ${last?.at?`<small>Started ${esc(relative(last.at))}</small>`:''}</h4>
     ${last?.error?`<p class="improve-error">${esc(last.error)}</p>`:''}
@@ -4617,7 +4626,7 @@ function fxImprove(im,p,panel){
  const list=groups[active],rows=(expanded?list:list.slice(0,5)).map(f=>improveFinding(f,projects,automatic,im.platformAutomatic??automatic)).join('');
  return `${!p&&im.hourly?improveHourly(im.hourly):''}
   ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Improvement backlog</h3><small>Last 28 days</small>${mode}</header>
-   ${automatic&&im.error?`<p class="improve-wait pad">${esc(im.error)}</p>`:''}
+   ${automatic&&im.error!==im.hourly?.wait?improveNotice(im.error):''}
    ${findings.length?`<div class="improve-filters">${filters}</div>`:''}
    ${rows||`<p class="hint pad">${findings.length?`No ${active} findings.`:'No problems in the last 28 days.'}</p>`}
    ${list.length>5?`<div class="improve-filters"><button type="button" class="button ghost small" data-do="improveMore" aria-expanded="${!!expanded}">${expanded?'Show top 5':`Show all ${list.length}`}</button></div>`:''}
@@ -8500,7 +8509,7 @@ function workerPoolPanel(){
  const hostLine=hm?`${hm.cpuModel} · ${hm.cores} cores · ${hm.ramGB} GB RAM${hm.diskFreeGB!=null?` · ${hm.diskFreeGB} GB free`:''}${hm.hostname?` (${hm.hostname})`:''}`:'Detecting host machine…';
  const recLine=rec?`Recommended for this machine: ${rec.dayAgents} day · ${rec.nightAgents} night · ${rec.reservedLaunchDay}/${rec.reservedLaunchNight} reserved launch slots`:'';
  const row=(label,hint,ctrl)=>`<div class="setting-row"><span><strong>${label}</strong><small>${hint}</small></span>${ctrl}</div>`;
- return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)}</small></header>
+ return `<section class="panel" id="settings-pool"><header class="panel-head"><h3>Worker pool</h3><small>${esc(status)} · 1 extra worker for RSI</small></header>
   ${row('Running on',esc(`${hostLine}${recLine?` — ${recLine}`:''}`),rec?`<button type="button" class="button ghost small" data-do="poolRecommended">Use recommended</button>`:'')}
   <label class="setting-row switch-setting"><span><strong>Day / Night schedule</strong><small>Run local agents at background priority on Mac during the day and raise capacity overnight (${hourLabel(p.nightStartHour)}–${hourLabel(p.dayStartHour)}).</small></span><input type="checkbox" role="switch" data-change="poolSchedule" ${p.schedule?'checked':''}><span class="switch" aria-hidden="true"></span></label>
   ${p.schedule?row('Worker mode',p.mode==='auto'?`Night starts at ${hourLabel(p.nightStartHour)}. Day starts at ${hourLabel(p.dayStartHour)}.`:'Manual mode stays on until you select Auto.',`<div role="group" class="segmented" aria-label="Worker mode">${modes}</div>`):''}

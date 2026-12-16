@@ -94,6 +94,31 @@ test('an explicit one-time setup can start while builds are full and does not gr
  assert.equal(c.roundPool.queue.length,1);release();await next;
 });
 
+test('RSI runs alongside 13 occupied slots, preserving ordinary capacity and the next waiting turn',async()=>{
+ const c=slotted(),r={...run(),status:'running',rsiWorker:true,action:'learn',intent:'self-apply',agentExecuting:true};
+ c.agentSlots=()=>13;
+ const {occupiesWorker,agentExecuting}=await import('../public/shepherd-state.js');
+ assert.equal(agentExecuting(r),true);
+ assert.equal(occupiesWorker(r),false);
+ const regular=Array.from({length:13},(_,i)=>({id:i,status:'running',agentExecuting:true}));
+ const processes=new Map(regular.map(x=>[x.id,{}]));
+ processes.set('rsi',{});
+ r.id='rsi';
+ const body=server.slice(server.indexOf('   const turn=async(c,label)=>{'),server.indexOf('   const executeTurn='));
+ const count=server.slice(server.indexOf('function workerCount(){'),server.indexOf('const launchSlots='));
+ Object.assign(c,{processes,occupiesWorker,store:{save(){},state:{runs:[...regular,r]}},spec:{command:'learn'},run:r,shuttingDown:false,root:'.',worker:{},placed:[],remoteFor:()=>null,loadFactory:async()=>({config:{}}),executeTurn:async()=>0});
+ vm.runInNewContext(count+body+'\nglobalThis.turn=turn;',c);
+ assert.equal(c.workerCount(),13);
+ const releases=await Promise.all(regular.map(x=>c.agentSlot(x,never)));
+ const pending=c.agentSlot(run(),never);
+ assert.equal(await c.turn('rsi',''),0);
+ assert.equal(c.roundPool.busy,13);
+ assert.equal(c.roundPool.queue.length,1);
+ processes.set(r.id,null);
+ assert.equal(c.workerCount(),13,'preparation does not subtract twice');
+ releases.pop()();(await pending)();for(const release of releases)release();
+});
+
 test('Night admits 13 coding rounds and holds the fourteenth',async()=>{
  const c=slotted();
  c.maxAgents=()=>13;

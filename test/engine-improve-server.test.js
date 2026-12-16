@@ -29,6 +29,12 @@ if(name==='gh'){
 }else if(name==='git'){
  if(a.includes('rev-parse'))console.log(a.includes('--git-common-dir')||a.includes('--absolute-git-dir')?process.env.FIXTURE_GIT_META:'${'a'.repeat(40)}');
 }else if(a.includes('--version'))console.log('codex fixture');
+else if(a.includes('default_permissions="warpspeed-read"')){
+ const fs=require('node:fs');
+ process.stdin.resume();
+ const timer=setInterval(()=>{if(!fs.existsSync(__dirname+'/hold')){clearInterval(timer);process.exit(0);}},50);
+ setTimeout(()=>process.exit(1),30000).unref();
+}
 else{if(!a.includes('sandbox_workspace_write.network_access=false')||process.env.GH_TOKEN||!a.includes('gpt-6.3-astra'))process.exit(2);
 process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`warpspeed-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
 `;
@@ -48,6 +54,7 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   let state,job;
   for(let i=0;i<300;i++){state=await get('/api/state');job=state.runs.find(r=>r.improvementKeys?.length);if(job?.finishedAt&&job.improvementResults)break;await sleep();}
   assert.equal(job?.improvementKeys.length,3,JSON.stringify({job,log}));assert.equal(job.autoImprove,'project');
+  assert.equal(job.rsiWorker,true);
   assert.equal(job.agent,'codex');assert.equal(job.model,'gpt-6.3-astra');
   assert.equal(job.status,'completed',JSON.stringify({job,log}));
   assert.ok(job.improvementResults,JSON.stringify({status:job.status,error:job.error,log}));
@@ -59,6 +66,23 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.equal(second?.improvementKeys.length,3,'the second project gets its own three-fix pass');
   assert.equal((await get('/api/factory/improve')).findings.filter(f=>f.state==='queued').length,2);
   assert.equal(state.settings.projectStorage['a/one'].location,'external','a local engine improvement does not move or repair the source repository');
+  // Hold the only ordinary slot while the platform worker starts.
+  const post=async(path,data)=>fetch(`http://127.0.0.1:${port}/api/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const fixed=await post('settings',{maxAgents:1,workerPool:{schedule:false},priorityRepairOnly:false});
+  assert.equal(fixed.status,200,await fixed.text());
+  await writeFile(join(bin,'hold'),'hold');
+  const triage=await post('commands',{command:'status',target:'b--two',issueTask:'discover',issueUrls:[]});
+  const regular=await triage.json();
+  assert.equal(triage.status,202,regular.error);
+  let executing=false;
+  for(let i=0;i<120;i++){
+   executing=(await get('/api/state')).runs.find(r=>r.id===regular.id)?.agentExecuting;
+   if(executing)break;
+   await sleep();
+  }
+  assert.ok(executing,log);
+  const blocked=await post('commands',{command:'status',target:'a--one',rsiWorker:true,autoImprove:'hourly'});
+  assert.equal((await blocked.json()).workerCapacity,true,'client flags cannot grant extra capacity');
   // One hourly batch combines eligible platform lessons with live signals.
   await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{hourly:true,autoApply:true}}));
   await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
@@ -66,6 +90,15 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   for(let i=0;i<160;i++){state=await get('/api/state');hourly=state.runs.find(r=>r.autoImprove==='hourly');if(hourly?.finishedAt&&hourly.improvementResults)break;await sleep();}
   assert.ok(hourly,JSON.stringify((await get('/api/factory/improve')).hourly));
   assert.equal(hourly.status,'completed',hourly.error||log);
+  assert.equal(hourly.rsiWorker,true);
+  assert.equal(state.runs.find(r=>r.id===regular.id).agentExecuting,true,'RSI executed alongside a saturated pool');
+  const analysis=await post('commands',{command:'learn',target:'b--two',prIds:['p1'],intent:'self-improve'});
+  const analysisJob=await analysis.json();
+  assert.equal(analysis.status,202,analysisJob.error);
+  assert.equal(analysisJob.rsiWorker,true,'manual analysis uses the same dedicated worker');
+  const overlap=await post('commands',{command:'learn',target:'a--one',prIds:['p0'],intent:'self-apply',fixes:[{fix:'project',problem:'Example',proposal:'Check the example'}]});
+  assert.match((await overlap.json()).error,/RSI worker is busy/);
+  await rm(join(bin,'hold'));
   assert.equal(hourly.agent,'codex');assert.equal(hourly.model,'gpt-6.3-astra');
   assert.deepEqual(hourly.scope,[]);assert.deepEqual(hourly.prIds,[]);
   assert.equal(hourly.permissions.publish,false);assert.equal(hourly.permissions.fullAccess,false);
@@ -84,6 +117,7 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.match(snapshot.fixes[0].problem,/timed out/);
   assert.equal((await get('/api/factory/improve?project=a--one')).hourly,null);
  }finally{
+  await rm(join(bin,'hold'),{force:true});
   if(child.exitCode===null&&child.signalCode===null){const end=once(child,'close');child.kill('SIGTERM');await end;}
   await rm(dir,{recursive:true,force:true});
  }

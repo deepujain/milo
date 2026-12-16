@@ -102,11 +102,22 @@ const {resolve,extname,sep}=require('node:path');
   assert.match(await panel.innerText(),/Project skills and checks paused/);
   assert.doesNotMatch(await panel.innerText(),/Queued|Top 3 hourly/);
   if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,fullPage:true});
+  payload.automatic=true;
+  payload.error='Worker pool full (13/13). Wait for a free slot.';
+  await reload();
+  const notice=panel.locator('.rsi-notice');
+  assert.match(await notice.innerText(),/RSI queued.*13 of 13 workers in use.*retry automatically/s);
+  assert.doesNotMatch(await notice.innerText(),/Worker pool full|Wait for a free slot/);
+  for(const width of [1280,390]){
+   await checkWidth(width);
+   assert.ok(await notice.evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=12),'notice has space below header');
+  }
+  delete payload.error;payload.automatic=false;
   payload.hourly.wait='Waiting for a free worker';
   payload.hourly.last={status:'failed',error:'Checkout unavailable',results:[]};
   payload.findings[0].url='javascript:alert(1)';
   await page.goto(base+'/?page=improve');await panel.waitFor();
-  assert.match(await scan.innerText(),/Waiting for a free worker.*Checkout unavailable/s);
+  assert.match(await scan.innerText(),/RSI queued.*retry when a worker is available.*Checkout unavailable/s);
   assert.equal(await rows.first().locator('a').count(),0);
   payload.hourly.last={status:'running',results:[]};
   delete payload.hourly.wait;
