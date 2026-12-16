@@ -18,3 +18,10 @@ Bootstrap observations, 2026-10-21; provisional until first real contribution.
 
 No contribution outcome from the contributor is claimed. Refresh lessons from direct
 source evidence using the shared continuous-learning loop.
+
+## 2026-12-16 · [Closure of #144771](https://github.com/kubernetes/kubernetes/pull/144771)
+
+Work began on an overlapping proposal before the owning SIG agreed on scope
+and ownership. The generic ownership recheck left that case undecided. The
+adapter now defers implementation until maintainers settle both questions,
+even when the other proposal has no open PR.

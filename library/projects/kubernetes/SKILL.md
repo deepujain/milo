@@ -65,7 +65,11 @@ Prefer a reproducible defect or an agreed focused change in the owning SIG.
 Read issue bodies/comments and linked development, then search open and closed
 PRs by issue number, title phrase, error text and affected paths before claiming
 availability. Bootstrap's recent issue/PR sample is an overlap warning, not a
-qualified candidate list. Recheck ownership, active PRs and current design first.
+qualified candidate list.
+
+If another contributor has proposed materially overlapping work, defer
+implementation until the owning SIG's maintainers agree on both scope and
+ownership. This applies even when no PR is open.
 
 Avoid standalone grammar-only PRs: a maintainer explicitly closed #137551 to
 preserve review time. Distinguish superseded work (#142031), split work (#140671)
