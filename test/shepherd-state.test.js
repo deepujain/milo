@@ -154,3 +154,10 @@ test('Shepherd posts no review follow-up comment unless review follow-ups are tu
  assert.match(src,/reviewFollowUps\(\)&&reviewPing\(\{pr,entry:e,cls:askCls,now\}\)/);
  assert.match(src,/typeof data\.reviewFollowUps==='boolean'/);
 });
+
+test('a Shepherd tick re-checks the diagnosis claim after its last await, so two ticks never diagnose one PR twice', () => {
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const gap=src.slice(src.indexOf('try{await diskAdmission.check(diskSpec({command:\'read\''),src.indexOf('e.diagnosing=true;store.save();'));
+ const tail=gap.slice(gap.lastIndexOf('await '));
+ assert.match(tail,/if\(e\.diagnosing\)continue;/);assert.doesNotMatch(tail.slice(tail.indexOf('if(e.diagnosing)continue;')),/await /);
+});

@@ -6297,6 +6297,8 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       // Diagnosis reads GitHub and saved reports. Reserve build headroom only if it actually starts Repair.
       try{await diskAdmission.check(diskSpec({command:'read',readOnly:true,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
       catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
+      // Another tick may have started this PR's diagnosis during the awaits above; the claim below is synchronous with this check.
+      if(e.diagnosing)continue;
       if(!only||recovery){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
       const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
