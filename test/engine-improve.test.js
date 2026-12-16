@@ -11,7 +11,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
+import {rsiControls,updateRSIControls,improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
 import {recordServiceMinute} from '../public/shepherd-state.js';
 import {commandSpec} from '../lib/commands.js';
 import {priorityWorkBlock} from '../public/quota-policy.js';
@@ -128,7 +128,7 @@ test('the actual dispatcher retains the queue when admission fails, and starts a
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const source=server.slice(server.indexOf('let autoImproving=false;'),server.indexOf('async function improveTick(){'));
  const state={runs:[],prs,projects:[{id:'a--one'},{id:'b--two'}],improve:{}},calls=[];let blocked=true;
- const context={Date,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,verifyApplication,runReportText:()=>'',root:'/engine',exec:async()=>({stdout:''}),loadFactory:async()=>({config:{improve:{autoApply:true}}}),learningEntries:async()=>entries,workerCount:()=>13,maxAgents:()=>13,improvementQueue,improvementPlan,orderProjects:p=>p,prProject:()=>({id:'a--one'}),event(){},broadcast(){},startCommand:async(data,batch,opts)=>{if(blocked)throw Error('No agent slot');const r={id:'new',status:'running',intent:'self-apply',improvementKeys:opts.improvementKeys,improvementProject:opts.improvementProject};state.runs.push(r);calls.push({data,opts});return r;}};
+ const context={Date,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,verifyApplication,runReportText:()=>'',root:'/engine',exec:async()=>({stdout:''}),loadFactory:async()=>({config:{improve:{autoApply:true}}}),learningEntries:async()=>entries,rsiControls,workerCount:()=>13,maxAgents:()=>13,improvementQueue,improvementPlan,orderProjects:p=>p,prProject:()=>({id:'a--one'}),event(){},broadcast(){},startCommand:async(data,batch,opts)=>{if(blocked)throw Error('No agent slot');const r={id:'new',status:'running',intent:'self-apply',improvementKeys:opts.improvementKeys,improvementProject:opts.improvementProject};state.runs.push(r);calls.push({data,opts});return r;}};
  // These historical fixtures must be recent to the dispatcher clock.
  context.Date=class extends Date{static now(){return now;}};
  vm.runInNewContext(source+'\nglobalThis.tick=autoImproveTick;',context);
@@ -145,6 +145,46 @@ test('the actual dispatcher retains the queue when admission fails, and starts a
  assert.equal(improvementPlan(entries,{prs,now,projectIds:[]}),null,'an empty eligible list cannot bypass paused projects');
  const factory=improvementQueue([entry('a/one',1,[{...finding(13),fix:'factory'}])]);assert.equal(factory[0].fix,'engine');
  });
+
+test('the live incident wins all three slots over frequent efficiency lessons',()=>{
+ const lessons=[4,3,3].map((count,i)=>({...finding(i),key:'lesson'+i,scope:'platform',state:'queued',priority:3,sources:[],count,recurred:true}));
+ const fixes=['Multiple active PRs and no confirmed handoff this hour','Repeated repair on an unchanged head without handoff','Worker failed or was interrupted','Worker or command timed out']
+  .map((problem,i)=>({problem,key:'live'+i,observed:now,count:i===0?1:2,fix:'engine'}));
+ const plan=hourlyPlan({worked:3,handoffs:0,fixes},[],now,lessons);
+ assert.deepEqual(plan.keys,['live2','live3','live1']);
+ assert.match(hourlyPrompt(plan.fixes,plan),/3 active PRs and recorded 0 confirmed handoffs/);
+ assert.deepEqual(hourlyPlan({fixes:fixes.slice(0,1)},[],now,lessons).keys,['live0','lesson0','lesson1']);
+ const queue=improvementQueue([entry('a/one',7,['token usage','no handoff','repair loop','worker crashed'].map((cause,i)=>({...finding(i,100-i),cause})))]);
+ assert.deepEqual(queue.map(f=>f.priority),[0,1,2,3]);
+});
+
+test('interval covers earlier failures and throttles starts independently across platform and projects',()=>{
+ const hour=3600000,ago=h=>new Date(now-h*hour).toISOString();
+ for(const hours of [1,12,24]){
+  const state={prs:[],runs:[{kind:'command',action:'goal',id:'old',status:'failed',timedOut:true,finishedAt:ago(hours-.2)}]};
+  const scan=hourlyScan(state,now,hours);
+  assert.equal(scan.fixes.length,1);
+  assert.equal(scan.from,ago(hours));
+  state.improve={hourly:scan};
+  assert.equal(hourlyScan(state,now+hours*hour-1,hours),scan);
+  const recent={autoImprove:'hourly',startedAt:ago(hours-.1),status:'completed'};
+  assert.equal(hourlyPlan(scan,[recent],now,[],hours),undefined);
+  assert.ok(hourlyPlan(scan,[{...recent,startedAt:ago(hours)}],now,[],hours));
+  const project={...recent,autoImprove:'project',improvementProject:'a--one'};
+  assert.equal(improvementPlan(entries,{prs,now,runs:[project],projectId:'a--one',intervalHours:hours}),null);
+  assert.equal(improvementPlan(entries,{prs,now,runs:[project],intervalHours:hours}).projectId,'b--two');
+ }
+});
+
+test('RSI preferences persist independently and reject invalid patches',()=>{
+ const imp={},projects=[{id:'one'}];
+ const set=patch=>{imp.controls=updateRSIControls(imp,patch,projects);};
+ assert.deepEqual(rsiControls(imp),{platform:true,projects:true,intervalHours:1,pausedProjects:[]});
+ set({platform:false});set({intervalHours:12});set({project:'one',projects:false});set({projects:false});set({projects:true});
+ assert.deepEqual(rsiControls(JSON.parse(JSON.stringify(imp))),{platform:false,projects:true,intervalHours:12,pausedProjects:['one']});
+ set({project:'one',projects:true});assert.deepEqual(imp.controls.pausedProjects,[]);
+ for(const bad of [{intervalHours:0},{intervalHours:'12'},{intervalHours:2},{platform:'false'},{platform:false,projects:false},{project:'missing',projects:false},{project:'one',platform:false},{}])assert.throws(()=>set(bad));
+});
 
 test('hourly engine investigation is bounded, independent of landed PRs and restart safe',()=>{
  const now=Date.now(),hour=3600000,at=new Date(now-5000).toISOString();

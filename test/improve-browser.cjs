@@ -26,16 +26,24 @@ const {resolve,extname,sep}=require('node:path');
    day:Date.now()-(6-i)*86400000,runs,stable:Math.max(0,runs-1),measured:runs,first:Math.floor(runs*.8),
    ready:Math.max(0,runs-1),approval:runs?1:0,available:i?9:0,expected:i?10:0
   }));
-  const payload={trends,hourly:{model:'gpt-6.3-astra',runId:'scan1',at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{id:'scan1',at:new Date().toISOString(),status:'completed',results:[{problem:'Interrupted worker',state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,platformAutomatic:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
+  const controls={platform:true,projects:true,intervalHours:1,platformAllowed:true,projectAllowed:true,pausedProjects:[]};
+  const payload={controls,trends,hourly:{model:'gpt-6.3-astra',runId:'scan1',at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{id:'scan1',at:new Date().toISOString(),status:'completed',results:[{problem:'Interrupted worker',state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,platformAutomatic:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
    {fix:'engine',sources:[{projectId:'a--one'}],pr:7,url:'https://github.com/a/one/pull/7',problem:'Resume saved work after a recoverable provider interruption instead of losing the existing conversation',proposal:'Preserve and resume the current work.',savesMins:120,state:'queued'},
    {fix:'library',sources:[{projectId:'b--two',url:'https://github.com/b/two/pull/7',pr:7},{projectId:'b--two',url:'https://github.com/b/two/pull/10',pr:10}],pr:7,url:'https://github.com/b/two/pull/7',problem:'Keep the automatic queue after an admission failure',proposal:'Consume attempts only when a worker starts.',savesMins:90,state:'applied',commit:'abcdef1234',files:['lib/queue.js']},
    {fix:'project',sources:[{projectId:'b--two'}],pr:8,url:'https://github.com/b/two/pull/8',problem:'Covered by the current dispatcher',proposal:'Verify the current implementation.',state:'skipped'}
   ],runs:[{id:'done',kind:'self-apply',auto:'engine',status:'completed',startedAt:new Date().toISOString(),prs:[7],fixes:3,verifiedApplied:1}]};
   await page.route('**/api/**',async route=>{
    const req=route.request(),url=new URL(req.url());requests.push(url.pathname+url.search);
+   if(req.method()==='POST'&&url.pathname==='/api/factory/improve/settings'){
+    const patch=req.postDataJSON();writes.push(patch);
+    if(patch.project)controls.pausedProjects=patch.projects?[]:[patch.project];
+    else Object.assign(controls,patch);
+    payload.platformAutomatic=controls.platform;payload.automatic=controls.projects;
+    return route.fulfill({json:controls});
+   }
    if(req.method()!=='GET'){writes.push(url.pathname);return url.pathname.endsWith('/sync')?route.fulfill({json:{openCount:0}}):route.abort();}
    if(url.pathname==='/api/state')return route.fulfill({json:state});
-   if(url.pathname==='/api/factory/improve'){const id=url.searchParams.get('project');return route.fulfill({json:{...payload,hourly:id?null:payload.hourly,findings:id?payload.findings.filter(f=>f.sources.some(s=>s.projectId===id)):payload.findings}});}
+   if(url.pathname==='/api/factory/improve'){const id=url.searchParams.get('project');return route.fulfill({json:{...payload,automatic:payload.automatic&&!controls.pausedProjects.includes(id),hourly:id?null:payload.hourly,findings:id?payload.findings.filter(f=>f.sources.some(s=>s.projectId===id)):payload.findings}});}
    return route.fulfill({json:{}});
   });
   const base=`http://127.0.0.1:${server.address().port}`;
@@ -46,6 +54,7 @@ const {resolve,extname,sep}=require('node:path');
   const checkWidth=async width=>{
    await page.setViewportSize({width,height:960});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'the page fits the window');
+   for(const label of await panel.locator('.rsi-controls .pick-label').all())assert.ok(await label.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'RSI values never clip');
    for(const badge of await page.locator('.improve-badge').all())assert.equal(await badge.evaluate(el=>el.scrollWidth>el.clientWidth),false,'state badges never clip');
   };
   assert.ok(requests.includes('/api/factory/improve'),'All projects loads the global endpoint');
@@ -77,7 +86,10 @@ const {resolve,extname,sep}=require('node:path');
   if(process.env.RSI_PREVIEW)await panel.screenshot({path:process.env.RSI_PREVIEW+'-desktop.png'});
   assert.equal(await panel.getByRole('link',{name:'a/one #7'}).getAttribute('href'),'https://github.com/a/one/pull/7');
   assert.equal(await panel.getByRole('link',{name:'b/two #7'}).getAttribute('href'),'https://github.com/b/two/pull/7');
-  assert.match(await panel.innerText(),/Improvement backlog.*Platform · Top 3 hourly.*Project skills and checks · Auto/s);
+  const picker=key=>panel.locator('#rsi-'+key+'-button');
+  assert.equal(await picker('platform').getAttribute('aria-label'),'Platform: Auto-apply');
+  assert.equal(await picker('projects').getAttribute('aria-label'),'Project skills and checks: Auto-apply');
+  assert.equal(await picker('intervalHours').getAttribute('aria-label'),'RSI schedule: Hourly');
   await rows.first().getByRole('button').press('Enter');
   assert.match(await rows.first().innerText(),/Preserve and resume the current work/);
   await rows.first().getByRole('button').click();
@@ -98,6 +110,29 @@ const {resolve,extname,sep}=require('node:path');
   assert.equal(await rows.count(),1);
   assert.match(await rows.innerText(),/Queued/);
   assert.equal(requests.filter(path=>path.startsWith('/api/factory/improve')).length,1,'filters reuse the loaded findings');
+  const choose=async(key,value,cancel=false)=>{
+   await picker(key).click();
+   await panel.getByRole('option',{name:value,exact:true}).click();
+   const dialog=page.getByRole('dialog');await dialog.waitFor();
+   await dialog.locator(cancel?'button.ghost':'button.primary').click();
+   await dialog.waitFor({state:'detached'});await panel.waitFor();
+  };
+  await choose('intervalHours','Every 12 hours',true);
+  assert.equal(controls.intervalHours,1);
+  await choose('intervalHours','Every 12 hours');
+  assert.equal(controls.intervalHours,12);
+  assert.match(await scan.innerText(),/Every 12 hours/);
+  await choose('platform','Pause');
+  assert.equal(await picker('platform').getAttribute('aria-label'),'Platform: Paused');
+  assert.equal(controls.projects,true);
+  await choose('platform','Auto-apply');
+  await choose('projects','Pause');
+  assert.equal(controls.platform,true);assert.equal(controls.projects,false);
+  await choose('projects','Auto-apply');
+  await choose('intervalHours','Daily');
+  await reload();
+  assert.equal(await picker('intervalHours').getAttribute('aria-label'),'RSI schedule: Daily');
+  await choose('intervalHours','Hourly');
   await panel.locator('.improve-runs summary').click();
   assert.match(await panel.innerText(),/1 verified fix/);
   await page.locator('#factory-project').click();
@@ -108,9 +143,13 @@ const {resolve,extname,sep}=require('node:path');
   assert.equal(await scan.count(),0);
   assert.equal(await rows.count(),1);
   assert.equal(await rows.locator('a').getAttribute('href'),'https://github.com/a/one/pull/7');
+  await choose('projects','Pause');
+  assert.deepEqual(controls.pausedProjects,['a--one']);
+  await choose('projects','Auto-apply');
+  assert.equal(controls.projects,true);
   payload.automatic=false;payload.platformAutomatic=false;
   await reload();
-  assert.match(await panel.innerText(),/Project skills and checks paused/);
+  assert.match(await picker('projects').getAttribute('aria-label'),/Paused/);
   assert.doesNotMatch(await panel.innerText(),/Queued|Top 3 hourly/);
   if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,fullPage:true});
   payload.automatic=true;
@@ -143,7 +182,7 @@ const {resolve,extname,sep}=require('node:path');
   await bars.waitFor();
   assert.equal(await bars.getAttribute('role'),'progressbar');
   assert.equal(await bars.getAttribute('aria-valuenow'),null,'no invented percentage');
-  assert.equal(await bars.getAttribute('aria-label'),'Hourly factory check');
+  assert.equal(await bars.getAttribute('aria-label'),'Platform check');
   assert.equal(await bars.getAttribute('aria-valuetext'),'Running local command');
   await checkWidth(390);
   state.runs[0].status='completed';
@@ -165,7 +204,7 @@ const {resolve,extname,sep}=require('node:path');
   assert.equal(await bars.count(),1);
   state.runs=[];
   await page.goto(base+'/?page=improve');await panel.waitFor();
-  assert.match(await panel.innerText(),/Project skills and checks paused/);
+  assert.match(await picker('projects').getAttribute('aria-label'),/Paused/);
   payload.findings.push(...Array.from({length:4},(_,i)=>({...payload.findings[0],problem:'Another issue '+i,recurred:true,previousCommit:'987654321'})));
   await reload();
   assert.equal(await rows.count(),5);
@@ -207,7 +246,8 @@ const {resolve,extname,sep}=require('node:path');
   await panel.waitFor();
   assert.equal(await page.locator('.rsi-chart.throughput strong').textContent(),'1');
   await checkWidth(390);
-  assert.deepEqual(errors,[]);assert.ok(writes.every(p=>p==='/api/projects/a--one/sync'),'only the existing automatic project refresh was requested, and it was intercepted');
+  assert.deepEqual(errors,[]);assert.ok(writes.filter(p=>typeof p==='string').every(p=>p==='/api/projects/a--one/sync'));
+  assert.deepEqual(writes.filter(p=>typeof p==='object'),[{intervalHours:12},{platform:false},{platform:true},{projects:false},{projects:true},{intervalHours:24},{intervalHours:1},{projects:false,project:'a--one'},{projects:true,project:'a--one'}]);
   console.log('PASS: Hourly investigations, project filters, scoped PR links, verified changes, paused, waiting, failed and empty states, narrow layout.');
  }finally{if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

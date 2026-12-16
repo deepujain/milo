@@ -4335,7 +4335,7 @@ function improvementProgress(runs){
  if(!runs.length)return '';
  return `<div class="rsi-progress${reducedMotion()?' is-still':''}">${runs.map(r=>{
   const hourly=r.autoImprove==='hourly';
-  const task=hourly?'Hourly factory check':r.intent==='self-apply'?'Applying fixes':'Analyzing PRs';
+  const task=hourly?'Platform check':r.intent==='self-apply'?'Applying fixes':'Analyzing PRs';
   const scope=hourly?'':runScopeName(r);
   const label=scope?`${task} · ${scope}`:task;
   const phase=r.phase||'Running';
@@ -4494,7 +4494,7 @@ function tween(){
   if(busy)fxFrame=requestAnimationFrame(step);};
  step();
 }
-// Hourly observations and verified changes have different lifetimes. Keep each run's own evidence.
+// Scheduled observations and verified changes have different lifetimes. Keep each run's own evidence.
 function improveBadge(label,tone='neutral'){
  return `<span class="improve-badge ${tone}">${esc(label)}</span>`;
 }
@@ -4540,7 +4540,7 @@ function improveNotice(message){
   pool?'Warp Speed will retry when a worker is available.':message;
  return `<div class="rsi-notice" role="status">${icon('clock')}<div><strong>${pool?'RSI queued':'RSI waiting'}</strong><p>${esc(detail)}</p></div></div>`;
 }
-function improveHourly(h){
+function improveHourly(h,controls){
  const fixes=h.fixes||[],last=h.last,results=last?.results||[];
  const running=['running','queued'].includes(last?.status);
  const current=h.runId&&h.runId===last?.id;
@@ -4560,7 +4560,7 @@ function improveHourly(h){
  const message=!last?'No investigations yet.':running?(last.status==='queued'?'Waiting to start.':'Checking the evidence and testing possible fixes.'):
   failed?'Investigation interrupted or failed.':'No verified change recorded.';
  return `<section class="panel improve-scan">
-  <header class="panel-head">${icon('activity')}<h3>Hourly factory check</h3><small>${esc(!h.model||h.model==='gpt-6.3-astra'?'GPT-6.3 Astra':h.model)}</small>${status}</header>
+  <header class="panel-head">${icon('activity')}<h3>Factory check</h3><small>${scheduleLabel(controls?.intervalHours||1)}</small><small>${esc(!h.model||h.model==='gpt-6.3-astra'?'GPT-6.3 Astra':h.model)}</small>${status}</header>
   <div class="improve-columns">
    <div><h4>Latest scan ${h.at?`<small>${esc(relative(h.at))}</small>`:''}</h4>
     ${h.at?`<p>${plural(Number(h.worked)||0,'PR')} worked on · ${Number(h.handoffs)||0} reached RFR or Maintainer Approval Required</p>`:''}
@@ -4617,6 +4617,37 @@ function improveRuns(runs,projects){
  }).join('');
  return `<details class="improve-runs" data-key="improve-runs" ${isOpen('improve-runs')?'open':''}><summary>Recent runs</summary><ul>${history}</ul></details>`;
 }
+const scheduleLabel=hours=>({1:'Hourly',12:'Every 12 hours',24:'Daily'})[hours];
+function improveControls(im,p){
+ const c=im.controls;
+ if(!c)return improveBadge(im.automatic?'Auto-apply · On':'Auto-apply · Off',im.automatic?'good':'warn');
+ const mode=(key,label,on,disabled)=>themedPick({id:'rsi-'+key,change:'rsiSetting',label,prefix:label,small:true,disabled,
+  value:on?'on':'off',options:[{value:'on',label:'Auto-apply'},{value:'off',label:on?'Pause':'Paused'}]});
+ const schedule=themedPick({id:'rsi-intervalHours',change:'rsiSetting',label:'RSI schedule',prefix:'Schedule',small:true,
+  value:c.intervalHours,options:[1,12,24].map(value=>({value,label:scheduleLabel(value)}))});
+ const projectLock=!c.projectAllowed?'Automatic fixes are disabled for this project.':p&&!c.projects?'Resume project fixes in All projects first.':'';
+ return `<div class="rsi-controls" role="group" aria-label="Automatic improvements">
+  ${p?'':mode('platform','Platform',im.platformAutomatic,c.platformAllowed?'':'Platform fixes are disabled in the factory configuration.')}
+  ${mode('projects',p?'Project skills':'Project skills and checks',im.automatic,projectLock)}
+  ${schedule}
+ </div>`;
+}
+function changeRSISetting(t){
+ const field=t.id.slice(4),schedule=field==='intervalHours',on=t.value==='on';
+ const p=field==='projects'?project():null;
+ const subject=field==='platform'?'platform fixes':p?`skills and checks for ${p.name}`:'skills and checks across all projects';
+ const value=schedule?Number(t.value):on;
+ const title=schedule?`Change the RSI schedule to ${scheduleLabel(value).toLowerCase()}?`:`${on?'Resume':'Pause'} automatic ${subject}?`;
+ const detail=schedule?'This sets the interval for platform checks and each project’s automatic fixes. Active work will finish.':
+  on?'Eligible fixes can start on the next scheduler check. Project restrictions still apply.':'Active work will finish. Findings and verified fixes will stay available.';
+ render();
+ confirmSetting(title,detail,schedule?'Change schedule':on?'Resume':'Pause',async()=>{
+  await api('/api/factory/improve/settings',{[field]:value,...(p?{project:p.id}:{})});
+  for(const key of factoryCache.keys())if(key.startsWith('/api/factory/improve'))factoryCache.delete(key);
+  render();
+  toast(schedule?`RSI schedule set to ${scheduleLabel(value).toLowerCase()}.`:`Automatic ${subject} ${on?'resumed':'paused'}.`);
+ });
+}
 function fxImprove(im,p,panel){
  const findings=im.findings||im.engine||[],projects=new Map((im.projects||[]).map(q=>[q.id,q]));
  const active=ui.improveFilter?.scope===(p?.id||'')?ui.improveFilter.value:'all';
@@ -4627,12 +4658,10 @@ function fxImprove(im,p,panel){
  }
  const filters=segmented('improveFilter',Object.entries(groups).map(([k,rows])=>[k,k[0].toUpperCase()+k.slice(1),rows.length]),active);
  const automatic=im.automatic===true;
- const platform=im.platformAutomatic===true;
- const mode=im.platformAutomatic===undefined?improveBadge(automatic?'Auto-apply · On':'Auto-apply · Off',automatic?'good':'warn'):improveBadge(platform?`Platform · Top ${im.automaticTop||3} hourly`:'Platform backlog paused',platform?'good':'warn')+
-  improveBadge(automatic?'Project skills and checks · Auto':'Project skills and checks paused',automatic?'good':'warn');
+ const mode=improveControls(im,p);
  const expanded=ui.improveFilter?.scope===(p?.id||'')&&ui.improveFilter.expanded;
  const list=groups[active],rows=(expanded?list:list.slice(0,5)).map(f=>improveFinding(f,projects,automatic,im.platformAutomatic??automatic,p?.id)).join('');
- return `${!p&&im.hourly?improveHourly(im.hourly):''}
+ return `${!p&&im.hourly?improveHourly(im.hourly,im.controls):''}
   ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Improvement backlog</h3><small>Last 28 days</small>${mode}</header>
    ${automatic&&im.error!==im.hourly?.wait?improveNotice(im.error):''}
    ${findings.length?`<div class="improve-filters">${filters}</div>`:''}
@@ -9334,6 +9363,7 @@ document.addEventListener('click',async e=>{
 });
 
 const changes={
+ rsiSetting:changeRSISetting,
  project:t=>{setProject(t.value);writeRoute();render();},
  prsState:t=>{ui.prState=t.value;if(ui.prState!=='open')ui.prAttention='';ui.prLimit=30;ui.bulkPRs=[];writeRoute(true);render();if(ui.prState!=='open')loadHistory();},
  // Stuck reads most rounds first and Quiet oldest first; the header shows that order and another click changes it.

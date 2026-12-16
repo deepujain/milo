@@ -66,8 +66,8 @@ export const PAGE_SCRIPTS={
  improve:{title:'Warp Speed Recursive Self-improvement',steps:[
   {heading:'Recursive Self-improvement',say:'Recursive Self-improvement checks for recurring failures, repeated repairs and delays in getting pull requests ready for review.'},
   {target:'.rsi-trends',optional:true,say:'The charts show stable runs, one-round handoffs, pull requests reaching review or maintainer approval, and server availability over seven days.'},
-  {target:'.improve-scan',optional:true,say:'The hourly check looks for delays and repeated repairs. Compare the latest scan with the last investigation to see what changed.'},
-  {target:'.improve-page',say:'The improvement backlog shows five leading problems. The hourly platform check covers the engine and shared skills. Project skills and checks update separately.'},
+  {target:'.improve-scan',optional:true,say:'The factory check looks for delays and repeated repairs. Compare the latest scan with the last investigation to see what changed.'},
+  {target:'.improve-page',say:'The improvement backlog shows five leading problems. Pause or resume automatic fixes for the platform and for project skills separately. Choose hourly, every twelve hours, or daily.'},
   {target:'.improve-filters',optional:true,say:'Filter by pending, applied or skipped. Follow a pull request link or expand a problem to see the proposal and other sources.'},
   {heading:'Recursive Self-improvement',say:'A shared fix can help several projects. Warp Speed verifies the signed local commit before counting it as applied.'}
  ]},

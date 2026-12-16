@@ -47,6 +47,20 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep();
   assert.match(log,/Warp Speed is ready/);
   const get=async path=>{const r=await fetch(`http://127.0.0.1:${port}${path}`);assert.equal(r.status,200);return r.json();};
+  const post=async(path,data)=>fetch(`http://127.0.0.1:${port}/api/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const change=async patch=>{const response=await post('factory/improve/settings',patch);assert.equal(response.status,200);return response.json();};
+  assert.equal((await post('factory/improve/settings',{intervalHours:6})).status,400);
+  await change({projects:false});await change({intervalHours:12});
+  await post('factory/improve/run',{});
+  const paused=await get('/api/factory/improve');
+  assert.equal(paused.automatic,false);
+  assert.equal(paused.controls.intervalHours,12);
+  assert.equal(JSON.parse(await readFile(join(data,'state.json'),'utf8')).improve.controls.intervalHours,12);
+  assert.equal(paused.runs.length,0);
+  await change({projects:true});await change({project:'a--one',projects:false});
+  assert.equal((await get('/api/factory/improve?project=a--one')).automatic,false);
+  assert.equal((await get('/api/factory/improve?project=b--two')).automatic,true);
+  await change({project:'a--one',projects:true});
   const all=await get('/api/factory/improve');assert.equal(all.findings.length,8);assert.equal(all.automaticTop,3);assert.equal(all.platformAutomatic,false);
   const one=await get('/api/factory/improve?project=a--one');assert.equal(one.findings.length,4,'a project view shows all fix types for that project');
   assert.deepEqual(new Set(all.findings.map(f=>f.url)),new Set(prs.map(p=>p.url)),'identical PR numbers in different repositories keep distinct provenance');
@@ -60,14 +74,14 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.ok(job.improvementResults,JSON.stringify({status:job.status,error:job.error,log}));
   assert.deepEqual(Object.values(job.improvementResults).map(r=>r.state),['skipped','skipped','skipped']);
   assert.equal(job.improvementProject,'a--one');
+  assert.ok(job.finishedAt,'the first project releases the worker before the next dispatch: '+log);
   const again=await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(again.status,202);
   let second;
   for(let i=0;i<300;i++){state=await get('/api/state');second=state.runs.find(r=>r.improvementProject==='b--two');if(second?.finishedAt&&second.improvementResults)break;await sleep();}
-  assert.equal(second?.improvementKeys.length,3,'the second project gets its own three-fix pass');
+  assert.equal(second?.improvementKeys.length,3,'the second project gets its own three-fix pass: '+JSON.stringify({log,error:(await get('/api/factory/improve')).error}));
   assert.equal((await get('/api/factory/improve')).findings.filter(f=>f.state==='queued').length,2);
   assert.equal(state.settings.projectStorage['a/one'].location,'external','a local engine improvement does not move or repair the source repository');
   // Hold the only ordinary slot while the platform worker starts.
-  const post=async(path,data)=>fetch(`http://127.0.0.1:${port}/api/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const fixed=await post('settings',{maxAgents:1,workerPool:{schedule:false},priorityRepairOnly:false});
   assert.equal(fixed.status,200,await fixed.text());
   await writeFile(join(bin,'hold'),'hold');
@@ -85,6 +99,13 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.equal((await blocked.json()).workerCapacity,true,'client flags cannot grant extra capacity');
   // One hourly batch combines eligible platform lessons with live signals.
   await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{hourly:true,autoApply:true}}));
+  await change({platform:false});await change({projects:false});
+  await post('factory/improve/run',{});
+  const snapshotPaused=await get('/api/factory/improve');
+  assert.equal(snapshotPaused.platformAutomatic,false);
+  assert.ok(snapshotPaused.hourly.fixes.length,'the passive scan still finds problems');
+  assert.equal(snapshotPaused.hourly.last,undefined,'pause stops the platform worker');
+  await change({intervalHours:24});await change({platform:true});
   await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   let hourly;
   for(let i=0;i<160;i++){state=await get('/api/state');hourly=state.runs.find(r=>r.autoImprove==='hourly');if(hourly?.finishedAt&&hourly.improvementResults)break;await sleep();}

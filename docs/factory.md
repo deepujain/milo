@@ -42,8 +42,8 @@ needed.
 | `scorers.rules` | Which free rule scorers run over stored runs. |
 | `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |
 | `improve.afterLand` | After a Warp Speed PR merges or closes, analyze it and feed findings to the automatic queue. |
-| `improve.hourly` | Scan local factory activity hourly and investigate recurring problems with GPT-6.3 Astra. This global setting is independent of project lessons. |
-| `improve.autoApply` | Feed shared lessons into the hourly check and apply project skills and checks in separate batches. |
+| `improve.hourly` | Enable scheduled scans of local factory activity. RSI defaults to hourly and also supports 12-hour and daily intervals. |
+| `improve.autoApply` | Allow automatic platform fixes and separate batches of project skills and checks. RSI controls can pause them independently. |
 | `improve.weekly` | Legacy default for weekly adapter pruning when `improve.prune` is unset. |
 | `improve.prune` | Once a week, measure the project adapter against its `checks.json` and the last month of runs, and shrink the sections a check already enforces or that almost no run used. It only removes or shortens guidance. Defaults to `improve.weekly`. |
 | `lane.own` | Repositories the signed-in account owns or maintains. With `auto` on (the default; a project file can set it to false), every ten minutes Warp Speed starts one triage or launch there when an agent slot is free beyond the one it keeps for repairs, until `rfrPerDay` PRs reached ready for review today (default 20) or `open` PRs are open (default 10). Launches open draft PRs. |
@@ -89,33 +89,34 @@ sign-in. Use **Check** on the Performance page before you enable it.
 
 ## Self-improvement and benchmarks
 
-With `improve.hourly` enabled in `factory/default.json`, Warp Speed checks
-the last hour of local activity for timeouts, repeat repairs, unpublished
-work and delays reaching review or maintainer approval. It starts at most
-one GPT-6.3 Astra investigation per hour, only when there is evidence.
-The worker can fix up to three confirmed factory problems in a signed
-local commit. RSI has one dedicated worker in addition to the regular pool.
-Hourly checks, project fixes and PR analyses take turns on it. A full pool
-of 13 regular agents still allows one RSI worker. Other work cannot borrow it.
-Disk, quota, project and clean checkout checks still apply. Evidence stays
-queued for up to a day, with at most three attempts per signal in that time.
-See the latest scan and results under Self-improvement in All projects.
+Under **RSI → Improvement backlog**, choose **Auto-apply** or **Pause**
+separately for platform fixes and project skills and checks. Select a project
+to pause its own skills and checks. The schedule applies across projects.
+Choose **Hourly** (the default), **Every 12 hours** or **Daily**. Changes
+take effect after confirmation and persist on this machine across restarts.
+Active work finishes. Passive scans continue while fixes are paused.
 
-With `improve.autoApply` enabled, engine and shared skill findings compete
-with live signals for the same three hourly platform slots. Project skills
-and mechanical checks rotate separately, up to three per eligible project per
-pass. Each project batch needs a tracked merged or closed PR as evidence.
-The hourly scan still runs when automatic PR learning is disabled.
-Set `improve.autoApply` to `false` in a project's factory file to pause that
-project's skills and checks. One writer makes tested, signed local commits.
-It never pushes or repairs the source PR.
+With `improve.hourly` enabled in `factory/default.json`, Warp Speed scans
+local activity since the last check, up to 24 hours. With `improve.autoApply`
+enabled, it starts at most one GPT-6.3 Astra platform investigation per
+interval when there is evidence. Live failures take priority over older
+lessons. The worker investigates up to three problems, prioritizing stability,
+reliability and throughput ahead of efficiency. Evidence stays queued for
+up to a day, with at most three attempts per signal in that time.
+
+Each eligible project can separately apply up to three skills or checks per
+interval. Each batch needs a tracked merged or closed PR as evidence.
+Project restrictions still apply. One dedicated RSI worker handles platform
+investigations, project fixes and PR analyses in turn, even when the regular
+pool is full. It makes tested, signed local commits and never pushes or
+repairs the source PR. Disk, quota and clean checkout checks still apply.
 
 RSI shows five problems by default. A new occurrence after a verified fix
 reopens the problem. Within each layer, repeated reports from the same PR
-count once. Ranking favors recurrences, then distinct sources and estimated
-minutes saved per PR. The storage sweep keeps raw findings for seven days
-and compact summaries and PR links for 28 days. Verified commit and file
-records survive the cleanup.
+count once. Within a priority level, ranking favors recurrences, distinct
+sources and estimated minutes saved per PR. The storage sweep keeps raw
+findings for seven days and compact summaries and PR links for 28 days.
+Verified commit and file records survive the cleanup.
 
 Unfinished checkout edits and resource limits defer work without consuming it.
 An applied result requires the host to verify the new signed commit, its place

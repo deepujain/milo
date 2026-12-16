@@ -36,7 +36,7 @@ import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,launchCa
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
-import {AUTO_APPLY_MAX,HOURLY_MODEL,improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
+import {AUTO_APPLY_MAX,HOURLY_MODEL,rsiControls,updateRSIControls,improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
 import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,executionBatch,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
 import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
@@ -1915,7 +1915,7 @@ const startCommand=createContinuationStarts(async(data,batchId,options)=>{
  try{return await startCommandRun(data,batchId,options);}
  finally{startingWork.delete(data);}
 });
-async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,hourly=null,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
+async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,hourly=null,rsiSnapshot=undefined,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
  // A one-PR Goal or a local test carries on after a reload, and a pending reload never refuses what someone started on the page; the reload waits instead.
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  const optionalTest=proofContinuation||data.intent==='testing'&&data.origin!=='page';
@@ -1986,7 +1986,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  // Only the internal scheduler can supply this option. No downstream
  // project, credentials, PR selection or publication permission is needed.
- const spec=hourly?{command:'learn',selfApply:true,fixes:hourly.fixes,display:'Warp Speed hourly self-improvement',
+ const spec=hourly?{command:'learn',selfApply:true,fixes:hourly.fixes,display:'Warp Speed platform self-improvement',
   scope:[],prs:[],readOnly:false,publish:false,merge:false,markReady:false,fullAccess:false}:
   commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
  // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
@@ -2008,6 +2008,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const automaticFix=spec.selfApply&&improvementKeys.length>0;
  const automaticRSI=automaticFix||Boolean(spec.selfImprove&&data.autoImprove);
  const assertRSIWorker=()=>{
+  // A confirmation may arrive while disk or quota checks are in flight.
+  if(rsiSnapshot!==undefined&&rsiSnapshot!==(store.state.improve?.controls??null))
+   throw Object.assign(busyError('RSI settings changed.'),{rsiChanged:true});
   if(rsiWorker&&rsiBusy())throw busyError('The RSI worker is busy. Only one improvement can run at a time.');
  };
  const selected=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
@@ -2225,7 +2228,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(judgeSampled(judge,pr.id,store.state.runs.filter(r=>r.judgeAsked&&Date.parse(r.startedAt)>=week).length)){run.judgeAsked=true;store.save();prompt+=JUDGE_BRIEF;}}
    if(spec.selfApply){
     run.fixes=spec.fixes;store.save();
-    if(hourly)prompt=hourlyPrompt(spec.fixes);
+    if(hourly)prompt=hourlyPrompt(spec.fixes,hourly);
     else prompt+=selfApplyPrompt(store.state.prs.find(p=>p.url===spec.prs[0].url),root,spec.fixes,run.autoImprove);
    }
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence&&!spec.testing){
@@ -4307,6 +4310,21 @@ server.on('request',async(req,res)=>{
       const num=new Map(store.state.prs.map(p=>[p.id,p.number]));
       return json(res,200,{...out,days,judge:f.config.scorers.judge,runs:out.runs.slice(0,60).map(s=>({...s,prs:s.prIds.map(id=>num.get(id)).filter(Boolean)}))});
     }
+    if(url.pathname==='/api/factory/improve/settings'&&req.method==='POST'){
+      const patch=await body(req);
+      const imp=store.state.improve||={since:new Date().toISOString(),applied:[]};
+      const previous=imp.controls;
+      imp.controls=updateRSIControls(imp,patch,store.state.projects);
+      try{
+       store.save();
+       if(!store.flush())throw Error('Storage unavailable');
+      }catch{
+       imp.controls=previous;store.save();
+       throw Error('Could not save RSI settings. The previous schedule is still in effect.');
+      }
+      broadcast();
+      return json(res,200,imp.controls);
+    }
     if(url.pathname==='/api/factory/improve' && req.method==='GET'){
       const project=store.state.projects.find(p=>p.id===url.searchParams.get('project'));
       const f=(await loadFactory(root,project?.id||'')).config.improve||{},imp=store.state.improve||{};
@@ -4316,14 +4334,20 @@ server.on('request',async(req,res)=>{
       const keys=new Set(findings.map(x=>x.key));
       const runs=store.state.runs.filter(r=>r.autoImprove&&(!project||r.improvementKeys?.some(k=>keys.has(k))||(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase()))).slice(0,30).map(r=>({id:r.id,kind:r.intent,auto:r.autoImprove,status:r.status,startedAt:r.startedAt,project:r.improvementProject,prs:(r.prIds||[]).map(id=>num.get(id)).filter(Boolean),fixes:(r.fixes||[]).length,verifiedApplied:Object.values(r.improvementResults||{}).filter(x=>x.state==='applied').length,error:r.autoApplyError||(r.status==='failed'?r.error:'')||''}));
       const globalImprove=(await loadFactory(root,'')).config.improve||{};
-      const automatic=globalImprove.autoApply!==false&&f.autoApply!==false&&!project?.contributionPaused;
+      const controls=rsiControls(imp);
+      const eligible=p=>!p.contributionPaused&&!store.state.monitor?.pausedProjects?.includes(p.id)&&!store.state.runsOn?.[p.id];
+      const projectAllowed=globalImprove.autoApply!==false&&f.autoApply!==false&&(!project||eligible(project));
+      const automatic=projectAllowed&&controls.projects&&!controls.pausedProjects.includes(project?.id);
+      const platformAllowed=globalImprove.hourly===true&&globalImprove.autoApply!==false;
+      const platformAutomatic=platformAllowed&&controls.platform;
       const projects=[];
       for(const p of store.state.projects.filter(p=>!project||p.id===project.id)){
        const items=findings.filter(x=>x.sources.some(s=>s.projectId===p.id));if(!items.length)continue;
-       projects.push({id:p.id,name:p.name,repo:p.repo,automatic:automatic&&!p.contributionPaused&&(await loadFactory(root,p.id)).config.improve?.autoApply!==false,pending:items.filter(x=>x.scope==='project'&&!['applied','skipped'].includes(x.state)).length});
+       projects.push({id:p.id,name:p.name,repo:p.repo,automatic:automatic&&!controls.pausedProjects.includes(p.id)&&eligible(p)&&(await loadFactory(root,p.id)).config.improve?.autoApply!==false,pending:items.filter(x=>x.scope==='project'&&!['applied','skipped'].includes(x.state)).length});
       }
       const hourly=!project&&f.hourly===true?{...imp.hourly,model:HOURLY_MODEL}:null;
       if(hourly){
+       if(!platformAutomatic)delete hourly.wait;
        const last=store.state.runs.find(r=>r.autoImprove==='hourly');
        if(last){
         const problems=new Map((last.fixes||[]).map(f=>[f.key,f.problem]));
@@ -4331,7 +4355,7 @@ server.on('request',async(req,res)=>{
         hourly.last={id:last.id,at:last.startedAt,status:last.status,results,error:(last.autoApplyError||last.error)?.slice(0,200)};
        }
       }
-      return json(res,200,{trends:improvementTrends(store.state,project),hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,platformAutomatic:globalImprove.hourly===true&&globalImprove.autoApply!==false,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
+      return json(res,200,{trends:improvementTrends(store.state,project),hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,platformAutomatic,controls:{...controls,platformAllowed,projectAllowed},automaticTop:AUTO_APPLY_MAX,error:automatic?imp.applyError||'':'',runs,findings,projects});
     }
     if(url.pathname==='/api/factory/improve/run'&&req.method==='POST'){const data=await body(req);if(data.project&&!store.state.projects.some(p=>p.id===data.project))throw Error('Choose a tracked project.');await autoImproveTick(data.project||'');return json(res,202,{queued:true});}
     if(url.pathname==='/api/factory/benchmark'){
@@ -4903,7 +4927,7 @@ async function repoReverts(repo,prs){
  let items=[];try{items=JSON.parse(await gh(['api','-X','GET','search/issues','-f',`q=repo:${repo} is:pr is:merged in:title revert`,'-f','per_page=100'])).items||[];}catch{return hit?revertedFrom(hit.items,prs):new Set();}
  revertCache.set(repo,{at:Date.now(),items});return revertedFrom(items,prs);
 }
-// Platform lessons share one hourly investigation. Project skills and checks rotate independently.
+// Platform lessons share one scheduled investigation. Project skills and checks rotate independently.
 async function learningEntries(project=null){
  const dir=join(dataDir,'learning');
  const files=project?store.state.prs.filter(p=>prProject(p)?.id===project.id).map(p=>learningFile(dataDir,p,store.state.projects)):(await readdir(dir).catch(()=>[])).filter(n=>n.endsWith('.jsonl')).map(n=>join(dir,n));
@@ -4928,38 +4952,40 @@ async function autoImproveTick(projectId=''){
  try{
   await reconcileImprovements();
   const cfg=(await loadFactory(root,'')).config.improve||{};
-  const scan=!projectId&&cfg.hourly===true?(imp.hourly=hourlyScan(store.state)):null;
-  if(rsiBusy()){
+  const controls=rsiControls(imp),rsiSnapshot=imp.controls??null;
+  const scan=!projectId&&cfg.hourly===true?(imp.hourly=hourlyScan(store.state,Date.now(),controls.intervalHours)):null;
+  if(rsiBusy()||cfg.autoApply===false||(!controls.platform&&!controls.projects)){
    if(scan)delete scan.wait;
    delete imp.applyError;
    return;
   }
-  const entries=cfg.autoApply===false?[]:(await learningEntries()).filter(e=>Date.now()-Date.parse(e.at)<=28*864e5);
+  const entries=(await learningEntries()).filter(e=>Date.now()-Date.parse(e.at)<=28*864e5);
   const queue=improvementQueue(entries,{runs:store.state.runs});
-  if(scan){
-   const plan=hourlyPlan(scan,store.state.runs,Date.now(),queue);
+  if(scan&&!controls.platform)delete scan.wait;
+  if(scan&&controls.platform){
+   const plan=hourlyPlan(scan,store.state.runs,Date.now(),queue,controls.intervalHours);
    if(plan){
     try{
      const run=await startCommand({command:'learn',intent:'self-apply',agent:'codex',autoImprove:'hourly'},null,
-      {hourly:plan,improvementKeys:plan.keys,projectReport:false});
+      {hourly:plan,rsiSnapshot,improvementKeys:plan.keys,projectReport:false});
      scan.runId=run.id;delete scan.wait;delete imp.applyError;
-     event('improve',`Hourly self-improvement started for ${plan.keys.length} factory concerns.`);
-    }catch(error){scan.wait=cleanDiagnostic(error.message).slice(0,240);}
+     event('improve',`Platform self-improvement started for ${plan.keys.length} factory concerns.`);
+    }catch(error){if(!error.rsiChanged)scan.wait=cleanDiagnostic(error.message).slice(0,240);}
     return;
    }
    delete scan.wait;
   }
-  if(cfg.autoApply===false){delete imp.applyError;return;}
+  if(!controls.projects){delete imp.applyError;return;}
   const pending=new Set(queue.filter(f=>f.scope==='project'&&f.state==='queued').flatMap(f=>f.sources.map(s=>s.projectId)));
   const projectIds=[];
-  for(const project of orderProjects(store.state.projects,store.state))if(pending.has(project.id)&&!project.contributionPaused&&(await loadFactory(root,project.id)).config.improve?.autoApply!==false)projectIds.push(project.id);
+  for(const project of orderProjects(store.state.projects,store.state))if(pending.has(project.id)&&!controls.pausedProjects.includes(project.id)&&!project.contributionPaused&&!store.state.monitor?.pausedProjects?.includes(project.id)&&!store.state.runsOn?.[project.id]&&(await loadFactory(root,project.id)).config.improve?.autoApply!==false)projectIds.push(project.id);
   if(projectId&&!projectIds.includes(projectId))return;
-  const plan=improvementPlan(entries,{queue,runs:store.state.runs,prs:store.state.prs,projectIds,projectId});
+  const plan=improvementPlan(entries,{queue,runs:store.state.runs,prs:store.state.prs,projectIds,projectId,intervalHours:controls.intervalHours});
   if(!plan){delete imp.applyError;return;}
   const target=plan.projectId;if(!target)return;
-  const run=await startCommand({command:'learn',agent:'codex',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{improvementKeys:plan.keys,improvementProject:target});
+  const run=await startCommand({command:'learn',agent:'codex',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{rsiSnapshot,improvementKeys:plan.keys,improvementProject:target});
   imp.applyRun=run.id;delete imp.applyError;event('improve',`Applying ${plan.fixes.length} improvements for ${store.state.projects.find(p=>p.id===target)?.name||target} automatically.`);
- }catch(error){imp.applyError=String(error.message||error).slice(0,300);}
+ }catch(error){if(!error.rsiChanged)imp.applyError=String(error.message||error).slice(0,300);}
  finally{autoImproving=false;store.save();broadcast();}
 }
 async function improveTick(){
@@ -4971,16 +4997,18 @@ async function improveTick(){
   const cfg=(await loadFactory(root,project.id)).config,f=cfg.improve||{};
   if(!project.branchOf&&cfg.memory?.use!==false&&cfg.memory?.weekly!==false&&!memoryTidying.size&&memoryDue(await readMemory(memoryFile(dataDir,project.id)),now))
    try{if(await tidyMemory(project))return;}catch(e){imp.error=`memory: ${String(e.message||e).slice(0,200)}`;store.save();}
+  const controls=rsiControls(imp),rsiSnapshot=imp.controls??null;
+  if(!controls.projects||controls.pausedProjects.includes(project.id)||f.autoApply===false)continue;
   const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id);
   if(f.afterLand&&!rsiBusy()){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
-   if(pr)try{await startCommand({command:'learn',agent:'codex',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
+   if(pr)try{await startCommand({command:'learn',agent:'codex',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'},null,{rsiSnapshot});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
   if((f.prune??f.weekly)&&project.adapter&&pruneDue(imp.prune?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
    const since=now-PRUNE_WINDOW_DAYS*864e5,runs=store.state.runs.filter(r=>(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&Date.parse(r.startedAt)>=since&&r.agentStartedAt&&!r.intent);
    const anchor=prs.filter(p=>landedAt(p)).sort((a,b)=>landedAt(b)-landedAt(a))[0];
    if(runs.length>=PRUNE_MIN_RUNS&&anchor){
     const report=pruneReport({text:await readFile(project.adapter,'utf8').catch(()=>''),checks:project.checks,messages:runs.map(r=>`${r.output||''}\n${r.report||''}`)}),fix=pruneFix({file:project.adapter.slice(root.length+1),report});
     const receipt={at:new Date(now).toISOString(),bytes:report.bytes,candidateBytes:report.candidateBytes};
-    if(fix)try{await startCommand({command:'learn',target:project.id,prIds:[anchor.id],intent:'self-apply',fixes:[fix],autoImprove:'prune'});(imp.prune||={})[project.id]=receipt;store.save();return;}catch(e){imp.error=`prune: ${String(e.message||e).slice(0,200)}`;store.save();}
+    if(fix)try{await startCommand({command:'learn',target:project.id,prIds:[anchor.id],intent:'self-apply',fixes:[fix],autoImprove:'prune'},null,{rsiSnapshot});(imp.prune||={})[project.id]=receipt;store.save();return;}catch(e){imp.error=`prune: ${String(e.message||e).slice(0,200)}`;store.save();}
     else{(imp.prune||={})[project.id]=receipt;store.save();}
    }
   }
