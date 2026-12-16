@@ -24,6 +24,15 @@
         "pnpm-dependencies"
       ],
       "files": "\\.(?:[cm]?[jt]sx?|json|css|md)$"
+    },
+    {
+      "name": "Docker setup sandbox behavior",
+      "run": "node scripts/run-vitest.mjs test/scripts/docker-setup.test.ts",
+      "requires": [
+        "node",
+        "pnpm-dependencies"
+      ],
+      "files": "^(?:scripts/docker/setup\\.sh|docker-compose\\.yml|test/scripts/docker-setup\\.test\\.ts)$"
     }
   ],
   "stations": [
