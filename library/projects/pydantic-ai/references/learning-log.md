@@ -1,6 +1,13 @@
 # Pydantic AI learning log
 
-No lessons adopted yet. The 2026-11-19 bootstrap recorded provisional rules in
-[the bootstrap report](bootstrap-report.md) from one 40-PR sample; confirm them
-with a source-linked scan using the Continuous Learning playbook after the
-first real contribution outcome.
+## 2026-12-16
+
+[PR #14067](https://github.com/pydantic/pydantic-ai/pull/14067)
+
+- **Verified repair.** The sandbox blocked the full install, but the focused
+  regression ran without the type checkers. Replace `make install` with a
+  frozen sync under `.ws-tmp/` and log long runs in the background.
+- **Project policy.** The assignment-only count excluded the adapter's draft
+  route. Replace the stale Launch permission with the current registry mode
+  and count qualifying drafts against the cap. PR Guard closed the PR after
+  draft exit while its issue was unassigned. Verify assignment before promotion.

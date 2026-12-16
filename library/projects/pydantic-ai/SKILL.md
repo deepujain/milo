@@ -20,10 +20,7 @@ the [queue policy](references/queue-policy.md) before queue work, and the
 
 ## Bootstrap status and access
 
-Policy, CI, gates and PR history were read through authenticated `gh`
-(the contributor account, HTTPS). No upstream command (`make`, `uv`, `pytest`,
-`pyright`) was run on this host; treat every validation command below as
-source-derived until a real contribution runs it in an isolated checkout.
+Bootstrap used authenticated `gh` to read policy, CI, gates and PR history.
 GitHub's secondary search rate limit was hit at the end of the scan: recheck
 open-issue and ruleset facts live. The bootstrap run authorizes local
 preparation only: no external writes, comments, claims, schedules, merge or
@@ -152,15 +149,23 @@ Python `>=3.11` (CI and docs examples span 3.11 through 3.15), `uv`
 `>=0.9.25` (`tool.uv.required-version`), `ruff`, `pyright` (and `mypy` in CI),
 `pytest` with `inline-snapshot` and `cassetter` recordings, `complexipy`
 cognitive-complexity check, `pre-commit`. Run only in an authorized isolated
-checkout, with project-local temporary state:
+checkout. For focused tests, add only the required `--extra` options to the
+frozen sync. Run installs and full test directories one at a time through
+the bounded runner in the background. Log each under `.ws-tmp/` and check
+its exit status before starting dependent work.
 
 ```sh
-make install                         # uv sync --frozen --all-extras --all-packages --group lint + pre-commit
-uv run pytest path/to/test.py::test_name
-PYRIGHT_PYTHON_IGNORE_WARNINGS=1 uv run pyright path/to/file.py
-uv run ruff format --check && uv run ruff check
+export UV_PROJECT_ENVIRONMENT="$PWD/.ws-tmp/python"
+uv sync --frozen
+uv run --no-sync pytest path/to/test.py::test_name
 ```
 
+- If the sandbox blocks bundled `venv` stubs, add `--no-install-package`
+  for each affected package (`pyright`, `mypy`, `jedi`) the test can omit.
+  Report omitted checks as pending. For static checks, sync with `--group lint`
+  where supported, keep the pre-commit hooks installed and run
+  `PYRIGHT_PYTHON_IGNORE_WARNINGS=1 uv run --no-sync pyright path/to/file.py`,
+  `uv run --no-sync ruff format --check` and `uv run --no-sync ruff check`.
 - `AGENTS.md` tells contributors not to run repository-wide `make test`,
   `make typecheck` or coverage locally: target the files and tests you have
   a reason to suspect and let CI run the full gates. Pre-commit runs lint,
