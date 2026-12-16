@@ -63,13 +63,13 @@ export const PAGE_SCRIPTS={
   {target:'[data-do="resourcesTab"][data-value="storage"]',say:'Storage separates the internal drive from connected external storage. Check free space and see what the cleanup can reclaim.'},
   {heading:'Resources',say:'If a run is waiting for space, check the drive that holds its project before starting more work.'}
  ]},
- improve:{title:'Warp Speed Self-improvement',steps:[
-  {heading:'Self-improvement',say:'Self-improvement checks for recurring failures, repeated repairs and delays in getting pull requests ready for review.'},
-  {target:'.rsi-trends',optional:true,say:'These seven days show how often runs finished without errors, how many handoffs took one round, and how many pull requests reached review or maintainer approval.'},
+ improve:{title:'Warp Speed Recursive Self-improvement',steps:[
+  {heading:'Recursive Self-improvement',say:'Recursive Self-improvement checks for recurring failures, repeated repairs and delays in getting pull requests ready for review.'},
+  {target:'.rsi-trends',optional:true,say:'The charts show stable runs, one-round handoffs, pull requests reaching review or maintainer approval, and server availability over seven days.'},
   {target:'.improve-scan',optional:true,say:'The hourly check looks for delays and repeated repairs. Compare the latest scan with the last investigation to see what changed.'},
   {target:'.improve-page',say:'Project findings cover the last four weeks. The header shows whether Warp Speed applies fixes automatically.'},
   {target:'.improve-filters',optional:true,say:'Filter by pending, applied or skipped. Open a finding to see the proposal and its source pull requests.'},
-  {heading:'Self-improvement',say:'A shared fix can help several projects. Warp Speed verifies the signed local commit before counting it as applied.'}
+  {heading:'Recursive Self-improvement',say:'A shared fix can help several projects. Warp Speed verifies the signed local commit before counting it as applied.'}
  ]},
  factory:{title:'Warp Speed Tokenomics',steps:[
   {heading:'Tokenomics',say:'Tokenomics connects the time and cost of running agents with the results they deliver. Choose a project and a time window to begin.'},
@@ -122,7 +122,7 @@ const OVERVIEW=[
  ['nudge',{heading:'Shepherd',say:'Shepherd checks for new failures and review comments. When a maintainer needs to approve a workflow, it waits for that decision.'}],
  ['factory',{heading:'Tokenomics',say:'Tokenomics compares time to review, repair rounds and spend. Use the ledger to investigate individual changes.'}],
  ['resources',{heading:'Resources',say:'Resources shows how much processor time, memory and storage the factory uses on your machine.'}],
- ['improve',{heading:'Self-improvement',say:'Self-improvement turns recurring problems into proposed fixes for the engine, project checks or shared skills.'}],
+ ['improve',{heading:'Recursive Self-improvement',say:'Recursive Self-improvement turns recurring problems into proposed fixes for the engine, project checks or shared skills.'}],
  ['skills',{heading:'Skills',say:'In Skills, read the instructions each agent follows, from shared practices to repository rules.'}],
  ['guide',{heading:'Guide',say:'The Guide walks through the workflow and gives you commands to use in chat.'}],
  ['settings',{heading:'Settings',say:'In Settings, choose project priorities, agent models and the number of workers to run by day or night.'}],

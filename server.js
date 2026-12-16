@@ -1058,7 +1058,7 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
 const AGENT_LIMITS={min:1,max:50,default:10};
 const existingPRsOnly=()=>store.state.settings.priorityRepairOnly&&store.state.settings.priorityRepairScope==='all';
 const maxAgents=()=>effectivePoolCap(store.state.settings,new Date(),AGENT_LIMITS.default);
-import {occupiesWorker} from './public/shepherd-state.js';
+import {occupiesWorker,recordServiceMinute} from './public/shepherd-state.js';
 function workerCount(){
  let count=processes.size;
  for(const run of store.state.runs){
@@ -3749,7 +3749,13 @@ async function runExecution({pr,action}){
 function pollExecutions(){
  if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick().catch(e=>logError('goal',cleanDiagnostic(e.message)));
 }
-setInterval(pollExecutions,EXECUTION_POLL_MS).unref();
+// Piggyback on the existing minute timer and normal state checkpoints. Avoid
+// a separate probe or an extra full-state disk write on an idle machine.
+recordServiceMinute(store.state);
+setInterval(()=>{
+ if(!shuttingDown)recordServiceMinute(store.state);
+ pollExecutions();
+},EXECUTION_POLL_MS).unref();
 /* The page refetches state on every change, so the body is the store's own serialization, kept until the store
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */

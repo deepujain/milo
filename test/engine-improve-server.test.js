@@ -71,6 +71,7 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.equal(hourly.permissions.publish,false);assert.equal(hourly.permissions.fullAccess,false);
   const {hourly:snapshot,trends}=await get('/api/factory/improve');
   assert.equal(trends.length,7);
+  assert.ok(trends.some(d=>d.available>0&&d.expected>=d.available),'the server records availability without an open browser');
   assert.equal(trends.reduce((n,d)=>n+d.runs,0),1);
   assert.equal(trends.reduce((n,d)=>n+d.stable,0),0);
   assert.equal(snapshot.last.id,hourly.id);

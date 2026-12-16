@@ -980,7 +980,11 @@ function pageBody(){
   default:return projectsPage();
  }
 }
-function pageHeader(title,subtitle,actions=''){return `<header class="page-header"><div><h1>${esc(title)}</h1>${subtitle?`<p>${subtitle}</p>`:''}</div>${actions?`<div class="page-header-actions">${actions}</div>`:''}</header>`;}
+function pageIcon(){
+ const name=NAV.find(([id])=>id===ui.page)?.[1]||({skills:'book',guide:'help'})[ui.page];
+ return icon(name,'page-icon');
+}
+function pageHeader(title,subtitle,actions=''){return `<header class="page-header"><div><h1 class="page-title">${pageIcon()}${esc(title)}</h1>${subtitle?`<p>${subtitle}</p>`:''}</div>${actions?`<div class="page-header-actions">${actions}</div>`:''}</header>`;}
 function loadingBlock(text){return `<div class="loading-block" role="status"><span class="spinner" aria-hidden="true"></span><p>${esc(text)}</p></div>`;}
 function emptyState(ic,title,text,action=''){return `<div class="empty-state">${icon(ic)}<h3>${esc(title)}</h3><p>${text}</p>${action}</div>`;}
 function projectSelect(id,allLabel='All projects'){
@@ -1140,7 +1144,7 @@ function projectsPage(){
  const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
-  <div class="hero-copy"><h1>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</h1></div>
+  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1></div>
   <div class="hero-gems">
    ${heroGem('sapphire','layers',total,total===1?'project':'projects','projects','','Go to the project view',visible===total?'':`${visible} shown`)}
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
@@ -1945,7 +1949,7 @@ function projectWorkspace(p){
   p.error&&['ruby','alert','Refresh failed.',esc(p.error)]
  ].filter(Boolean);
  const header=`<header class="ws-header">
-  <div class="ws-identity">${projectLogo(p,'xl')}<div><h1>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${esc(slotText(p))}`:''}</p>${policyChips(p)}</div></div>
+  <div class="ws-identity"><div><h1 class="page-title"><span aria-hidden="true">${projectLogo(p,'sm')}</span>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${esc(slotText(p))}`:''}</p>${policyChips(p)}</div></div>
   <div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}<button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
  </header>
  ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}`;
@@ -3728,7 +3732,7 @@ function batchSkip(p,command){return !repairsOn(p)&&command!=='status'?'Paused':
 function allProjectsWorkspace(){
  ui.tab=allWorkspaceTab(ui.tab);
  const eligible=state.projects.filter(p=>p.queueTracked!==false);
- const header=`<header class="ws-header"><div class="ws-identity"><span class="ws-all-icon">${icon('layers')}</span><div><h1>All projects</h1><p>Tick projects to run one action across them, or open a project to work PR by PR.</p></div></div><div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}</div></header>`;
+ const header=`<header class="ws-header"><div class="ws-identity"><div><h1 class="page-title">${pageIcon()}All projects</h1><p>Tick projects to run one action across them, or open a project to work PR by PR.</p></div></div><div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}</div></header>`;
  const tabs=workspaceTabs(state.prs.filter(p=>p.state==='OPEN'&&eligible.some(e=>inProject(p,e))).length);
  if(ui.tab==='assigned')return {header,tabs,body:assignedWorkspace()};
  if(ui.tab==='live')return {header,tabs,body:liveWorkspace()};
@@ -4328,7 +4332,7 @@ function nudgeBoard(m,p){
 let localTrends;
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
- const p=project(),head=pageHeader('Self-improvement','',projectSelect('factory-project'));
+ const p=project(),head=pageHeader('Recursive Self-improvement','',projectSelect('factory-project'));
  const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`);
  let days=im?.data?.trends;
  if(!days?.length){
@@ -4481,7 +4485,7 @@ function improveReceipt(f){
 }
 function improveTrends(days){
  if(!days?.length)return '';
- const sum=key=>days.reduce((n,d)=>n+d[key],0);
+ const sum=key=>days.reduce((n,d)=>n+(d[key]??0),0);
  const percent=(n,total)=>total?Math.round(100*n/total):null;
  const chart=(label,tone,values,total,caption,detail,unit='%')=>{
   const max=unit?100:Math.max(1,...values);
@@ -4503,6 +4507,9 @@ function improveTrends(days){
   ${chart('Throughput','throughput',days.map(handoffs),sum('ready')+sum('approval'),
     `${sum('ready')} RFR · ${sum('approval')} need maintainer approval`,
     d=>`${handoffs(d)} PRs · ${d.ready} RFR · ${d.approval} Maintainer Approval Required`,'')}
+  ${chart('Availability','available',days.map(d=>percent(d.available,d.expected)),percent(sum('available'),sum('expected')),
+    sum('expected')?`${sum('available').toLocaleString()} of ${sum('expected').toLocaleString()} server minutes online`:'Tracking starts after server reload',
+    d=>d.expected?`${d.available} of ${d.expected} minutes with a server heartbeat`:'No availability history')}
  </div>`;
 }
 function improveHourly(h){

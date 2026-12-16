@@ -37,14 +37,35 @@ export function repairExecution(run){
  return !run.readOnly&&!['nudge','review'].includes(run.kind)&&!['testing','testing-proof','evidence'].includes(run.intent)&&['repair','goal','autopilot','chain','fix','launch'].includes(run.action);
 }
 
+// One sample per clock minute, including idle minutes. Persist only daily totals
+// and the sampling bounds. A restart in the same minute must not count twice.
+const minute=ms=>Math.floor(ms/60000);
+const midnight=value=>new Date(value).setHours(0,0,0,0);
+export function recordServiceMinute(state,now=Date.now()){
+ const slot=minute(now),day=midnight(now);
+ const pulse=state.serviceMinutes??={first:slot,last:slot-1,days:{}};
+ if(slot<=pulse.last)return;
+ pulse.last=slot;
+ pulse.days[day]=(pulse.days[day]||0)+1;
+ const start=new Date(day);
+ start.setDate(start.getDate()-6);
+ for(const key of Object.keys(pulse.days))if(Number(key)<start.getTime())delete pulse.days[key];
+}
+
 // Seven local calendar days from the same build and repair records as the hourly check.
 // No extra polling, stored snapshots or log reads. An empty denominator is unknown.
-export function improvementTrends({runs,prs,projects},project,now=Date.now()){
+export function improvementTrends({runs,prs,projects,serviceMinutes},project,now=Date.now()){
  const stamp=s=>Date.parse(s)||0;
- const midnight=value=>new Date(value).setHours(0,0,0,0);
+ // Do not call the current minute missed before the timer has had a chance to fire.
+ const end=minute(now)+(serviceMinutes?.last===minute(now)?1:0);
  const days=Array.from({length:7},(_,i)=>{
   const date=new Date(midnight(now));
-  return {day:date.setDate(date.getDate()+i-6),runs:0,stable:0,measured:0,first:0,ready:0,approval:0};
+  const day=date.setDate(date.getDate()+i-6);
+  const next=date.setDate(date.getDate()+1);
+  const from=Math.max(minute(day),serviceMinutes?.first??end);
+  const expected=Math.max(0,Math.min(minute(next),end)-from);
+  const available=Math.min(expected,serviceMinutes?.days[day]||0);
+  return {day,runs:0,stable:0,measured:0,first:0,ready:0,approval:0,available,expected};
  });
  const daily=new Map(days.map(d=>[d.day,d]));
  const recent=runs.filter(r=>repairExecution(r)&&!r.historyExpired&&r.status!=='running'&&

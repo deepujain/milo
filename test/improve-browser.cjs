@@ -24,7 +24,7 @@ const {resolve,extname,sep}=require('node:path');
   const state={projects,prs:[],runs:[],batches:[],events:[],celebrations:[],settings:{},monitor:{prs:{}},capabilities:{}};
   const trends=[0,2,6,5,4,8,5].map((runs,i)=>({
    day:Date.now()-(6-i)*86400000,runs,stable:Math.max(0,runs-1),measured:runs,first:Math.floor(runs*.8),
-   ready:Math.max(0,runs-1),approval:runs?1:0
+   ready:Math.max(0,runs-1),approval:runs?1:0,available:i?9:0,expected:i?10:0
   }));
   const payload={trends,hourly:{model:'gpt-6.3-astra',runId:'scan1',at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{id:'scan1',at:new Date().toISOString(),status:'completed',results:[{problem:'Interrupted worker',state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
    {fix:'engine',sources:[{projectId:'a--one'}],pr:7,url:'https://github.com/a/one/pull/7',problem:'Resume saved work after a recoverable provider interruption instead of losing the existing conversation',proposal:'Preserve and resume the current work.',savesMins:120,state:'queued'},
@@ -51,9 +51,13 @@ const {resolve,extname,sep}=require('node:path');
   assert.ok(requests.includes('/api/factory/improve'),'All projects loads the global endpoint');
   assert.match(await scan.innerText(),/GPT-6.3 Astra/);
   assert.equal(await page.locator('nav [data-page="improve"] span').first().textContent(),'RSI');
-  assert.equal(await page.locator('h1').textContent(),'Self-improvement');
-  assert.deepEqual(await page.locator('.rsi-chart h3').allTextContents(),['Stability','Reliability','Throughput']);
-  assert.equal(await page.locator('.rsi-day').count(),21);
+  assert.equal(await page.locator('h1').textContent(),'Recursive Self-improvement');
+  assert.equal(await page.locator('h1 > .page-icon').innerHTML(),await page.locator('nav [data-page="improve"] svg').first().innerHTML());
+  assert.deepEqual(await page.locator('.rsi-chart h3').allTextContents(),['Stability','Reliability','Throughput','Availability']);
+  assert.equal(await page.locator('.rsi-day').count(),28);
+  assert.equal(await page.locator('.rsi-chart.available strong').textContent(),'90%');
+  assert.equal(await page.locator('.rsi-chart.available b').first().textContent(),'—');
+  assert.equal(await page.locator('.rsi-chart').evaluateAll(els=>new Set(els.map(el=>el.offsetTop)).size),1,'all four charts share one desktop row');
   assert.equal(await page.locator('.rsi-chart.stable strong').textContent(),'80%');
   assert.equal(await page.locator('.rsi-chart.reliable strong').textContent(),'73%');
   assert.equal(await page.locator('.rsi-chart.throughput strong').textContent(),'30');
@@ -106,11 +110,11 @@ const {resolve,extname,sep}=require('node:path');
   await reload();
   assert.match(await scan.innerText(),/Investigating/);
   assert.match(await panel.innerText(),/Project fixes paused/);
-  payload.trends=trends.map(d=>({...d,runs:0,stable:0,measured:0,first:0,ready:0,approval:0}));
+  payload.trends=trends.map(d=>({...d,runs:0,stable:0,measured:0,first:0,ready:0,approval:0,available:0,expected:0}));
   payload.findings=[];payload.runs=[];payload.hourly={model:'gpt-6.3-astra'};
   await reload();
   assert.match(await scan.innerText(),/First scan pending/);
-  assert.deepEqual(await page.locator('.rsi-chart strong').allTextContents(),['—','—','0']);
+  assert.deepEqual(await page.locator('.rsi-chart strong').allTextContents(),['—','—','0','—']);
   assert.match(await panel.innerText(),/No project findings/);
   payload.hourly={at:new Date().toISOString(),fixes:[],last:{status:'completed',results:[]}};
   await reload();
@@ -123,7 +127,7 @@ const {resolve,extname,sep}=require('node:path');
   state.runs=state.prs.map((pr,i)=>({id:'turn'+i,kind:'command',action:'goal',prIds:[pr.id],startedAt:at,agentStartedAt:at,finishedAt:at,status:'completed',
    goal:{end:{kind:i?'blocked':'rfr',head:'abc'},...(i&&{approvalWait:{head:'abc'}})}}));
   await reload();
-  assert.deepEqual(await page.locator('.rsi-chart strong').allTextContents(),['100%','100%','2']);
+  assert.deepEqual(await page.locator('.rsi-chart strong').allTextContents(),['100%','100%','2','—']);
   assert.match(await page.locator('.rsi-chart.throughput p').textContent(),/1 RFR.*1/);
   await page.locator('#factory-project').click();
   await page.getByRole('option',{name:'a/one'}).click();
