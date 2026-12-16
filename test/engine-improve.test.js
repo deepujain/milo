@@ -208,6 +208,19 @@ test('hourly engine investigation is bounded, independent of landed PRs and rest
  assert.deepEqual(hourlyScan({...state,runs:[run],improve:{hourly:scan}},now+hour).fixes,[]);
  assert.deepEqual(hourlyScan({...state,improve:{hourly:scan}},now+24*hour).fixes,[]);
 });
+test('hourly scan does not queue a worker failure while a clean restart resumes a Goal',()=>{
+ const startedAt=new Date(now-60000).toISOString();
+ const run={id:'goal',action:'goal',prIds:['p'],startedAt,agentStartedAt:startedAt,status:'interrupted',resumeGoal:true};
+ const scan=patch=>hourlyScan({prs:[],runs:[{...run,...patch}]},now).fixes.map(f=>f.problem);
+ assert.deepEqual(scan({}),[]);
+ assert.deepEqual(scan({status:'running',resumeGoal:false}),[]);
+ const finishedAt=new Date(now-1000).toISOString();
+ assert.deepEqual(scan({status:'completed',resumeGoal:false,finishedAt}),[]);
+ for(const patch of [{resumeGoal:false},{restartedAt:finishedAt},{finishedAt},{status:'failed'}])
+  assert.deepEqual(scan(patch),['Worker failed or was interrupted']);
+ assert.deepEqual(scan({timedOut:'max'}),['Worker or command timed out']);
+});
+
 test('hourly scan counts both handoffs, excludes optional evidence and ignores idle hours',()=>{
  const now=Date.now(),at=new Date(now-1000).toISOString();
  const prs=['a','b'].map(id=>({id,number:7,repo:id+'/r',state:'OPEN',headRefOid:'head'}));
