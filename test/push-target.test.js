@@ -71,13 +71,16 @@ test('saved rebases use the upstream repository and stop if the fork, base or si
   const old='a'.repeat(40), candidate='b'.repeat(40), base='c'.repeat(40), prior='d'.repeat(40);
   const pr={repo:'apache/airflow',baseRefName:'main',headRefName:'fix/42',headRefOid:old};
   const {verifySavedCandidate}=await import('../lib/push-target.js');
-  let liveHead=old, liveBase=base, signature='G';
+  let liveHead=old, liveBase=base, signature='G',forward=false,point=prior;
   const git=async (_path,args)=>{
     if(args[0]==='remote')return args.length===1?'origin\nmirror\nupstream':{origin:'https://github.com/me/airflow.git',mirror:'https://other.example/apache/airflow.git',upstream:'git@github.com:apache/airflow.git'}[args[2]];
     if(args[0]==='rev-parse')return candidate;
     if(args[0]==='log')return args.at(-1)===candidate?'G':signature;
-    if(args[0]==='merge-base'&&args[1]==='--is-ancestor')throw new Error('not an ancestor');
-    if(args[0]==='merge-base')return prior;
+    if(args[0]==='merge-base'&&args[1]==='--is-ancestor'){
+      if(forward)return '';
+      throw new Error('not an ancestor');
+    }
+    if(args[0]==='merge-base')return point;
     if(args[0]==='ls-remote'){assert.deepEqual(args,['ls-remote','--refs','upstream','refs/heads/main']);return liveBase?`${liveBase}\trefs/heads/main`:'';}
     if(args[0]==='cat-file')return args.at(-1)===base?'commit':'';
     throw new Error(`Unexpected git call ${args}`);
@@ -91,13 +94,18 @@ test('saved rebases use the upstream repository and stop if the fork, base or si
   liveBase='';assert.equal((await verify()).code,'base-unverified');liveBase='f'.repeat(40);
   assert.equal((await verify()).code,'base-unverified');liveBase=base;
   signature='G\nN';assert.equal((await verify()).code,'signature');
+  signature='G';forward=true;
+  assert.equal((await verify()).rebase.needsRefresh,true,'descending from the PR head does not prove the base is current');
+  assert.equal((await verify('other/airflow')).code,'unowned-rebase');
+  point=base;
+  assert.deepEqual(await verify(),{commit:candidate,path:'/repair',base});
 });
 
 test('a moving tip is followed only for a verified fast-forward and overlap forces revalidation',async()=>{
  const {verifySavedCandidate}=await import('../lib/push-target.js');
  const expectedBase='a'.repeat(40),tip='b'.repeat(40),commit='c'.repeat(40),head='d'.repeat(40);
  const pr={repo:'o/r',headRefOid:head,headRefName:'fix',baseRefName:'main'};
- let changed='other',clean=true,forward=true,available=false,signature='G';
+ let changed='other',clean=true,forward=true,available=false,signature='G',point=expectedBase;
  const git=async(_,args)=>{
   const [cmd,flag]=args;
   if(cmd==='remote')return flag?'git@github.com:o/r.git':'origin';
@@ -107,7 +115,7 @@ test('a moving tip is followed only for a verified fast-forward and overlap forc
   if(cmd==='cat-file')return available?'commit':'';
   if(cmd==='fetch'){assert.equal(args.at(-1),tip);available=true;return '';}
   if(cmd==='merge-base'){
-   if(flag!=='--is-ancestor')return expectedBase;
+   if(flag!=='--is-ancestor')return point;
    if(args[2]===head||!forward)throw Error('diverged');
    return '';
   }
@@ -118,6 +126,12 @@ test('a moving tip is followed only for a verified fast-forward and overlap forc
  const check=(readHead=async()=>head)=>verifySavedCandidate({git,pr,path:'/repo',commit,headRepo:'me/r',own:true,readHead,expectedBase,followAdvance:true});
  assert.equal((await check()).rebase.needsRefresh,false);
  assert.equal(available,true);
+ pr.mergeStateStatus='BEHIND';
+ assert.equal((await check()).rebase.needsRefresh,true,'strict branches must refresh even for unrelated edits');
+ delete pr.mergeStateStatus;
+ point='f'.repeat(40);
+ assert.equal((await check()).rebase.needsRefresh,true,'the candidate predates the prepared base');
+ point=expectedBase;
  changed='fix.js';assert.equal((await check()).rebase.needsRefresh,true);
  changed='other';clean=false;assert.equal((await check()).rebase.needsRefresh,true);
  forward=false;assert.equal((await check()).code,'base-unverified');

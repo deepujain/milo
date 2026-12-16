@@ -99,7 +99,7 @@ test('active commands refresh the idle clock but never extend the hard turn limi
   const {RECONNECT_STALL_MS,transientAgentError,cleanDiagnostic}=await import('../lib/agent-runtime.js');
   assert.equal(RECONNECT_STALL_MS,10*60000);
   assert.match(server,/if\(e\?\.kind==='retry'\)\{reconnectAt\|\|=Date\.now\(\);run\.reconnectNotice=e\.text;\}else\{reconnectAt=0;run\.lastActivityAt=new Date\(\)\.toISOString\(\);\}/);
-  assert.match(server,/if\(reconnectAt&&Date\.now\(\)-reconnectAt>RECONNECT_STALL_MS\)\{clearInterval\(timer\);run\.error=/);
+  assert.match(server,/if\(reconnectAt&&Date\.now\(\)-Math\.max\(reconnectAt,validation\.lastBuild\)>RECONNECT_STALL_MS\)\{clearInterval\(timer\);run\.error=/);
   assert.ok(transientAgentError(`${cleanDiagnostic('Reconnecting... 2/5 (stream disconnected before completion: Transport error)')}. No reply came for 10 minutes after it.`));
   assert.match(commandTimeoutMessage({timedOut:'idle'}),/^The agent was silent for 60 minutes, so Warp Speed stopped it\./);
   assert.match(commandTimeoutMessage({timedOut:'max'}),/^The agent turn ran for 4 hours, so Warp Speed stopped it\./);

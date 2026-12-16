@@ -426,40 +426,6 @@ const diskGone=k=>k==='closed'||k==='leftover';
 const DISK_WHY={MERGED:'PR merged',CLOSED:'PR closed',COPY:'An older copy of an open PR',LANDED:'No PR, and its commits are on the default branch',IDLE:'No PR',IDLE_PROJECT:'Project without open PRs',PROJECT_CACHE:'Build cache. Recreated when needed'};
 const diskPos=(x,y,w,h)=>`left:${x/DISK_W*100}%;top:${y/DISK_H*100}%;width:${w/DISK_W*100}%;height:${h/DISK_H*100}%`;
 const diskWhen=d=>`${d.at?`measured ${relative(d.at)}`:'Not yet measured'}${d.busy?' · updating…':''}`;
-// Poll a single snapshot only while visible. A deferred server restart may
-// still be serving the old static file list, so load this view on demand.
-const healthView={days:14,loaded:0,timer:0,busy:false};
-async function loadHealth(){
- const view=healthView;
- clearTimeout(view.timer);view.timer=0;
- if(view.busy||document.hidden||ui.page!=='health')return;
- view.busy=true;
- try{
-  const data=await api('/api/factory/health',undefined,{signal:AbortSignal.timeout(10000)});
-  if(!data.windows?.[14])throw Error('Incomplete factory health data.');
-  view.render??=(await import('./factory-health.js')).renderHealth;
-  view.data=data;view.error='';
- }catch(e){view.error=e.status===404?'Factory health will load after the server update.':'Could not refresh factory health.';}
- finally{
-  view.busy=false;view.loaded=Date.now();
-  if(ui.page==='health')renderSoon();
- }
-}
-document.addEventListener('visibilitychange',()=>{
- if(ui.page==='health'&&!document.hidden){
-  if(Date.now()-healthView.loaded>=20000)loadHealth();
-  else renderSoon();
- }
-});
-function healthPage(){
- const v=healthView;
- if(!document.hidden&&!v.busy&&!v.timer)v.timer=setTimeout(loadHealth,Math.max(0,20000-(Date.now()-v.loaded)));
- const range=[7,14,30].map(n=>`<button type="button" id="health-days-${n}" data-do="healthDays" data-value="${n}" aria-pressed="${n===v.days}">${n} days</button>`).join('');
- const header=pageHeader('Factory health','',`<div class="fh-range" role="group" aria-label="Reporting period">${range}</div>`);
- const error=v.error?`<p role="status">${esc(v.error)} ${v.data?'Showing the last snapshot. ':''}<button class="button" data-do="healthRetry">Retry</button></p>`:'';
- return header+error+(v.data?v.render(v.data,v.days,{icon,esc}):error?'':loadingBlock('Reading PR outcomes…'));
-}
-
 /* Disk health: internal free space against the 50 GB floor and the 20 GB stop line, Colima's disk, an idle second
    Docker runtime, the last cleanup sweep and each run's Cleanup line, with leftovers flagged. */
 let diskHealthAsked=0;
@@ -793,7 +759,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 /* ───────────────────────── Routing ───────────────────────── */
 
 const PR_FILTERS=['open','you','stalled','waiting','closed'];
-const PAGES=['projects','workspace','prs','activity','nudge','health','factory','resources','improve','skills','guide','settings'];
+const PAGES=['projects','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
 const WORKSPACE_SCOPE_KEY='warpspeed-workspace-scope';
 const allWorkspaceTab=tab=>tab==='triage'?'issues':['assigned','issues','prs','live','receipt'].includes(tab)?tab:'prs';
 function readRoute({startup=false}={}){
@@ -805,7 +771,6 @@ function readRoute({startup=false}={}){
  if(scope!==ui.projectId)ui.closedWeeks=1;
  ui.projectId=scope;
  const page=q.get('page');
- if(page==='health')healthView.days=[7,30].includes(Number(q.get('days')))?Number(q.get('days')):14;
  ui.page=PAGES.includes(page)?page:repo?'workspace':'projects';
  ui.tab=['assigned','triage','issues','live','review','receipt','map','settings'].includes(q.get('tab'))?q.get('tab'):['launch','train'].includes(q.get('command'))?'issues':'prs';
  ui.receiptRange=receiptRangeOk(q.get('day'))?q.get('day'):'week';
@@ -831,7 +796,6 @@ function focusParam(p){
 function writeRoute(replace=false){
  const url=new URL(location.href),named=url.searchParams.get('project');url.search='';
  if(ui.page!=='projects')url.searchParams.set('page',ui.page);
- if(ui.page==='health'&&healthView.days!==14)url.searchParams.set('days',healthView.days);
  const p=project(),repo=p?(p.branch?`${p.repo}@${p.branch}`:p.repo):ui.projectId!=='all'&&!state.projects.length?named:null;
  if(repo&&['workspace','prs','activity','nudge','factory','improve','skills','settings'].includes(ui.page))url.searchParams.set('project',repo);
  if(ui.page==='workspace'){
@@ -926,9 +890,9 @@ function drawPage(){
  const main=document.getElementById('main'),pageClass=`page page-${ui.page}`;
  if(main.className!==pageClass)main.className=pageClass;
  if(next.workspace)drawWorkspace(main,next.workspace,chromeMarkup?.workspace);
- else if(ui.page!=='health'||chromeMarkup?.health!==next.content)main.innerHTML=next.content;
+ else main.innerHTML=next.content;
  const navChanged=next.nav!==chromeMarkup?.nav;
- chromeMarkup={header:next.header,nav:next.nav,workspace:next.workspace,health:ui.page==='health'?next.content:null};
+ chromeMarkup={header:next.header,nav:next.nav,workspace:next.workspace};
  for(const [path,top] of scrolled){const e=scrollFind(path);if(e){e.scrollTop=top;if(e.scrollTop>0)scrolledPanes.add(e);}}
  for(const e of app.querySelectorAll(SCROLL_PIN)){const top=pinned.get(scrollPath(e));e.scrollTop=top??e.scrollHeight;}
  // A rebuilt rail starts closed and would animate open again under the pointer; it stays open until the pointer leaves.
@@ -951,7 +915,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['health','factory','Factory health'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','Self-improvement'],['settings','settings','Settings']];
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':''}</button>`).join('');
@@ -1007,7 +971,6 @@ function pageBody(){
   case 'prs':return prsPage();
   case 'activity':return activityPage();
   case 'nudge':return pageHeader('Shepherd','Shepherds every open PR until it lands.',projectSelect('nudge-project')+shepherdPause())+monitorWorkspace();
-  case 'health':return healthPage();
   case 'factory':return factoryPage();
   case 'resources':return resourcesPage();
   case 'improve':return improvePage();
@@ -4359,12 +4322,9 @@ function nudgeBoard(m,p){
   </div>
  </section>`;
 }
-/* Self-improvement on its own page: after each landed PR a read-only run studies how Warp Speed carried it and sorts
-   each fix by where it belongs (the shared skills, this project's adapter, or Warp Speed's own engine); a weekly pass
-   tries the rest. */
 function improvePage(){
  if(!loaded)return loadingBlock('Loading self-improvement…');
- const p=project(),head=pageHeader('Self-improvement','After each landed PR, Warp Speed studies the run and improves its skills, the project adapter and its own engine.',projectSelect('factory-project'));
+ const p=project(),head=pageHeader('Self-improvement','Warp Speed investigates recurring failures and improves the factory, skills and project checks.',projectSelect('factory-project'));
  const im=factoryData(`/api/factory/improve${p?'?project='+encodeURIComponent(p.id):''}`);
  return head+(im?.data?fxImprove(im.data,p,name=>`<section class="panel" data-panel="${name}">`):im?.error?`<p class="hint pad">${esc(im.error)}</p>`:loadingBlock('Reading what it learned…'));
 }
@@ -4510,7 +4470,7 @@ function fxImprove(im,p,panel){
  const saved=pending.reduce((s,x)=>s+(x.savesMins||0),0);
  const stats=`<div class="fx-imp-stats">
   <div class="fx-stat fx-rise" style="${fxD(0)}"><small>Verified fixes applied</small><strong>${fxNum(applied)}</strong><span>${covered} already covered · signed local commits</span></div>
-  <div class="fx-stat fx-rise" style="${fxD(90)}"><small>Automatic application</small>${fxRing(automatic?1:0,automatic?String(im.automaticTop||3):'Off',automatic?'top fixes per project':'automatic application','var(--sapphire)')}<span>${plural(pending.length,'improvement')} pending${p?'':' across all projects'}</span></div>
+  <div class="fx-stat fx-rise" style="${fxD(90)}"><small>Project automation</small>${fxRing(automatic?1:0,automatic?String(im.automaticTop||3):'Off',automatic?'top fixes per project':'automatic application','var(--sapphire)')}<span>${plural(pending.length,'improvement')} pending${p?'':' across all projects'}</span></div>
   <div class="fx-stat fx-rise" style="${fxD(180)}"><small>Estimated savings</small><strong>${fxNum(Math.round(saved/60),{suf:'h'})}</strong><span>Based on past PR runs</span></div>
  </div>`;
  const projects=!p&&im.projects?.length?`<ul class="fx-project-queues">${im.projects.map(q=>`<li><a href="/?page=improve&project=${encodeURIComponent(q.repo)}">${esc(q.name)}</a><span>${q.automatic?`${q.pending} pending · top 3 automatically`:'Automatic application paused'}</span></li>`).join('')}</ul>`:'';
@@ -4518,9 +4478,14 @@ function fxImprove(im,p,panel){
  const engine=list(findings.filter(x=>x.fix==='engine'),'Engine and factory'),skills=list(findings.filter(x=>x.fix!=='engine'),'Skills and checks');
  const t0=Math.min(Date.now()-864e5,...im.runs.map(r=>Date.parse(r.startedAt)||Date.now())),span=Math.max(1,Date.now()-t0),TONE={completed:'var(--emerald)',running:'var(--amethyst)',failed:'var(--ruby)'};
  const runs=im.runs.length?`<div class="fx-imp-runs"><h4>Runs</h4><div class="fx-tl"><span class="fx-tl-line fx-grow-x" style="${fxD(100)}"></span>${im.runs.map((r,i)=>`<i class="fx-tl-dot fx-pop" style="${fxD(300+i*70)};left:${(100*((Date.parse(r.startedAt)||Date.now())-t0)/span).toFixed(1)}%;--c:${TONE[r.status]||'var(--muted)'};--s:${8+Math.min(10,r.fixes||0)}px" title="${esc(`${r.kind==='self-apply'?`${plural(r.verifiedApplied||0,'verified fix','verified fixes')}`:'Self-improve'} · ${r.prs.map(n=>'#'+n).join(', ')} · ${dayLabel(r.startedAt)} · ${r.status}${r.error?` · ${r.error.slice(0,140)}`:''}`)}"></i>`).join('')}</div><div class="fx-tl-axis"><small>${esc(dayLabel(new Date(t0).toISOString()))}</small><small>now</small></div></div>`:'';
- const head=`<header class="panel-head"><h3>Self-improvement</h3><small>${automatic?'Top 3 fixes per project apply automatically':'Automatic application paused'} · shared fixes apply once</small></header>`;
+ const h=im.hourly,last=h?.last;
+ const hourly=h?`<details class="fx-save-more"><summary>Hourly factory check · GPT-6.3 Astra · ${esc(h.wait||(!h.at?'First scan pending':last?.status==='running'?'Investigating':h.fixes.length?plural(h.fixes.length,'signal'):'No issues detected'))}</summary>
+ <p class="hint">${h.at?`Scanned ${esc(relative(h.at))} · ${h.handoffs} handoffs · ${h.worked} active or attempted PRs`:''}</p>
+ ${(h.fixes||[]).map(f=>`<p>${esc(f.problem)} · ${esc(f.evidence)}</p>`).join('')}
+ ${last?`<p>Last investigation · ${esc(relative(last.at))} · ${esc(last.error||last.status)}</p>${last.results.map(r=>`<p>${esc(r.state)} ${esc(r.commit?.slice(0,8)||'')} · ${esc(r.why)}</p>`).join('')}`:''}</details>`:'';
+ const head=`<header class="panel-head"><h3>Self-improvement</h3><small>${automatic?'Top 3 fixes per project apply automatically':'Project fixes paused'} · shared fixes apply once</small></header>`;
  const status=automatic&&im.error?`<details class="fx-save-more"><summary>Automatic application will retry</summary><p class="hint">${esc(im.error)}</p></details>`:'';
- return `${panel('improve')}${head}<div class="fx-imp">${stats}${projects}${status}${engine||skills?`<div class="fx-imp-cols">${engine}${skills}</div>`:'<p class="hint">No improvements queued yet. Engine, factory, skill and check findings appear here automatically.</p>'}${runs}</div></section>`;
+ return `${panel('improve')}${head}<div class="fx-imp">${hourly}${stats}${projects}${status}${engine||skills?`<div class="fx-imp-cols">${engine}${skills}</div>`:'<p class="hint">No improvements queued yet. Engine, factory, skill and check findings appear here automatically.</p>'}${runs}</div></section>`;
 }
 // Project memory: the facts runs left for the next one, what the weekly pass did, and the guidance it proposed.
 function fxMemory(mem,p,panel){
@@ -8588,8 +8553,6 @@ function setStyle(style){
 
 const actions={
  nav:t=>go(t.dataset.page),
- healthDays:t=>{healthView.days=Number(t.dataset.value);writeRoute();render();},
- healthRetry:loadHealth,
  healthDetail:t=>toast(t.dataset.tip),
  runContext:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;

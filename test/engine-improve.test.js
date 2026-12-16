@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
+import {hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,improvementKey,verifyApplication} from '../lib/auto-improve.js';
 import {commandSpec} from '../lib/commands.js';
 import {priorityWorkBlock} from '../public/quota-policy.js';
 import {selfApplyPrompt} from '../lib/run-archive.js';
@@ -108,3 +108,37 @@ test('the actual dispatcher retains the queue when admission fails, and starts a
  assert.equal(improvementPlan(entries,{prs,now,projectIds:[]}),null,'an empty eligible list cannot bypass paused projects');
  const factory=improvementQueue([entry('a/one',1,[{...finding(13),fix:'factory'}])]);assert.equal(factory[0].fix,'engine');
  });
+
+test('hourly engine investigation is bounded, independent of landed PRs and restart safe',()=>{
+ const now=Date.now(),hour=3600000,at=new Date(now-5000).toISOString();
+ const issue={id:'p',state:'OPEN',headRefOid:'head',number:7,repo:'o/r'};
+ const turn={kind:'command',action:'goal',prIds:['p'],agentStartedAt:at,startedAt:at,finishedAt:at,status:'failed',timedOut:'idle',
+  goal:{end:{kind:'blocked',head:'head',publication:'saved'}}};
+ const state={prs:[issue],runs:[{...turn,id:'a'},{...turn,id:'b'}]};
+ for(const r of state.runs)Object.defineProperty(r,'report',{get(){throw Error('read the cold body');}});
+ const scan=hourlyScan(state,now),plan=hourlyPlan(scan,[],now);
+ assert.equal(plan.keys.length,3);
+ assert.match(hourlyPrompt(plan.fixes),/unchanged head/);
+ assert.match(hourlyPrompt(plan.fixes),/Never hardcode/);
+ assert.equal(hourlyScan({...state,improve:{hourly:scan}},now+hour-1),scan);
+ const run={autoImprove:'hourly',intent:'self-apply',startedAt:at,status:'running',improvementKeys:plan.keys};
+ assert.equal(hourlyPlan(scan,[run],now+hour),undefined);
+ run.status='failed';assert.equal(hourlyPlan(scan,[run],now),undefined);
+ assert.ok(hourlyPlan(scan,[run],now+hour));
+ run.improvementResults=Object.fromEntries(plan.keys.map(k=>[k,{state:'skipped'}]));
+ assert.equal(hourlyPlan(scan,[run],now+hour),undefined);
+ assert.deepEqual(hourlyScan({...state,improve:{hourly:scan}},now+hour).fixes,scan.fixes,'delayed work survives the next scan');
+ assert.deepEqual(hourlyScan({...state,runs:[run],improve:{hourly:scan}},now+hour).fixes,[]);
+ assert.deepEqual(hourlyScan({...state,improve:{hourly:scan}},now+24*hour).fixes,[]);
+});
+test('hourly scan counts both handoffs, excludes optional evidence and ignores idle hours',()=>{
+ const now=Date.now(),at=new Date(now-1000).toISOString();
+ const prs=['a','b'].map(id=>({id,number:7,repo:id+'/r',state:'OPEN',headRefOid:'head'}));
+ const runs=prs.map(({id})=>({id,kind:'command',action:'goal',prIds:[id],startedAt:at,finishedAt:at,status:'completed',
+  goal:{end:{kind:id==='a'?'rfr':'blocked',head:'head'},...(id==='b'&&{approvalWait:{head:'head'}})}}));
+ runs.push({...runs[0],intent:'testing',timedOut:'idle'});
+ const scan=hourlyScan({runs,prs},now);
+ assert.equal(scan.handoffs,2);
+ assert.equal(hourlyPlan(scan,runs,now),undefined);
+ assert.equal(hourlyScan({runs:[],prs:[]},now).fixes.length,0);
+});

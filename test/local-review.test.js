@@ -96,10 +96,11 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  const run={permissions:{publish:true},prNext:{7:{outcome:'local',localCommit:commit}},goal:{rounds:[]}};
  const calls=[];let currentHead=head,currentBase=base,mode='move',reviews=0;
  const {LEAN_SLIMS,localLeanPrompt,parseLean}=await import('../lib/lean.js');
- const context={LEAN_SLIMS,localLeanPrompt,parseLean,root:'/repo',readOnlyTurn:async()=>null,createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
+ const {requiresCurrentBase}=await import('../lib/push-target.js');
+ const context={requiresCurrentBase,LEAN_SLIMS,localLeanPrompt,parseLean,root:'/repo',readOnlyTurn:async()=>null,createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
   exec:async(_bin,args)=>{
    calls.push(args);
-   if(args.includes('--is-ancestor')&&args.at(-2)===head)throw Object.assign(Error('diverged'),{code:1});
+   if(args.includes('--is-ancestor')&&args.at(-2)===(mode==='stale'?base:head))throw Object.assign(Error('diverged'),{code:1});
    if(args.includes('rev-parse'))return {stdout:commit};
    if(args.includes('log'))return {stdout:'G'};
    if(args.includes('cat-file'))return {stdout:'commit'};
@@ -121,6 +122,12 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
   verifyHookToolchain:async()=>({pins:[],versions:{}}),SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup,restoreHookTools:async()=>{},cleanDiagnostic,hostCommits:new Set()};
  vm.runInNewContext(server.slice(server.indexOf('async function publishSaved'),server.indexOf('/* CI tests a PR merged with its base'))+'\nglobalThis.publish=publishSaved;',context);
  const opts={rules:'read repository rules',worker:{}};
+ mode='stale';
+ const stale=await context.publish(run,{...pr,mergeStateStatus:'BEHIND'},[path],opts);
+ assert.equal(stale.publication.rebase.needsRefresh,true);
+ assert.equal(reviews,0,'refresh the base before reviewing an obsolete repair');
+ assert.equal(calls.some(a=>a.includes('push')),false);
+ mode='move';
  const raced=await context.publish(run,pr,[path],opts);
  assert.equal(raced.publication.code,'published-head');assert.equal(calls.some(a=>a.includes('push')),false);
  assert.ok(calls.some(a=>a.includes('--is-ancestor')&&a.at(-2)===head&&a.at(-1)===commit));

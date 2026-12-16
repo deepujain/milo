@@ -42,6 +42,7 @@ needed.
 | `scorers.rules` | Which free rule scorers run over stored runs. |
 | `scorers.judge` | An optional model judge, off by default: `enabled`, `sample` (share of runs, 0 to 1), `maxRuns` judged in a week and `effort`. The judge rides on a Self-improve run, so it adds one answer, not a run. |
 | `improve.afterLand` | After a Warp Speed PR merges or closes, analyze it and feed findings to the automatic queue. |
+| `improve.hourly` | Scan local factory activity hourly and investigate recurring problems with GPT-6.3 Astra. This global setting is independent of project lessons. |
 | `improve.autoApply` | Automatically apply up to three fixes per project per pass, rotating between projects. |
 | `improve.weekly` | Legacy default for weekly adapter pruning when `improve.prune` is unset. |
 | `improve.prune` | Once a week, measure the project adapter against its `checks.json` and the last month of runs, and shrink the sections a check already enforces or that almost no run used. It only removes or shortens guidance. Defaults to `improve.weekly`. |
@@ -88,14 +89,23 @@ sign-in. Use **Check** on the Performance page before you enable it.
 
 ## Self-improvement and benchmarks
 
-Self-improvement automatically applies up to three ranked fixes per project per
+With `improve.hourly` enabled in `factory/default.json`, Warp Speed checks
+the last hour of local activity for timeouts, repeat repairs, unpublished
+work and delays reaching review or maintainer approval. It starts at most
+one GPT-6.3 Astra investigation per hour, only when there is evidence.
+The worker can fix up to three confirmed factory problems in a signed
+local commit. A full pool or unfinished edits defer work. Evidence stays
+queued for up to a day, with at most three attempts per signal in that time.
+See the latest scan and results under Self-improvement in All projects.
+
+With `improve.autoApply` enabled, project learning applies up to three ranked fixes per project per
 pass, rotating between projects. Findings can change Warp Speed's engine or
 factory, shared skills, project adapters, or mechanical checks. Shared engine
 and library fixes are deduplicated across projects. All projects shows every
 queue; selecting a project shows its findings and their application state.
 
 Set `improve.autoApply` to `false` globally or in a project's factory file to
-pause automatic application. Paused projects remain paused. One writer makes
+pause project fixes. The hourly factory check has its own switch. Paused projects remain paused. One writer makes
 signed local commits, with tests, and never pushes or repairs the source PR.
 Unfinished checkout edits and resource limits defer work without consuming it.
 An applied result requires the host to verify the new signed commit, its place

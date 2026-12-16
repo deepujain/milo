@@ -240,3 +240,26 @@ test('Breeze checks fail fast when Docker is unavailable, while help still works
  await writeFile(join(d.bin,'docker'),'#!/bin/sh\necho 27.0\n');
  assert.match((await call('breeze','run','pytest')).stdout,/invoked/);
 });
+
+test('an interrupted Git switch leaves the worker free to inspect and recover the checkout',async t=>{
+ const {root,dataDir}=await fixture(t),bin=join(root,'tools');
+ await mkdir(bin);
+ const git=join(bin,'git');
+ await writeFile(git,'#!/bin/sh\nsleep 60\n',{mode:0o755});
+ const ix=await openManifest({dataDir,run:{id:'git-hang'},scratchRoot:join(dataDir,'scratch')});
+ const env={...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_MANIFEST:ix.file,WARPSPEED_RUN_BOUNDED:BOUNDED,WARPSPEED_BOUND_MINUTES:'1s',WARPSPEED_CHECKOUT_HOMES:root};
+ const call=(...args)=>run(process.execPath,[SHIM,'git','-C',root,...args],{env,timeout:8000});
+ const change=['switch','-c','repair','base'];
+ await assert.rejects(call(...change),e=>e.code===124&&/Inspect HEAD/.test(e.stderr));
+ await writeFile(git,'#!/bin/sh\necho "$WARPSPEED_HEAVY_HELD"\n');
+ await assert.rejects(call(...change),e=>e.code===124&&/already timed out/.test(e.stderr));
+ for(const args of [['status'],['checkout','-p'],['checkout','--pathspec-from-file=-'],['push','origin','head']])
+  assert.equal((await call(...args)).stdout.trim(),'');
+ env.WARPSPEED_BOUND_MINUTES='30';
+ const wrapper=join(bin,'limit');
+ await writeFile(wrapper,'#!/bin/sh\necho "$1"\n',{mode:0o755});
+ env.WARPSPEED_RUN_BOUNDED=wrapper;
+ assert.equal((await call('checkout','other')).stdout.trim(),'15');
+ assert.equal((await call('worktree','add','pr-7','HEAD')).stdout.trim(),'15');
+ assert.equal((await readEntries(ix.file)).filter(e=>e.kind==='commandTimeout').length,1);
+});

@@ -54,7 +54,7 @@ test('automatic fixes say nobody reviewed them, and the weekly pass applies only
  const weekly=selfApplyPrompt(pr,'/k',fixes,'weekly');
  assert.match(weekly,/came back, in substance, on two or more of these PRs/);assert.match(weekly,/Commit the change signed[^.]*\. Do not push\./);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/autoImprove:\(spec\.selfImprove\|\|spec\.selfApply\)&&\['land','weekly','prune','project'\]\.includes\(data\.autoImprove\)/);
+ assert.match(server,/autoImprove:hourly\?'hourly':\(spec\.selfImprove\|\|spec\.selfApply\)&&\['land','weekly','prune','project'\]\.includes\(data\.autoImprove\)/);
  assert.match(server,/setInterval\(\(\)=>void improveTick\(\)/);
 });
 

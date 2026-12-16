@@ -36,7 +36,7 @@ import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,launchCa
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
-import {AUTO_APPLY_MAX,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
+import {AUTO_APPLY_MAX,HOURLY_MODEL,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
 import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,executionBatch,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
 import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
@@ -70,7 +70,7 @@ import {localActivity,parseWorktrees,prWorktree,prNamedCheckout} from './lib/loc
 import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter,runBudget,prSize,usdOf} from './lib/budget.js';
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
-import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,verifySavedCandidate} from './lib/push-target.js';
+import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,requiresCurrentBase,verifySavedCandidate} from './lib/push-target.js';
 import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
@@ -90,7 +90,7 @@ import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
 import {retryAutoTest,testedHead,autoTestIdle,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,parseProofReply,proofNeedsAttempt,proofPublishable,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
-import {LEAN_SLIMS,leanHolds,leanStep,localLeanMessage,localLeanPrompt,parseLean,recordLean} from './lib/lean.js';
+import {LEAN_SLIMS,leanHandedOff,leanHolds,leanStep,localLeanMessage,localLeanPrompt,parseLean,recordLean} from './lib/lean.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
 import {executionFacts,agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues,maintainerApprovalRequired} from './public/pr-status.js';
@@ -1058,8 +1058,7 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
 const AGENT_LIMITS={min:1,max:50,default:10};
 const existingPRsOnly=()=>store.state.settings.priorityRepairOnly&&store.state.settings.priorityRepairScope==='all';
 const maxAgents=()=>effectivePoolCap(store.state.settings,new Date(),AGENT_LIMITS.default);
-import {factoryHealth,measureTurn} from './lib/factory-health.js';
-import {agentExecuting,occupiesWorker} from './public/shepherd-state.js';
+import {occupiesWorker} from './public/shepherd-state.js';
 function workerCount(){
  let count=processes.size;
  for(const run of store.state.runs){
@@ -1300,7 +1299,8 @@ async function startRun(pr, action) {
       await noteAgent(run,worker,runtime,cmd.args,action!=='fix');store.save();broadcast();
       const local=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings));
       const child = spawn(local.binary,local.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(cmd.cwd?{cwd:cmd.cwd}:{})});
-      processes.set(run.id,child);trackGroup(run,child);measureTurn(run,child);run.agentExecuting=true;store.save();broadcast();
+      processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;store.save();broadcast();
+      if(action==='fix')child.once('spawn',()=>{run.agentStartedAt=new Date().toISOString();});
       child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
       let buffer='', errorText='';
       const track=reportTracker();
@@ -1913,7 +1913,7 @@ const startCommand=createContinuationStarts(async(data,batchId,options)=>{
  try{return await startCommandRun(data,batchId,options);}
  finally{startingWork.delete(data);}
 });
-async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
+async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,hourly=null,improvementKeys=[],improvementProject='',proofContinuation=null,testingFollowUp=null,requireOpenPR=false}={}){
  // A one-PR Goal or a local test carries on after a reload, and a pending reload never refuses what someone started on the page; the reload waits instead.
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  const optionalTest=proofContinuation||data.intent==='testing'&&data.origin!=='page';
@@ -1976,12 +1976,16 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
   data={...data,command:'launch',issueTask:'implement',issueUrls:handover?[handover.issueUrl]:previous.issueUrls,prIds:[],publish:commitMessage?data.publish===true:Boolean(previous.permissions?.publish),merge:false,fullAccess:data.fullAccess??previous.permissions?.fullAccess,prBody:prBody||undefined,commitMessage:commitMessage||undefined,commitIssueUrl:handover?.issueUrl,commitPath:handover?.path};
  }
  // While a head ranked Bloated has slim-down rounds left, every automatic Repair on it, a retry included, slims it with the Lean review as input.
- if(data.origin!=='page'&&!data.leanTrim&&!data.intent&&['goal','repair'].includes(data.command)&&data.publish&&(data.prIds||[]).length===1){
+ if(data.origin!=='page'&&!savedPublication&&!data.leanTrim&&!data.intent&&['goal','repair'].includes(data.command)&&data.publish&&(data.prIds||[]).length===1){
   const pr=store.state.prs.find(p=>p.id===data.prIds[0]);
-  if(pr?.lean?.head===pr.headRefOid&&pr.lean.rank==='bloated'&&!pr.lean.asked&&(pr.leanSlims||0)<=LEAN_SLIMS)data={...data,leanTrim:pr.lean};
+  if(pr?.lean&&!leanHandedOff(pr)&&pr.lean.head===pr.headRefOid&&pr.lean.rank==='bloated'&&!pr.lean.asked&&(pr.leanSlims||0)<=LEAN_SLIMS)data={...data,leanTrim:pr.lean};
  }
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
- const spec=commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
+ // Only the internal scheduler can supply this option. No downstream
+ // project, credentials, PR selection or publication permission is needed.
+ const spec=hourly?{command:'learn',selfApply:true,fixes:hourly.fixes,display:'Warp Speed hourly self-improvement',
+  scope:[],prs:[],readOnly:false,publish:false,merge:false,markReady:false,fullAccess:false}:
+  commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
  // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
  const advisorPermissions=advisorStrategy||advisorNudge?data:(waited?.advisorStrategy||waited?.advisorNudge)&&waited.permissions;
  if(advisorPermissions){
@@ -1996,7 +2000,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  }
  const assertEngineWriter=()=>{if(spec.selfApply&&store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))throw busyError('Warp Speed is already applying an improvement. The next fixes stay queued.');};
  const selected=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
- if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!spec.leanTrim&&!(data.origin==='page'&&spec.direction)){
+ if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!(data.origin==='page'&&spec.direction)){
    const parked=approvalWaitOwner(selected,store.state.runs);
    if(parked&&!approvalRepairPending(selected,dispatchRow(selected,{dispatchElsewhere:dispatchElsewhere(selected)})))throw Object.assign(busyError(parked.goal.end.reason),{workflowApproval:true});
  }
@@ -2010,7 +2014,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  priorityAssert(spec);await storageAssert(spec);
  // Resolve once. A saved conversation cannot override the provider we admitted.
  const worker=runAgent(hostRun(spec)?'codex':data.agent,agentStage(spec),spec.scope[0]?.id);
- if(worker.agent==='codex')worker.model=codexExecutionModel(worker.model);
+ if(worker.agent==='codex')worker.model=hourly?HOURLY_MODEL:codexExecutionModel(worker.model);
  const resumed=data.resumeConversation&&previous?.threadId&&previous.agent===worker.agent?previous:null;
  if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,worker.agent);
  // An automatic test waits while its agent's sign-in needs attention: started now it would fail at once and wait for a manual start.
@@ -2052,13 +2056,18 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
  try{assertRunStartAllowed(accepted);priorityAssert(spec);await storageAssert(spec);await assertImprovementCheckout();assertEngineWriter();
   assertSpare();
+  if(data.origin!=='page'&&(spec.lean||spec.leanTrim)){
+   const current=store.state.prs.find(p=>p.id===selected?.id);
+   if(!current||current.state!=='OPEN'||leanHandedOff(current)||spec.leanTrim?.head&&spec.leanTrim.head!==current.headRefOid)
+    throw busyError('The PR changed or reached handoff before Lean started.');
+  }
   // Repeat the singleton check after all awaits, immediately before claiming the run.
   if(spec.command==='bootstrap')assertOnboarding();
   else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'');
   else assertReadSlot();
   if(!spec.readOnly&&!spec.selfApply)claimExecutions(store.state.prs.filter(p=>p.state==='OPEN'&&specPRIds.includes(p.id)),{runId:diskRunId,live:new Set(processes.keys())});}
  catch(e){diskAdmission.release(diskRunId);throw e;}
- const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
+ const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:hourly?'hourly':(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
  if(waited)bindContinuation(run,worker);
  if(timeoutRecovery){run.carriedFrom=timeoutRecovery.id;run.previousTimeout=timeoutRecovery.boundStop;run.validationRecovery=true;}
@@ -2138,7 +2147,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    if(spec.testing&&spec.gpu&&sshRefused(worker.agent))throw new Error(`${worker.label} may not use ssh on this machine, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
    if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtimeFor=async agent=>{
-    const r=await agentRuntime(agent,exec,secrets);
+    const r=await agentRuntime(agent,exec,secrets,{localOnly:Boolean(hourly)});
     if(!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external')r.env=await externalProjectTempEnv(homes[0]||dirs[0],r.env);
     r.env=manifestEnv(run,r.env);return r;
    };
@@ -2202,7 +2211,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     prompt+=selfImprovePrompt(dir,pr,root,{timeline:tl.file||'',rollup:existsSync(rollup)?rollup:''});
     const judge=(await loadFactory(root,prProject(pr)?.id||'')).config.scorers.judge,week=Date.now()-7*864e5;
     if(judgeSampled(judge,pr.id,store.state.runs.filter(r=>r.judgeAsked&&Date.parse(r.startedAt)>=week).length)){run.judgeAsked=true;store.save();prompt+=JUDGE_BRIEF;}}
-   if(spec.selfApply){const pr=store.state.prs.find(p=>p.url===spec.prs[0].url);run.fixes=spec.fixes;store.save();prompt+=selfApplyPrompt(pr,root,spec.fixes,run.autoImprove);}
+   if(spec.selfApply){
+    run.fixes=spec.fixes;store.save();
+    if(hourly)prompt=hourlyPrompt(spec.fixes);
+    else prompt+=selfApplyPrompt(store.state.prs.find(p=>p.url===spec.prs[0].url),root,spec.fixes,run.autoImprove);
+   }
    if(['status','repair'].includes(spec.command)&&!spec.explain&&!spec.decide&&!spec.reviewTask&&!spec.issueTask&&!spec.evidence&&!spec.testing){
     const urls=new Set(spec.prs.map(p=>p.url)),earlier=store.state.runs.filter(r=>r.id!==run.id);
     prompt+=stall=noProgressPrompt(store.state.prs.filter(p=>p.state==='OPEN'&&spec.scope.some(q=>inProject(p,q))&&(!urls.size||urls.has(p.url))).map(p=>noProgress(earlier,p)).filter(Boolean).slice(0,20));
@@ -2253,7 +2266,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    fetched.push(...(await refreshPreparation()).bases);
    prompt+=fetchedPrompt(fetched);
    const cursorHome=cursorWorkspace([...dirs,...saved,...homes,...outs],dirs.length===1?dirs[0]:root,homedir());
-   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,readDir:['cursor','claude'].includes(w.agent)?readDir:''});
+   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,localOnly:Boolean(hourly),readDir:['cursor','claude'].includes(w.agent)?readDir:''});
    const cmd=command(prompt);
    await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[`${r.retryKeys.join(',')}|${r.at}`,{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at,by:r.by}])).values()];}
@@ -2281,6 +2294,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    const once=async(c,label)=>{
     for(let n=0;;n++){
      const code=await turn(c,label);
+     // A failed maintenance pass goes back to its own bounded scheduler.
+     if(hourly)return code;
      if(run.status!=='stopped'&&!shuttingDown&&run.threadId&&(run.steerCut||code===0&&pendingNotes(run).length)){
       const cut=Boolean(run.steerCut);run.steerCut=false;run.error=undefined;run.diagnostics='';
       c=spec.readOnly?command(`${prompt}\n\n${steerResume(cut)}`):agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
@@ -2350,7 +2365,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
     const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.WARPSPEED_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. The command timeout starts when capacity is granted. Submit one validation at a time, shortest relevant regression first. While queued, wait for the original command instead of starting copies, submitting parallel checks or polling in a loop. Reuse verified results for this exact candidate. Preserve mandatory gates. Do not bypass the worker pool.\n`;
-    const runtimeContext=commandPolicy+agentPreparationPrompt({...prepared,external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
+    const runtimeContext=commandPolicy+agentPreparationPrompt({...prepared,repo:spec.scope.length===1?spec.scope[0].repo:'',external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -2360,7 +2375,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     catch(e){run.error=`Could not send the turn to ${remote.host}: ${cleanDiagnostic(e.message)}`;return 1;}}
    const exe=remote?remote.x.command(c):{binary:runtime.binary,args:c.args,input:c.input};if(remote)c={...c,input:exe.input};
    const launch=priorityCommand(exe.binary,exe.args,remote?'normal':localPriority(store.state.settings,compute.priority));
-   const child=spawn(launch.binary,launch.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);measureTurn(run,child);run.agentExecuting=true;
+   const child=spawn(launch.binary,launch.args,{env:youEnv(runtime.env),stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;
    if(c.publicationRound)child.once('spawn',()=>{c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
    run.agentPathVersion=1;
    child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
@@ -2377,8 +2392,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(phase!==checkPhase){checkPhase=phase;store.save();broadcast();}
    };
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
-    if(reconnectAt&&Date.now()-reconnectAt>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;endTimedOutTurn(child);return;}
     const validation=validationClock.read();showCheck(validation);
+    if(reconnectAt&&Date.now()-Math.max(reconnectAt,validation.lastBuild)>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;endTimedOutTurn(child);return;}
     const timeout=turnTimeout({now:Date.now(),began,lastActivity:Date.parse(run.lastActivityAt)||0,validation});
     if(timeout){clearInterval(timer);run.timedOut=timeout;run.error=commandTimeoutMessage(run);endTimedOutTurn(child);return;}
     if(worker.agent==='cursor'&&!remote&&!validation.building&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
@@ -2460,9 +2475,13 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(run.status==='stopped')return;
     if(!ok)throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards.`);}
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
+   // Verify the signed change before releasing the engine writer. Slow
+   // session archival must not delay or lose application receipts.
+   if(run.improvementKeys?.length&&run.status!=='stopped')
+    run.improvementResults=await verifyApplication({run,report:runReportText(run),root,exec});
    if(!goalRun&&run.status!=='stopped'){run.status='completed';recordLaunchBlock(run);}
    if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
-   if(spec.reviewTask){store.save();broadcast();return;}
+   if(spec.reviewTask||spec.selfApply){store.save();broadcast();return;}
    if(spec.decide){
     run.decision=parseDecision(run.output,spec.prs[0].url);
     if(!run.decision)throw new Error(stillMissing?finalMissingError(stillMissing,worker.label,finalBacks):'The agent did not return a decision. Open the report for details.');
@@ -2499,7 +2518,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
- }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
+ }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation&&!hourly)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
  finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='blocked'?run.phase+'. No PR opened.':run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);
   else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status==='blocked'?run.phase+' (no PR opened)':run.status}`);
   if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
@@ -2903,7 +2922,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
     if(publication.blocked)return {publication};
     try{
       const pins=await hookToolchainPins({git,dir:path,commit});
-      return {publication:{...publication,base:publication.rebase?.base||base,toolchain:{pins}}};
+      return {publication:{...publication,base:publication.rebase?.base||publication.base||base,toolchain:{pins}}};
     }catch(error){return {publication:{commit,base,code:'toolchain',blocked:error.message}};}
   };
   if(candidate&&!hostPush){
@@ -2995,6 +3014,12 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
        if(await git(d,['cat-file','-t',verifiedBase]).catch(()=>'')!=='commit'){
         reject('base-unverified','Git could not verify the current upstream base in the saved checkout.');continue;
        }
+      }
+      // A candidate can descend from the published head and still be
+      // missing a required base. Resolve that before any expensive checks.
+      if(saved&&requiresCurrentBase(pr)){
+       try{await git(d,['merge-base','--is-ancestor',verifiedBase,head]);}
+       catch(error){if(error.code===1)return verify(d,head);throw error;}
       }
       dirty=Boolean(await git(d,['status','--porcelain','--untracked-files=no'],SLOW_GIT_MS));
       // A rebase is pushed only to a fork the signed-in account owns, built on the fetched base, with every commit signed.
@@ -3158,7 +3183,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
      let finalBase;
      try{finalBase=await publicationBase(pr,headRepo,gh);}catch(error){return {publication:{commit:head,base:verifiedBase,code:'published-head',blocked:error.message}};}
      if(stopped()||!run.permissions?.publish)return;
-     if(finalBase!==verifiedBase&&!hostPush)return verify(d,head);
+     if(finalBase!==verifiedBase&&(!hostPush||requiresCurrentBase(pr)))return verify(d,head);
      if(await git(work,['status','--porcelain','--untracked-files=no'],SLOW_GIT_MS).catch(()=>true))
       return {publication:{commit:head,base:verifiedBase,code:'worktree-head',blocked:'The saved worktree changed after validation.'}};
     }
@@ -3264,7 +3289,7 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
   run.agentExecuting=true;store.save();broadcast();
   const held=processes.has(run.id),previous=processes.get(run.id);let helper;
   const local=priorityCommand(runtime.binary,cmd.args,localPriority(store.state.settings));
-  try{return await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{measureTurn(run,child);helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
+  try{return await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{run.agentStartedAt||=new Date().toISOString();helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
   finally{if(processes.get(run.id)===helper){if(held)processes.set(run.id,previous);else processes.delete(run.id);}run.agentExecuting=false;store.save();broadcast();}
  }catch(e){run.error=cleanDiagnostic(e.message);appendRunLog(dataDir,run.id,'error',run.error);store.save();broadcast();return null;}
 }
@@ -3570,7 +3595,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(d.dispatchedE2E)run.goal.dispatchedWait=d.dispatchedE2E;
   // A note from the person wakes a waiting Goal, or keeps one from stopping, for a round that acts on it.
   {const notes=pendingNotes(run);if(notes.length&&run.threadId&&!authority&&!['merged','closed'].includes(d.stop)&&!d.promote)d={signature:`note ${notes[0].id}`,message:'The person who started this Goal sent a note, attached below. Act on it first, then carry on toward the Goal.'};}
-  if(!publication&&!prerequisite&&!qualification&&!metadata&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d=leanHolds(pr,leanCore(pr))?{stop:'rfr',reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}. The Lean station ranks it before it leaves draft.`}:{promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
+  if(!publication&&!prerequisite&&!qualification&&!metadata&&!d.reviewGate&&promoteNow({pr,markReady,ready:pr.readiness,decision:d}))d=leanHolds(pr,leanCore(pr))?{stop:'draft',reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}. The Lean station ranks it before it leaves draft.`}:{promote:true,reason:`The draft-exit gates passed on ${String(pr.headRefOid).slice(0,7)}`};
   if(d.promote&&prProject(pr)?.draftExitAssigned&&!await assignedToAuthor(pr,gh)){
    const refs=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`).join(', ');
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
@@ -4277,7 +4302,12 @@ server.on('request',async(req,res)=>{
        const items=findings.filter(x=>x.sources.some(s=>s.projectId===p.id));if(!items.length)continue;
        projects.push({id:p.id,name:p.name,repo:p.repo,automatic:automatic&&!p.contributionPaused&&(await loadFactory(root,p.id)).config.improve?.autoApply!==false,pending:items.filter(x=>!['applied','skipped'].includes(x.state)).length});
       }
-      return json(res,200,{afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
+      const hourly=!project&&f.hourly===true?{...imp.hourly,model:HOURLY_MODEL}:null;
+      if(hourly){
+       const last=store.state.runs.find(r=>r.autoImprove==='hourly');
+       if(last)hourly.last={at:last.startedAt,status:last.status,results:Object.values(last.improvementResults||{}),error:last.error?.slice(0,200)};
+      }
+      return json(res,200,{hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
     }
     if(url.pathname==='/api/factory/improve/run'&&req.method==='POST'){const data=await body(req);if(data.project&&!store.state.projects.some(p=>p.id===data.project))throw Error('Choose a tracked project.');await autoImproveTick(data.project||'');return json(res,202,{queued:true});}
     if(url.pathname==='/api/factory/benchmark'){
@@ -4299,11 +4329,6 @@ server.on('request',async(req,res)=>{
       const avail=benchCases(store.state.runs,prs,{limit:50}),kinds={};for(const c of avail)kinds[c.kind]=(kinds[c.kind]||0)+1;
       return json(res,200,{available:avail.length,kinds,configs:f.benchmark?.configs||[],prices:f.prices,
         benchmarks:benches.slice(0,5).map(b=>({...b,summary:benchSummary(b.results)}))});
-    }
-    if(url.pathname==='/api/factory/health' && req.method==='GET'){
-      const executing=store.state.runs.filter(r=>processes.has(r.id)&&agentExecuting(r)).length;
-      return json(res,200,{...factoryHealth(store.state),uptimeSeconds:Math.floor(process.uptime()),
-        workers:{executing,limit:maxAgents(),commands:builds.status().busy}});
     }
     if(url.pathname==='/api/factory/compute' && req.method==='GET'){
       const f=await loadFactory(root,url.searchParams.get('project')||''),c=f.config.compute||{},r=c.remote;
@@ -4782,7 +4807,7 @@ server.on('request',async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/factory-health.js':'factory-health.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // Only serve Orbit scripts, styles and sounds.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
@@ -4832,7 +4857,6 @@ function archive(run){
    if(await recordLearning(run,pr,{dataDir,projects:store.state.projects,report:runReportText(run)}))store.save();
    if(run.autoImprove)void autoImproveTick().catch(()=>{});
   }
-  if(run.improvementKeys?.length){run.improvementResults=await verifyApplication({run,report:runReportText(run),root,exec});store.save();}
  }).catch(()=>{});
 }
 /* Each finished run's spend is read once from its session log and kept on the run. Older runs are measured on demand,
@@ -4876,7 +4900,23 @@ async function autoImproveTick(projectId=''){
  const imp=store.state.improve||={since:new Date().toISOString(),applied:[]};
  try{
   await reconcileImprovements();
-  const cfg=(await loadFactory(root,'')).config.improve||{};if(cfg.autoApply===false)return;
+  const cfg=(await loadFactory(root,'')).config.improve||{};
+  if(!projectId&&cfg.hourly===true){
+   const scan=imp.hourly=hourlyScan(store.state);
+   const plan=hourlyPlan(scan,store.state.runs);
+   if(plan){
+    try{
+     if(workerCount()>=maxAgents()){scan.wait='Waiting for a free worker';return;}
+     const run=await startCommand({command:'learn',intent:'self-apply',agent:'codex',autoImprove:'hourly'},null,
+      {hourly:plan,improvementKeys:plan.keys,projectReport:false});
+     scan.runId=run.id;delete scan.wait;
+     event('improve',`Hourly self-improvement started for ${plan.keys.length} factory concerns.`);
+    }catch(error){scan.wait=cleanDiagnostic(error.message).slice(0,240);}
+    return;
+   }
+   delete scan.wait;
+  }
+  if(cfg.autoApply===false)return;
   const projectIds=[];
   for(const project of orderProjects(store.state.projects,store.state))if(!project.contributionPaused&&(await loadFactory(root,project.id)).config.improve?.autoApply!==false)projectIds.push(project.id);
   if(projectId&&!projectIds.includes(projectId))return;
@@ -5870,7 +5910,7 @@ async function scheduleAutoTests() {
     if (pr.autoTest?.head === pr.headRefOid) continue;
     const ended = testedHead(pr, runs);
     if (ended) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), runId: ended.id }; store.save(); continue; }
-    if (pr.lean?.head === pr.headRefOid && pr.lean.rank === 'bloated' && !pr.lean.asked) continue;
+    if (pr.lean?.head === pr.headRefOid && pr.lean.rank === 'bloated' && !pr.lean.asked && !leanHandedOff(pr)) continue;
     if (!autoTestIdle(pr, { entry: m[pr.id], approval: maintainerApprovalRequired(pr),
         approvalWait: () => approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})) })) continue;
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
@@ -5915,14 +5955,13 @@ async function leanTick(){
       if(me&&String(pr.author?.login||'').toLowerCase()!==me.toLowerCase())continue;
       const runs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id));
       if(runs.some(r=>processes.has(r.id)||['running','queued'].includes(r.status)))continue;
+      if(approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})))continue;
       // A slim-down round that ended on the ranked head pushed nothing: free the slot for a retry without burning leanSlims.
       if(pr.lean?.slimRunId&&pr.lean.head===pr.headRefOid){delete pr.lean.slimRunId;pr.lean.slimAttempts=(pr.lean.slimAttempts||0)+1;}
       const ended=runs.find(r=>r.intent==='lean'&&r.leanHead===pr.headRefOid&&['completed','failed','stopped'].includes(r.status));
       if(ended&&pr.lean?.head!==pr.headRefOid){recordLean(pr,{head:pr.headRefOid,runId:ended.id});store.save();broadcast();continue;}
-      if(maintainerApprovalRequired(pr))continue;
       const core=leanCore(pr);
-      const step=leanStep(pr,{core,idle:!core&&autoTestIdle(pr,{entry:m[pr.id],approval:maintainerApprovalRequired(pr),
-        approvalWait:()=>approvalWaitOwner(pr,runs)&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)}))})});
+      const step=leanStep(pr,{core,idle:!core&&autoTestIdle(pr,{entry:m[pr.id]})});
       if(step==='ask'){pr.lean.asked=true;store.save();event('lean',`#${pr.number} is still Bloated on ${pr.headRefOid.slice(0,7)} after ${pr.leanSlims||pr.lean.slimAttempts||LEAN_SLIMS} slim-down attempts. Split it, or keep it as it is.`,pr.id);continue;}
       if(!step||step==='review'&&running>=LEAN_AT_ONCE)continue;
       try{

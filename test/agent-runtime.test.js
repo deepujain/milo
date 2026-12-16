@@ -28,6 +28,9 @@ test('new and resumed workers retain the user restriction against Slack messages
  }
 });
 test('local pre-push reviewers keep connector tools and network out of the local review boundary',()=>{
+ const maintenance=agentCommand({readOnly:false,localOnly:true,cwd:'/w',prompt:'Repair the engine.'});
+ assert.ok(maintenance.args.includes('apps._default.enabled=false'));
+ assert.equal(maintenance.args.filter(a=>a.startsWith('sandbox_workspace_write.network_access=')).at(-1),'sandbox_workspace_write.network_access=false');
  const local=agentCommand({readOnly:true,localOnly:true,cwd:'/w',prompt:'Review the local candidate.'});
  assert.ok(local.args.includes('apps._default.enabled=false'));
  assert.equal(local.args.filter(a=>a.startsWith('permissions.warpspeed-read.network.enabled=')).at(-1),'permissions.warpspeed-read.network.enabled=false');
@@ -261,7 +264,7 @@ test('inference keys come from the Keychain only for a testing run and never lea
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const keys=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\}/);
- assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const r=await agentRuntime\(agent,exec,secrets\)/);
+ assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const r=await agentRuntime\(agent,exec,secrets,\{localOnly:Boolean\(hourly\)\}\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
  assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
 });

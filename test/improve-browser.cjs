@@ -22,7 +22,7 @@ const {resolve,extname,sep}=require('node:path');
   await page.addInitScript(()=>{window.EventSource=class{static OPEN=1;readyState=1;addEventListener(){}close(){}};});
   const projects=['a/one','b/two'].map(repo=>({id:repo.replace('/','--'),name:repo,repo,provider:'github'}));
   const state={projects,prs:[],runs:[],batches:[],events:[],celebrations:[],settings:{},monitor:{prs:{}},capabilities:{}};
-  const payload={afterLand:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
+  const payload={hourly:{at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{at:new Date().toISOString(),status:'completed',results:[{state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
    {fix:'engine',sources:[{projectId:'a--one'}],pr:7,url:'https://github.com/a/one/pull/7',problem:'Resume saved work after a recoverable provider interruption instead of losing the existing conversation',proposal:'Preserve and resume the current work.',savesMins:120,state:'queued'},
    {fix:'library',sources:[{projectId:'b--two'}],pr:7,url:'https://github.com/b/two/pull/7',problem:'Keep the automatic queue after an admission failure',proposal:'Consume attempts only when a worker starts.',savesMins:90,state:'applied'},
    {fix:'project',sources:[{projectId:'b--two'}],pr:8,url:'https://github.com/b/two/pull/8',problem:'Covered by the current dispatcher',proposal:'Verify the current implementation.',state:'skipped'}
@@ -36,6 +36,8 @@ const {resolve,extname,sep}=require('node:path');
   });
   const base=`http://127.0.0.1:${server.address().port}`;
   await page.goto(base+'/?page=improve');await page.locator('[data-panel=improve]').waitFor();
+  await page.getByText(/Hourly factory check/).click();
+  assert.match(await page.locator('[data-panel=improve]').innerText(),/Recovered the repair/);
   assert.ok(requests.includes('/api/factory/improve'),'All projects loads the global endpoint');
   assert.equal(await page.locator('.fx-save-pr a[href="https://github.com/a/one/pull/7"]').count(),1);
   assert.equal(await page.locator('.fx-save-pr a[href="https://github.com/b/two/pull/7"]').count(),1);

@@ -9,7 +9,8 @@ import {join,dirname} from 'node:path';
 import {createStore} from '../lib/store.js';
 import {pruneHistory,trimActivity} from '../lib/run-retention.js';
 import {archiveRun} from '../lib/run-archive.js';
-import {pastActivityWindow} from '../public/run-progress.js';
+import {observeHandoff} from '../lib/pr-execution.js';
+import {pastActivityWindow,handoffReceipt} from '../public/run-progress.js';
 
 const now=Date.now(),week=7*864e5,old=new Date(now-week-1).toISOString();
 const run=(id,extra={})=>({id,kind:'command',action:'goal',startedAt:old,status:'completed',finishedAt:old,...extra});
@@ -85,4 +86,24 @@ test('real store reopens cleanly with a recent report and no references to expir
  assert.equal(reopened.state.runs[1].output,undefined);
  assert.ok(!reopened.state.runs[1].cleanupPending);
  reopened.flush();
+});
+
+test('the dashboard keeps confirmed handoff dates after activity cleanup',()=>{
+ const p={id:'p',number:7,state:'OPEN',headRefOid:'head'};
+ const r=run('a',{prIds:['p'],agentStartedAt:old,prHeads:{p:'head'}});
+ const gate={state:'external',owner:'maintainer',blocker:'ci-approval',head:'head',updatedAt:old};
+ observeHandoff(p,gate,[r]);
+ assert.equal(handoffReceipt(r,p),undefined,'cold startup is not a handoff');
+ p.execution={state:'waiting',runId:r.id,head:'head'};
+ const poll={state:'scheduled',action:'poll',head:'head',updatedAt:old};
+ observeHandoff(p,poll,[r]);p.execution=poll;
+ observeHandoff(p,{...gate,head:'other'},[r]);
+ assert.equal(handoffReceipt(r,p),undefined);
+ observeHandoff(p,gate,[r]);
+ observeHandoff(p,{...gate,updatedAt:new Date(now).toISOString()},[r]);
+ const ready=run('b',{prIds:['p'],agentStartedAt:old,goal:{end:{kind:'rfr',head:'head'}}});
+ const state={prs:[{...p,state:'MERGED'}],runs:[r,ready]};
+ assert.equal(trimActivity(state,{now}),2);
+ assert.deepEqual(handoffReceipt(state.runs[0],p),{outcome:'approval',at:old,head:'head'});
+ assert.deepEqual(handoffReceipt(state.runs[1],p),{outcome:'ready',at:old,head:'head'});
 });

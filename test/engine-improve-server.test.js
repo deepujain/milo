@@ -16,7 +16,7 @@ test('All projects aggregates lessons and the real dispatcher automatically appl
  const projects=['a/one','b/two'].map(repo=>({id:repo.replace('/','--'),name:repo,repo,provider:'github'}));
  const prs=projects.map((p,i)=>({id:'p'+i,repo:p.repo,number:7,url:`https://github.com/${p.repo}/pull/7`,state:'MERGED',headRefOid:'a'.repeat(40),mergedAt:new Date().toISOString()}));
  for(const [i,p] of projects.entries())await writeFile(join(data,'learning',p.id+'.jsonl'),JSON.stringify({pr:7,url:prs[i].url,run:'learn'+i,at:new Date().toISOString(),findings:[0,1,2,3].map(j=>({fix:['engine','library','project','check'][j],problem:`Issue ${i}-${j}`,proposal:'A general engine correction',file:'lib/goal.js',savesMins:100-i*10-j}))})+'\n');
- await writeFile(join(data,'state.json'),JSON.stringify({projects,prs,runs:[],settings:{agent:'codex',herdr:false,priorityRepairOnly:true,externalStorage:{volume:'/missing',id:'missing'},projectStorage:{'a/one':{location:'external'}}}}));
+ await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects,prs,runs:[{id:'timeout',action:'goal',kind:'command',status:'failed',timedOut:'idle',startedAt:new Date(Date.now()-60000).toISOString(),finishedAt:new Date().toISOString()}],settings:{agent:'codex',herdr:false,priorityRepairOnly:true,externalStorage:{volume:'/missing',id:'missing'},projectStorage:{'a/one':{location:'external'}}}}));
  await writeFile(join(bin,'package.json'),'{}');
  const factory=join(dir,'factory'),config=JSON.parse(await readFile(resolve('factory','default.json'),'utf8'));
  await mkdir(factory);await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{afterLand:true,weekly:true,prune:true,autoApply:true}}));
@@ -29,7 +29,8 @@ if(name==='gh'){
 }else if(name==='git'){
  if(a.includes('rev-parse'))console.log(a.includes('--git-common-dir')||a.includes('--absolute-git-dir')?process.env.FIXTURE_GIT_META:'${'a'.repeat(40)}');
 }else if(a.includes('--version'))console.log('codex fixture');
-else{process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`warpspeed-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
+else{if(a.includes('sandbox_workspace_write.network_access=false')&&(process.env.GH_TOKEN||!a.includes('gpt-6.3-astra')))process.exit(2);
+process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`warpspeed-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),script,{mode:0o755});
  const probe=net.createServer();await new Promise(ok=>probe.listen(0,'127.0.0.1',ok));const port=probe.address().port;await new Promise(ok=>probe.close(ok));
@@ -45,17 +46,33 @@ else{process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringif
   assert.deepEqual(new Set(all.findings.map(f=>f.url)),new Set(prs.map(p=>p.url)),'identical PR numbers in different repositories keep distinct provenance');
   const r=await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(r.status,202);
   let state,job;
-  for(let i=0;i<300;i++){state=await get('/api/state');job=state.runs.find(r=>r.improvementKeys?.length);if(job?.improvementResults)break;await sleep();}
+  for(let i=0;i<300;i++){state=await get('/api/state');job=state.runs.find(r=>r.improvementKeys?.length);if(job?.finishedAt&&job.improvementResults)break;await sleep();}
   assert.equal(job?.improvementKeys.length,3,JSON.stringify({job,log}));assert.equal(job.autoImprove,'project');
   assert.equal(job.status,'completed',JSON.stringify({job,log}));
+  assert.ok(job.improvementResults,JSON.stringify({status:job.status,error:job.error,log}));
   assert.deepEqual(Object.values(job.improvementResults).map(r=>r.state),['skipped','skipped','skipped']);
   assert.equal(job.improvementProject,'a--one');
   const again=await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(again.status,202);
   let second;
-  for(let i=0;i<300;i++){state=await get('/api/state');second=state.runs.find(r=>r.improvementProject==='b--two');if(second?.improvementResults)break;await sleep();}
+  for(let i=0;i<300;i++){state=await get('/api/state');second=state.runs.find(r=>r.improvementProject==='b--two');if(second?.finishedAt&&second.improvementResults)break;await sleep();}
   assert.equal(second?.improvementKeys.length,3,'the second project gets its own three-fix pass');
   assert.equal((await get('/api/factory/improve')).findings.filter(f=>f.state==='queued').length,2);
   assert.equal(state.settings.projectStorage['a/one'].location,'external','a local engine improvement does not move or repair the source repository');
+  // Factory investigations have no PR or project anchor. This switch
+  // must work independently of the project's after-land queue.
+  await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{hourly:true,autoApply:false}}));
+  await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  let hourly;
+  for(let i=0;i<160;i++){state=await get('/api/state');hourly=state.runs.find(r=>r.autoImprove==='hourly');if(hourly?.finishedAt&&hourly.improvementResults)break;await sleep();}
+  assert.ok(hourly,JSON.stringify((await get('/api/factory/improve')).hourly));
+  assert.equal(hourly.status,'completed',hourly.error||log);
+  assert.equal(hourly.agent,'codex');assert.equal(hourly.model,'gpt-6.3-astra');
+  assert.deepEqual(hourly.scope,[]);assert.deepEqual(hourly.prIds,[]);
+  assert.equal(hourly.permissions.publish,false);assert.equal(hourly.permissions.fullAccess,false);
+  const snapshot=(await get('/api/factory/improve')).hourly;
+  assert.equal(snapshot.last.results[0].state,'skipped');
+  assert.match(snapshot.fixes[0].problem,/timed out/);
+  assert.equal((await get('/api/factory/improve?project=a--one')).hourly,null);
  }finally{
   if(child.exitCode===null&&child.signalCode===null){const end=once(child,'close');child.kill('SIGTERM');await end;}
   await rm(dir,{recursive:true,force:true});

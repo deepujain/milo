@@ -434,3 +434,13 @@ test('a checkout whose prek binary was cleaned up gets its locked dependencies b
  await writeFile(join(checkout, 'node_modules', '@j178', 'prek', 'prek'), '');
  assert.deepEqual(await restoreHookTools([checkout], { exec }), [], 'an installed binary is left alone');
 });
+
+test('a required base refresh precedes validation and cannot publish the previous candidate',()=>{
+ const pr={repo:'apache/airflow',number:7,headRefOid:'old',url:'https://github.com/apache/airflow/pull/7'};
+ const candidate={commit:'a'.repeat(40),path:'/work',restore:true,rebase:{headRepo:'me/airflow',branch:'fix',base:'newbase',needsRefresh:true}};
+ const {message}=savedPublicationDecision({goal:{round:1,rounds:[]}},pr,candidate,{canResume:true,cap:4});
+ assert.match(message,/staged diff.*verified upstream newbase/);
+ assert.match(message,/repeat validation and independent review/);
+ assert.match(message,/force-with-lease.*expecting old/);
+ assert.doesNotMatch(message,/publish without another rebase|Create a fresh isolated worktree at that exact commit/);
+});

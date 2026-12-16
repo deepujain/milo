@@ -184,7 +184,7 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   assert.match(app,/function livePick\(e,on,attrs\)\{const s=isReadyNow\(e\.pr\)&&!e\.frame\.roundBox\?'Passed':chipStatus/,'the chip uses current handoff readiness, including human-owned holds');
   assert.match(app,/key=f=>f\.name\.replace\(\/-\(before\|after\)\(\?=\[-\.\]\)\/,''\)/,'the Testing window pairs each before picture with its after picture');
   assert.match(app,/<b class="testing-side">Before <small>merge base<\/small><\/b><b class="testing-side">After <small>this PR<\/small><\/b>\$\{rows\.map\(r=>fig\(r\.before\)\+fig\(r\.after\)\)/,'side by side, each side named once');
-  assert.match(app,/const sideRun=r=>Boolean\(r\.readOnly\)\|\|\['testing','evidence'\]\.includes\(r\.intent\)/);
+  assert.match(app,/const sideRun=r=>Boolean\(r\.readOnly\)\|\|\['testing','testing-proof','evidence'\]\.includes\(r\.intent\)/);
   assert.match(app,/const prWork=r=>!sideRun\(r\)/,'a before and after test is not a repair round');
   assert.match(app,/function prRun\(pr\)\{return runsForPR\(pr\)\.find\(r=>r\.kind==='command'&&!sideRun\(r\)/,'it does not move the PR journey');
   assert.doesNotMatch(app,/r\.status==='running'&&!r\.readOnly&&r\.prIds/,'no running-run lookup treats it as work on the PR');

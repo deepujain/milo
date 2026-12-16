@@ -79,7 +79,7 @@ test('the server schedules the Lean station, records its rank and holds core dra
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/intent:'lean',target:project\.id/);assert.match(s,/command:'goal',target:project\.id,prIds:\[pr\.id\],prUrls:'',publish:true,fullAccess:true,workspace:'',leanTrim:pr\.lean/);
  assert.match(s,/failedChecks\(pr\)\.length \|\| leanHolds\(pr, leanCore\(pr\)\)/,'automatic draft exit waits for the rank');
- assert.match(s,/d=leanHolds\(pr,leanCore\(pr\)\)\?\{stop:'rfr'/,'a Goal ends at green instead of leaving draft unranked');
+ assert.match(s,/d=leanHolds\(pr,leanCore\(pr\)\)\?\{stop:'draft'/,'a draft awaiting Lean is not a verified handoff');
  assert.match(s,/recordLean\(pr,\{head:run\.leanHead\|\|result\.head\|\|pr\.headRefOid,result,runId:run\.id\}\)/);
  assert.match(s,/if\(pr\.lean\?\.slimRunId&&pr\.lean\.head===pr\.headRefOid\)\{delete pr\.lean\.slimRunId;pr\.lean\.slimAttempts=\(pr\.lean\.slimAttempts\|\|0\)\+1;\}/,'a slim-down round that pushed nothing retries without burning leanSlims');
  assert.match(s,/if\(lp&&lp\.headRefOid&&typeof run\.leanTrim==='string'&&lp\.headRefOid!==run\.leanTrim\)\{lp\.leanSlims=\(lp\.leanSlims\|\|0\)\+1;/,'leanSlims counts only rounds that pushed a new head');
@@ -97,7 +97,7 @@ test('a slim-down round blocked by the sandbox index lock hands its change to Wa
 
 test('retried Repairs on a Bloated head carry the Lean trims',()=>{
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(s,/if\(pr\?\.lean\?\.head===pr\.headRefOid&&pr\.lean\.rank==='bloated'&&!pr\.lean\.asked&&\(pr\.leanSlims\|\|0\)<=LEAN_SLIMS\)data=\{\.\.\.data,leanTrim:pr\.lean\};/);
+ assert.match(s,/if\(pr\?\.lean&&!leanHandedOff\(pr\)&&pr\.lean\.head===pr\.headRefOid&&pr\.lean\.rank==='bloated'&&!pr\.lean\.asked&&\(pr\.leanSlims\|\|0\)<=LEAN_SLIMS\)data=\{\.\.\.data,leanTrim:pr\.lean\};/);
  assert.match(s,/if\(spec\.leanTrim\)\{run\.leanTrim=selected\?\.headRefOid\|\|true;if\(selected\?\.lean\)selected\.lean\.slimRunId=run\.id;\}/);
 });
 
@@ -111,7 +111,20 @@ test('pre-push Lean check runs locally before push and rejects Bloated commits b
  assert.match(s,/Warp Speed is running the Lean fitness check on \$\{head\.slice\(0,7\)\} before pushing it/);
  assert.match(s,/return \{lean:leanFound,commit:head,pass:leanPasses\+1\};/);
  assert.match(s,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\|\|local\?\.lean\)/);
- assert.match(s,/&&!spec\.leanTrim&&!\(data\.origin==='page'&&spec\.direction\)\)/,'a slim-down Goal is not blocked by maintainer workflow approval wait on the old Bloated head');
- assert.match(s,/if \(pr\.lean\?\.head === pr\.headRefOid && pr\.lean\.rank === 'bloated' && !pr\.lean\.asked\) continue;/,'autoTest defers to slim-down on a Bloated head');
+ assert.match(s,/&&!gateRecovery&&!\(data\.origin==='page'&&spec\.direction\)\)/,'slimming respects a current workflow approval wait');
+ assert.match(s,/if \(pr\.lean\?\.head === pr\.headRefOid && pr\.lean\.rank === 'bloated' && !pr\.lean\.asked && !leanHandedOff\(pr\)\) continue;/,'autoTest defers to slim-down on a Bloated head');
  assert.match(s,/logError\('lean',`#\$\{pr\.number\}: \$\{error\.message\}`\)/,'leanTick logs start errors instead of silently swallowing them');
+});
+
+test('Lean leaves current handoffs alone, including an earlier Bloated rank',()=>{
+ const ready={state:'OPEN',headRefOid:H,readiness:{head:H,state:'handoff'}};
+ const ranked={...ready,lean:{head:H,rank:'bloated'}};
+ assert.equal(leanStep(ready,{core:true}),null);
+ assert.equal(leanStep(ready,{idle:true}),null);
+ assert.equal(leanStep(ranked),null);
+ assert.equal(leanStep({...ranked,leanSlims:LEAN_SLIMS}),null);
+ assert.equal(leanStep({...ranked,isDraft:true,draftExitTried:{head:H,permissionDenied:true}}),null);
+ assert.equal(leanStep({...ranked,reviewDecision:'CHANGES_REQUESTED'}),'slim');
+ assert.equal(leanStep({...ranked,readiness:{head:G,state:'handoff'}}),'slim');
+ assert.equal(leanStep({...ready,isDraft:true,readiness:{head:H,state:'eligible'}},{core:true}),'review');
 });

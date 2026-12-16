@@ -246,3 +246,10 @@ test('index recovery stages only literal paths on the intended head',async t=>{
  }
  assert.equal(await git(dir,['diff','--cached','--name-only']),'a[1]');
 });
+
+test('Airflow provider recovery uses the focused path before expensive environment setup',()=>{
+ const advice=agentPreparationPrompt({repo:'Apache/Airflow'});
+ assert.match(advice,/uv run --project .*pytest/);
+ assert.match(advice,/compatible CI image/);
+ assert.doesNotMatch(agentPreparationPrompt({repo:'o/r'}),/Breeze/);
+});

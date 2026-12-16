@@ -12,6 +12,7 @@
    Without WARPSPEED_MANIFEST every command passes straight through. */
 import {createHash} from 'node:crypto';
 import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
+import {SLOW_GIT_MS} from '../lib/agent-preparation.js';
 import {buildDefaults,registerCommand} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
 import {accessSync,appendFileSync,constants,readFileSync,realpathSync,statSync,statfsSync} from 'node:fs';
@@ -39,7 +40,7 @@ function real(cmd){
  return null;
 }
 function record(entry){if(!manifest)return;try{appendFileSync(manifest,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}catch{}}
-async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={}){
+async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={}){
  // Breeze starts Docker before it runs these checks. Fail promptly
  // when Docker is unreachable, including through warpspeed-bound.
  if(manifest&&basename(bin)==='breeze'&&['run','testing','tests'].includes(argv[0])&&!argv.some(a=>['--help','-h','--dry-run'].includes(a))){
@@ -83,7 +84,8 @@ async function exec(bin,argv,{bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={
   if(bound&&!lost&&code===124)record({kind:'commandTimeout',key,cmd,minutes:Number.parseInt(limit,10)/(String(limit).endsWith('s')?60:1)});
   release?.();
   if(lost){say('Worker pool disconnected during the command.');process.exit(75);}
-  if(bound&&code===124)say(`${basename(bin)} hit its ${String(limit).endsWith('s')?limit:limit+'-minute'} limit and was stopped with its child processes. Do not retry it. Continue with a distinct focused check or allowed CI. If required evidence is still missing, preserve the work and report the blocker. Never skip a required gate.`);
+  if(bound&&code===124&&checkout)say('Git checkout timed out. Inspect HEAD, status, the index and git worktree list before continuing. Preserve staged edits and the saved commit. Do not reset, delete locks or repeat the switch. Use a verified clean checkout if needed.');
+  else if(bound&&code===124)say(`${basename(bin)} hit its ${String(limit).endsWith('s')?limit:limit+'-minute'} limit and was stopped with its child processes. Do not retry it. Continue with a distinct focused check or allowed CI. If required evidence is still missing, preserve the work and report the blocker. Never skip a required gate.`);
   process.exit(signal?128+({SIGINT:2,SIGTERM:15,SIGKILL:9,SIGHUP:1}[signal]||1):code??1);
  });
 }
@@ -168,16 +170,26 @@ function git(){
   for(let k=i+2;k<args.length;k++){const a=args[k];if(a==='--'){path=args[k+1]&&resolve(cwd,args[k+1]);break;}if(a.startsWith('-')){if(valued.has(a))k++;continue;}path=resolve(cwd,a);break;}
   kind='worktree';
  }
- if(!path)return exec(bin,args);
+ // The bounded runner closes stdin. Preserve patch selection and streamed pathspecs.
+ const interactive=args.slice(i+1).some(a=>['-p','--patch','--stdin','--pathspec-from-file=-','--pathspec-from-file'].includes(a));
+ const checkout=!interactive&&(sub==='switch'||sub==='checkout'||kind==='worktree');
+ const runGit=()=>{
+  if(!checkout)return exec(bin,args);
+  const configured=env.WARPSPEED_BOUND_MINUTES||'';
+  const ms=Number.parseInt(configured,10)*(configured.endsWith('s')?1000:60000);
+  const limit=ms>0&&ms<SLOW_GIT_MS?configured:String(SLOW_GIT_MS/60000);
+  return exec(bin,args,{checkout:true,bounded:true,limit});
+ };
+ if(!path)return runGit();
  const where=physical(path);
  const homes=String(env.WARPSPEED_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
- if(kind==='worktree'&&homes.includes(dirname(where))&&/^(pr|issue)-\d+$/.test(basename(where))){record({kind:'checkout',path:where});return exec(bin,args);}
+ if(kind==='worktree'&&homes.includes(dirname(where))&&/^(pr|issue)-\d+$/.test(basename(where))){record({kind:'checkout',path:where});return runGit();}
  // One deterministic detached checkout for this PR and signed candidate.
  const pr=env.WARPSPEED_PR?.match(/#([1-9]\d*)$/)?.[1],sha=args.at(-1);
  if(kind==='worktree'&&pr&&homes.includes(dirname(where))&&/^[a-f0-9]{40}$/.test(sha)&&
     basename(where)===`pr-${pr}-publish-${sha.slice(0,12)}`&&args.length===i+5&&args[i+2]==='--detach'&&
     resolve(cwd,args[i+3])===path&&physical(dirname(path))===dirname(where)&&basename(path)===basename(where)){
-  floor('Publication checkout');record({kind:'checkout',path:where});return exec(bin,args);
+  floor('Publication checkout');record({kind:'checkout',path:where});return runGit();
  }
  if(internal(where)){
   const ext=env.WARPSPEED_EXTERNAL_ROOT;
@@ -185,7 +197,7 @@ function git(){
   process.exit(1);
  }
  record({kind,path:where});
- return exec(bin,args);
+ return runGit();
 }
 function physical(p){
  let cur=resolve(p);const rest=[];

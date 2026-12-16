@@ -56,7 +56,8 @@
   "afterLand": false,
   "weekly": false,
   "prune": false,
-  "autoApply": false
+  "autoApply": false,
+  "hourly": true
  },
  "memory": {
   "use": true,
