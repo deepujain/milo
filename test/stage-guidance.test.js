@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stageGuidance} from '../lib/stage-guidance.js';
+import {commandPrompt,commandSpec} from '../lib/commands.js';
 
 const setup=()=>{
  const texts=new Map([
@@ -105,10 +106,66 @@ test('only delivery includes the command table even when a saved manifest includ
  }
 });
 
+test('routed Launch keeps the selected contract and shared policy without sending chat routing',async()=>{
+ const {texts,options}=setup();
+ for(const path of ['SKILL.md','library/references/commands.md']){
+  texts.set('/p/'+path,readFileSync(new URL('../'+path,import.meta.url),'utf8'));
+ }
+ const project={id:'demo',name:'Demo',repo:'owner/demo',adapter:'library/projects/demo/SKILL.md'};
+ const launch=data=>commandSpec({command:'launch',target:'demo',...data},[project]);
+ const issue=launch({issueTask:'implement',issueUrls:['https://github.com/owner/demo/issues/1']});
+ const first=await stageGuidance({...options,spec:issue});
+ const prompt=commandPrompt(issue,options.root)+first.prompt;
+ assert.ok(!prompt.includes('Primary chat commands'),'the host already routed this request');
+ assert.doesNotMatch(prompt,/Read \/p\/SKILL\.md|references\/commands\.md|delivery-commands\.md/);
+ assert.match(prompt,/Only these selected issues/);
+ assert.match(prompt,/issue-launch\/SKILL\.md/);
+ assert.match(prompt,/Local implementation only/);
+ assert.match(prompt,/engineering guidance/);
+ assert.match(prompt,/explicit per-run publication/);
+ assert.match(prompt,/adapter policy/);
+ assert.match(prompt,/upstream policy/);
+ const previous=JSON.parse(JSON.stringify(first.manifest));
+ const same=await stageGuidance({...options,spec:issue,previous});
+ assert.match(same.prompt,/No policy changed/);
+ const delivery={...options,stage:'delivery',previous};
+ for(const spec of [issue,launch({next:true}),launch({next:false})]){
+  if(!spec.issueTask){
+   const start=commandPrompt(spec,options.root)+(await stageGuidance({...options,spec})).prompt;
+   assert.ok(!/Bootstrap may update|Primary chat commands|references\/commands\.md/.test(start),'queue launches should also skip unrelated commands');
+   assert.match(start,/Repair existing PRs first/);
+   assert.match(start,/Local preparation only/);
+  }
+  const turn=await stageGuidance({...delivery,spec});
+  assert.ok(!/Warp Speed (autopilot|chain|bootstrap|train)|Command aliases|delivery-commands\.md|auto pilot/.test(turn.prompt),'delivery must not restart routing');
+  assert.match(turn.prompt,/exact-content approval gates/);
+  assert.match(turn.prompt,/Other paused or untracked projects/);
+  if(spec.issueTask)assert.doesNotMatch(turn.prompt,/Repair existing PRs first|actively picks|complete Repair/);
+  else{
+   assert.match(turn.prompt,spec.next?/Stop after one new PR/:/until the live target/);
+   assert.match(turn.prompt,/Recount authored open PRs/);
+   assert.match(turn.prompt,/complete Repair/);
+  }
+  const resume=await stageGuidance({...delivery,spec,previous:turn.manifest});
+  assert.match(resume.prompt,/No policy changed/);
+ }
+ const saved=await stageGuidance({...delivery,spec:issue});
+ const goal=await stageGuidance({...delivery,spec:{command:'goal'},previous:saved.manifest});
+ assert.match(goal.prompt,/Primary chat commands/);
+ assert.match(goal.prompt,/Warp Speed goal/);
+ const path='/p/library/references/commands.md';
+ texts.set(path,texts.get(path).replace('Configure or refresh','Configure'));
+ assert.match((await stageGuidance({...delivery,spec:issue,previous:saved.manifest})).prompt,/No policy changed/);
+ texts.set(path,texts.get(path).replace('exact-content approval gates','updated approval gates'));
+ const refresh=await stageGuidance({...delivery,spec:issue,previous:saved.manifest});
+ assert.match(refresh.prompt,/updated approval gates/);
+ assert.doesNotMatch(refresh.prompt,/adapter policy|Warp Speed bootstrap/);
+});
+
 test('server attaches refreshes to every actual turn, preserving both agent transports and saved state',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const turn=server.slice(server.indexOf('   const turn=async(c,label)=>{'),server.indexOf('   const kept=waited?'));
- assert.match(turn,/await stageGuidance/);
+ assert.match(turn,/await stageGuidance\(\{root,spec:run\.goal\?undefined:spec/,'a Goal following a Launch gets its own guidance');
  assert.match(turn,/stage:spec\.testing\?'testing':run\.guidanceStage/);
  assert.match(turn,/previous:spec\.testing&&!run\.threadId\?undefined:run\.stageManifest/);
  assert.match(server,/if\(!spec\.testing&&[^\n]*prompt\+=exemplarPrompt/);

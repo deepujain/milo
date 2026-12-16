@@ -2371,12 +2371,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     }
     const prepared=await refreshPreparation();
     if(run.status==='stopped'||shuttingDown)return 0;
-    const guidance=await stageGuidance({root,scope:spec.selfApply||spec.selfImprove?[]:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,
+    const guidance=await stageGuidance({root,spec:run.goal?undefined:spec,scope:spec.selfApply||spec.selfImprove?[]:spec.scope.map(p=>store.state.projects.find(current=>current.id===p.id)||p),dirs,
      stage:spec.testing?'testing':run.guidanceStage||'review',previous:spec.testing&&!run.threadId?undefined:run.stageManifest});
     const policyReads=[];
     c={...c,args:[...c.args]};
-    const duplicate=`Read ${root}/SKILL.md, ${root}/library/references/commands.md and the relevant project adapters before execution.`;
-    const currentPrompt=text=>text.replace(duplicate,'Apply the attached stage guidance.').replace(fetchedPrompt(fetched),fetchedPrompt(prepared.bases));
+    const currentPrompt=text=>text.replace(fetchedPrompt(fetched),fetchedPrompt(prepared.bases));
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
