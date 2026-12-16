@@ -53,10 +53,10 @@
   }
  },
  "improve": {
-  "afterLand": false,
+  "afterLand": true,
   "weekly": false,
   "prune": false,
-  "autoApply": false,
+  "autoApply": true,
   "hourly": true
  },
  "memory": {

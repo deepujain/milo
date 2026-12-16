@@ -4565,10 +4565,11 @@ function improveHourly(h){
   </div>
  </section>`;
 }
-function improveFinding(f,projects,automatic){
- const layers={engine:'Factory engine',library:'Shared skill',project:'Project skill',check:'Project check'};
+function improveFinding(f,projects,automatic,platform){
+ const layers={engine:'Platform · Engine',library:'Platform · Shared skill',project:'Project · Skill',check:'Project · Check'};
  const sources=f.sources?.length?f.sources:[f];
- const paused=!automatic||sources.every(s=>projects.get(s.projectId)?.automatic===false);
+ const shared=['engine','library'].includes(f.fix);
+ const paused=shared?!platform:!automatic||sources.every(s=>projects.get(s.projectId)?.automatic===false);
  const badges={queued:paused?['Paused']:['Queued','live'],running:['Applying','live'],applied:['Applied','good'],skipped:['Skipped'],retry:paused?['Paused']:['Retry scheduled','warn'],blocked:['Needs investigation','warn']};
  const links=new Set();
  for(const s of sources){
@@ -4581,9 +4582,10 @@ function improveFinding(f,projects,automatic){
  const key='finding-'+(f.key||f.problem);
  const retry=!paused&&f.state==='retry'&&Date.parse(f.retryAt)>Date.now()?`<p>Next attempt eligible in ${until(f.retryAt)}</p>`:'';
  return `<details class="improve-finding" data-key="${esc(key)}" ${isOpen(key)?'open':''}>
-  <summary>${icon('right')}<span>${esc(f.problem)}<small>${esc(layers[f.fix]||f.fix)} · ${first}${more.length?` +${more.length}`:''}</small></span>${improveBadge(...(badges[f.state]||['Pending']))}</summary>
+  <summary>${icon('right')}<span>${esc(f.problem)}<small>${esc(layers[f.fix]||f.fix)} · ${plural(links.size,'PR')}${f.recurred?' · Recurred':''}${f.savesMins?` · Est. ${esc(f.savesMins)} min per PR`:''}</small></span>${improveBadge(...(badges[f.state]||['Pending']))}</summary>
   <div>${f.proposal?`<p><strong>Proposal</strong> ${esc(f.proposal)}</p>`:''}${f.why?`<p>${esc(f.why)}</p>`:''}${retry}${improveReceipt(f)}
-   ${more.length?`<p>Other sources · ${more.join(' · ')}</p>`:''}
+   <p>Sources · ${[first,...more].join(' · ')}</p>
+   ${f.previousCommit?`<p>Recurred after <code>${esc(f.previousCommit.slice(0,8))}</code></p>`:''}
    ${f.files?.length?`<p><code>${esc(f.files.join(', '))}</code></p>`:''}
   </div>
  </details>`;
@@ -4591,7 +4593,7 @@ function improveFinding(f,projects,automatic){
 function improveRuns(runs,projects){
  if(!runs?.length)return '';
  const history=runs.map(r=>{
-  const label=r.auto==='hourly'?'Hourly check':r.kind==='self-apply'?'Project fixes':'Project analysis';
+  const label=r.auto==='hourly'?'Platform check':r.kind==='self-apply'?'Project skills and checks':'Project analysis';
   const project=projects.get(r.project)?.name||r.project;
   const outcome=r.status==='completed'?(r.kind==='self-apply'?plural(r.verifiedApplied||0,'verified fix','verified fixes'):'Analyzed'):r.status;
   return `<li><span>${esc(label)}${project?' · '+esc(project):''}${r.prs?.length?' · '+esc(r.prs.map(n=>'#'+n).join(', ')):''}</span><span>${esc(outcome)}</span><small>${esc(relative(r.startedAt))}</small>${r.error?`<p class="improve-error">${esc(r.error)}</p>`:''}</li>`;
@@ -4608,13 +4610,17 @@ function fxImprove(im,p,panel){
  }
  const filters=segmented('improveFilter',Object.entries(groups).map(([k,rows])=>[k,k[0].toUpperCase()+k.slice(1),rows.length]),active);
  const automatic=im.automatic===true;
- const mode=automatic?improveBadge(`Auto-apply · Top ${im.automaticTop||3} per project`,'good'):improveBadge('Project fixes paused','warn');
- const rows=groups[active].map(f=>improveFinding(f,projects,automatic)).join('');
+ const platform=im.platformAutomatic===true;
+ const mode=im.platformAutomatic===undefined?improveBadge(automatic?'Auto-apply · On':'Auto-apply · Off',automatic?'good':'warn'):improveBadge(platform?`Platform · Top ${im.automaticTop||3} hourly`:'Platform backlog paused',platform?'good':'warn')+
+  improveBadge(automatic?'Project skills and checks · Auto':'Project skills and checks paused',automatic?'good':'warn');
+ const expanded=ui.improveFilter?.scope===(p?.id||'')&&ui.improveFilter.expanded;
+ const list=groups[active],rows=(expanded?list:list.slice(0,5)).map(f=>improveFinding(f,projects,automatic,im.platformAutomatic??automatic)).join('');
  return `${!p&&im.hourly?improveHourly(im.hourly):''}
-  ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Project findings</h3><small>Last 28 days</small>${mode}</header>
+  ${panel('improve')}<header class="panel-head">${icon('layers')}<h3>Improvement backlog</h3><small>Last 28 days</small>${mode}</header>
    ${automatic&&im.error?`<p class="improve-wait pad">${esc(im.error)}</p>`:''}
    ${findings.length?`<div class="improve-filters">${filters}</div>`:''}
-   ${rows||`<p class="hint pad">${findings.length?`No ${active} findings.`:'No project findings in the last 28 days.'}</p>`}
+   ${rows||`<p class="hint pad">${findings.length?`No ${active} findings.`:'No problems in the last 28 days.'}</p>`}
+   ${list.length>5?`<div class="improve-filters"><button type="button" class="button ghost small" data-do="improveMore" aria-expanded="${!!expanded}">${expanded?'Show top 5':`Show all ${list.length}`}</button></div>`:''}
    ${improveRuns(im.runs,projects)}
   </section>`;
 }
@@ -8798,6 +8804,7 @@ const actions={
   for(const f of files){const a=document.createElement('a');a.href=testingSrc(pr,f,true);a.download=f.name;document.body.append(a);a.click();a.remove();}
  },
  laneDetail:t=>{const c=laneDetails.get(t.dataset.key);if(!c)return;openModal(laneDetailDialog(c),{kind:'dialog lane-detail-dialog',label:'dialog-title'});},
+ improveMore:t=>{const scope=project()?.id||'';ui.improveFilter={scope,value:ui.improveFilter?.scope===scope?ui.improveFilter.value:'all',expanded:t.getAttribute('aria-expanded')!=='true'};render();},
  improveFilter:t=>{ui.improveFilter={scope:project()?.id||'',value:t.dataset.value};render();},
  selfImprove:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(pr)selfImproveDialog(pr);},
  applySelfFixes:async t=>{

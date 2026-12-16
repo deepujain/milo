@@ -10,12 +10,12 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import net from 'node:net';
 
-test('All projects aggregates lessons and the real dispatcher automatically applies three fixes per project across layers without touching downstream worktrees',async()=>{
+test('All projects aggregates lessons and the real dispatcher automatically applies three project skills and checks per project without touching downstream worktrees',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'ws-engine-queue-')),data=join(dir,'data'),bin=join(dir,'bin'),meta=join(dir,'gitmeta');
  await Promise.all([join(data,'learning'),bin,meta].map(p=>mkdir(p,{recursive:true})));
  const projects=['a/one','b/two'].map(repo=>({id:repo.replace('/','--'),name:repo,repo,provider:'github'}));
  const prs=projects.map((p,i)=>({id:'p'+i,repo:p.repo,number:7,url:`https://github.com/${p.repo}/pull/7`,state:'MERGED',headRefOid:'a'.repeat(40),mergedAt:new Date().toISOString()}));
- for(const [i,p] of projects.entries())await writeFile(join(data,'learning',p.id+'.jsonl'),JSON.stringify({pr:7,url:prs[i].url,run:'learn'+i,at:new Date().toISOString(),findings:[0,1,2,3].map(j=>({fix:['engine','library','project','check'][j],problem:`Issue ${i}-${j}`,proposal:'A general engine correction',file:'lib/goal.js',savesMins:100-i*10-j}))})+'\n');
+ for(const [i,p] of projects.entries())await writeFile(join(data,'learning',p.id+'.jsonl'),JSON.stringify({pr:7,url:prs[i].url,run:'learn'+i,at:new Date().toISOString(),findings:[0,1,2,3].map(j=>({fix:['engine','project','project','check'][j],problem:`Issue ${i}-${j}`,proposal:'A general engine correction',file:'lib/goal.js',savesMins:100-i*10-j}))})+'\n');
  await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects,prs,runs:[{id:'timeout',action:'goal',kind:'command',status:'failed',timedOut:'idle',startedAt:new Date(Date.now()-60000).toISOString(),finishedAt:new Date().toISOString()}],settings:{agent:'codex',herdr:false,priorityRepairOnly:true,externalStorage:{volume:'/missing',id:'missing'},projectStorage:{'a/one':{location:'external'}}}}));
  await writeFile(join(bin,'package.json'),'{}');
  const factory=join(dir,'factory'),config=JSON.parse(await readFile(resolve('factory','default.json'),'utf8'));
@@ -29,7 +29,7 @@ if(name==='gh'){
 }else if(name==='git'){
  if(a.includes('rev-parse'))console.log(a.includes('--git-common-dir')||a.includes('--absolute-git-dir')?process.env.FIXTURE_GIT_META:'${'a'.repeat(40)}');
 }else if(a.includes('--version'))console.log('codex fixture');
-else{if(a.includes('sandbox_workspace_write.network_access=false')&&(process.env.GH_TOKEN||!a.includes('gpt-6.3-astra')))process.exit(2);
+else{if(!a.includes('sandbox_workspace_write.network_access=false')||process.env.GH_TOKEN||!a.includes('gpt-6.3-astra'))process.exit(2);
 process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`warpspeed-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),script,{mode:0o755});
@@ -41,13 +41,14 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep();
   assert.match(log,/Warp Speed is ready/);
   const get=async path=>{const r=await fetch(`http://127.0.0.1:${port}${path}`);assert.equal(r.status,200);return r.json();};
-  const all=await get('/api/factory/improve');assert.equal(all.findings.length,8);assert.equal(all.automaticTop,3);
+  const all=await get('/api/factory/improve');assert.equal(all.findings.length,8);assert.equal(all.automaticTop,3);assert.equal(all.platformAutomatic,false);
   const one=await get('/api/factory/improve?project=a--one');assert.equal(one.findings.length,4,'a project view shows all fix types for that project');
   assert.deepEqual(new Set(all.findings.map(f=>f.url)),new Set(prs.map(p=>p.url)),'identical PR numbers in different repositories keep distinct provenance');
   const r=await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(r.status,202);
   let state,job;
   for(let i=0;i<300;i++){state=await get('/api/state');job=state.runs.find(r=>r.improvementKeys?.length);if(job?.finishedAt&&job.improvementResults)break;await sleep();}
   assert.equal(job?.improvementKeys.length,3,JSON.stringify({job,log}));assert.equal(job.autoImprove,'project');
+  assert.equal(job.agent,'codex');assert.equal(job.model,'gpt-6.3-astra');
   assert.equal(job.status,'completed',JSON.stringify({job,log}));
   assert.ok(job.improvementResults,JSON.stringify({status:job.status,error:job.error,log}));
   assert.deepEqual(Object.values(job.improvementResults).map(r=>r.state),['skipped','skipped','skipped']);
@@ -58,9 +59,8 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.equal(second?.improvementKeys.length,3,'the second project gets its own three-fix pass');
   assert.equal((await get('/api/factory/improve')).findings.filter(f=>f.state==='queued').length,2);
   assert.equal(state.settings.projectStorage['a/one'].location,'external','a local engine improvement does not move or repair the source repository');
-  // Factory investigations have no PR or project anchor. This switch
-  // must work independently of the project's after-land queue.
-  await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{hourly:true,autoApply:false}}));
+  // One hourly batch combines eligible platform lessons with live signals.
+  await writeFile(join(factory,'default.json'),JSON.stringify({...config,improve:{hourly:true,autoApply:true}}));
   await fetch(`http://127.0.0.1:${port}/api/factory/improve/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   let hourly;
   for(let i=0;i<160;i++){state=await get('/api/state');hourly=state.runs.find(r=>r.autoImprove==='hourly');if(hourly?.finishedAt&&hourly.improvementResults)break;await sleep();}
@@ -69,12 +69,15 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
   assert.equal(hourly.agent,'codex');assert.equal(hourly.model,'gpt-6.3-astra');
   assert.deepEqual(hourly.scope,[]);assert.deepEqual(hourly.prIds,[]);
   assert.equal(hourly.permissions.publish,false);assert.equal(hourly.permissions.fullAccess,false);
-  const {hourly:snapshot,trends}=await get('/api/factory/improve');
+  const {hourly:snapshot,trends,platformAutomatic}=await get('/api/factory/improve');
+  assert.equal(platformAutomatic,true);
   assert.equal(trends.length,7);
   assert.ok(trends.some(d=>d.available>0&&d.expected>=d.available),'the server records availability without an open browser');
   assert.equal(trends.reduce((n,d)=>n+d.runs,0),1);
   assert.equal(trends.reduce((n,d)=>n+d.stable,0),0);
   assert.equal(snapshot.last.id,hourly.id);
+  assert.equal(snapshot.last.results.length,3,'the live signal shares a single batch with two engine lessons');
+  assert.equal((await get('/api/factory/improve')).findings.filter(f=>f.state==='queued').length,0);
   assert.equal(snapshot.last.results[0].state,'skipped');
   assert.equal(snapshot.last.results[0].key,snapshot.fixes[0].key);
   assert.equal(snapshot.last.results[0].problem,snapshot.fixes[0].problem);

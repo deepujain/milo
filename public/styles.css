@@ -2831,6 +2831,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .improve-page .panel-head{flex-wrap:wrap;gap:8px 10px}
 .improve-page .panel-head>.icon{color:var(--amethyst-ink)}
 .improve-page .panel-head>.improve-badge{margin-left:auto}
+.improve-page .panel-head>.improve-badge+.improve-badge{margin-left:0}
 .improve-page small,.improve-page p{color:var(--muted);font-weight:400;font-size:12px}
 .improve-page p{line-height:1.6;margin:0}
 .improve-badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;background:var(--muted-soft);color:var(--muted);font-size:12px;font-weight:600;line-height:1.4}

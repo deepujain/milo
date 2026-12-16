@@ -44,7 +44,7 @@ import {exemplarPrompt,exemplars} from './lib/exemplars.js';
 import {LANE_EVERY_MS,laneCap,laneConfig,laneNext,laneOf,readyToday} from './lib/lane.js';
 import {EVIDENCE_PROMPT,attachEvidence,evidenceFor,keepShots,keptShot,parseEvidence,shotFile} from './lib/evidence.js';
 import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runReplay,benchSummary,readLog} from './lib/benchmark.js';
-import {archiveRun,learningFile,learnBlock,prArchiveDir,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
+import {archiveRun,learningFile,learnBlock,prArchiveDir,pruneLearning,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
 import {existsSync,readFileSync} from 'node:fs';
 import {parseShortlist,liveShortlist,liveReady} from './lib/issue-shortlist.js';
@@ -1719,6 +1719,7 @@ function sweepNow(reason='scheduled'){
   const history=await pruneHistory(store,dataDir,{alive:id=>processes.has(id),externalRoot:ext?.connected?ext.root:null})
    .catch(err=>{console.error('Run history cleanup:',err.message);return null;});
   if(history?.count||history?.cleaned)broadcast();
+  await pruneLearning(dataDir).catch(err=>console.error('Learning cleanup:',err.message));
   const prot=await diskProtection(null);
   const cutoff=Date.now()-14*864e5,sessions=[],archived=[];
   for(const r of store.state.runs){
@@ -1998,6 +1999,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
   spec.merge=spec.publish&&spec.merge&&waited.permissions?.merge===true;
   spec.fullAccess=spec.fullAccess&&waited.permissions?.fullAccess===true;
  }
+ const automaticFix=spec.selfApply&&improvementKeys.length>0;
+ const automaticRSI=automaticFix||Boolean(spec.selfImprove&&data.autoImprove);
  const assertEngineWriter=()=>{if(spec.selfApply&&store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))throw busyError('Warp Speed is already applying an improvement. The next fixes stay queued.');};
  const selected=spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
  if(spec.command==='goal'&&!waited&&selected&&!savedPublication&&!prerequisiteRecovery&&!gateRecovery&&!(data.origin==='page'&&spec.direction)){
@@ -2014,7 +2017,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  priorityAssert(spec);await storageAssert(spec);
  // Resolve once. A saved conversation cannot override the provider we admitted.
  const worker=runAgent(hostRun(spec)?'codex':data.agent,agentStage(spec),spec.scope[0]?.id);
- if(worker.agent==='codex')worker.model=hourly?HOURLY_MODEL:codexExecutionModel(worker.model);
+ if(worker.agent==='codex')worker.model=automaticRSI?HOURLY_MODEL:codexExecutionModel(worker.model);
  const resumed=data.resumeConversation&&previous?.threadId&&previous.agent===worker.agent?previous:null;
  if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,worker.agent);
  // An automatic test waits while its agent's sign-in needs attention: started now it would fail at once and wait for a manual start.
@@ -2147,7 +2150,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    if(spec.testing&&spec.gpu&&sshRefused(worker.agent))throw new Error(`${worker.label} may not use ssh on this machine, so its agent could not reach a Brev ${spec.gpu}. Warp Speed started none.`);
    if(spec.testing&&spec.gpu)spec.brevHost=await brevUp(run,spec);
    const runtimeFor=async agent=>{
-    const r=await agentRuntime(agent,exec,secrets,{localOnly:Boolean(hourly)});
+    const r=await agentRuntime(agent,exec,secrets,{localOnly:automaticFix});
     if(!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external')r.env=await externalProjectTempEnv(homes[0]||dirs[0],r.env);
     r.env=manifestEnv(run,r.env);return r;
    };
@@ -2266,7 +2269,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    fetched.push(...(await refreshPreparation()).bases);
    prompt+=fetchedPrompt(fetched);
    const cursorHome=cursorWorkspace([...dirs,...saved,...homes,...outs],dirs.length===1?dirs[0]:root,homedir());
-   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,localOnly:Boolean(hourly),readDir:['cursor','claude'].includes(w.agent)?readDir:''});
+   const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,localOnly:automaticFix,readDir:['cursor','claude'].includes(w.agent)?readDir:''});
    const cmd=command(prompt);
    await noteAgent(run,worker,runtime,cmd.args,spec.readOnly&&!scratch);store.save();broadcast();
    if(!waited&&spec.command==='goal'&&run.prIds?.length===1){const history=store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.length===1&&r.prIds[0]===run.prIds[0]).flatMap(r=>[...(r.retryHistory||[]),...(r.goal?.rounds||[])]).filter(r=>r.retryKeys?.length);run.retryHistory=[...new Map(history.map(r=>[`${r.retryKeys.join(',')}|${r.at}`,{retryKeys:r.retryKeys,signature:r.signature,head:r.head,at:r.at,by:r.by}])).values()];}
@@ -2294,8 +2297,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    const once=async(c,label)=>{
     for(let n=0;;n++){
      const code=await turn(c,label);
-     // A failed maintenance pass goes back to its own bounded scheduler.
-     if(hourly)return code;
+     // Automatic maintenance stays on the configured Codex model.
+     if(automaticRSI)return code;
      if(run.status!=='stopped'&&!shuttingDown&&run.threadId&&(run.steerCut||code===0&&pendingNotes(run).length)){
       const cut=Boolean(run.steerCut);run.steerCut=false;run.error=undefined;run.diagnostics='';
       c=spec.readOnly?command(`${prompt}\n\n${steerResume(cut)}`):agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:steerResume(cut)});
@@ -2518,7 +2521,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
- }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation&&!hourly)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
+ }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!proofContinuation&&!automaticFix)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
  finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='blocked'?run.phase+'. No PR opened.':run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);
   else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status==='blocked'?run.phase+' (no PR opened)':run.status}`);
   if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void continueTestingProof(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
@@ -4302,11 +4305,12 @@ server.on('request',async(req,res)=>{
       const findings=improvementQueue(all.filter(e=>Date.parse(e.at)>=from),{runs:store.state.runs}).filter(x=>!project||x.sources.some(s=>s.projectId===project.id)).map(x=>({...x,problem:currentName(x.problem),proposal:currentName(x.proposal)}));
       const keys=new Set(findings.map(x=>x.key));
       const runs=store.state.runs.filter(r=>r.autoImprove&&(!project||r.improvementKeys?.some(k=>keys.has(k))||(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase()))).slice(0,30).map(r=>({id:r.id,kind:r.intent,auto:r.autoImprove,status:r.status,startedAt:r.startedAt,project:r.improvementProject,prs:(r.prIds||[]).map(id=>num.get(id)).filter(Boolean),fixes:(r.fixes||[]).length,verifiedApplied:Object.values(r.improvementResults||{}).filter(x=>x.state==='applied').length,error:r.autoApplyError||(r.status==='failed'?r.error:'')||''}));
-      const automatic=(await loadFactory(root,'')).config.improve?.autoApply!==false&&f.autoApply!==false&&!project?.contributionPaused;
+      const globalImprove=(await loadFactory(root,'')).config.improve||{};
+      const automatic=globalImprove.autoApply!==false&&f.autoApply!==false&&!project?.contributionPaused;
       const projects=[];
       for(const p of store.state.projects.filter(p=>!project||p.id===project.id)){
        const items=findings.filter(x=>x.sources.some(s=>s.projectId===p.id));if(!items.length)continue;
-       projects.push({id:p.id,name:p.name,repo:p.repo,automatic:automatic&&!p.contributionPaused&&(await loadFactory(root,p.id)).config.improve?.autoApply!==false,pending:items.filter(x=>!['applied','skipped'].includes(x.state)).length});
+       projects.push({id:p.id,name:p.name,repo:p.repo,automatic:automatic&&!p.contributionPaused&&(await loadFactory(root,p.id)).config.improve?.autoApply!==false,pending:items.filter(x=>x.scope==='project'&&!['applied','skipped'].includes(x.state)).length});
       }
       const hourly=!project&&f.hourly===true?{...imp.hourly,model:HOURLY_MODEL}:null;
       if(hourly){
@@ -4317,7 +4321,7 @@ server.on('request',async(req,res)=>{
         hourly.last={id:last.id,at:last.startedAt,status:last.status,results,error:(last.autoApplyError||last.error)?.slice(0,200)};
        }
       }
-      return json(res,200,{trends:improvementTrends(store.state,project),hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
+      return json(res,200,{trends:improvementTrends(store.state,project),hourly,afterLand:Boolean(f.afterLand),weekly:Boolean(f.weekly),automatic,platformAutomatic:globalImprove.hourly===true&&globalImprove.autoApply!==false,automaticTop:AUTO_APPLY_MAX,error:imp.applyError||'',runs,findings,projects});
     }
     if(url.pathname==='/api/factory/improve/run'&&req.method==='POST'){const data=await body(req);if(data.project&&!store.state.projects.some(p=>p.id===data.project))throw Error('Choose a tracked project.');await autoImproveTick(data.project||'');return json(res,202,{queued:true});}
     if(url.pathname==='/api/factory/benchmark'){
@@ -4889,13 +4893,12 @@ async function repoReverts(repo,prs){
  let items=[];try{items=JSON.parse(await gh(['api','-X','GET','search/issues','-f',`q=repo:${repo} is:pr is:merged in:title revert`,'-f','per_page=100'])).items||[];}catch{return hit?revertedFrom(hit.items,prs):new Set();}
  revertCache.set(repo,{at:Date.now(),items});return revertedFrom(items,prs);
 }
-/* Each project has an automatic top-three queue across code, skills and checks.
-   Analysis runs after landing; adapter pruning and memory tidying keep their own schedules. */
+// Platform lessons share one hourly investigation. Project skills and checks rotate independently.
 async function learningEntries(project=null){
  const dir=join(dataDir,'learning');
  const files=project?store.state.prs.filter(p=>prProject(p)?.id===project.id).map(p=>learningFile(dataDir,p,store.state.projects)):(await readdir(dir).catch(()=>[])).filter(n=>n.endsWith('.jsonl')).map(n=>join(dir,n));
- const entries=[];
- for(const file of new Set(files))for(const line of (await readFile(file,'utf8').catch(()=>'')).split('\n'))try{const e=JSON.parse(line);if(e&&e.pr){const pr=store.state.prs.find(p=>p.url===e.url),owner=pr&&prProject(pr);const entry={...e,projectId:owner?.id||e.projectId||file.split('/').at(-1).replace(/\.jsonl$/,'')};if(!project||entry.projectId===project.id)entries.push(entry);}}catch{}
+ const entries=[],byUrl=new Map(store.state.prs.map(p=>[p.url,p]));
+ for(const file of new Set(files))for(const line of (await readFile(file,'utf8').catch(()=>'')).split('\n'))try{const e=JSON.parse(line);if(e&&e.pr){const pr=byUrl.get(e.url),owner=pr&&prProject(pr);const entry={...e,projectId:owner?.id||e.projectId||file.split('/').at(-1).replace(/\.jsonl$/,'')};if(!project||entry.projectId===project.id)entries.push(entry);}}catch{}
  return entries;
 }
 let autoImproving=false;
@@ -4911,31 +4914,34 @@ async function autoImproveTick(projectId=''){
  try{
   await reconcileImprovements();
   const cfg=(await loadFactory(root,'')).config.improve||{};
-  if(!projectId&&cfg.hourly===true){
-   const scan=imp.hourly=hourlyScan(store.state);
-   const plan=hourlyPlan(scan,store.state.runs);
+  const scan=!projectId&&cfg.hourly===true?(imp.hourly=hourlyScan(store.state)):null;
+  if(store.state.runs.some(r=>r.intent==='self-apply'&&['running','queued'].includes(r.status)))return;
+  const entries=cfg.autoApply===false?[]:(await learningEntries()).filter(e=>Date.now()-Date.parse(e.at)<=28*864e5);
+  const queue=improvementQueue(entries,{runs:store.state.runs});
+  if(scan){
+   const plan=hourlyPlan(scan,store.state.runs,Date.now(),queue);
    if(plan){
     try{
      if(workerCount()>=maxAgents()){scan.wait='Waiting for a free worker';return;}
      const run=await startCommand({command:'learn',intent:'self-apply',agent:'codex',autoImprove:'hourly'},null,
       {hourly:plan,improvementKeys:plan.keys,projectReport:false});
-     scan.runId=run.id;delete scan.wait;
+     scan.runId=run.id;delete scan.wait;delete imp.applyError;
      event('improve',`Hourly self-improvement started for ${plan.keys.length} factory concerns.`);
     }catch(error){scan.wait=cleanDiagnostic(error.message).slice(0,240);}
     return;
    }
    delete scan.wait;
   }
-  if(cfg.autoApply===false)return;
+  if(cfg.autoApply===false){delete imp.applyError;return;}
+  const pending=new Set(queue.filter(f=>f.scope==='project'&&f.state==='queued').flatMap(f=>f.sources.map(s=>s.projectId)));
   const projectIds=[];
-  for(const project of orderProjects(store.state.projects,store.state))if(!project.contributionPaused&&(await loadFactory(root,project.id)).config.improve?.autoApply!==false)projectIds.push(project.id);
+  for(const project of orderProjects(store.state.projects,store.state))if(pending.has(project.id)&&!project.contributionPaused&&(await loadFactory(root,project.id)).config.improve?.autoApply!==false)projectIds.push(project.id);
   if(projectId&&!projectIds.includes(projectId))return;
-  const plan=improvementPlan((await learningEntries()).filter(e=>Date.now()-Date.parse(e.at)<28*864e5),{runs:store.state.runs,prs:store.state.prs,projectIds,projectId});
+  const plan=improvementPlan(entries,{queue,runs:store.state.runs,prs:store.state.prs,projectIds,projectId});
   if(!plan){delete imp.applyError;return;}
   const target=plan.projectId;if(!target)return;
-  const dirty=(await exec('git',['-C',root,'status','--porcelain','--untracked-files=normal'],{timeout:15000})).stdout.trim();
-  if(dirty){imp.applyError='Automatic improvements are queued while this checkout has unfinished changes. Retrying automatically.';return;}
-  const run=await startCommand({command:'learn',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{improvementKeys:plan.keys,improvementProject:target});
+  if(workerCount()>=maxAgents()){imp.applyError='Waiting for a free worker';return;}
+  const run=await startCommand({command:'learn',agent:'codex',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{improvementKeys:plan.keys,improvementProject:target});
   imp.applyRun=run.id;delete imp.applyError;event('improve',`Applying ${plan.fixes.length} improvements for ${store.state.projects.find(p=>p.id===target)?.name||target} automatically.`);
  }catch(error){imp.applyError=String(error.message||error).slice(0,300);}
  finally{autoImproving=false;store.save();broadcast();}
@@ -4950,8 +4956,8 @@ async function improveTick(){
   if(!project.branchOf&&cfg.memory?.use!==false&&cfg.memory?.weekly!==false&&!memoryTidying.size&&memoryDue(await readMemory(memoryFile(dataDir,project.id)),now))
    try{if(await tidyMemory(project))return;}catch(e){imp.error=`memory: ${String(e.message||e).slice(0,200)}`;store.save();}
   const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id);
-  if(f.afterLand){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
-   if(pr)try{await startCommand({command:'learn',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
+  if(f.afterLand&&workerCount()<maxAgents()){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
+   if(pr)try{await startCommand({command:'learn',agent:'codex',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
   if((f.prune??f.weekly)&&project.adapter&&pruneDue(imp.prune?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
    const since=now-PRUNE_WINDOW_DAYS*864e5,runs=store.state.runs.filter(r=>(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&Date.parse(r.startedAt)>=since&&r.agentStartedAt&&!r.intent);
    const anchor=prs.filter(p=>landedAt(p)).sort((a,b)=>landedAt(b)-landedAt(a))[0];

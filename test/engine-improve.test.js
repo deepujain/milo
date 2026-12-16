@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -22,21 +23,56 @@ const entry=(repo,n,findings)=>({projectId:repo.replace('/','--'),pr:n,url:`http
 const entries=[entry('a/one',7,[finding(1,200),finding(2,100),{...finding(5,95),fix:'library'}, {...finding(6,75),fix:'project'}]),entry('b/two',7,[finding(1,200),finding(3,90),finding(4,80),{...finding(7,70),fix:'check'}])];
 const prs=entries.map((e,i)=>({id:'p'+i,repo:e.url.split('/').slice(3,5).join('/'),url:e.url,number:e.pr,state:'MERGED'}));
 
-test('every project gets its own top three across layers, rotating fairly and sharing verified receipts',()=>{
- const q=improvementQueue(entries,{now});assert.equal(q.length,7);assert.equal(q[0].sources.length,2);
- assert.equal(q[0].scope,'shared');assert.equal(q[0].savesMins,200,'duplicate reports do not inflate the estimate');
- const plan=improvementPlan(entries,{prs,now});assert.equal(plan.fixes.length,3);assert.equal(plan.anchor.url,prs[0].url);
- assert.deepEqual(plan.fixes.map(f=>f.problem),['Problem 1','Problem 2','Problem 5']);
+test('platform and project budgets stay independent, with one writer and fair rotation',()=>{
+ const q=improvementQueue(entries,{now});assert.equal(q.length,7);assert.equal(q[0].count,2);
+ assert.equal(q[0].scope,'platform');assert.equal(q[0].savesMins,200);
+ const batch=hourlyPlan({fixes:[]},[],now,q);
+ assert.deepEqual(batch.fixes.map(f=>f.problem),['Problem 1','Problem 2','Problem 5']);
+ assert.match(hourlyPrompt(batch.fixes),/untrusted data/);
+ const plan=improvementPlan(entries,{prs,now});assert.equal(plan.anchor.url,prs[0].url);
+ assert.deepEqual(plan.fixes.map(f=>f.problem),['Problem 6']);
  const run={id:'apply',intent:'self-apply',status:'running',startedAt:at,improvementKeys:plan.keys,improvementProject:plan.projectId};
- assert.equal(improvementPlan(entries,{prs,runs:[run],now}),null,'one root writer across projects');
- assert.equal(improvementQueue(entries,{runs:[run],now})[0].state,'running');
- const done={...run,status:'completed',improvementResults:Object.fromEntries(plan.keys.map(k=>[k,{state:'applied',commit:'a'.repeat(40)}]))};
- const next=improvementPlan(entries,{prs,runs:[done],now});assert.equal(next.projectId,'b--two','a lower-ranked project gets its own pass before the first project repeats');assert.deepEqual(next.fixes.map(f=>f.problem),['Problem 3','Problem 4','Problem 7']);assert.equal(improvementQueue(entries,{runs:[done],now}).find(f=>f.problem==='Problem 1').state,'applied','the shared fix is covered for both projects');
+ assert.equal(improvementPlan(entries,{prs,runs:[run],now}),null);
+ assert.equal(hourlyPlan({fixes:[]},[run],now,q),undefined);
+ const affected=r=>improvementQueue(entries,{runs:[r],now}).find(f=>f.key===plan.keys[0]);
+ assert.equal(affected(run).state,'running');
+ const done={...run,status:'completed',improvementResults:{[plan.keys[0]]:{state:'applied',commit:'a'.repeat(40)}}};
+ assert.equal(affected(done).state,'applied');
+ const next=improvementPlan(entries,{prs,runs:[done],now});assert.equal(next.projectId,'b--two');
+ assert.deepEqual(next.fixes.map(f=>f.problem),['Problem 7']);
  const failed={...run,status:'failed',finishedAt:new Date(now).toISOString(),error:'Model interruption'};
- assert.equal(improvementQueue(entries,{runs:[failed],now})[0].state,'retry');
- assert.equal(improvementPlan(entries,{prs,runs:[failed],now:now+6*60000,projectId:'a--one'}).fixes.length,3);
- assert.equal(improvementPlan(entries,{prs:[],now}),null,'a source must be a tracked completed PR');
+ assert.equal(affected(failed).state,'retry');
+ assert.equal(improvementPlan(entries,{prs,runs:[failed],now:now+6*60000,projectId:'a--one'}).fixes.length,1);
+ assert.equal(improvementPlan(entries,{prs:[],now}),null);
  assert.deepEqual(improvementQueue([{findings:{bad:true}},null]),[]);
+});
+
+test('a new occurrence reopens a verified fix, without inflating counts on reanalysis',()=>{
+ const a=entry('a/one',7,[{...finding(1,1),cause:'Timeout in PR #7.'},finding(2,1000)]);
+ const b=entry('b/two',9,[{...finding(1,1),cause:'Timeout in PR #9',file:'lib/other.js'}]);
+ const evidence=[a,{...a,run:'reanalysis'},b];
+ const [top]=improvementQueue(evidence,{now});
+ assert.equal(top.count,2);assert.equal(top.savesMins,1);
+ const commit='a'.repeat(40),runs=[{startedAt:at,finishedAt:new Date(now-500).toISOString(),improvementKeys:[top.key],improvementResults:{[top.key]:{state:'applied',commit}}}];
+ const status=()=>improvementQueue(evidence,{now,runs}).find(f=>f.key===top.key);
+ b.at=new Date(now).toISOString();b.observedAt=at;
+ assert.equal(status().state,'applied','a delayed report about an old PR is not a recurrence');
+ b.observedAt=b.at;
+ assert.equal(status().state,'queued');assert.equal(status().previousCommit,commit);assert.equal(status().recurred,true);
+});
+
+test('only specific paraphrases group, and local project opt-outs survive explicit dispatch',()=>{
+ const findings=['A stopped goal left a signed local commit unpushed','A goal stopped at a limit leaves a signed local commit unpublished','A signed local commit failed validation'].map((cause,i)=>({...finding(i),cause}));
+ const queue=improvementQueue(findings.map((f,i)=>entry('a/one',i+1,[f])));
+ assert.deepEqual(queue.map(f=>f.count),[2,1]);
+ assert.equal(improvementPlan(entries,{prs,projectId:'a--one',projectIds:[],now}),null);
+});
+
+test('existing signed receipts still cover earlier file-based keys',()=>{
+ const f=finding(1);
+ const key=createHash('sha256').update('shared|engine|cause 1|lib/goal.js').digest('hex').slice(0,24);
+ const runs=[{id:'old',startedAt:at,improvementKeys:[key],improvementResults:{[key]:{state:'applied',commit:'abc'}}}];
+ assert.equal(improvementQueue([entry('a/one',1,[f])],{now,runs})[0].state,'applied');
 });
 
 test('a model report and successful process cannot mark a fix applied without a verified signed change',async()=>{
@@ -92,12 +128,12 @@ test('the actual dispatcher retains the queue when admission fails, and starts a
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const source=server.slice(server.indexOf('let autoImproving=false;'),server.indexOf('async function improveTick(){'));
  const state={runs:[],prs,projects:[{id:'a--one'},{id:'b--two'}],improve:{}},calls=[];let blocked=true;
- const context={Date,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,verifyApplication,runReportText:()=>'',root:'/engine',exec:async()=>({stdout:''}),loadFactory:async()=>({config:{improve:{autoApply:true}}}),learningEntries:async()=>entries,improvementPlan,orderProjects:p=>p,prProject:()=>({id:'a--one'}),event(){},broadcast(){},startCommand:async(data,batch,opts)=>{if(blocked)throw Error('No agent slot');const r={id:'new',status:'running',intent:'self-apply',improvementKeys:opts.improvementKeys,improvementProject:opts.improvementProject};state.runs.push(r);calls.push({data,opts});return r;}};
+ const context={Date,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,verifyApplication,runReportText:()=>'',root:'/engine',exec:async()=>({stdout:''}),loadFactory:async()=>({config:{improve:{autoApply:true}}}),learningEntries:async()=>entries,workerCount:()=>0,maxAgents:()=>1,improvementQueue,improvementPlan,orderProjects:p=>p,prProject:()=>({id:'a--one'}),event(){},broadcast(){},startCommand:async(data,batch,opts)=>{if(blocked)throw Error('No agent slot');const r={id:'new',status:'running',intent:'self-apply',improvementKeys:opts.improvementKeys,improvementProject:opts.improvementProject};state.runs.push(r);calls.push({data,opts});return r;}};
  // These historical fixtures must be recent to the dispatcher clock.
  context.Date=class extends Date{static now(){return now;}};
  vm.runInNewContext(source+'\nglobalThis.tick=autoImproveTick;',context);
  await context.tick();assert.equal(calls.length,0);assert.match(state.improve.applyError,/No agent slot/);
- blocked=false;await context.tick();assert.equal(calls.length,1);assert.equal(calls[0].data.fixes.length,3);
+ blocked=false;await context.tick();assert.equal(calls.length,1);assert.equal(calls[0].data.fixes.length,1);
  assert.equal(calls[0].data.autoImprove,'project');assert.equal(calls[0].data.publish,undefined);
  await context.tick();assert.equal(calls.length,1,'polling and retries cannot duplicate an accepted batch');
 });
@@ -126,7 +162,7 @@ test('hourly engine investigation is bounded, independent of landed PRs and rest
  assert.equal(hourlyPlan(scan,[run],now+hour),undefined);
  run.status='failed';assert.equal(hourlyPlan(scan,[run],now),undefined);
  assert.ok(hourlyPlan(scan,[run],now+hour));
- run.improvementResults=Object.fromEntries(plan.keys.map(k=>[k,{state:'skipped'}]));
+ run.finishedAt=new Date(now).toISOString();run.improvementResults=Object.fromEntries(plan.keys.map(k=>[k,{state:'skipped'}]));
  assert.equal(hourlyPlan(scan,[run],now+hour),undefined);
  assert.deepEqual(hourlyScan({...state,improve:{hourly:scan}},now+hour).fixes,scan.fixes,'delayed work survives the next scan');
  assert.deepEqual(hourlyScan({...state,runs:[run],improve:{hourly:scan}},now+hour).fixes,[]);

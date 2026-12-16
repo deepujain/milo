@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {createStore} from '../lib/store.js';
 import {pruneHistory,trimActivity} from '../lib/run-retention.js';
-import {archiveRun} from '../lib/run-archive.js';
+import {archiveRun,compactLearning,pruneLearning,recordLearning} from '../lib/run-archive.js';
 import {observeHandoff} from '../lib/pr-execution.js';
 import {pastActivityWindow,handoffReceipt} from '../public/run-progress.js';
 
@@ -106,4 +106,34 @@ test('the dashboard keeps confirmed handoff dates after activity cleanup',()=>{
  assert.equal(trimActivity(state,{now}),2);
  assert.deepEqual(handoffReceipt(state.runs[0],p),{outcome:'approval',at:old,head:'head'});
  assert.deepEqual(handoffReceipt(state.runs[1],p),{outcome:'ready',at:old,head:'head'});
+});
+
+test('retain signed receipts and unfinished evidence, release reconciled reports',()=>{
+ const results={a:{state:'applied',commit:'abc',files:['lib/test.js']}};
+ const apply=run('fix',{intent:'self-apply',autoImprove:'hourly',improvementKeys:['a'],improvementResults:results,fixes:[{problem:'delay',proposal:'details'}]});
+ const state={prs:[],runs:[apply,run('analysis',{intent:'self-improve',learned:true}),
+  run('pending',{intent:'self-apply',improvementKeys:['b']}),run('unrecorded',{intent:'self-improve'})]};
+ assert.equal(trimActivity(state,{now}),2);
+ const [saved]=state.runs;
+ assert.deepEqual(saved.improvementResults,results);assert.equal(saved.autoImprove,'hourly');
+ assert.equal(saved.fixes[0].key,'a');assert.equal(saved.fixes[0].proposal,undefined);
+ assert.equal(state.runs[2].historyExpired,undefined);assert.equal(state.runs[3].historyExpired,undefined);
+});
+
+test('retain raw findings for a week, deduplicate summaries for four weeks and preserve concurrent appends',async t=>{
+ const dir=fixture(t),pr={number:7,url:'https://github.com/a/b/pull/7',repo:'a/b'};
+ const row=days=>JSON.stringify({pr:7,url:pr.url,at:new Date(now-days*864e5).toISOString(),run:'r'+days,ledger:{agentMins:9},
+  findings:[{fix:'engine',cause:'same',problem:'Slow',proposal:'Fix',evidence:'raw log'}]})+'\n';
+ const text=row(29)+row(14)+row(8);
+ assert.equal(compactLearning(row(7),now),row(7));
+ assert.equal(compactLearning(row(29),now),'');
+ assert.equal(compactLearning(text+'broken',now),text+'broken');
+ const compact=compactLearning(text,now);
+ assert.equal(compactLearning(compact,now),compact);
+ assert.equal(JSON.parse(compact).run,'r8');assert.doesNotMatch(compact,/raw log|ledger/);
+ const path=file(dir,'learning/a-b.jsonl',text);
+ const report='```warpspeed-learn\n{"findings":[]}\n```';
+ const record=()=>recordLearning(run('new',{intent:'self-improve',finishedAt:new Date(now).toISOString()}),pr,{dataDir:dir,projects:[],report});
+ await Promise.all([pruneLearning(dir,now),record()]);
+ assert.deepEqual(readFileSync(path,'utf8').trim().split('\n').map(line=>JSON.parse(line).run),['r8','new']);
 });

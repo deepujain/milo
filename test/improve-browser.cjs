@@ -26,7 +26,7 @@ const {resolve,extname,sep}=require('node:path');
    day:Date.now()-(6-i)*86400000,runs,stable:Math.max(0,runs-1),measured:runs,first:Math.floor(runs*.8),
    ready:Math.max(0,runs-1),approval:runs?1:0,available:i?9:0,expected:i?10:0
   }));
-  const payload={trends,hourly:{model:'gpt-6.3-astra',runId:'scan1',at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{id:'scan1',at:new Date().toISOString(),status:'completed',results:[{problem:'Interrupted worker',state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
+  const payload={trends,hourly:{model:'gpt-6.3-astra',runId:'scan1',at:new Date().toISOString(),fixes:[{problem:'Repair timeout',evidence:'one instance'}],worked:1,handoffs:0,last:{id:'scan1',at:new Date().toISOString(),status:'completed',results:[{problem:'Interrupted worker',state:'applied',commit:'123456789',why:'Recovered the repair'}]}},afterLand:true,platformAutomatic:true,automatic:true,automaticTop:3,projects:projects.map(p=>({...p,automatic:true,pending:1})),findings:[
    {fix:'engine',sources:[{projectId:'a--one'}],pr:7,url:'https://github.com/a/one/pull/7',problem:'Resume saved work after a recoverable provider interruption instead of losing the existing conversation',proposal:'Preserve and resume the current work.',savesMins:120,state:'queued'},
    {fix:'library',sources:[{projectId:'b--two',url:'https://github.com/b/two/pull/7',pr:7},{projectId:'b--two',url:'https://github.com/b/two/pull/10',pr:10}],pr:7,url:'https://github.com/b/two/pull/7',problem:'Keep the automatic queue after an admission failure',proposal:'Consume attempts only when a worker starts.',savesMins:90,state:'applied',commit:'abcdef1234',files:['lib/queue.js']},
    {fix:'project',sources:[{projectId:'b--two'}],pr:8,url:'https://github.com/b/two/pull/8',problem:'Covered by the current dispatcher',proposal:'Verify the current implementation.',state:'skipped'}
@@ -66,9 +66,12 @@ const {resolve,extname,sep}=require('node:path');
   assert.match(await scan.innerText(),/Interrupted worker.*Recovered the repair.*Verified local commit.*12345678/s);
   await scan.locator('summary').click();
   assert.match(await scan.innerText(),/one instance/);
+  await rows.first().locator('summary').click();
+  await rows.nth(1).locator('summary').click();
   assert.equal(await panel.getByRole('link',{name:'a/one #7'}).getAttribute('href'),'https://github.com/a/one/pull/7');
   assert.equal(await panel.getByRole('link',{name:'b/two #7'}).getAttribute('href'),'https://github.com/b/two/pull/7');
-  assert.match(await panel.innerText(),/Top 3 per project/);
+  assert.match(await panel.innerText(),/Improvement backlog.*Platform · Top 3 hourly.*Project skills and checks · Auto/s);
+  await rows.nth(1).locator('summary').click();
   assert.doesNotMatch(await panel.innerText(),/waiting for you|Pick a project|Estimated savings/i);
   assert.match(await filter('applied').innerText(),/Applied\s*1/);
   for(const width of [960,390])await checkWidth(width);
@@ -94,10 +97,10 @@ const {resolve,extname,sep}=require('node:path');
   assert.equal(await scan.count(),0);
   assert.equal(await rows.count(),1);
   assert.equal(await rows.locator('a').getAttribute('href'),'https://github.com/a/one/pull/7');
-  payload.automatic=false;
+  payload.automatic=false;payload.platformAutomatic=false;
   await reload();
-  assert.match(await panel.innerText(),/Project fixes paused/);
-  assert.doesNotMatch(await panel.innerText(),/Queued|Top 3 per project/);
+  assert.match(await panel.innerText(),/Project skills and checks paused/);
+  assert.doesNotMatch(await panel.innerText(),/Queued|Top 3 hourly/);
   if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,fullPage:true});
   payload.hourly.wait='Waiting for a free worker';
   payload.hourly.last={status:'failed',error:'Checkout unavailable',results:[]};
@@ -140,13 +143,22 @@ const {resolve,extname,sep}=require('node:path');
   assert.equal(await bars.count(),1);
   state.runs=[];
   await page.goto(base+'/?page=improve');await panel.waitFor();
-  assert.match(await panel.innerText(),/Project fixes paused/);
+  assert.match(await panel.innerText(),/Project skills and checks paused/);
+  payload.findings.push(...Array.from({length:4},(_,i)=>({...payload.findings[0],problem:'Another issue '+i,recurred:true,previousCommit:'987654321'})));
+  await reload();
+  assert.equal(await rows.count(),5);
+  await panel.getByRole('button',{name:'Show all 7'}).click();
+  assert.equal(await rows.count(),7);
+  await rows.last().locator('summary').click();
+  assert.match(await rows.last().innerText(),/Recurred after.*98765432/);
+  await panel.getByRole('button',{name:'Show top 5'}).click();
+  assert.equal(await rows.count(),5);
   payload.trends=trends.map(d=>({...d,runs:0,stable:0,measured:0,first:0,ready:0,approval:0,available:0,expected:0}));
   payload.findings=[];payload.runs=[];payload.hourly={model:'gpt-6.3-astra'};
   await reload();
   assert.match(await scan.innerText(),/First scan pending/);
   assert.deepEqual(await page.locator('.rsi-chart strong').allTextContents(),['—','—','0','—']);
-  assert.match(await panel.innerText(),/No project findings/);
+  assert.match(await panel.innerText(),/No problems/);
   payload.hourly={at:new Date().toISOString(),fixes:[],last:{status:'completed',results:[]}};
   await reload();
   assert.match(await scan.innerText(),/No recurring issues.*No verified change recorded/s);
