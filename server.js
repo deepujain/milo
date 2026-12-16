@@ -3619,7 +3619,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);delete pr.draftExitTried;updatePR(pr,await fetchPR(pr));}catch(e){pr.draftExitTried=draftExitFailure(pr,e);d={stop:'blocked',owner:pr.draftExitTried.permissionDenied?'maintainer':'warpspeed',reason:pr.draftExitTried.reason};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
-   if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';schedulePoolRefill();waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Waiting for CodeRabbit and the checks that start when a PR leaves draft.`);store.save();broadcast();continue;}
+   if(d.promote){run.goal.promotedAt=Date.now();run.goal.state='waiting';schedulePoolRefill();waitedFrom=Date.now();addProgress(run,'delivery',`${d.reason}, so Warp Speed took the PR out of draft. Checking for workflows and reviews that start after draft exit.`);store.save();broadcast();continue;}
   }
   if(d.rerun&&!advisorMayWrite)d={stop:'blocked',owner:'you',reason:'Rerunning hosted checks requires publication authority for this Goal.'};
   if(d.rerun){

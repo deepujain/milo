@@ -549,11 +549,36 @@ test('a green draft leaves draft only with permission, then waits for CodeRabbit
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now}).stop,'draft');
  assert.match(goalDecision({entry:ready,pr:green,round:1,now}).reason,/Every station is green.*still a draft/);
  assert.equal(goalDecision({entry:ready,pr:green,round:1,now,markReady:true}).promote,true);
- const promoted=pr([run('unit','SUCCESS')]);
- assert.match(goalDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-60000}).reason,/Waiting for CodeRabbit on/);
+ const promoted=pr([run('unit','SUCCESS')],{readinessFacts:{head:green.headRefOid,coderabbitConfig:false}});
+ const settling={entry:ready,pr:promoted,round:1,now,promotedAt:now-60000};
+ assert.match(goalDecision(settling).reason,/Waiting for checks after draft exit/);
+ const unknown={...promoted,readinessFacts:{head:green.headRefOid,coderabbitConfig:null}};
+ assert.doesNotMatch(goalDecision({...settling,pr:unknown}).reason,/CodeRabbit/);
+ const configured={...promoted,readinessFacts:{head:green.headRefOid,coderabbitConfig:true}};
+ assert.match(goalDecision({...settling,pr:configured}).reason,/Waiting for CodeRabbit on/);
  assert.equal(goalDecision({entry:ready,pr:promoted,round:1,now,promotedAt:now-3600000}).stop,'rfr');
  // A failing check on a draft is repaired first; promotion waits for green.
  assert.equal(goalDecision({entry:ready,pr:pr([run('unit','FAILURE')],{isDraft:true}),round:1,now,markReady:true}).resume,true);
+});
+
+test('after draft exit a tracked workflow approval parks the Goal without waiting for another check',()=>{
+ const p=pr([run('unit','SUCCESS')]),head=p.headRefOid,now=Date.now();
+ const held={id:42,status:'completed',conclusion:'action_required'};
+ p.evidence={head,workflows:[held]};
+ const args={entry:ready,pr:p,round:1,now,promotedAt:now-60000,settling:true};
+ const d=goalDecision(args);
+ assert.equal(d.stop,'blocked');
+ assert.equal(d.owner,'maintainer');
+ assert.deepEqual(d.approvalWait,{head,runIds:[42]});
+ assert.equal(goalDecision({...args,pr:{...p,evidence:{head:'old',workflows:[held]}}}).wait,true);
+ assert.equal(goalDecision({...args,pr:{...p,statusCheckRollup:[run('unit',null,'IN_PROGRESS')]}}).wait,true);
+ p.evidence.workflows.push({id:43,status:'queued'});
+ assert.equal(goalDecision(args).wait,true,'a workflow may not yet have a check in the rollup');
+ p.evidence.workflows=[{...held,conclusion:'success'}];
+ const stale={...p,parkedRuns:{head,approvalIds:[42],approval:['CI'],at:'2026-01-01'},evidence:{...p.evidence,observedAt:'2026-01-02'}};
+ assert.equal(goalDecision({...args,pr:stale}).wait,true,'a superseded approval cannot end the wait early');
+ assert.equal(goalDecision(args).wait,true,'checks can still appear after promotion');
+ assert.equal(goalDecision({...args,now:now+600000,settling:false}).stop,'rfr');
 });
 
 test('dispatched E2E is the last station: asked for once on a green ready PR, waited for, repaired on failure',()=>{
