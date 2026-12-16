@@ -4,13 +4,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_RECOMMENDED,perplexityChoice,perplexityModelId,updatePerplexityModels} from '../lib/agent-models.js';
 import {agentCommand,agentResumeCommand,agentEvent,agentAccess,agentLabels,PROVIDER_AGENTS} from '../lib/agent-runtime.js';
-import {listJobs,claimJob,appendEvent,finishJob,textEvent,commandEvent,beat,perplexityConnection} from '../lib/perplexity-bridge.js';
+import {listJobs,claimJob,appendEvent,finishJob,textEvent,commandEvent,beat,perplexityConnection,bridgeDir} from '../lib/perplexity-bridge.js';
 const script=fileURLToPath(new URL('../scripts/perplexity-agent.mjs',import.meta.url));
 const until=async f=>{for(let i=0;i<200;i++){const v=await f();if(v)return v;await new Promise(r=>setTimeout(r,25));}throw Error('timed out');};
 
@@ -60,4 +60,15 @@ test('Perplexity counts as connected only while a worker has checked in within t
   assert.deepEqual([(await perplexityConnection(env)).connected,(await perplexityConnection(env)).account],[true,'computer']);
   assert.equal((await perplexityConnection(env,Date.now()+11*60000)).connected,false);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('after a rename the worker and the server still share the jobs folder that holds jobs',async()=>{
+ const HOME=await mkdtemp(join(tmpdir(),'sf-bridge-')),env={HOME};
+ try{
+  assert.equal(bridgeDir(env),join(HOME,'.warpspeed','perplexity'),'a new machine starts in the current name');
+  await mkdir(join(HOME,'.starfighter','perplexity','jobs'),{recursive:true});await mkdir(join(HOME,'.warpspeed','perplexity'),{recursive:true});
+  assert.equal(bridgeDir(env),join(HOME,'.starfighter','perplexity'),'a heartbeat alone does not move the jobs');
+  await mkdir(join(HOME,'.warpspeed','perplexity','jobs'));assert.equal(bridgeDir(env),join(HOME,'.warpspeed','perplexity'));
+  assert.equal(bridgeDir({HOME,WARPSPEED_PERPLEXITY_DIR:'/x'}),'/x');
+ }finally{await rm(HOME,{recursive:true,force:true});}
 });
