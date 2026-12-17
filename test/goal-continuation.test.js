@@ -480,3 +480,20 @@ test('automatic continuation preserves an explicit project pause after a quota r
  vm.runInNewContext(source.slice(source.indexOf('async function resumeGoals('),source.indexOf('setTimeout(() => { void resumeGoals();'))+'\nglobalThis.invoke=resumeGoals;',Object.assign(context,{preparationRecovery}));
  await context.invoke();assert.equal(calls,0);assert.equal(run.resumeGoal,true);
 });
+
+test('a tooling stop from a missing signing key waits on the user, while other tooling stops carry on once',async()=>{
+ const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',mergeable:'CONFLICTING'};
+ const permissions={publish:true,merge:false,markReady:false,fullAccess:true};
+ const last={id:'old',agent:'perplexity',kind:'command',action:'goal',status:'completed',finishedAt:new Date().toISOString(),prIds:['p'],scope:['o/r'],permissions,
+  prNext:{7:{outcome:'tooling',next:'wait-review',owner:'you',reason:'Warp Speed could not publish the saved repair. error: gpg failed to sign the data:'}},
+  goal:{end:{kind:'blocked',head:'head',owner:'you',reason:'Warp Speed could not publish the saved repair. error: gpg failed to sign the data:'}}};
+ const state={prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last],monitor:{}};
+ const calls=[];
+ const context={preparedPrerequisite,prerequisiteSignature,store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencies,
+  hostPublicationBlocked,signerMissing,savedRepairCommit,savedPublicationHold,savedReviewNeedsRepair,legacyPublicationVerification,publicationHookBlocker,incompleteAdvisor,
+  startCommand:async data=>{calls.push(data);const run={...last,id:'new',status:'running',carriedOn:false};state.runs.unshift(run);return run;},broadcast(){},event(){}};
+ vm.runInNewContext(source.slice(source.indexOf('async function carryOnGoals('),source.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery}));
+ await context.invoke();assert.equal(calls.length,0,'no agent can sign on a host without a key');
+ last.goal.end.reason=last.prNext[7].reason='pytest is not installed on this machine.';
+ await context.invoke();assert.equal(calls.length,1,'a plain tooling stop still carries on once');
+});

@@ -5859,7 +5859,8 @@ async function carryOnGoals({only=null}={}) {
     const sandboxBlocked = r => r?.goal?.end?.kind === 'blocked' && SANDBOX_BLOCK.test(String(r.goal.end.reason || ''));
     const atSandbox = sandboxBlocked(last) && !(last.carriedFrom && (p => sandboxBlocked(p) && p.goal.end.head === last.goal.end.head)(store.state.runs.find(r => r.id === last.carriedFrom)));
     // A Goal that stopped because this machine could not run something goes on once per head: CI on GitHub decides now.
-    const toolingStop = r => r?.goal?.end?.kind === 'blocked' && r.prNext?.[pr.number]?.outcome === 'tooling';
+    // A host with no Git author or signing key is not something a new agent can fix; it waits on the user.
+    const toolingStop = r => r?.goal?.end?.kind === 'blocked' && r.prNext?.[pr.number]?.outcome === 'tooling' && !signerMissing.test(r.goal.end.reason || '');
     const atTooling = toolingStop(last) && last.permissions?.publish && last.goal.end.head === pr.headRefOid && !candidate && !publicationEnd && !(last.carriedFrom && (p => toolingStop(p) && p.goal.end.head === last.goal.end.head)(store.state.runs.find(r => r.id === last.carriedFrom)));
     // A saved dependency continues only after its repair is verified on the selected base.
     const shepherdEntry=store.state.monitor?.prs?.[pr.id];
