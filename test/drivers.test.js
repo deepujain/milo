@@ -168,3 +168,18 @@ test('unconfirmed check-ins never report success or repeat a create',async()=>{
   assert.equal(writes,existing?2:1);
  }
 });
+
+test('a gist written under a former name keeps its assignments and is renamed on the next check-in',async()=>{
+ const old='starfighter-drivers.json';
+ const g={files:{[old]:{content:JSON.stringify({assignments:{v1}})}},writes:[]};
+ const gh=async args=>{
+  if(args[1]==='-X'){g.writes.push(args);const fields=Object.fromEntries(args.filter((_,i)=>args[i-1]==='-f').map(f=>{const at=f.indexOf('=');return [f.slice(0,at),f.slice(at+1)];}));
+   const name=fields[`files[${old}][filename]`]||DRIVERS_FILE,content=fields[`files[${old}][content]`]??fields[`files[${DRIVERS_FILE}][content]`];g.files={[name]:{content}};return '{}';}
+  return args[1]==='gists?per_page=100'?JSON.stringify([{id:'g1',files:Object.fromEntries(Object.keys(g.files).map(k=>[k,{}]))}]):JSON.stringify({files:g.files});
+ };
+ const result=await checkIn(gh,'cloud',{place:'cloud',active:['v1'],now});
+ assert.deepEqual(result.runsOn,{},'the former assignment still names this cloud');
+ assert.ok(g.writes.length>=1&&!g.writes.some(a=>a.includes('POST')),'the existing gist is updated, never a new one');
+ assert.deepEqual(Object.keys(g.files),[DRIVERS_FILE],'the file now carries the current name');
+ assert.deepEqual(JSON.parse(g.files[DRIVERS_FILE].content).assignments,{v1});
+});
