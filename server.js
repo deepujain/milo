@@ -612,6 +612,9 @@ async function catalogueTriagePool(cat,checked){
 // Runs from before branch projects carry no project ids and belong to the repository's main project.
 const sameLine=(run,p)=>run.projectIds?run.projectIds.includes(p.id):!p.branchOf;
 let you=resolveProfile(store.state.profile);
+// Whether this machine's global Git config names an author: a commit stopped only by its absence can be retried.
+let hostAuthor=false;
+const readHostAuthor=()=>exec('git',['config','--global','user.email'],{timeout:5000}).then(r=>hostAuthor=Boolean(r.stdout.trim()),()=>hostAuthor=false);
 // The person running Warp Speed, as agents and sweep scripts see them. Saved setup answers win over gh and git config.
 async function refreshYou(){
  const git=k=>exec('git',['config','--global',k],{timeout:5000}).then(r=>r.stdout.trim()).catch(()=>'');
@@ -3697,7 +3700,7 @@ function reconcilePRExecutions(){
    if(hold?.kind==='quota')hold={...hold,until:quotaBlock(state,[project],agent)?.until};
    holds.set(project.id||project.repo,hold);
   }
-  return {hold,health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
+  return {hold,health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',author:hostAuthor,eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
  }});
 }
 // A slow GitHub read or Shepherd diagnosis must not block independent
@@ -6219,7 +6222,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
     const health=await currentProviderHealth(selectedAgent(store.state.settings));
     if(health&&!retry){m.error=health.message;return;}
     delete m.error;
-    const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
+    const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;await readHostAuthor();
     m.lastTickAt=new Date(now).toISOString();
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
@@ -6232,7 +6235,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const quiet=personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
       // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
       if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
-      let cls=monitorClassify({pr,runs,busy,role,quiet}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      let cls=monitorClassify({pr,runs,busy,role,quiet,author:hostAuthor}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(!busy&&pr.state==='OPEN'&&!cls.last?.goal?.approvalWait&&backgroundReads(store.state.rateLimit))cls=qualificationState(cls,await readQualificationRuns({pr,run:cls.last,entry:e,gh,now}));
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
