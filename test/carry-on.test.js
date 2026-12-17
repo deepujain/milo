@@ -27,6 +27,13 @@ test('a model interruption resumes write turns and retains the original read-onl
   assert.match(server,/if\(run\.threadId\)c=spec\.readOnly\?command\(`[\s\S]*?\):agentResumeCommand\(/);
 });
 
+test('every non-error carry-on reason gets its own direction instead of an empty "ended on an error"', () => {
+  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+  const reasons=server.match(/last\.status === 'failed' \|\| (atDraft[^)]*)\)/)[1].split(' || ');
+  assert.ok(reasons.includes('atReview')&&reasons.includes('atTooling'));
+  for(const r of reasons)assert.match(server,new RegExp('\\b'+r+" \\? [`']"),r);
+});
+
 test('a Goal or Launch that ended on an error is carried on by Warp Speed, a few times a day at most', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const CARRY_MAX = 3, CARRY_DAY = 864e5;/);
