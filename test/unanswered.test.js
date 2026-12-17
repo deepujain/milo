@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {goalDecision} from '../lib/goal.js';
-import {classify,answerDirection,humanCommentsAfter} from '../lib/monitor.js';
+import {classify,answerDirection,humanCommentsAfter,humanReviewsAfter} from '../lib/monitor.js';
 import {unansweredPeople,prWorkflowStatus} from '../public/pr-status.js';
 
 const head='223dc6774636258a2f85e3b0be1c7d717e67cfb3';
@@ -116,4 +116,11 @@ test('merge-queue bot accounts are not people waiting on an answer',()=>{
  const bot=login=>({author:{login},createdAt:'2026-11-18T01:00:00Z',body:'### Merge started'});
  assert.deepEqual(unansweredPeople(pr([bot('pytorchmergebot'),bot('pytorchbot')])),[]);
  assert.deepEqual(humanCommentsAfter(pr([bot('pytorchmergebot'),bot('pytorchbot')]),0),[]);
+});
+
+test('an automated PR reviewer gh reports without [bot] is not a person waiting on a reply',()=>{
+ const review={author:{login:'pytorch-pr-review'},state:'COMMENTED',submittedAt:'2026-11-18T01:00:00Z',body:'Findings (2)'};
+ assert.deepEqual(unansweredPeople({...pr([]),reviews:[review]}),[]);
+ assert.deepEqual(humanReviewsAfter({...pr([]),reviews:[review]},0),[]);
+ assert.deepEqual(unansweredPeople({...pr([]),reviews:[{...review,author:{login:'albanD'}}]}).map(x=>x.login),['albanD']);
 });
