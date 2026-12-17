@@ -70,7 +70,7 @@ Do these before editing code:
 5. **Check labels and owners.** Confirm module labels, `oncall:*` issue ownership, release-note category, and likely reviewers from nearby code history and issue discussion.
 6. **Scope down.** Prefer one issue, one behavior, one reviewable patch. Do not bundle cleanup, refactors, formatting churn, or opportunistic fixes.
 7. **Respect the open-PR cap.** The configured target/cap is 20. Refresh live upstream limits and use any lower cap. Do not fill slots with weak, duplicate, docs-only, or already-fixed changes. Keep a portfolio across docs, tests, bug fixes, error checking, typing, and small cleanup so reviewer attention is not concentrated in one low-value area.
-8. **AI policy checkpoint.** Before creating or editing a PR, marking it ready, or posting any comment or reply, require human review and explicit approval of the exact content. Provide the user with the diff, exact validation evidence, and a contained factual draft for the user to review and accompany with their own commentary. Do not post raw or lightly edited Codex text to PyTorch. Bot-command comments also require exact-content approval under current AGENTS.md.
+8. **AI policy checkpoint.** Before creating or editing a PR, marking it ready, or posting any comment or reply, require human review and explicit approval of the exact content. Provide the user with the diff, exact validation evidence, and a contained factual draft for the user to review and accompany with their own commentary. Do not post raw or lightly edited Codex text to PyTorch. Bot-command comments also require exact-content approval under current AGENTS.md. Standing exception: the user pre-approved the exact body `@pytorchbot merge` for PRs that meet the merge rule in section 8.
 
 ## Bootstrap refresh and agent boundary
 
@@ -272,7 +272,7 @@ Interpretation:
 
 Common gates to expect: EasyCLA, Dr. CI/HUD, `check-labels`, Auto Request Review, CodeQL, BC Lint, lint/quick checks, docs previews, and module-specific `ciflow/*` jobs.
 
-Read [Bot commands](references/lessons.md#bot-commands) for PyTorchBot syntax; every bot comment needs exact-content approval (hard gate 8). Do not run `@pytorchbot merge` unless you are acting with maintainer approval/role. Maintainers normally invoke it after approval; it adds `ciflow/trunk` and starts land checks. Release branches may reject normal merge commands; let maintainers handle release landing.
+Read [Bot commands](references/lessons.md#bot-commands) for PyTorchBot syntax; every bot comment needs exact-content approval (hard gate 8). **Merge rule (pre-approved).** Post a comment whose entire body is `@pytorchbot merge` once all of these hold on GitHub: the PR is open and not a draft, the latest review decision is `APPROVED` by a maintainer with no outstanding `CHANGES_REQUESTED`, `mergeable` is `MERGEABLE`, no checks are pending or awaiting workflow approval, and the current Dr. CI comment says `No Failures` or `You can merge normally`. No footer, no extra text, no `-f` or `-i` flags. Post it at most once per head SHA; skip when a merge command or merge-bot run already exists for that head. It adds `ciflow/trunk` and starts land checks, so keep monitoring: if the merge bot reports a failure, follow **Merge failed** above and post again only after a new head or a rerun turns the failing land check green. Never use it on release branches. Release branches may reject normal merge commands; let maintainers handle release landing.
 
 ## 9. Fixing an open PR
 

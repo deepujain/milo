@@ -43,7 +43,7 @@ This reference summarizes sampled PyTorch PR patterns observed on May 6, 2026. R
 - `@pytorchbot rebase` rebases to viable/strict by default. After bot rebase, pull/rebase locally before adding more changes.
 - `@pytorchbot fix-lint` can apply automated lint fixes when the lint bot suggests them.
 - `@pytorchbot label "release notes: <module>"` or `@pytorchbot label "topic: not user facing"` can fix missing PR categorization.
-- `@pytorchbot merge` is usually maintainer-driven and triggers broader trunk land checks.
+- `@pytorchbot merge` triggers broader trunk land checks. Approved, non-draft, `MERGEABLE` PRs whose Dr. CI says `No Failures` or `You can merge normally` get it from the contributor (see the SKILL merge rule).
 
 ## High-probability merge patterns
 
