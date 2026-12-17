@@ -609,7 +609,7 @@ export function bulkStep(pr,next=nextAction(pr)){
    with neither, and with comments and reviews not yet loaded, it never counts as quiet. An approval or a change request
    stays with you, so those never count either. */
 export const QUIET_DAYS=30;
-export const BOT=/\[bot\]$|-bot$|-ci$|-yetus$|-prow$|-robot$|-connector$|^svc|^github-|code-?review|^codeant-|^(claude|clawsweeper|copy-pr-bot|coderabbitai|github-actions|codecov|netlify|vercel|sonarcloud|sonarqubecloud|dependabot|renovate|mergify|linux-foundation-easycla|claassistant|cla-bot|k8s-ci-robot|k8s-triage-robot|greptile-apps|socket-security)$/i;
+export const BOT=/\[bot\]$|-bot$|mergebot$|-ci$|-yetus$|-prow$|-robot$|-connector$|^svc|^github-|code-?review|^codeant-|^(claude|clawsweeper|copilot|copy-pr-bot|coderabbitai|pytorchbot|github-actions|codecov|netlify|vercel|sonarcloud|sonarqubecloud|dependabot|renovate|mergify|linux-foundation-easycla|claassistant|cla-bot|k8s-ci-robot|k8s-triage-robot|greptile-apps|socket-security)$/i;
 const isMe=(pr,a)=>String(a?.login||'').toLowerCase()===String(pr?.author?.login||'').toLowerCase();
 const at=x=>Date.parse(x?.createdAt||x?.submittedAt||'');
 export function humanReplies(pr){return [...(pr?.comments||[]),...(pr?.reviews||[])].filter(x=>Boolean(x.author?.login)&&!x.author.is_bot&&!BOT.test(x.author.login)&&!isMe(pr,x.author));}
