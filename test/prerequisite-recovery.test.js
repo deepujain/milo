@@ -107,7 +107,7 @@ test('actual Shepherd continuation preserves authority, pauses, admission failur
  const last={...run,kind:'command',action:'goal',status:'completed',prIds:[pr.id],scope:[pr.repo],permissions,carriedOn:true};
  const state={prs:[pr],runs:[last],projects:[{id:'project',repo:pr.repo}],monitor:{pausedProjects:['project']}};
  const calls=[];let authorized=false,admitted=false;
- const context={preparedPrerequisite,prerequisiteSignature,store:{state,save(){}},shuttingDown:false,
+ const context={enabled:()=>true,existingPRsOnly:()=>false,preparedPrerequisite,prerequisiteSignature,store:{state,save(){}},shuttingDown:false,
   maintainerRole:async()=>authorized?'maintain':'',broadcast(){},event(){},
   startCommand:async(data,batch,opts)=>{
    calls.push({data,opts});

@@ -83,7 +83,7 @@ test('the one-minute check starts what is due and records what happened',async()
  const store={state:{projects:[],schedules:[{id:'a',kind:'status',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'b',kind:'repair',projectId:'P',publish:false,cadence:{every:'day',at:'09:00'},history:[],nextAt:due},{id:'c',kind:'triage',projectId:'P',cadence:{every:'day',at:'09:00'},history:[],nextAt:due}]},save(){}};
  const startCommand=async d=>{started.push(d);if(d.command==='repair')throw Object.assign(new Error('An agent is already working on NVIDIA/NemoClaw.'),{busy:true});if(d.issueTask)throw new Error('This project is untracked.');return {id:'run-1'};};
  let draining=true;
- const {scheduleTick}=new Function('store','startCommand','scheduleData','dueSchedules','recordFire','shuttingDown','broadcast','devDraining','projectPriority',src+'return {scheduleTick};')(store,startCommand,scheduleData,dueSchedules,recordFire,false,()=>{},()=>draining,projectPriority);
+ const {scheduleTick}=new Function('monitorOnly','store','startCommand','scheduleData','dueSchedules','recordFire','shuttingDown','broadcast','devDraining','projectPriority',src+'return {scheduleTick};')(()=>false,store,startCommand,scheduleData,dueSchedules,recordFire,false,()=>{},()=>draining,projectPriority);
  await scheduleTick(now);
  assert.equal(started.length,0);
  assert.ok(store.state.schedules.every(s=>s.nextAt===due&&s.history.length===0),'a reload preserves work that is due');
@@ -97,8 +97,8 @@ test('the one-minute check starts what is due and records what happened',async()
  assert.match(server,/setInterval\(\(\)=>\{void reviewRulesTick\(\)\.catch/);
  assert.doesNotMatch(server,/setInterval\(\(\)=>\{void scheduleTick\(/,'scheduled runs are retired in favor of Shepherd');
  const check=server.slice(server.indexOf('const assertReadSlot='),server.indexOf('if(triageRequest)assertReadSlot();'));
- const scheduled=Function('store','processes','liveTriage','spec','maxAgents','triageRequest','extraTriage','capacityError',check+'return assertReadSlot;')(
-  {state:{runs:[]}},new Set(['occupied']),liveTriage,{issueTask:'discover',scope:[]},()=>1,false,false,()=>Error('full'));
+ const scheduled=Function('workerCount','store','processes','liveTriage','spec','maxAgents','triageRequest','extraTriage','capacityError',check+'return assertReadSlot;')(
+  ()=>1,{state:{runs:[]}},new Set(['occupied']),liveTriage,{issueTask:'discover',scope:[]},()=>1,false,false,()=>Error('full'));
  assert.throws(scheduled,/full/,'a read-only run at the agent limit is busy, so a schedule waits');
 });
 

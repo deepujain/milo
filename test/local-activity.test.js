@@ -174,6 +174,13 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  run.prNext[7].localCommit=absent;
  assert.equal((await publish(run,pr,[checkout])).publication.code,'saved-object');
  await git(checkout,'worktree','remove',candidate);
+ await git(checkout,'worktree','remove',join(root,'pr-7'));
+ run.prNext[7].localCommit=commit;
+ assert.equal((await publish(run,pr,[checkout])).publication.code,'saved-object','a project checkout alone cannot bind an arbitrary repair to this PR');
+ Object.assign(run,{prIds:[pr.id],prHeads:{[pr.id]:head},scope:[pr.repo]});
+ assert.deepEqual((await publish(run,pr,[checkout])).publication,{commit,path:checkout,restore:true,base:head,toolchain:{pins:[]}});
+ run.prHeads[pr.id]=replacement;
+ assert.equal((await publish(run,pr,[checkout])).publication.code,'saved-object','a receipt for another head must not authorize restoration');
  const reason='The pre-push hook received EPERM opening .ws-tmp/prek/config-tracking.json.';
  run.savedRepairRecovery=`hook:${head}:${commit}`;
  run.goal.rounds=[];

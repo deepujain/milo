@@ -19,6 +19,9 @@ test('a diagnosed restart retains the matching candidate after spending stops wi
  const entry={outcome:'local',localCommit:commit,next:'wait-review'};
  const run={...goal({kind:'spend'}),scope:[p.repo],prIds:[p.id],permissions:{publish:true},prNext:{7:entry}};
  Object.assign(run.goal,{savedPublication:{commit,head},rounds:[{publication}]});
+ const beforeDispatch={...run,goal:{end:{kind:'blocked',head,publication:commit}},prHeads:{p:head}};
+ assert.ok(savedRepairContext(p,beforeDispatch).includes(commit));
+ assert.equal(savedRepairContext(p,{...beforeDispatch,prHeads:{p:'other'}}),'');
  const text=savedRepairContext(p,run);
  assert.ok(text.includes(commit+' in pr-7-staged'));
  assert.match(text,/superseded or rejected/);
@@ -405,7 +408,7 @@ test('the Shepherd page uses one single filterable table and keeps its project f
   assert.match(app,/badge\(e.workflow.label,e.workflow.tone\)/);
   assert.doesNotMatch(app,/\['stalled','Stalled'|\['held','Held'|\['waiting','Waiting on others'/);
   assert.match(app,/\['workspace','prs','activity','nudge',/,'the project filter is in the URL');
-  assert.match(app,/case 'nudge':return pageHeader\('Shepherd','Shepherds every open PR until it lands\.',projectSelect\('nudge-project'\)\+shepherdPause\(\)\)/);
+  assert.match(app,/case 'nudge':return pageHeader\('Shepherd',shepherdOff\(\)\?'Shepherd is off\. GitHub monitoring continues\.':'Shepherds every open PR until it lands\.',projectSelect\('nudge-project'\)\+shepherdPause\(\)\)/);
 });
 
 test('a closed PR leaves the Shepherd page, and a landed one shows under Merged', ()=>{
@@ -573,4 +576,25 @@ test('publication retries use the typed blocker and candidate, independent of ag
  assert.equal(key('first'),key('second'));
  assert.notEqual(key('first'),key('first','signature'));
  assert.notEqual(key('first'),key('first','base-moved','c'.repeat(40)));
+});
+
+test('approval alone needs no diagnosis, including first observation and a failed prior run',()=>{
+ const p=pr({parkedRuns:{head:'a'.repeat(40),approval:['unit'],approvalIds:[15]}});
+ for(const runs of [[],[goal({kind:'spend'})]]){
+  const cls=classify({pr:p,runs});
+  assert.equal(cls.approval,true);
+  assert.equal(nudgePlan({cls}).act,'skip');
+ }
+ assert.notEqual(classify({pr:{...p,mergeable:'CONFLICTING'}}).approval,true);
+ assert.notEqual(classify({pr:{...p,statusCheckRollup:[bad('lint')]}}).approval,true);
+});
+
+test('a repeat publication diagnosis backs off on the same cause and wakes on new evidence',()=>{
+ const now=Date.now(),run=goal({kind:'blocked',publication:'c'.repeat(40),publicationCode:'saved-object'},{permissions:{publish:true},publicationNeedsDiagnosis:true});
+ const cls=classify({pr:pr(),runs:[run]}),entry={nudges:[{key:cls.key,at:new Date(now-31*60000).toISOString()}]};
+ const plan=nudgePlan({entry,cls,now});
+ assert.equal(plan.act,'skip');
+ assert.equal(nudgePlan({entry,cls,now:Date.parse(plan.retryAt)}).act,'diagnose');
+ run.goal.end.publicationCode='signature';
+ assert.equal(nudgePlan({entry,cls:classify({pr:pr(),runs:[run]}),now}).act,'diagnose');
 });

@@ -155,7 +155,7 @@ test('an unstarted launch waits for verified GitHub access, then resumes once wi
  const run={id:'before',agent:'codex',issueTask:'implement',issueUrls:['https://github.com/o/r/issues/23453'],scope:['o/r'],permissions:{publish:true},status:'failed',startedAt:new Date().toISOString(),error:'GitHub connection failed: gh is not signed in. Sign in to GitHub in Settings, then retry.'};
  const state={settings:{},prs:[],runs:[run],projects:[{id:'o--r',repo:'o/r'}]};
  const calls=[],child={};let connected=false,full=true;
- const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:r=>/^GitHub connection failed/.test(r.error),linkedIssues:p=>p.links,
+ const deps={enabled:()=>true,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:r=>/^GitHub connection failed/.test(r.error),linkedIssues:p=>p.links,
   githubAgentRuntime:async()=>{if(!connected)throw Error('auth');},exec:null,projectAutomationHeld:()=>false,processes:new Map(),savedHandover,
   startCommand:async data=>{if(full)throw Object.assign(Error('No capacity'),{busy:true});calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
  const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
@@ -183,7 +183,7 @@ test('a zero-exit launch with a saved validation timeout recovers once, after th
  assert.ok(recordLaunchBlock(run));assert.equal(run.status,'blocked');assert.equal(run.validationCommit,head);assert.equal(run.savedWork,undefined);
  const state={settings:{},prs:[],runs:[run],projects:[{id:'o--r',repo:'o/r'}]};
  const calls=[],child={};let actual='1'.repeat(40),capacity=0;
- const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:p=>p.links,
+ const deps={enabled:()=>true,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:p=>p.links,
   validationHead,workerCount:()=>0,maxAgents:()=>capacity,worktreeBase:()=>'/trusted',exec:async(cmd,args)=>{
    assert.equal(cmd,'git');assert.equal(args[1],'/trusted/o/r/issue-23453');return {stdout:'\n'+actual+'\n'};
   },projectAutomationHeld:()=>false,processes:new Map(),savedHandover,
@@ -214,7 +214,7 @@ test('a wrapper stop resumes once with focused validation, while user stops stay
   startedAt:new Date().toISOString(),status:'stopped',autoResumes:1,threadId:'old',boundStop:{kind:'timeout',cmd:'npm run knip:production',minutes:30},error:'npm run knip:production hit its 30-minute local limit and was stopped.'};
  const state={settings:{},prs:[],runs:[],projects:[{id:'project',repo:'o/r',contributionLimit:1}]};
  const calls=[],child={};
- const deps={store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:()=>[],
+ const deps={enabled:()=>true,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:()=>[],
   workerCount:()=>0,maxAgents:()=>3,projectAutomationHeld:()=>false,processes:new Map(),savedHandover,startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
  const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
  for(const patch of [{boundStop:undefined},{boundStop:{kind:'heavy'}},{validationRecovery:true},{abandonedAt:'now'},{autoResumes:2},{permissions:{publish:false}},{prIds:['pr']},{openedPRs:[9]},{goal:{}}]){

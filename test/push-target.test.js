@@ -136,5 +136,10 @@ test('a moving tip is followed only for a verified fast-forward and overlap forc
  changed='other';clean=false;assert.equal((await check()).rebase.needsRefresh,true);
  forward=false;assert.equal((await check()).code,'base-unverified');
  forward=true;let reads=0;assert.equal((await check(async()=>reads++?tip:head)).code,'published-head');
+ reads=0;
+ const unknown=await check(async()=>reads++?'':head);
+ assert.equal(unknown.code,'ref-unavailable');
+ assert.doesNotMatch(unknown.blocked,/fork changed/);
+ assert.equal((await check(async()=>{throw Error('connection reset');})).code,'ref-unavailable');
  signature='G\nN';assert.equal((await check()).code,'signature');
 });

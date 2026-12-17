@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {preparationRecovery} from '../lib/agent-preparation.js';
-import {hostPublicationBlocked} from '../lib/git-hooks.js';
+import {hostPublicationBlocked,signerMissing} from '../lib/git-hooks.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -21,8 +21,8 @@ const completed={id:'old',kind:'command',action:'goal',status:'completed',prIds:
 
 function carry(state){
  const calls=[];
- const context={store:{state,save(){}},existingPRsOnly:()=>state.settings?.priorityRepairOnly&&state.settings.priorityRepairScope==='all',shuttingDown:false,preparedPrerequisite,prerequisiteSignature,savedRepairCommit,publicationHookBlocker,
-  legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,hostPublicationBlocked,maintainerRole:async()=>'maintain',
+ const context={enabled:()=>true,store:{state,save(){}},existingPRsOnly:()=>state.settings?.priorityRepairOnly&&state.settings.priorityRepairScope==='all',shuttingDown:false,preparedPrerequisite,prerequisiteSignature,savedRepairCommit,publicationHookBlocker,
+  legacyPublicationVerification,savedReviewNeedsRepair,savedRepairSignature,savedPublicationHold,hostPublicationBlocked,signerMissing,maintainerRole:async()=>'maintain',
   SANDBOX_BLOCK:/sandbox/,CARRY_DAY:864e5,CARRY_MAX:3,
   startCommand:async(data,batch,opts)=>{calls.push({data,opts});return {id:'new'};},broadcast(){},event(){}};
  vm.runInNewContext(server.slice(server.indexOf('async function carryOnGoals('),server.indexOf('setInterval(() => { void carryOnGoals();'))+'\nglobalThis.invoke=carryOnGoals;',Object.assign(context,{preparationRecovery,advisorStrategyPlan:monitor.advisorStrategyPlan}));
@@ -111,11 +111,11 @@ test('a full-length grounded direction reaches Repair without a prefix exceeding
  const start=server.indexOf("const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:''");
  const statement=server.slice(start,server.indexOf(';',start)+1);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const invoke=new AsyncFunction('startCommand','target','pr','last','d','advisorNudge',statement+'return run;');
+ const invoke=new AsyncFunction('startCommand','target','pr','last','d','advisorNudge','savedRepairContext','cls',statement+'return run;');
  const direction='Read the current review and preserve the signed candidate. '+ 'x'.repeat(3920)+' Publish only after guarded validation.';
  const d=monitor.parseMonitor('```warpspeed-monitor\n'+JSON.stringify({action:'goal',direction})+'\n```');
  assert.equal(d.direction.length,4000);
- await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,null);
+ await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,null,monitor.savedRepairContext,{});
 });
 
 test('Shepherd spends one strategy on two identical Advisor stops and wakes only on new evidence',()=>{
@@ -173,9 +173,10 @@ test('an Advisor run at its cap does not trigger an ordinary carry-on',async()=>
 });
 
 test('Advisor continuations cannot acquire implicit Goal publication or draft-exit authority',()=>{
- const start=server.indexOf(' const spec=commandSpec(data,store.state.projects,registry,store.state.prs,');
- const end=server.indexOf(' const assertEngineWriter=',start);
- const spec=new Function('data','commandSpec','store','registry','waited','advisorStrategy','advisorNudge',server.slice(start,end)+'\nreturn spec;');
+ const start=server.indexOf(' const spec=hourly?');
+ const end=server.indexOf(' const rsiWorker=',start);
+ assert.ok(start>=0&&end>start);
+ const spec=new Function('data','commandSpec','store','registry','waited','advisorStrategy','advisorNudge','hourly',server.slice(start,end)+'\nreturn spec;');
  const store={state:{projects:[{id:'project',repo:pr.repo,name:'Project',draftExitOptIn:true}],prs:[{...pr,url:'https://github.com/o/r/pull/7'}]}};
  const input={command:'goal',target:'project',prIds:[pr.id],publish:false,markReady:false};
  assert.equal(spec(input,commandSpec,store,'',null,null,null).publish,true,'ordinary Goals keep their existing defaults');
@@ -215,11 +216,15 @@ test('a ready automation summary cannot place a current human-owned handoff in t
 });
 
 test('saved publication failures recheck the exact refs once, with no authority expansion',async()=>{
- for(const code of ['base-unverified','unowned-rebase','identity-unverified','base-moved']){
+ for(const code of ['base-unverified','unowned-rebase','identity-unverified','base-moved','ref-unavailable','saved-object']){
   const last=structuredClone(completed);
+  last.prHeads={p:head};
   Object.assign(last.goal.end,{publication:commit,publicationCode:code});
   last.prNext={7:{outcome:'local',next:'retry-repair',localCommit:commit,reason:'Validation timed out.'}};
-  const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]});
+  const state={prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}],syncStatus:{retryAt:new Date(Date.now()+60000).toISOString()}};
+  const c=carry(state);
+  await c.invoke();assert.equal(c.calls.length,0,'do not consume a retry during API backoff');
+  delete state.syncStatus;
   await c.invoke();assert.equal(c.calls.length,1);
   const {data,opts}=c.calls[0];
   assert.equal(opts.savedPublication.commit,commit);assert.equal(data.merge,false);
@@ -227,4 +232,32 @@ test('saved publication failures recheck the exact refs once, with no authority 
   await c.invoke();assert.equal(c.calls.length,1);assert.equal(last.publicationNeedsDiagnosis,true);
  }
  assert.equal(legacyPublicationVerification({publicationCode:'publication-authority'}),'');
+ assert.equal(legacyPublicationVerification({publicationCode:'published-head',reason:'Expected and actual SHA differ.'}),'');
+ assert.ok(legacyPublicationVerification({publicationCode:'published-head',reason:'Saved repair abc1234. The fork changed during upstream verification.'}));
+
+});
+
+test('an approval arriving during dispatch clears the pending repair instead of queuing a worker retry',()=>{
+ const start=server.indexOf('if(err.diskHold){e.looks=e.looks.filter',server.indexOf('run.monitorNudge=diag.id'));
+ const stop=server.indexOf('e.error=String(err.message||err).slice',start);
+ assert.ok(start>0&&stop>start);
+ const e={looks:[1],pendingRepair:{action:'goal'},retryAt:'old',hold:'old'},diag={};
+ const err={busy:true,workflowApproval:true,message:'CI needs maintainer approval.'};
+ vm.runInNewContext('do{'+server.slice(start,stop)+'}while(false)',{err,e,diag,look:1,closeDiag(){}});
+ assert.equal(e.owner,'maintainer');
+ assert.equal(e.state,'waiting');
+ assert.equal(e.pendingRepair,undefined);
+ assert.equal(e.retryAt,undefined);
+ assert.equal(e.looks.length,0);
+ assert.equal(diag.waitReason,'ci-approval');
+});
+
+test('recovery rechecks the selected PR immediately before reserving a worker',()=>{
+ const start=server.indexOf('  if(savedPublication){',server.indexOf('await diskAdmission.reserve(diskRunId'));
+ const stop=server.indexOf('  // A maintainer gate',start);
+ assert.ok(start>0&&stop>start);
+ const check=current=>vm.runInNewContext(server.slice(start,stop),{selected:pr,savedPublication:{head},busyError:Error,store:{state:{prs:[current]}}});
+ check(pr);
+ for(const change of [{state:'CLOSED'},{headRefOid:commit},{watch:{runsOn:'cloud'}},{id:'other'}])
+  assert.throws(()=>check({...pr,...change}),/changed before recovery/);
 });

@@ -253,3 +253,23 @@ test('Airflow provider recovery uses the focused path before expensive environme
  assert.match(advice,/compatible CI image/);
  assert.doesNotMatch(agentPreparationPrompt({repo:'o/r'}),/Breeze/);
 });
+
+test('publication retries lost reads but never retries a verified branch change',async()=>{
+ const head='a'.repeat(40),base='b'.repeat(40),pr={repo:'o/r',number:7,headRefName:'fix',headRefOid:head};
+ const observed={state:'open',baseRepo:'O/R',baseBranch:'main',headRepo:'Me/R',headBranch:'fix',head};
+ let reads=0,moved=false;
+ const gh=async([,path])=>{
+  if(path.endsWith('/pulls/7'))return JSON.stringify(observed);
+  if(path.endsWith('/main'))return base;
+  reads++;
+  if(moved)return base;
+  if(reads===1)throw Error('connection reset');
+  return head;
+ };
+ assert.equal(await publicationBase(pr,'me/r',gh),base);
+ assert.equal(reads,2);
+ moved=true;
+ await assert.rejects(publicationBase(pr,'me/r',gh),{code:'published-head'});
+ assert.equal(reads,3);
+ await assert.rejects(publicationBase(pr,'me/r',async()=>{throw Error('GitHub rate limit exceeded');}),{code:'ref-unavailable'});
+});

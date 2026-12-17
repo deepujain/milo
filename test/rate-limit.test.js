@@ -70,7 +70,9 @@ test('background reads keep a reserve and spread the rest until the reset',()=>{
 import {readFileSync} from 'node:fs';
 test('the server paces its sweep, rereads a settled PR only once it moved, and caches what cannot change',()=>{
   const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(src,/queue\.slice\(0,backgroundReads\(store\.state\.rateLimit\)\)/);
+  const sweep=src.slice(src.indexOf('async function sweepReadiness()'),src.indexOf('setInterval(()=>{void sweepReadiness()'));
+  assert.match(sweep,/let remaining=backgroundReads\(store\.state\.rateLimit\)/);
+  assert.match(sweep,/if\(!remaining\|\|!backgroundReads\(store\.state\.rateLimit\)\)break;[\s\S]*remaining--;[\s\S]*await liveReadiness/);
   assert.match(src,/Date\.parse\(pr\.updatedAt\|\|0\)>Date\.parse\(r\.at\)&&age>5\*60000\|\|age>2\*36e5/);
   assert.match(src,/const ttl=readTtl\(args\)/);assert.match(src,/restLedger\.note\(args\)/);
   assert.match(src,/pause\.bucket!=='GraphQL'/,'a REST pause stops REST calls too');

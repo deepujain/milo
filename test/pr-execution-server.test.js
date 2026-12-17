@@ -26,7 +26,7 @@ test('a slow refresh cannot block recovery or replace a new claim or a newer Git
  for(const change of ['claim','new head','new checks','unrelated']){
   const slow=due('slow','refresh'),prs=[slow],started=[],reading=Promise.withResolvers(),finish=Promise.withResolvers();
   let reads=0;
-  const context={executionReady:true,shuttingDown:false,devDraining:()=>false,monitorBusy:false,
+  const context={enabled:()=>true,executionReady:true,shuttingDown:false,devDraining:()=>false,monitorBusy:false,
    store:{state:{prs},save(){}},broadcast(){},reconcilePRExecutions:()=>0,backgroundReads:()=>1,
    executionBatch,deferExecution,executionFacts,NUDGES_PER_TICK:3,repairSlots:()=>2,workerCount:()=>0,
    projectPriority:()=>({rank:0}),prProject:()=>null,watchGoalClosures:async()=>{},continueTestingProof:async()=>{},

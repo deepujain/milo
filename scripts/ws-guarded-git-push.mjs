@@ -4,6 +4,7 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
+import {uncertainPush} from '../lib/push-target.js';
 import {verifyHookToolchain} from '../lib/git-hooks.js';
 
 // A repository that requires a different guarded transport can still verify
@@ -46,7 +47,17 @@ export async function pushWithLease({git,ref,remote,expected,commit,beforePush})
  };
  if(await remoteHead()!==expected)throw Error('The remote branch changed. Preserve the candidate and re-evaluate; no push was attempted.');
  if(beforePush)await beforePush();
- await git(['push',`--force-with-lease=${ref}:${expected}`,target,`${commit}:${ref}`]);
+ try{await git(['push',`--force-with-lease=${ref}:${expected}`,target,`${commit}:${ref}`]);}
+ catch(error){
+  // Transport can disconnect after the server updates the branch. Confirm
+  // the exact object without issuing another write or hiding a hook failure.
+  if(!uncertainPush(error.stderr||error.message))throw error;
+  let actual;
+  try{actual=await remoteHead();}
+  catch{throw Error('Push result unknown. Verify the remote branch before retrying.',{cause:error});}
+  if(actual!==commit)throw error;
+  return commit;
+ }
  try{if(await remoteHead()!==commit)throw Error('Remote head differs from the validated commit.');}
  catch(error){throw Error(`Git accepted the push. Remote readback is incomplete: ${error.message} Do not retry.`);}
  return commit;

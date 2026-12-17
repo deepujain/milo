@@ -96,8 +96,8 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  const run={permissions:{publish:true},prNext:{7:{outcome:'local',localCommit:commit}},goal:{rounds:[]}};
  const calls=[];let currentHead=head,currentBase=base,mode='move',reviews=0;
  const {LEAN_SLIMS,localLeanPrompt,parseLean}=await import('../lib/lean.js');
- const {requiresCurrentBase}=await import('../lib/push-target.js');
- const context={requiresCurrentBase,LEAN_SLIMS,localLeanPrompt,parseLean,root:'/repo',readOnlyTurn:async()=>null,createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
+ const {requiresCurrentBase,uncertainPush}=await import('../lib/push-target.js');
+ const context={requiresCurrentBase,uncertainPush,LEAN_SLIMS,localLeanPrompt,parseLean,root:'/repo',readOnlyTurn:async()=>null,createHash,prCheckouts:async()=>[],worktreeHome:()=>'/repo',worktreeBase:()=>'/repo',parseWorktrees:()=>[{head:commit,branch:'worktree-recovery',path}],
   exec:async(_bin,args)=>{
    calls.push(args);
    if(args.includes('--is-ancestor')&&args.at(-2)===(mode==='stale'?base:head))throw Object.assign(Error('diverged'),{code:1});
@@ -106,7 +106,9 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
    if(args.includes('cat-file'))return {stdout:'commit'};
    if(args.includes('get-url'))return {stdout:'git@github.com:o/r.git'};
    if(args.at(-1)==='remote')return {stdout:'origin'};
+   if(args.includes('ls-remote')&&args.includes('--refs')&&args.at(-1)==='refs/heads/fix')return {stdout:`${commit} refs/heads/fix`};
    if(args.includes('ls-remote'))return {stdout:`${args.at(-1)==='refs/heads/main'?base:currentHead} ${args.at(-1)}`};
+   if(args.includes('push')&&mode==='disconnect')throw Error('remote end hung up');
    if(args.includes('push'))throw Object.assign(Error('GitHub denied write'),{stderr:'remote: Write access to repository not granted.'});
    return {stdout:''};
   },
@@ -152,6 +154,15 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  assert.ok(push.includes('git@github.com:me/r.git'));
  assert.equal((await context.publish(run,pr,[path],opts)).publication.code,'publication-authority');
  assert.equal(calls.filter(a=>a.includes('push')).length,1);
+ // A different run lost the final transport response after updating GitHub.
+ mode='disconnect';
+ const other={permissions:{publish:true},prNext:{7:{outcome:'local',localCommit:commit}},goal:{rounds:[]}};
+ context.verifyPublishedRefs=async()=>({fork:commit,pull:commit,signatures:[commit]});
+ context.fetchPR=async()=>({...pr,headRefOid:commit});context.updatePR=Object.assign;
+ await context.publish(other,pr,[path],opts);
+ assert.equal(other.prNext[7].outcome,'pushed');
+ assert.equal(other.evidence[commit].publicationReadback.pull,commit);
+ assert.equal(calls.filter(a=>a.includes('push')).length,2,'a readback never repeats the push');
 });
 
 test('findings go back to the same conversation with the commit unpushed, and the last pass says Warp Speed pushes next',()=>{

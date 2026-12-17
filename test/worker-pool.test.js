@@ -229,7 +229,7 @@ test('a borrowed project waits for its own recovery only, then returns to pause'
  const p={id:'a',repo:'o/a'},m={pausedProjects:[]};
  const retry={scope:['o/a'],status:'blocked',validationCommit:'abc1234',launchRetry:{until:Date.now()+60000}};
  const state={projects:[p],settings:{},borrowedPaused:{a:{hadContributionPaused:true,hadMonitorPaused:true}},runs:[retry,{scope:['o/b'],id:'other',status:'running'}]};
- const deps={shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes:new Set(['other']),sameLine:()=>true,shouldRestoreBorrow,pendingLaunch,projectHasStalledPR:()=>false,devDraining:()=>false,event(){},broadcast(){}};
+ const deps={monitorOnly:()=>false,enabled:()=>true,shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes:new Set(['other']),sameLine:()=>true,shouldRestoreBorrow,pendingLaunch,projectHasStalledPR:()=>false,devDraining:()=>false,event(){},broadcast(){}};
  const tick=Function(...Object.keys(deps),body+';return borrowPausedTick;')(...Object.values(deps));
  await tick();assert.ok(state.borrowedPaused.a);
  retry.carriedOn=true;await tick();assert.equal(state.borrowedPaused.a,undefined);

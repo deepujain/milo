@@ -923,10 +923,11 @@ function shell(){
  const improving=runs.some(isImproving);
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':id==='improve'&&improving?'<i class="nav-live" aria-label="Self-improvement running"></i>':''}</button>`).join('');
  const login=connections.github?.login;
- const banners=storageBanner()+quotaBanner()+agentFailureBanner(),page=pageBody();
+ const banners=storageBanner()+(state.settings?.automation?.monitorOnly?'':quotaBanner()+agentFailureBanner()),page=pageBody();
  return {header:`<header class="topbar" data-topbar><div class="topbar-inner">
   <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Software Factory">${brandMarkup(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Software Factory</small></span></a>
   <div class="top-actions">
+   ${state.settings?.automation?.monitorOnly?'<button type="button" class="button ghost small watch-mode" data-do="nav" data-page="settings" aria-label="Monitor Only. Open global settings">'+icon('eye')+'<span>Monitor Only</span></button>':''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-theme-toggle data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
@@ -973,7 +974,7 @@ function pageBody(){
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
-  case 'nudge':return pageHeader('Shepherd','Shepherds every open PR until it lands.',projectSelect('nudge-project')+shepherdPause())+monitorWorkspace();
+  case 'nudge':return pageHeader('Shepherd',shepherdOff()?'Shepherd is off. GitHub monitoring continues.':'Shepherds every open PR until it lands.',projectSelect('nudge-project')+shepherdPause())+monitorWorkspace();
   case 'factory':return factoryPage();
   case 'resources':return resourcesPage();
   case 'improve':return improvePage();
@@ -4623,6 +4624,8 @@ function improveRuns(runs,projects){
 }
 const scheduleLabel=hours=>({1:'Hourly',12:'Every 12 hours',24:'Daily'})[hours];
 function improveControls(im,p){
+ if(state.settings?.automation?.monitorOnly||state.settings?.automation?.rsi===false)
+  return '<button type="button" class="button ghost small" data-do="nav" data-page="settings">RSI paused in global settings</button>';
  const c=im.controls;
  if(!c)return improveBadge(im.automatic?'Auto-apply · On':'Auto-apply · Off',im.automatic?'good':'warn');
  const mode=(key,label,on,disabled)=>themedPick({id:'rsi-'+key,change:'rsiSetting',label,prefix:label,small:true,disabled,
@@ -4687,7 +4690,12 @@ function fxMemory(mem,p,panel){
 }
 const MONITOR_STATES=Object.fromEntries(PR_WORKFLOW.map(([k,label,tone])=>[k,[label,tone]]));
 const shepherdPaused=q=>Boolean(q&&(state.monitor?.pausedProjects||[]).includes(q.id));
+function shepherdOff(){
+ const a=state.settings?.automation;
+ return a?.monitorOnly||a?.shepherd===false||a?.repairs===false;
+}
 function shepherdPause(p=project()){
+ if(shepherdOff())return '<button type="button" class="button ghost small" data-do="nav" data-page="settings">Global settings</button>';
  if(!p)return '';const on=shepherdPaused(p);
  return `<button type="button" class="button ${on?'primary':'amber'} compact" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="${on?'':'1'}" title="${esc(on?`Shepherd ${p.name}'s PRs again`:`Stop Shepherd reading and restarting ${p.name}'s PRs`)}">${icon(on?'play':'pause')}${on?'Resume':'Pause'}</button>`;
 }
@@ -4710,16 +4718,17 @@ function monitorWorkspace(){
  const drafts=(d=>d.length?`<div class="mon-drafts"><h4>${icon('message')} Ready two days, no review yet. Edit and post as your comment.</h4>${d.map(e=>`<div class="mon-draft"><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}"><b>${esc(projectName(e.repo))} #${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button><textarea class="field" rows="3" id="mon-draft-${esc(e.id)}" aria-label="Your review request for #${e.number}">${esc(e.pingDraft.text)}</textarea><div class="row-actions"><button type="button" class="button primary small" data-do="nudgePost" data-id="${esc(e.id)}">${icon('message')}Post my comment</button></div></div>`).join('')}</div>`:'')(watchingRows.filter(e=>e.pingDraft&&!e.done));
  const tabs=segmented('nudgeFilter',[['watching','Watching',watchingRows.length],['paused','Paused',pausedRows.length],['merged','Merged',mergedRows.length]],filter);
  const row=e=>{const last=(e.nudges||[]).at(-1);
-  const action=e.state==='paused'?`<button type="button" class="button primary small" data-do="shepherdResume" data-id="${esc(e.id)}" data-project="${esc(e.q?.id||'')}" title="Resume watching this project and check this PR now">${icon('play')}Resume watching</button>`:e.state!=='merged'&&!['building','repairing','testing'].includes(e.state)?`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}" title="Read this PR now and take the next action">${icon('refresh')}Check now</button>`:'';
+  const action=shepherdOff()?'':e.state==='paused'?`<button type="button" class="button primary small" data-do="shepherdResume" data-id="${esc(e.id)}" data-project="${esc(e.q?.id||'')}" title="Resume watching this project and check this PR now">${icon('play')}Resume watching</button>`:e.state!=='merged'&&!['building','repairing','testing'].includes(e.state)?`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}" title="Read this PR now and take the next action">${icon('refresh')}Check now</button>`:'';
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
    <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${badge(e.workflow.label,e.workflow.tone)}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}${e.retryAt?` Eligible again: ${esc(when(e.retryAt))}.`:''}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td>
    <td class="mon-act">${action}</td></tr>`;};
+ const off=shepherdOff();
  const emptyText=filter==='paused'?'No paused PRs.':filter==='merged'?'No Shepherd-pushed merged PRs yet.':'No PRs being watched right now.';
- return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${m.checking?'':' is-idle'}" aria-label="${m.checking?'Checking':'On'}"></span>Shepherd</h3><small>Every 10 min${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
-  ${m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr>${th('project','Project')}${th('pr','Pull request')}${th('state','State')}${th('why','Why')}${th('restarts','Restarts')}<th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
+ return `<section class="panel mon-panel"><header class="panel-head mon-head"><h3><span class="jl-live-dot${!off&&m.checking?'':' is-idle'}" aria-label="${off?'Off':m.checking?'Checking':'On'}"></span>Shepherd</h3><small>${off?'Off in global settings':'Every 10 min'}${m.lastTickAt?` · last ${esc(clock(m.lastTickAt))}`:''}</small><span class="toolbar"><button type="button" class="button ghost small" data-do="monitorRestart" ${off?'disabled':''} title="Forget every wait and hold, and read every open PR now">${icon('refresh')}Restart</button></span></header>
+  ${!off&&m.error?`<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Shepherd could not continue</strong><p>${esc(m.error)}</p></div></div>`:''}${shepherdPaused(p)?`<div class="callout topaz" role="status">${icon('pause')}<div><strong>Shepherd is paused for ${esc(p.name)}</strong><p>Its PRs are not read, restarted or pinged until you resume.</p></div></div>`:''}${shepherdTiles(p)}${drafts}<div class="mon-prs"><div class="mon-prs-bar">${tabs}<button type="button" class="button ghost small" data-do="nudgeShot" data-shot-hide title="Copy a picture of these PRs">${icon('camera')}Screenshot</button></div>${shown.length?`<div class="table-scroll"><table class="data-table mon-table"><thead><tr>${th('project','Project')}${th('pr','Pull request')}${th('state','State')}${th('why','Why')}${th('restarts','Restarts')}<th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`:`<p class="hint pad">${emptyText}</p>`}</div>
 </section>`;
 }
 function factoryPage(){
@@ -8479,6 +8488,37 @@ function storagePanels(){
  ${storage.error?`<p class="error-text pad">${esc(storage.error)}</p>`:!ui.projectStorage?'<p class="hint pad">Looking for drives…</p>':external.configured?`${external.connected?chart(external.volume?.split('/').pop()||'External drive',external.freeBytes,external.totalBytes):'<p class="error-text pad">Drive disconnected. Its projects stay paused until you reconnect it.</p>'}<p class="hint pad settings-foot">${esc(external.root)} · ${Object.keys(placements).length} projects stored externally</p>`:`<div class="settings-form"><label class="field-label" for="external-volume-button">Drive for Active and Quiet projects</label><div class="field-with-button">${themedPick({id:'external-volume',label:'External drive',change:'externalVolume',value:ui.externalVolume,options:(storage.volumes||[]).map(v=>({value:v.path,label:`${v.name} · ${storageSize(v.freeBytes)} free`}))})}<button type="button" class="button primary" data-do="storageConnect" ${storage.volumes?.length?'':'disabled'}>Use drive</button></div></div>`}
  <p class="hint pad settings-foot">New Active and Quiet projects use the configured external drive. Change a project’s disk in Settings under Projects.</p></section>`;
 }
+const automationLabels={monitorOnly:'Monitor Only',contributions:'New PRs',repairs:'Repairs',shepherd:'Shepherd',rsi:'RSI'};
+function automationPanel(){
+ const saved=state.settings?.automation||{},watch=Boolean(saved.monitorOnly);
+ const toggle=(key,detail='')=>{
+  const main=key==='monitorOnly',on=main?watch:saved[key]!==false;
+  return `<label class="setting-row switch-setting"><span><strong>${automationLabels[key]}</strong>${detail?`<small>${detail}</small>`:''}</span><input type="checkbox" role="switch" data-change="automation" value="${key}" aria-label="${automationLabels[key]}" ${on?'checked':''}><span class="switch" aria-hidden="true"></span></label>`;
+ };
+ return `<section class="panel global-automation" aria-label="Global automation">
+  <header class="panel-head"><h3>Global automation</h3>${badge(watch?'Local agents off':'All local projects',watch?'amber':'muted')}</header>
+  ${toggle('monitorOnly','Keep GitHub and the dashboard up to date. Stop all agents on this machine and block new runs.')}
+  ${watch?'<p class="automation-note">These choices take effect when you turn off Monitor Only.</p>':''}
+  <div class="automation-options">${toggle('contributions','Triage and builds')}${toggle('repairs','Fixes and testing')}${toggle('shepherd','Automatic PR follow-up')}${toggle('rsi','Self-improvement')}</div>
+ </section>`;
+}
+function changeAutomation(input){
+ const key=input.value,value=input.checked,label=automationLabels[key],saved=state.settings?.automation||{};
+ input.checked=!value;
+ const resume=Object.keys(automationLabels).filter(k=>k!=='monitorOnly'&&saved[k]!==false).map(k=>automationLabels[k]);
+ const detail=key==='monitorOnly'?(value?'Stop running agents and prevent all starts across local projects. GitHub monitoring stays on. Cloud workers are unaffected.':
+  `Agents can start immediately, including interrupted work. ${resume.length?'Enabled features include '+resume.join(', ')+'.':''} Project pauses still apply.`):
+  saved.monitorOnly?'Monitor Only stays on. This choice applies when you leave it.':
+  value?'Eligible work can start on this machine. Project pauses still apply.':'Stop matching runs and prevent new ones across all projects on this machine.';
+ const verb=value?'Turn on':'Turn off';
+ confirmSetting(`${verb} ${label}?`,detail,verb,async()=>{
+  const settings=await api('/api/settings',{automation:{[key]:value}});
+  if(settings.automation?.[key]!==value)throw new Error('The server did not save this automation setting.');
+  state.settings=settings;
+  render();
+  toast(`${label} ${value?'on':'off'}.`);
+ });
+}
 function settingsPage(){
  const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,px=connections.perplexity,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
@@ -8488,6 +8528,7 @@ function settingsPage(){
  return `${pageHeader('Settings','Priorities, agents and appearance.')}
  <nav class="settings-tabs" aria-label="Settings sections">${tabs.map(([id,label])=>`<button type="button" data-do="settingsTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <div class="settings-stack">
+ ${automationPanel()}
  ${tab==='projects'?`${projectPriorityPanel()}
 `:tab==='agents'?`
   ${machinesPanel()}
@@ -9446,6 +9487,7 @@ document.addEventListener('click',async e=>{
 });
 
 const changes={
+ automation:changeAutomation,
  rsiSetting:changeRSISetting,
  project:t=>{setProject(t.value);writeRoute();render();},
  prsState:t=>{ui.prState=t.value;if(ui.prState!=='open')ui.prAttention='';ui.prLimit=30;ui.bulkPRs=[];writeRoute(true);render();if(ui.prState!=='open')loadHistory();},

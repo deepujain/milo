@@ -63,3 +63,17 @@ test('guarded publication refuses a signed candidate whose pinned Node or npm is
  assert.equal(await f.head(),f.expected);
  await assert.rejects(readFile(join(f.cwd,'hook-ran')),error=>error.code==='ENOENT');
 });
+
+test('a lost push response is reconciled by reading the exact remote branch once',async t=>{
+ const f=await fixture(t);await f.hook(0);
+ let pushes=0;
+ const disconnected=async(cmd,args,options)=>{
+  const result=await exec(cmd,args,options);
+  if(args.includes('push')){pushes++;throw Error('fatal: the remote end hung up unexpectedly');}
+  return result;
+ };
+ assert.equal(await guardedGitPush(f.spec,disconnected),f.commit);
+ assert.equal(pushes,1);
+ assert.equal(await f.head(),f.commit);
+ assert.equal(await readFile(join(f.cwd,'hook-ran'),'utf8'),'ran');
+});
