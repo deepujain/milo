@@ -85,7 +85,7 @@ import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,me
 import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
 import {PREFLIGHT_TRIES,bodyProblem,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,stationHints,titlePlan,titleProblem} from './lib/preflight.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
-import {createLiveStatus,memo} from './lib/github-live.js';
+import {createLiveStatus,memo,githubSignIn} from './lib/github-live.js';
 import {fetchLaps} from './lib/laps.js';
 import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
@@ -821,9 +821,10 @@ async function syncProject(project) {
   return project;
 }
 
+const knownGithub={};
 async function connections() {
-  let github = { connected: false }, codex = { connected: false };
-  try { const user=await connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))); github = { connected: true, verifiedAt: new Date().toISOString(), login: user.login, name: user.name||'' }; } catch { github.message = 'Run gh auth login in your terminal.'; }
+  let codex = { connected: false };
+  const github=await githubSignIn(()=>connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))),knownGithub);
   const [codexState, cursor, claudeState, perplexityState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec), perplexityConnection()]);
   const perplexity = { ...perplexityState, models: PERPLEXITY_MODELS, recommended: PERPLEXITY_RECOMMENDED };
   const claude = { ...claudeState, efforts: CLAUDE_EFFORTS, models: CLAUDE_MODELS, recommended: CLAUDE_RECOMMENDED };

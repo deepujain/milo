@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BATCH,liveStatusQuery,parseLiveStatus,createLiveStatus,memo} from '../lib/github-live.js';
+import {BATCH,liveStatusQuery,parseLiveStatus,createLiveStatus,memo,githubSignIn} from '../lib/github-live.js';
 
 const pr=(n,repo='NVIDIA/Megatron-LM')=>({id:`id${n}`,repo,number:n});
 const node=(ok=2,fail=1)=>({pullRequest:{state:'OPEN',headRefOid:'abc',mergeable:'MERGEABLE',reviewDecision:null,isDraft:false,commits:{nodes:[{commit:{statusCheckRollup:{contexts:{nodes:[
@@ -100,4 +100,13 @@ test('memo de-duplicates in-flight reads and expires', async()=>{
   assert.deepEqual(await Promise.all([m('k',load),m('k',load)]),[1,1]);
   t=500;assert.equal(await m('k',load),1);
   t=1600;assert.equal(await m('k',load),2);
+});
+
+test('a rate-limited sign-in check keeps the last verified account instead of asking to sign in again', async () => {
+  const known={},ok=await githubSignIn(async()=>({login:'octo',name:'O'}),known);
+  assert.equal(ok.connected,true);
+  const limited=await githubSignIn(async()=>{throw Object.assign(new Error('x'),{stderr:'gh: API rate limit exceeded for user ID 1 (HTTP 403)'});},known);
+  assert.deepEqual([limited.connected,limited.login,limited.limited],[true,'octo',true]);assert.match(limited.message,/rate limit/);
+  assert.equal((await githubSignIn(async()=>{throw new Error('secondary rate limit');},{})).connected,false);
+  assert.deepEqual(await githubSignIn(async()=>{throw new Error('HTTP 401: Bad credentials');},known),{connected:false,message:'Run gh auth login in your terminal.'});
 });
