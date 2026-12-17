@@ -57,7 +57,7 @@ import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untested
 import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,signerMissing,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {pastActivityWindow,approvalWaitSummary,addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
-import {activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,turnTimeout,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
+import {rsiAgent,activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,turnTimeout,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
@@ -612,9 +612,6 @@ async function catalogueTriagePool(cat,checked){
 // Runs from before branch projects carry no project ids and belong to the repository's main project.
 const sameLine=(run,p)=>run.projectIds?run.projectIds.includes(p.id):!p.branchOf;
 let you=resolveProfile(store.state.profile);
-// Whether this machine's global Git config names an author: a commit stopped only by its absence can be retried.
-let hostAuthor=false;
-const readHostAuthor=()=>exec('git',['config','--global','user.email'],{timeout:5000}).then(r=>hostAuthor=Boolean(r.stdout.trim()),()=>hostAuthor=false);
 // The person running Warp Speed, as agents and sweep scripts see them. Saved setup answers win over gh and git config.
 async function refreshYou(){
  const git=k=>exec('git',['config','--global',k],{timeout:5000}).then(r=>r.stdout.trim()).catch(()=>'');
@@ -3700,7 +3697,7 @@ function reconcilePRExecutions(){
    if(hold?.kind==='quota')hold={...hold,until:quotaBlock(state,[project],agent)?.until};
    holds.set(project.id||project.repo,hold);
   }
-  return {hold,health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',author:hostAuthor,eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
+  return {hold,health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
  }});
 }
 // A slow GitHub read or Shepherd diagnosis must not block independent
@@ -4979,7 +4976,7 @@ async function autoImproveTick(projectId=''){
    const plan=hourlyPlan(scan,store.state.runs,Date.now(),queue,controls.intervalHours);
    if(plan){
     try{
-     const run=await startCommand({command:'learn',intent:'self-apply',agent:'codex',autoImprove:'hourly'},null,
+     const run=await startCommand({command:'learn',intent:'self-apply',agent:await rsiAgent(()=>codexConnection(exec)),autoImprove:'hourly'},null,
       {hourly:plan,rsiSnapshot,improvementKeys:plan.keys,projectReport:false});
      scan.runId=run.id;delete scan.wait;delete imp.applyError;
      event('improve',`Platform self-improvement started for ${plan.keys.length} factory concerns.`);
@@ -4996,7 +4993,7 @@ async function autoImproveTick(projectId=''){
   const plan=improvementPlan(entries,{queue,runs:store.state.runs,prs:store.state.prs,projectIds,projectId,intervalHours:controls.intervalHours});
   if(!plan){delete imp.applyError;return;}
   const target=plan.projectId;if(!target)return;
-  const run=await startCommand({command:'learn',agent:'codex',target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{rsiSnapshot,improvementKeys:plan.keys,improvementProject:target});
+  const run=await startCommand({command:'learn',agent:await rsiAgent(()=>codexConnection(exec)),target,prIds:[plan.anchor.id],intent:'self-apply',fixes:plan.fixes,autoImprove:'project'},null,{rsiSnapshot,improvementKeys:plan.keys,improvementProject:target});
   imp.applyRun=run.id;delete imp.applyError;event('improve',`Applying ${plan.fixes.length} improvements for ${store.state.projects.find(p=>p.id===target)?.name||target} automatically.`);
  }catch(error){if(!error.rsiChanged)imp.applyError=String(error.message||error).slice(0,300);}
  finally{autoImproving=false;store.save();broadcast();}
@@ -5014,7 +5011,7 @@ async function improveTick(){
   if(!controls.projects||controls.pausedProjects.includes(project.id)||f.autoApply===false)continue;
   const prs=store.state.prs.filter(p=>prProject(p)?.id===project.id);
   if(f.afterLand&&!rsiBusy()){const [pr]=landedForImprove({prs,runs:store.state.runs,since:Date.parse(imp.since),now});
-   if(pr)try{await startCommand({command:'learn',agent:'codex',target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'},null,{rsiSnapshot});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
+   if(pr)try{await startCommand({command:'learn',agent:await rsiAgent(()=>codexConnection(exec)),target:project.id,prIds:[pr.id],intent:'self-improve',autoImprove:'land'},null,{rsiSnapshot});return;}catch(e){imp.error=`#${pr.number}: ${String(e.message||e).slice(0,200)}`;store.save();}}
   if((f.prune??f.weekly)&&project.adapter&&pruneDue(imp.prune?.[project.id],now)&&!store.state.runs.some(r=>r.autoImprove&&r.status==='running')){
    const since=now-PRUNE_WINDOW_DAYS*864e5,runs=store.state.runs.filter(r=>(r.scope||[]).some(s=>s.toLowerCase()===project.repo.toLowerCase())&&Date.parse(r.startedAt)>=since&&r.agentStartedAt&&!r.intent);
    const anchor=prs.filter(p=>landedAt(p)).sort((a,b)=>landedAt(b)-landedAt(a))[0];
@@ -6222,7 +6219,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
     const health=await currentProviderHealth(selectedAgent(store.state.settings));
     if(health&&!retry){m.error=health.message;return;}
     delete m.error;
-    const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;await readHostAuthor();
+    const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;
     m.lastTickAt=new Date(now).toISOString();
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
@@ -6235,7 +6232,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const quiet=personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo)||heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'').some(l=>l.id==='ai-no-replies');
       // Workflows waiting for approval never show as checks, so each new head is looked up once beside its rollup.
       if(!busy&&pr.state==='OPEN'&&(pendingChecks(pr).length||pr.parkedRuns?.head!==pr.headRefOid))await parkStatuses(pr,gh).catch(()=>{});
-      let cls=monitorClassify({pr,runs,busy,role,quiet,author:hostAuthor}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
+      let cls=monitorClassify({pr,runs,busy,role,quiet}),room=null;const e=m.prs[pr.id]||(m.prs[pr.id]={nudges:[]});
       if(!busy&&pr.state==='OPEN'&&!cls.last?.goal?.approvalWait&&backgroundReads(store.state.rateLimit))cls=qualificationState(cls,await readQualificationRuns({pr,run:cls.last,entry:e,gh,now}));
       if(cls.state==='held'&&cls.last?.goal?.end?.kind==='spend'){room=await spendRoom(pr,cls.last,runs).catch(()=>null);if(room?.left)cls={...cls,state:'stalled',reason:room.text};else if(room)cls={...cls,reason:`${cls.reason} ${room.text}`};}
       if(e.state!==cls.state)e.since=new Date(now).toISOString();
