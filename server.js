@@ -1030,7 +1030,7 @@ async function resumeQuotaRuns(){
 setInterval(()=>{void refreshQuota().catch(()=>{});void resumeQuotaRuns().catch(()=>{});},60000).unref();
 setTimeout(()=>{if(!process.env.WARPSPEED_DATA_DIR)void refreshQuota().catch(()=>{});},5000).unref();
 configureCursor({runEverything:()=>!store.state.settings.cursorWriteBlocked});
-configureAuthorship(()=>authorshipAuthority(store.state.settings));
+configureAuthorship(()=>authorshipAuthority(store.state.settings),repo=>authorshipHolds(repoProject(repo)?.policy,store.state.settings).some(l=>l.id==='ai-no-replies'));
 // Before and after tests and gathered evidence run the product on this machine (Docker, ps, kill, local ports), which
 // Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
 // Repairs and launches stay on Cursor: its sandbox commits, and Warp Speed pushes with every hook outside it.
