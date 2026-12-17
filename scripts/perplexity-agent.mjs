@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /* Warp Speed's Perplexity agent. Warp Speed starts it like any agent CLI: -p, the prompt on stdin, stream-json out.
-   The worker side (a Perplexity Computer session) uses the other commands: jobs, claim, event, command, finish, beat. */
+   The worker side (a Perplexity Computer session) uses the other commands: jobs, claim, env, event, command, finish, beat. */
 import {stat,open} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileJob,listJobs,claimJob,appendEvent,finishJob,readResult,readJob,beat,perplexityConnection,textEvent,commandEvent,bridgeDir} from '../lib/perplexity-bridge.js';
+import {JOB_ENV,fileJob,listJobs,claimJob,appendEvent,finishJob,readResult,readJob,beat,perplexityConnection,textEvent,commandEvent,bridgeDir} from '../lib/perplexity-bridge.js';
 const argv=process.argv.slice(2),out=v=>process.stdout.write(JSON.stringify(v)+'\n');
 const flag=n=>{const i=argv.indexOf(n);return i<0?'':argv[i+1]||'';};
 const flags=n=>argv.flatMap((a,i)=>a===n?[argv[i+1]]:[]).filter(Boolean);
@@ -39,6 +39,7 @@ const commands={
  status:async()=>{const c=await perplexityConnection();console.log(c.connected?`Signed in as ${c.account} (Perplexity Computer)`:`Not signed in: ${c.message}`);return c.connected?0:1;},
  jobs:async()=>{out(await listJobs(undefined,flag('--status')||'pending'));return 0;},
  show:async()=>{out(await readJob(id()));return 0;},
+ env:async()=>{const j=await readJob(id());if(!j)throw Error('Unknown Perplexity job.');for(const [k,v] of Object.entries({...JOB_ENV,...j.env}))console.log(`export ${k}=${JSON.stringify(String(v))}`);return 0;},
  claim:async()=>{out(await claimJob(id(),flag('--worker')||'perplexity'));return 0;},
  event:async()=>{await appendEvent(id(),textEvent(argv.slice(2).join(' ')||await stdin()));return 0;},
  command:async()=>{await appendEvent(id(),commandEvent(argv.slice(2).join(' ')));return 0;},
@@ -46,6 +47,6 @@ const commands={
  beat:async()=>{await beat(flag('--worker')||'perplexity');return 0;},
 };
 const cmd=commands[argv[0]];
-if(!cmd){console.error('Usage: perplexity-agent.mjs -p [--model m] [--cwd dir] [--add-dir dir] [--read-only] [--resume id] < prompt\n       perplexity-agent.mjs jobs|show|claim|event|command|finish|beat|status');process.exit(2);}
+if(!cmd){console.error('Usage: perplexity-agent.mjs -p [--model m] [--cwd dir] [--add-dir dir] [--read-only] [--resume id] < prompt\n       perplexity-agent.mjs jobs|show|env|claim|event|command|finish|beat|status');process.exit(2);}
 // exitCode, not exit(): a piped stdout must drain first, or a long job list or event is cut short.
 cmd().then(code=>{process.exitCode=code;},e=>{console.error(e.message);process.exitCode=1;});

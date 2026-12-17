@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_RECOMMENDED,perplexityChoice,perplexityModelId,updatePerplexityModels} from '../lib/agent-models.js';
 import {agentCommand,agentResumeCommand,agentEvent,agentAccess,agentLabels,PROVIDER_AGENTS} from '../lib/agent-runtime.js';
-import {listJobs,claimJob,appendEvent,finishJob,textEvent,commandEvent,beat,perplexityConnection,bridgeDir} from '../lib/perplexity-bridge.js';
+import {fileJob,listJobs,claimJob,appendEvent,finishJob,textEvent,commandEvent,beat,perplexityConnection,bridgeDir} from '../lib/perplexity-bridge.js';
 const script=fileURLToPath(new URL('../scripts/perplexity-agent.mjs',import.meta.url));
 const until=async f=>{for(let i=0;i<200;i++){const v=await f();if(v)return v;await new Promise(r=>setTimeout(r,25));}throw Error('timed out');};
 
@@ -49,6 +49,15 @@ test('a job filed by the Perplexity agent streams the worker events and result b
   assert.equal(await new Promise(r=>child.on('close',r)),0);
   const events=out.trim().split('\n').map(l=>agentEvent('perplexity',JSON.parse(l)));
   assert.deepEqual(events,[{kind:'start',threadId:job.id,model:'claude-opus-5-5'},{kind:'message',text:'Reading the code.'},{kind:'command',text:'npm test'},{kind:'message',text:'Done.'},{kind:'final',text:'Done.'}]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('a Perplexity job carries the no-lazy-fetch boundary other agents get from their sandbox, and env prints it for the worker shell',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
+ try{
+  const job=await fileJob({prompt:'p',readOnly:true},env);assert.deepEqual(job.env,{GIT_NO_LAZY_FETCH:'1'});
+  const out=await new Promise(r=>{let o='';const c=spawn(process.execPath,[script,'env',job.id],{env});c.stdout.on('data',d=>o+=d);c.on('close',()=>r(o));});
+  assert.equal(out,'export GIT_NO_LAZY_FETCH="1"\n');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
