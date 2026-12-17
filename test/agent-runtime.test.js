@@ -362,3 +362,12 @@ test('GitHub login guidance on a network error does not imply sign-out',async()=
  assert.equal((await githubAgentRuntime({env:{}},exec,{sleep:async()=>{}})).env.GH_TOKEN,'token');
  assert.equal(attempts,3);
 });
+
+test('self-improvement uses Codex only when it is signed in, otherwise the chosen agent',async()=>{
+ const {rsiAgent}=await import('../lib/agent-runtime.js');
+ assert.equal(await rsiAgent(async()=>({connected:true})),'codex');
+ assert.equal(await rsiAgent(async()=>({connected:false})),undefined);
+ assert.equal(await rsiAgent(async()=>{throw new Error('missing');}),undefined);
+ const src=(await import('node:fs')).readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ assert.ok(!/command:'learn'[^}]*agent:'codex'/.test(src),'no learn run is pinned to Codex');
+});

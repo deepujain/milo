@@ -3,7 +3,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {availableDisk,createDiskAdmission,diskRequest,DISK_RESERVE_BYTES,setDiskHold} from '../lib/disk-admission.js';
+import {availableDisk,createDiskAdmission as admission,diskRequest,setDiskHold} from '../lib/disk-admission.js';
+const FLOOR=50*2**30,createDiskAdmission=o=>admission({floor:FLOOR,...o});
 import {nextAction,prSignals} from '../public/pr-status.js';
 import {mkdtemp,mkdir,symlink,realpath,rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -13,7 +14,7 @@ import {externalProjectTempEnv} from '../lib/agent-runtime.js';
 const GiB=2**30,scope=[{repo:'o/r'}],write={command:'goal',scope,paths:['/work']};
 
 test('work uses what it needs: starts never reserve space, even side by side',async()=>{
- let free=DISK_RESERVE_BYTES+GiB;
+ let free=FLOOR+GiB;
  const guard=createDiskAdmission({probe:async()=>free});
  const results=await Promise.allSettled([guard.reserve('one',write),guard.reserve('two',write),guard.reserve('three',write)]);
  assert.ok(results.every(r=>r.status==='fulfilled'),'every start above the system reserve proceeds');
@@ -23,24 +24,24 @@ test('work uses what it needs: starts never reserve space, even side by side',as
 });
 
 test('a start is refused only below the system reserve, and clears when space returns',async()=>{
- let free=DISK_RESERVE_BYTES-GiB;
+ let free=FLOOR-GiB;
  const guard=createDiskAdmission({probe:async()=>free});
  await assert.rejects(guard.reserve('low',write),e=>e.diskHold&&e.busy&&e.status===507&&/below the 50.0 GiB floor/.test(e.message)&&!/retries automatically/.test(e.message));
  assert.equal(guard.status.blocked,true);assert.equal(guard.status.deferred.length,1);assert.equal(guard.status.reservations.length,0);
- free=DISK_RESERVE_BYTES;await guard.refresh();
+ free=FLOOR;await guard.refresh();
  assert.equal(guard.status.blocked,false);assert.equal(guard.status.deferred.length,0);
  await guard.reserve('recovered',write);
 });
 
 test('external work checks both its drive and the internal drive that holds logs',async()=>{
- let local=DISK_RESERVE_BYTES+GiB,external=1000*GiB;
+ let local=FLOOR+GiB,external=1000*GiB;
  const guard=createDiskAdmission({probe:async paths=>paths.includes('/external')?external:local,paths:()=>['/internal']});
  const spec={...write,volume:'external-id',workPaths:['/external'],paths:['/external'],tempOnWorkVolume:true};
  await guard.reserve('a',spec);await guard.reserve('b',spec);assert.equal(guard.status.reservedBytes,0);
- local=DISK_RESERVE_BYTES-GiB;
+ local=FLOOR-GiB;
  await assert.rejects(guard.reserve('c',spec),/internal drive/);
  await guard.refresh();assert.equal(guard.status.deferred.length,1,'ample external capacity does not clear an internal shortage');
- local=100*GiB;external=DISK_RESERVE_BYTES-GiB;
+ local=100*GiB;external=FLOOR-GiB;
  await assert.rejects(guard.reserve('d',spec),/external drive/);
  external=1000*GiB;await guard.reserve('e',spec);assert.equal(guard.status.blocked,false);
 });
@@ -103,4 +104,13 @@ test('a machine sets its own disk floor in GB, and a missing or bad value keeps 
  const {diskLine}=await import('../lib/disk-admission.js');
  assert.equal(diskLine('6',50*GiB),6*GiB);assert.equal(diskLine('0.5',50*GiB),GiB/2);
  for(const v of [undefined,'','0','-3','lots'])assert.equal(diskLine(v,50*GiB),50*GiB);
+});
+
+test('without a configured floor no work is held, even when free space is low or unreadable',async()=>{
+ const saved=process.env.WARPSPEED_DISK_FLOOR_GB;delete process.env.WARPSPEED_DISK_FLOOR_GB;
+ try{const m=await import('../lib/disk-admission.js?nofloor');assert.equal(m.DISK_RESERVE_BYTES,0);assert.equal(m.DISK_STOP_BYTES,0);
+  let fail=false;const guard=m.createDiskAdmission({probe:async()=>{if(fail)throw new Error('statfs');return GiB/4;},paths:()=>['/x']});
+  assert.equal((await guard.refresh()).blocked,false);assert.equal(await guard.reserve('r1',{}),0);
+  fail=true;assert.equal((await guard.refresh()).blocked,false);assert.equal(await guard.reserve('r2',{}),0);}
+ finally{if(saved!==undefined)process.env.WARPSPEED_DISK_FLOOR_GB=saved;}
 });

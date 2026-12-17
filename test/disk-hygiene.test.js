@@ -89,12 +89,12 @@ test('killing the agent during a Docker build: the next startup sweep ends its p
  assert.equal(existsSync(ix.scratch),false);
 });
 
-test('with 45 GB free a new run refuses to start and the sweep is asked to run',async()=>{
+test('with a 50 GB floor and 45 GB free a new run refuses to start and the sweep is asked to run',async()=>{
  let asked=0;
- const disk=createDiskAdmission({probe:async()=>45*GiB,onShort:()=>asked++});
+ const disk=createDiskAdmission({probe:async()=>45*GiB,onShort:()=>asked++,floor:50*GiB});
  await assert.rejects(disk.reserve('r1',{command:'launch'}),e=>e.diskHold&&/below the 50\.0 GiB floor/.test(e.message));
  assert.ok(asked>0);
- const ok=createDiskAdmission({probe:async()=>60*GiB,onShort:()=>asked=-100});
+ const ok=createDiskAdmission({probe:async()=>60*GiB,onShort:()=>asked=-100,floor:50*GiB});
  await ok.reserve('r2',{command:'launch'});assert.ok(asked>0,'above the floor nothing is swept');
 });
 

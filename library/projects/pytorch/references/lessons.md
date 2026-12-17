@@ -121,7 +121,7 @@ python -m pip install --no-build-isolation -v -e .
 
 ## Bot commands
 
-Read before drafting a PyTorchBot comment. Each comment still needs exact-content approval.
+Read before drafting a PyTorchBot comment. Each comment still needs exact-content approval. Exception: `@pytorchbot merge` is pre-approved for PRs that meet the SKILL merge rule.
 
 ```text
 @pytorchbot drci

@@ -520,6 +520,14 @@ test('a Goal blocked because this machine cannot sign the commit waits on you in
  assert.equal(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[g]}).state,'stalled','a new head is carried again');
 });
 
+test('a Goal stopped only by a missing Git author is carried again once Git names one',()=>{
+ const g=goal({kind:'blocked',reason:"Warp Speed could not publish the saved repair. Author identity unknown fatal: unable to auto-detect email address (got 'u@box.(none)')"});
+ assert.equal(classify({pr:pr(),runs:[g]}).state,'waiting');
+ assert.equal(classify({pr:pr(),runs:[g],author:true}).state,'stalled');
+ const key=goal({kind:'blocked',reason:'Author identity unknown; error: gpg failed to sign the data'});
+ assert.equal(classify({pr:pr(),runs:[key],author:true}).state,'waiting','a missing signing key still waits');
+});
+
 test('a Shepherd block with an escape JSON does not allow still parses',()=>{
  const d=parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":"Document \\`decompose_complex_add\\` in the PR body; keep C:\\\\path and \\"quotes\\".","why":"x"}\n```');
  assert.equal(d.action,'goal');assert.equal(d.direction,'Document `decompose_complex_add` in the PR body; keep C:\\path and "quotes".');
