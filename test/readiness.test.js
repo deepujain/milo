@@ -310,6 +310,13 @@ test('review threads past the first hundred are read, so newer open threads coun
  assert.equal(x.unresolved,2);assert.equal(x.rabbit,1);assert.equal(x.humans,1);
 });
 
+test('threads from a review bot gh names without [bot] count as bot threads, not people',async()=>{
+ const t=who=>({isResolved:false,isOutdated:false,path:'a.ts',line:1,comments:{nodes:[{author:{login:who},url:'u',body:'Non-blocking'}]}});
+ const gh=async()=>JSON.stringify({data:{repository:{pullRequest:{url:'p',reviewThreads:{nodes:[t('pytorch-pr-review'),t('albanD')],pageInfo:{hasNextPage:false}}}}}});
+ const x=await reviewThreads(gh,'o/r',1);
+ assert.equal(x.bots,1);assert.equal(x.humans,1);
+});
+
 test('open CodeRabbit threads it rates minor are advice, so they never become the blocking gate',()=>{
  const minor=[{title:'Limit the 404 rule',severity:'Minor',path:'docs/a.mdx',line:3,url:'u'}];
  const x=readiness(basePR(),{...facts(),threads:{unresolved:1,bots:1,humans:0,rabbit:1,rabbitItems:minor,url:'f'}});
