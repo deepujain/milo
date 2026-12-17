@@ -71,7 +71,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,requiresCurrentBase,verifySavedCandidate} from './lib/push-target.js';
-import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
@@ -2909,6 +2909,8 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
   const own=ownFork(pr.repo,headRepo,login);
   const trees=new Map();
   for(const d of dirs||[])try{
+    // A linked checkout already listed every sibling in this Git store.
+    if(trees.has(d))continue;
     for(const tree of parseWorktrees(await git(d,['worktree','list','--porcelain']),{includeDetached:true}))trees.set(tree.path,tree);
   }catch{}
   const detached=[...trees.values()].filter(tree=>!tree.branch&&prWorktree(tree,pr));
@@ -3825,8 +3827,7 @@ async function liveActivity(){
   if(!liveCache.at||Date.now()-liveCache.at>20000){
     const stale=liveCache.at&&Date.now()-liveCache.at>120000;
     liveCache.pending||=localActivity({prs:store.state.prs,exec,checkoutFor:liveCheckout}).then(items=>{liveCache.items=items;liveCache.at=Date.now();}).catch(()=>{}).finally(()=>{liveCache.pending=null;});
-    if(!liveCache.at)await liveCache.pending;
-    else if(stale)await Promise.race([liveCache.pending,new Promise(r=>setTimeout(r,10000))]);
+    if(!liveCache.at||stale)await Promise.race([liveCache.pending,new Promise(r=>setTimeout(r,10000))]);
   }
   const status=await liveStatus.get(livePRs());
   applyLiveStatus(status.items);
@@ -4585,7 +4586,7 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/commands'&&req.method==='POST')return json(res,202,await resumeCommand({...await body(req),origin:fromPage(req)?'page':'auto'}));
     if(url.pathname==='/api/live-activity' && req.method==='GET'){
       const status=await liveActivity();
-      return json(res,200,{items:liveCache.items,observedAt:new Date(liveCache.at).toISOString(),github:{observedAt:status.observedAt,remaining:status.remaining,backoff:status.backoff}});
+      return json(res,200,{items:liveCache.items,observedAt:liveCache.at?new Date(liveCache.at).toISOString():null,github:{observedAt:status.observedAt,remaining:status.remaining,backoff:status.backoff}});
     }
     if(url.pathname==='/api/setup' && req.method==='GET'){
       const tool=(cmd,args)=>exec(cmd,args,{timeout:8000}).then(r=>({installed:true,version:(r.stdout||r.stderr).trim().split('\n')[0]}),()=>({installed:false}));
@@ -6350,7 +6351,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&processes.has(r.id))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??!advisorNudge,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??!advisorNudge,next:true,direction:d.direction,...(advisorNudge?{standing:last?.standing}:{})},null,{advisorNudge,requireOpenPR:true});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??!advisorNudge,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??!advisorNudge,next:true,direction:d.direction,continuationMessage:savedRepairContext(pr,last),...(advisorNudge?{standing:last?.standing}:{})},null,{advisorNudge,requireOpenPR:true});
         if(strategy)e.advisorEvidence=strategy.evidence;
         delete e.waitKey;delete e.diskHold;
         if(room?.left)run.budgetUsd=room.left;

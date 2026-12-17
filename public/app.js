@@ -732,21 +732,21 @@ async function fetchState(){
  return next;
 }
 // The dashboard shows what was read when it opened; updates from working agents wait for Refresh.
-let homeStale=false,actedAt=0;
-async function load(background=false){
+let homeStale=false,homeRefreshing=null,actedAt=0;
+async function load(background=false,paint=render){
  let next;homeStale=false;
  try{next=await fetchState();}
  catch{if(!background)toast('The local Warp Speed service is unavailable. Reconnect to resume.','error');return;}
  // A page that fails to draw is a Warp Speed bug, not a lost service, and says so.
  try{
-  if(!next){if(!background)render();return;}
+  if(!next){if(!background)await paint();return;}
   next.batches||=[];
   notifyErrors(next);
   notifyPRTransitions(next);
   const firstLoad=!loaded;served=next;state=projectLines.onboardedView(next);loaded=true;if(firstLoad)resumeQueue.wake();
   if(state.projects?.some(p=>p.e2e||p.images===false))for(const pr of state.prs||[])pr.statusCheckRollup=tagE2E(pr.statusCheckRollup,projectOf(pr));
   if(background&&['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&app.contains(document.activeElement))deferred=true;
-  else render();
+  else await paint();
   if(modal.open&&modalRender)refreshModal();
   celebrateNew();notifyReviewRequests();
   const p=ui.page==='workspace'&&project();
@@ -891,6 +891,7 @@ function drawPage(){
  if(main.className!==pageClass)main.className=pageClass;
  if(next.workspace)drawWorkspace(main,next.workspace,chromeMarkup?.workspace);
  else main.innerHTML=next.content;
+ if(homeRefreshing&&ui.page==='projects')paintRefreshProgress();
  const navChanged=next.nav!==chromeMarkup?.nav;
  chromeMarkup={header:next.header,nav:next.nav,workspace:next.workspace};
  for(const [path,top] of scrolled){const e=scrollFind(path);if(e){e.scrollTop=top;if(e.scrollTop>0)scrolledPanes.add(e);}}
@@ -1163,7 +1164,7 @@ function projectsPage(){
    ...(hidden||ui.projectSort==='hidden'?[{group:'Show',value:'hidden',label:'Hidden',count:hidden}]:[])]})}
   ${homeActions()}
   <span class="toolbar-spacer"></span>
-  <button class="button ghost" data-do="homeRefresh" title="${homeStale?'Agents have made progress since this was read. Load the latest.':'Load the latest from Warp Speed'}">${icon('refresh')}Refresh</button>
+  <button class="button ghost" data-do="homeRefresh" aria-live="polite" ${homeRefreshing?'disabled':''} title="Refresh visible projects from GitHub">${icon('refresh')}Refresh</button>
   <button class="button ghost" data-do="shareDashboard" data-shot-hide title="Download a picture of the whole dashboard">${icon('share')}Share</button>
   <button class="button ghost" data-do="discoverOpen" title="Find popular AI and AI agent projects on GitHub whose maintainers merge outside PRs">${icon('search')}Discover</button>
   ${(r=>r?`<button class="button primary is-busy" data-do="onboardingOpen" title="See how adding ${esc(runScopeName(r))} is going">${icon('clock')}Adding ${esc(runScopeName(r))}…</button>`:`<button class="button primary" data-do="onboardingOpen">${icon('plus')}Add project</button>`)(activeRuns().find(r=>r.action==='bootstrap'))}
@@ -1374,7 +1375,10 @@ function agiShare(){
 }
 function saveHidden(){try{localStorage.setItem('warpspeed-hidden-projects',JSON.stringify([...ui.hiddenProjects]));}catch{}}
 // A saved hide preference must never make outstanding PRs disappear.
-const projectHasOpenPRs=p=>p.openCount>0||openPRs(p).length>0;
+const projectHasOpenPRs=p=>state.prs.some(pr=>pr.state==='OPEN'&&inProject(pr,p));
+// A project sync's openCount can predate individual PR updates. Use the same rows as the PR tab,
+// retaining the historical merged total because only recent closed PRs are loaded.
+const projectViewHealth=p=>projectHealth({repo:p.repo,mergedCount:p.mergedCount},projectPRs(p));
 const dashboardHidden=p=>ui.hiddenProjects.has(p.id)&&!projectHasOpenPRs(p);
 const dashboardVisible=p=>ui.projectSort==='hidden'?dashboardHidden(p):!dashboardHidden(p);
 const pickable=p=>p.queueTracked!==false&&dashboardVisible(p);
@@ -1397,9 +1401,9 @@ function runMark(run){
 }
 function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
- const count=p.observedAt?(p.openCount??open.length):null,repairing=projectRepairing(p,open);
+ const count=(p.observedAt||open.length)?open.length:null,repairing=projectRepairing(p,open);
  const working=state.runs.some(r=>agentExecuting(r)&&runInProject(r,p));
- const health=projectHealth(p,state.prs);
+ const health=projectViewHealth(p);
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
  const place=state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()||'local',cloud=/^cloud\b/.test(place);
  const where=['','sapphire',`Agents run on ${placeText(place)}${cloud?' (Perplexity)':/^local\b/.test(place)?' (your computer)':''}${place===herePlace()?', this machine':''}.`,cloud?'cloud':'laptop'];
@@ -3731,7 +3735,7 @@ function reviewRunDetails(run,number){
 const BATCH_ACTIONS={prs:['repair','learn'],issues:['topup','launch','train']};
 const openPRCount=p=>state.prs.filter(r=>inProject(r,p)&&r.state==='OPEN').length;
 const freeSlots=p=>Math.max(0,(p.contributionLimit||1)-slotsUsed(p));
-function batchSkip(p,command){return !repairsOn(p)&&command!=='status'?'Paused':['launch','train','topup'].includes(command)&&p.repairOnly?'Repair only':['launch','train','topup'].includes(command)&&projectHealth(p,state.prs)?.kind==='stale'?'Stale':command==='topup'&&!freeSlots(p)?'Full':'';}
+function batchSkip(p,command){return !repairsOn(p)&&command!=='status'?'Paused':['launch','train','topup'].includes(command)&&p.repairOnly?'Repair only':['launch','train','topup'].includes(command)&&projectViewHealth(p)?.kind==='stale'?'Stale':command==='topup'&&!freeSlots(p)?'Full':'';}
 function allProjectsWorkspace(){
  ui.tab=allWorkspaceTab(ui.tab);
  const eligible=state.projects.filter(p=>p.queueTracked!==false);
@@ -8446,9 +8450,8 @@ function projectPriorityPanel(){
   const options=[['auto','Automatic'],['home','Core'],['hot','Active'],['cold','Quiet']];
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
   const moveStatus=storageMoveStatus(move);
-  const lines=state.projects.filter(q=>q.branchOf===p.id).map(q=>q.branch);
-  const openPRs=state.prs.filter(x=>x.state==='OPEN'&&x.repo.toLowerCase()===p.repo.toLowerCase()&&(p.branch?x.baseRefName===p.branch:!lines.includes(x.baseRefName))).length;
-  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openPRs} open PR${openPRs===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${projectDiskPick(p,storage,move)}</span></li>`;
+  const openCount=openPRCount(p);
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openCount} open PR${openCount===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${projectDiskPick(p,storage,move)}</span></li>`;
  };
  return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?repairFocusLabel(state.settings):'Ranked scheduling','purple')}</header>
  <div class="setting-row"><span><strong>Repair focus</strong><small>Repair existing PRs. Core projects first.</small></span>${themedPick({id:'repair-focus',label:'Repair focus',change:'repairFocus',value:state.settings.priorityRepairOnly?(state.settings.priorityRepairScope==='all'?'all':state.settings.priorityRepairScope==='hot'?'hot':'home'):'off',options:[{value:'all',label:'All PR repairs'},{value:'hot',label:'Core + Active'},{value:'home',label:'Core only'},{value:'off',label:'All eligible work'}]})}</div>
@@ -8692,6 +8695,86 @@ function celebrateNew(){
 
 /* ───────────────────────── Actions ───────────────────────── */
 
+const refreshRows=()=>[...app.querySelectorAll('.project-grid .project-card,.swim-row[data-id]')];
+function paintRefreshProgress(){
+ const button=app.querySelector('[data-do=homeRefresh]');
+ if(!button||!homeRefreshing)return;
+ const {current,step,results}=homeRefreshing,spin=icon('refresh',reducedMotion()?'':'spin');
+ button.disabled=true;
+ button.innerHTML=`${spin}Refreshing ${step}`;
+ for(const row of refreshRows()){
+  const id=row.dataset.id,busy=id===current,status=results.get(id);
+  if(!busy&&!status)continue;
+  const label=row.querySelector('.project-card-name small,.swim-project-meta small');
+  if(busy){
+   row.setAttribute('aria-busy','true');
+   label.innerHTML=`${spin}Refreshing…`;
+  }else{
+   row.removeAttribute('aria-busy');
+   label.textContent=status;
+  }
+ }
+}
+function refreshLog(message,failed=false){
+ console.info('[Warp Speed] [refresh]',message);
+ serverLog(failed?'error':'info','refresh',message);
+}
+async function refreshDashboard(){
+ if(homeRefreshing)return;
+ // Freeze the displayed order, including filters. Branch cards share one repository sync.
+ const byId=new Map(state.projects.map(p=>[p.id,p]));
+ const queue=refreshRows().map(row=>byId.get(row.dataset.id)).filter(Boolean);
+ const repos=new Map(),results=new Map();
+ homeRefreshing={results,current:null,step:''};
+ clearTimeout(backgroundTimer);burstStart=0;
+ try{
+  if(!queue.length)paintRefreshProgress();
+  for(const [i,p] of queue.entries()){
+   const step=`${i+1}/${queue.length}`,prefix=`${step} ${p.name}`,repo=p.repo.toLowerCase();
+   Object.assign(homeRefreshing,{current:p.id,step});
+   paintRefreshProgress();
+   if(p.provider&&p.provider!=='github'){
+    results.set(p.id,'Tracking unavailable');
+    refreshLog(`${prefix} skipped. Live tracking is unavailable for ${p.provider}.`);
+    continue;
+   }
+   const shared=repos.has(repo);
+   refreshLog(`${prefix} refreshing${shared?' from the shared repository':''}.`);
+   if(!shared){
+    const id=p.branchOf||p.id;
+    try{
+     const result=await api(`/api/projects/${encodeURIComponent(id)}/sync`,{});
+     repos.set(repo,result.id===id||result.error?result:{error:'Invalid sync response.'});
+    }catch(e){repos.set(repo,{error:e.message});}
+    // Read a small delta when supported. Older servers get one full read at the end.
+    if(stateEpoch&&stateRev!==null&&ui.page==='projects')await load(true,()=>{
+     for(const row of refreshRows()){
+      const fresh=state.projects.find(q=>q.id===row.dataset.id);
+      if(fresh&&fresh.repo.toLowerCase()===repo&&row.matches('.project-card'))row.closest('[data-card]').outerHTML=projectCard(fresh);
+     }
+    });
+   }
+   const result=repos.get(repo);
+   const status=result.error?'Refresh failed':result.syncing?'Sync in progress':'Refreshed';
+   results.set(p.id,status);
+   refreshLog(`${prefix} ${status.toLowerCase()}.${result.error?' '+result.error:''}`,Boolean(result.error));
+  }
+  homeRefreshing.current=null;
+  paintRefreshProgress();
+  lanesCache.at=0;
+  await load(false,()=>{if(ui.page!=='projects')render();});
+ }finally{
+  homeRefreshing=null;
+  if(ui.page==='projects')render();
+  if(homeStale)stream.onmessage();
+ }
+ if(queue.length){
+  const updated=[...results.values()].filter(s=>s==='Refreshed').length;
+  const summary=`Refreshed ${updated} of ${queue.length} projects.${updated<queue.length?' See the refresh log for details.':''}`;
+  refreshLog(summary);
+  if(ui.page==='projects')toast(summary);
+ }
+}
 async function syncProject(p,quiet=false){
  try{const result=await api(`/api/projects/${p.id}/sync`,{});await load();if(result.error)toast(result.error,'error');else if(!quiet)toast(`${p.name}: ${plural(result.openCount,'open PR')} read from GitHub.`);}
  catch(e){toast(e.message,'error');}
@@ -9312,7 +9395,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  agentSettings:()=>{modal.close();go('settings');},
  herdrOpen:async t=>{t.disabled=true;try{const r=await api('/api/herdr/open',{});if(!r.ok)toast(r.error,'error');herdrAsked=false;render();}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
  settingsTab:t=>{ui.settingsTab=t.dataset.value;render();},
- homeRefresh:async t=>{t.disabled=true;lanesCache.at=0;try{await load(true);}finally{t.disabled=false;}},
+ homeRefresh:refreshDashboard,
  resourcesTab:t=>{ui.resourcesTab=t.dataset.value;render();},
  openStorage:()=>{ui.resourcesTab='storage';go('resources');},
  storageRefresh:()=>{storageAsked=false;render();},
@@ -9597,7 +9680,7 @@ let burstStart=0;
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-do]'))actedAt=Date.now();},true);
 document.addEventListener('submit',()=>{actedAt=Date.now();},true);
 stream.onmessage=()=>{
- if(ui.page==='projects'&&Date.now()-actedAt>15000){homeStale=true;return;}
+ if(ui.page==='projects'&&(homeRefreshing||Date.now()-actedAt>15000)){homeStale=true;return;}
  const now=Date.now();burstStart||=now;clearTimeout(backgroundTimer);
  backgroundTimer=setTimeout(async()=>{burstStart=0;if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},Math.max(0,Math.min(300,burstStart+1000-now)));
 };

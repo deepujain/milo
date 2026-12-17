@@ -64,8 +64,27 @@ test('local activity reports unpushed commits only for the worktree on the PR br
   assert.equal(item.prId,'p1');assert.equal(item.path,'/work/pr-12');assert.equal(item.ahead,2);assert.equal(item.dirty,0);
   assert.equal(item.committedAt,'2026-09-29T22:29:04.000Z');
   assert.deepEqual(item.diff,{files:3,additions:42,deletions:7,against:'pushed head'});
-  assert.ok(calls.includes('-C /work/pr-12 diff --shortstat bbb'),'diff is measured against the pushed PR head');
+  assert.ok(calls.includes('--no-optional-locks -C /work/pr-12 diff --shortstat bbb'),'diff is measured against the pushed PR head');
   assert.ok(calls.every(c=>!/push|commit |checkout|reset/.test(c)),'only read-only git commands');
+});
+
+test('passive scans bound simultaneous Git status calls across repositories and leave index locks alone',async()=>{
+ let busy=0,peak=0;
+ const calls=[];
+ const exec=async(cmd,args)=>{
+  if(args.includes('worktree'))return {stdout:porcelain};
+  if(args.includes('log'))return {stdout:'ccc'};
+  if(args.includes('status')){
+   calls.push(args);peak=Math.max(peak,++busy);
+   await new Promise(resolve=>setImmediate(resolve));busy--;
+  }
+  return {stdout:''};
+ };
+ const prs=Array.from({length:8},(_,id)=>({id,repo:'org/'+id,state:'OPEN',headRefName:'fix/12-port',headRefOid:'ccc'}));
+ const items=await localActivity({prs,exec,checkoutFor:async repo=>'/'+repo});
+ assert.deepEqual(items.map(i=>i.prId),prs.map(p=>p.id));
+ assert.ok(peak>0&&peak<=2,`peak Git status calls: ${peak}`);
+ assert.ok(calls.every(args=>args.includes('--no-optional-locks')));
 });
 
 test('receipts and runtime state agents leave in the worktree are not local work', async () => {
@@ -109,6 +128,7 @@ test('the publisher finds the reported signed commit in a detached worktree and 
  const publish=new Function('prCheckouts','worktreeHome','worktreeBase','exec','parseWorktrees','prWorktree','prNamedCheckout','savedRepairCommit','publicationHookBlocker','basename','headRepoOf','githubIdentity','ownFork','baseRemote','verifySavedCandidate','branchHead','hookToolchainPins','publicationBase','prepareAgentBases','gh',`${publishSource}\nreturn publishSaved;`)(prCheckouts,()=>root,()=>root,exec,parseWorktrees,prWorktree,prNamedCheckout,savedRepairCommit,publicationHookBlocker,basename,async(_pr,g)=>{Object.assign(g,{headOid:head,prState:'OPEN',headBranch:'fix/7',baseBranch:'main',baseOid:head});return 'me/r';},async()=> 'me',ownFork,baseRemote,verifySavedCandidate,async()=>head,hookToolchainPins,async()=>head,async()=>({bases:[{sha:head}]}),null);
  const before=calls.length;
  assert.deepEqual(await publish(run,pr,[checkout]),{publication:{commit,path:candidate,base:head,toolchain:{pins:[]}}});
+ assert.equal(calls.slice(before).filter(call=>call.includes('worktree')&&call.includes('list')).length,1,'linked worktrees share one Git inventory');
  const local=await localActivity({prs:[pr],checkoutFor:async()=>checkout,exec});
  assert.ok(local.some(item=>item.path===candidate&&item.ahead===1));
  assert.ok(local.every(item=>!item.path.endsWith('/pr-70-old')));

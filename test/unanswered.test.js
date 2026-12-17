@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {goalDecision} from '../lib/goal.js';
 import {classify,answerDirection} from '../lib/monitor.js';
-import {unansweredPeople} from '../public/pr-status.js';
+import {unansweredPeople,prWorkflowStatus} from '../public/pr-status.js';
 
 const head='223dc6774636258a2f85e3b0be1c7d717e67cfb3';
 const green={__typename:'CheckRun',name:'unit',status:'COMPLETED',conclusion:'SUCCESS'};
@@ -60,13 +60,31 @@ test('a ready ending beside workflow runs held for approval waits on maintainers
  const run={action:'goal',status:'completed',finishedAt:'2026-11-18T01:41:00Z',goal:{end:{kind:'rfr',head,reason:'green'}}};
  const p={...pr([]),parkedRuns:{head,ids:[],names:[],approval:['Lint','pull']}};
  const c=classify({pr:p,runs:[run]});
- assert.equal(c.state,'waiting');assert.equal(c.owner,'maintainer');assert.match(c.reason,/wait for a maintainer to approve/);
+ assert.equal(c.state,'waiting');assert.equal(c.owner,'maintainer');assert.equal(c.approval,true);assert.match(c.reason,/approve the CI workflows/);
  assert.equal(classify({pr:pr([]),runs:[run]}).owner,'reviewers');
 });
 
 test('the answer direction quotes the comment and keeps replies plain and internal-free',()=>{
  const d=answerDirection(unansweredPeople(pr()));
  assert.match(d,/@wujingyue/);assert.match(d,/Do you need help/);assert.match(d,/Name nothing internal/);
+});
+
+test('a reviewer who tested the change and asks other people to approve CI does not restart Repair',()=>{
+ const request='@lead @owner, would one of you be able to approve the CI run and take a look?';
+ const good="I've tested this end to end in Docker against a real database and it's good from my side. ";
+ const p={...pr([{...offer,body:good+request}]),parkedRuns:{head,approval:['CI']}};
+ const run={action:'goal',status:'completed',finishedAt:'2026-11-17T01:00:00Z',goal:{end:{kind:'blocked',owner:'maintainer',head}}};
+ assert.deepEqual(unansweredPeople(p),[]);
+ assert.equal(classify({pr:p,runs:[run]}).approval,true);
+ assert.equal(prWorkflowStatus(p).key,'approval');
+ for(const body of [good+request.replace('@owner','@Me'),request+' Please fix the test.',
+  'This is broken. '+request,'I tested this but it failed. '+request,'@lead can you fix CI?']){
+  p.comments[0].body=body;
+  assert.equal(unansweredPeople(p).length,1,body);
+  assert.equal(classify({pr:p,runs:[run]}).state,'stalled',body);
+ }
+ p.comments[0].body=request;p.statusCheckRollup=[{...green,conclusion:'FAILURE'}];
+ assert.equal(classify({pr:p,runs:[run]}).state,'stalled');
 });
 
 test('a parked head ignores superseded reviews and requests directed only to CI approvers',async()=>{

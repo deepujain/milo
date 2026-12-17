@@ -5,13 +5,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentStateKey,executionFacts} from '../public/pr-status.js';
-import {deferredDirection,reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,lookHold,correctedNudgeOutcome} from '../lib/monitor.js';
+import {savedRepairContext,deferredDirection,reviewNoteHeld,monitorWait,shepherdDependency,groundedFallback,reconcileMonitorLooks,lookHold,correctedNudgeOutcome} from '../lib/monitor.js';
 import {CHARTER,askable,waitClock,reviewPingComment as pingText,nudgeReward,nudgeExperience,REWARD,reviewPing,reviewPingComment,humanReviewsAfter,classify,nudgePlan,parseMonitor,monitorPrompt,fallbackDirection,weakDirection,nudgeOutcome,nudgeFacts,LESSONS,NUDGES_PER_DAY,RECHECK_WAIT_MS} from '../lib/monitor.js';
 
 const ok=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'SUCCESS'});
 const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILURE'});
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
+
+test('a diagnosed restart retains the matching candidate after spending stops without treating it as push authority',()=>{
+ const p=pr(),head=p.headRefOid,commit='b'.repeat(40);
+ const publication={head,commit,repo:p.repo,number:p.number,path:'/external/repo/pr-7-staged'};
+ const entry={outcome:'local',localCommit:commit,next:'wait-review'};
+ const run={...goal({kind:'spend'}),scope:[p.repo],prIds:[p.id],permissions:{publish:true},prNext:{7:entry}};
+ Object.assign(run.goal,{savedPublication:{commit,head},rounds:[{publication}]});
+ const text=savedRepairContext(p,run);
+ assert.ok(text.includes(commit+' in pr-7-staged'));
+ assert.match(text,/superseded or rejected/);
+ assert.ok(monitorPrompt({pr:p,cls:{last:run}}).includes(text));
+ for(const change of [{headRefOid:'c'.repeat(40)},{id:'another'},{watch:true},{state:'CLOSED'}])
+  assert.equal(savedRepairContext({...p,...change},run),'');
+ for(const change of [{scope:['other/repo']},{permissions:{publish:false}},{status:'stopped'},
+   {prNext:{7:{...entry,localCommit:'c'.repeat(40)}}},{prNext:{7:{...entry,outcome:'pushed'}}},
+   {goal:{...run.goal,end:{kind:'blocked',head,publicationCode:'publication-authority'}}}])
+  assert.equal(savedRepairContext(p,{...run,...change}),'');
+});
 
 test('a worker race preserves only a current repair direction for the same problem',()=>{
  const p=pr(),ctx={pr:p,cls:{state:'stalled',key:'ci'},context:'model',parent:'last',now:100};

@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
-import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked, publicationAuthorityDenied,restoreHookTools,verifyHookToolchain } from '../lib/git-hooks.js';
+import { parseHookConfig, gitHooks, fetchHookCommit, hookMissingCommit, hookToolEnv, hostPublicationBlocked, publicationAuthorityDenied,restoreHookTools,hookToolchainPins,verifyHookToolchain } from '../lib/git-hooks.js';
 import {classify,nudgePlan} from '../lib/monitor.js';
 import {savedPublicationDecision} from '../lib/goal.js';
 import {readinessStation} from '../public/pr-status.js';
@@ -70,6 +70,24 @@ test('explicit GitHub write denial parks the exact conflict candidate without an
  Object.assign(run.goal.end,{baseRepo:pr.repo,baseBranch:'main'});
  assert.equal(classify({pr:{...pr,baseRefOid:'old'},runs:[run]}).publicationHold,true);
  assert.equal(classify({pr:{...pr,baseRefName:'release'},runs:[run]}).authorityHold,undefined);
+});
+
+test('a timed-out pin read gets one direct object read for the same commit, never a working-tree fallback',async()=>{
+ const commit='a'.repeat(40),calls=[];
+ const git=async(dir,args)=>{
+  calls.push(args);
+  if(args[0]==='ls-tree')return 'package.json';
+  if(args[0]==='show')throw Object.assign(Error('timed out'),{code:'ETIMEDOUT'});
+  return '{"packageManager":"npm@11.2.0"}';
+ };
+ assert.deepEqual(await hookToolchainPins({git,dir:'/repo',commit}),[{tool:'npm',expected:'11.2.0',file:'package.json'}]);
+ assert.deepEqual(calls.at(-1),['cat-file','blob',commit+':package.json']);
+ for(const code of ['ETIMEDOUT','EACCES']){
+  let reads=0;
+  const fail=async(dir,args)=>{if(args[0]==='ls-tree')return '.nvmrc';reads++;throw Object.assign(Error(code),{code});};
+  await assert.rejects(hookToolchainPins({git:fail,dir:'/repo',commit}),{code});
+  assert.equal(reads,code==='ETIMEDOUT'?2:1);
+ }
 });
 
 test('the hook toolchain probes checked-in pins in the supplied environment',async()=>{

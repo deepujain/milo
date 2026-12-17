@@ -331,6 +331,10 @@ p{margin:0}
 .project-card-name{display:grid;min-width:0;flex:1}
 .project-card-name strong{font-size:15px;font-weight:680;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .project-card-name small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.project-card,.swim-row)[aria-busy="true"]{outline:2px solid var(--amethyst);outline-offset:1px}
+:is(.project-card,.swim-row)[aria-busy="true"] :is(.project-card-name,.swim-project-meta) small{display:flex;align-items:center;gap:5px;color:var(--amethyst-ink);font-weight:600}
+:is(.project-card,.swim-row)[aria-busy="true"] :is(.project-card-name,.swim-project-meta) .icon{width:12px;height:12px}
+.button[data-do="homeRefresh"]:disabled{opacity:1;color:var(--amethyst-ink);font-variant-numeric:tabular-nums}
 .needs-chip{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--topaz);color:#231400;font-weight:750;font-size:12px}
 .running-chip{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:650;color:var(--emerald-ink)}
 .running-chip .gem-dot{--tone:var(--emerald);--tone-soft:var(--emerald-soft)}

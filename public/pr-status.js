@@ -71,7 +71,17 @@ const isRabbit=c=>rabbitName(c.name||c.context)||rabbitName(c.app?.slug);
 export const okToTest=pr=>(pr?.labels||[]).some(l=>(typeof l==='string'?l:l?.name)==='needs-ok-to-test');
 // Only standalone requests to someone with CI approval rights. A mixed request
 // ("... and fix the test") or a question for the author still needs attention.
-export const maintainerCIRequest=body=>/^(?:(?:could|can|would)\s+)?(?:a |an |the |any )?(?:maintainers?|project members?|repo(?:sitory)? admins?)[,:]?\s+(?:please\s+)?(?:approve|authorize|enable|start|trigger|run)\s+(?:the |this |these )?(?:ci(?: (?:runs?|checks?|workflows?))?|workflows?(?: runs?)?|github actions(?: runs?)?|tests?)(?: (?:on|for) (?:this|the) (?:one|pr|pull request|branch|fork))?(?: please)?[?!.]*$/i.test(String(body||'').trim().replace(/\s+/g,' '));
+const roleCIRequest=/^(?:(?:could|can|would)\s+)?(?:a |an |the |any )?(?:maintainers?|project members?|repo(?:sitory)? admins?)[,:]?\s+(?:please\s+)?(?:approve|authorize|enable|start|trigger|run)\s+(?:the |this |these )?(?:ci(?: (?:runs?|checks?|workflows?))?|workflows?(?: runs?)?|github actions(?: runs?)?|tests?)(?: (?:on|for) (?:this|the) (?:one|pr|pull request|branch|fork))?(?: please)?[?!.]*$/i;
+// Named approvers may be tagged after a positive test report. Require the entire
+// message to be approval-only and never suppress a mention of the PR author.
+export function maintainerCIRequest(body,author){
+ const text=String(body||'').trim().replace(/\s+/g,' ');
+ if(roleCIRequest.test(text))return true;
+ if(!author)return false;
+ const request=text.replace(/^(?:i(?:['’]ve| have)? tested this(?: end to end)?(?: in [\w.-]+)?(?: against (?:a real )?[\w.-]+)? and it(?:['’]s| is) good from my side|looks good to me|lgtm)[.!] /i,'');
+ const named=/^((?:@[\w-]+[,:]? )+)(?:would|could|can) (?:one of you|you) (?:be able to )?(?:please )?(?:approve|authorize|enable|start|trigger|run) (?:the |this )?(?:ci(?: runs?| checks?| workflows?)?|workflow runs?|workflows?)(?: and take a look)?[?!.]*$/i.exec(request);
+ return Boolean(named&&!named[1].toLowerCase().match(/@[\w-]+/g).includes('@'+author.toLowerCase()));
+}
 /* What people other than the author said on the PR, in a comment or a review's text, after the author's last comment or
    review: each needs an answer before the PR is called ready, a question or an offer of help as much as a change request. */
 // An offer to review needs no code change. Keep this deliberately narrow:
@@ -81,7 +91,7 @@ export function unansweredPeople(pr){
  const me=String(pr?.author?.login||'').toLowerCase(),at=x=>Date.parse(x?.createdAt||x?.submittedAt||0)||0,who=x=>String(x?.author?.login||'');
  const said=[...(pr?.comments||[]).filter(c=>!c.isMinimized),...(pr?.reviews||[]).filter(r=>String(r.body||'').trim()&&r.state!=='APPROVED')];
  const last=Math.max(0,...said.filter(x=>who(x).toLowerCase()===me).map(at));
- return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last&&!maintainerCIRequest(x.body)&&!(x.createdAt&&!x.submittedAt&&reviewOffer(x.body))).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
+ return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last&&!maintainerCIRequest(x.body,me)&&!(x.createdAt&&!x.submittedAt&&reviewOffer(x.body))).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
 }
 // Bots that fail until the owning teams approve report the review, not the code; the review row reads that.
 export const APPROVAL_BOT=/^(?:codeowners?[-_ ]approvals?|multi[-_ ]approval[-_ ]bot(?:[-_ ]summary)?|check[-_ ]approvals?|approval[-_ ]check)$/i;
