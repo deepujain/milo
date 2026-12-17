@@ -61,6 +61,17 @@ test('a Perplexity job carries the no-lazy-fetch boundary other agents get from 
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+test('a resumed Perplexity turn carries the first turn\'s prompt, once, since each turn starts a fresh helper',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
+ try{
+  const a=await fileJob({prompt:'Rebase and sign.'},env);assert.equal(a.prompt,'Rebase and sign.');
+  const b=await fileJob({prompt:'Same direction as before.',resume:a.id},env);
+  assert.match(b.prompt,/^EARLIER TURN[^\n]*\n\nRebase and sign\.\n\nTHIS TURN[^\n]*\n\nSame direction as before\.$/);
+  const c=await fileJob({prompt:'Again.',resume:a.id},env);
+  assert.equal(c.turn,3);assert.equal(c.first,'Rebase and sign.');assert.equal(c.prompt.match(/Rebase and sign/g).length,1);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
 test('Perplexity counts as connected only while a worker has checked in within ten minutes',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={WARPSPEED_PERPLEXITY_DIR:dir};
  try{
