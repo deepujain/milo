@@ -183,3 +183,12 @@ test('a gist written under a former name keeps its assignments and is renamed on
  assert.deepEqual(Object.keys(g.files),[DRIVERS_FILE],'the file now carries the current name');
  assert.deepEqual(JSON.parse(g.files[DRIVERS_FILE].content).assignments,{v1});
 });
+
+test('a hands-off driver assigned as its own tester tests its project instead of reporting itself offline',()=>{
+ const record={machines:{},assignments:{v0:{driver:'cloud-a',tester:'cloud-a',at:ago(1),by:'cloud-a'}}};
+ const out=checkedIn(record,'me',{place:'cloud-a',active:['v0'],handsOff:true,now});
+ assert.deepEqual(out.noTester,{},'no "offline" reason about this very machine');
+ assert.deepEqual(out.tests,['v0']);
+ const off=checkedIn(record,'me',{place:'cloud-a',active:['v0'],handsOff:true,testing:{v0:false},now});
+ assert.match(off.noTester.v0,/No tester available/,'with Tests here off it still says why nobody tests');
+});
