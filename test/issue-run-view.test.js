@@ -160,3 +160,12 @@ test('Candidates offers Triage Anyway only after a full-pool response for the sa
  failure={workerCapacity:true};await click();ui.projectId='another';
  assert.doesNotMatch(draw(),/Anyway/);assert.match(draw(),/Find 5 more/);
 });
+
+test('a project another place runs shows none of its triage, research or launches here, so none is resumed in two places',()=>{
+ const src=source.slice(source.indexOf('function issueRuns('),source.indexOf('function issueLaunchBlock('));
+ const runs=[{kind:'command',issueTask:'implement',status:'stopped'},{kind:'command',issueTask:'assess'},{kind:'command',action:'launch'}];
+ const issueRuns=remote=>new Function('state','runsThere','runInProject',`${src};return issueRuns;`)({runs},()=>remote,()=>true);
+ assert.equal(issueRuns('')({id:'apache--iceberg'}).length,3,'the place that runs it shows them');
+ assert.deepEqual(issueRuns('cloud-nemoclaw-v1')({id:'apache--iceberg'}),[],'another place shows none');
+ assert.match(source,/if\(runsThere\(p\|\|projectByRepo\(repo\)\)\)continue;/,'stopped launches leave the live track too');
+});

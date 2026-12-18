@@ -2565,7 +2565,8 @@ function runCard(run,{heading='Latest run'}={}){
 }
 
 /* Launch */
-function issueRuns(p,runs=state.runs){return runs.filter(r=>r.kind==='command'&&runInProject(r,p)&&(r.issueTask||['launch','train'].includes(r.action)));}
+// A project another place runs keeps its triage, research and launches there, so none of them is shown or resumed here.
+function issueRuns(p,runs=state.runs){return runsThere(p)?[]:runs.filter(r=>r.kind==='command'&&runInProject(r,p)&&(r.issueTask||['launch','train'].includes(r.action)));}
 function issueLaunchBlock(p=project()){return p?.contributionPaused?'Contributions are paused for this project. Triage still works; Launch needs contributions resumed.':p?.repairOnly?'This project allows repairs only. New contributions are disabled.':'';}
 // The latest triage and the triage runs it continues: their available issues stay pickable while Research or Launch
 // runs come and go.
@@ -5506,6 +5507,7 @@ function readLiveTargets(p,all){
   const halted=launchHalted(run),saved=Boolean(run.status!=='running'&&run.savedWork);
   if(run.abandonedAt||run.status!=='running'&&!saved&&!halted)continue;
   if(p?!runInProject(run,p):!projectByRepo(repo))continue;
+  if(runsThere(p||projectByRepo(repo)))continue;
   for(const url of urls)if(!issuePR(url,repo)){
    const motion=!saved&&!halted;
    out.push({pr:{id:`issue:${url}`,repo,number:Number(url.split('/').pop())||0},run,url,motion,running:motion,saved,halted});
