@@ -84,3 +84,13 @@ test('launch rejects comparison reports in descriptions and preserves normal tem
  }
  assert.deepEqual(prTextProblems('## Testing\n- [x] npm test',{description:true}),[]);
 });
+
+test('a machine that cannot reach the raw host verifies the hosted blob through the API',async()=>{
+ const f=fixture();f.writes.push('earlier');
+ f.opts.download=async()=>{throw new TypeError('fetch failed');};
+ assert.match(await f.run(),/^https:\/\/raw\.githubusercontent\.com\/me\/reports\/pr-evidence\//);
+ const g=fixture();g.writes.push('earlier');const gh=g.opts.gh;
+ g.opts.download=async()=>{throw new TypeError('fetch failed');};
+ let reads=0;g.opts.gh=async args=>args[3].endsWith('?ref=pr-evidence')&&reads++?JSON.stringify({type:'file',sha:'0'.repeat(40)}):gh(args);
+ await assert.rejects(g.run(),/Unexpected file/);
+});
