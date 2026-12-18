@@ -32,12 +32,38 @@ test('global switches narrow eligible work without resetting individual choices'
  }
 });
 
+test('global automation distinguishes active switches from saved and blocked choices',async()=>{
+ const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const automation={monitorOnly:true,repairs:true,contributions:true,shepherd:false,rsi:false};
+ const context={loaded:false,state:{settings:{automation}}};
+ vm.runInNewContext(source.slice(source.indexOf('const automationLabels='),source.indexOf('function settingsPage()')),context);
+ const panel=()=>context.automationPanel();
+ assert.doesNotMatch(panel(),/role="switch"/);
+ context.loaded=true;
+ const status=key=>panel().split('id="automation-'+key+'-state">')[1].split('<')[0];
+ assert.match(panel(),/All local agents are paused/);
+ assert.deepEqual(Object.keys(automation).map(status),['On','Off','Off','Off','Off']);
+ assert.equal(panel().match(/<input[^>]*disabled/g).length,4);
+ assert.equal(panel().match(/<input[^>]*checked/g).length,1);
+ const locked={value:'repairs',checked:true};
+ context.changeAutomation(locked);
+ assert.equal(locked.checked,false);
+ assert.equal(automation.repairs,true);
+ automation.monitorOnly=false;
+ assert.doesNotMatch(panel(),/disabled/);
+ assert.deepEqual(Object.keys(automation).map(status),['Off','On','On','Off','Off']);
+ automation.repairs=false;
+ automation.shepherd=true;
+ assert.equal(status('shepherd'),'Needs Repairs');
+ assert.equal(automation.shepherd,true);
+});
+
 test('the Settings switches wait for confirmation and save only the requested choice',async()=>{
  const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
  const settings={automation:{monitorOnly:true,repairs:false}},calls=[];
- let confirm;
- const context={state:{settings},badge:()=>'',render(){},toast(){},
-  confirmSetting:(_title,_detail,_verb,save)=>{confirm=save;},
+ let confirm,description;
+ const context={loaded:true,state:{settings},badge:()=>'',render(){},toast(){},
+  confirmSetting:(_title,detail,_verb,save)=>{confirm=save;description=detail;},
   api:async(path,data)=>{calls.push([path,JSON.stringify(data)]);return {automation:{...settings.automation,...data.automation}};}};
  vm.runInNewContext(source.slice(source.indexOf('const automationLabels='),source.indexOf('function settingsPage()')),context);
  const html=context.automationPanel();
@@ -47,6 +73,8 @@ test('the Settings switches wait for confirmation and save only the requested ch
  context.changeAutomation(input);
  assert.equal(input.checked,true);
  assert.equal(calls.length,0);
+ assert.match(description,/New PRs and RSI will turn on/);
+ assert.doesNotMatch(description,/Shepherd|Repairs/);
  await confirm();
  assert.deepEqual(calls,[['/api/settings','{"automation":{"monitorOnly":false}}']]);
  assert.equal(context.state.settings.automation.repairs,false);

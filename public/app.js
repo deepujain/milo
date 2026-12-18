@@ -927,7 +927,7 @@ function shell(){
  return {header:`<header class="topbar" data-topbar><div class="topbar-inner">
   <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Software Factory">${brandMarkup(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Software Factory</small></span></a>
   <div class="top-actions">
-   ${state.settings?.automation?.monitorOnly?'<button type="button" class="button ghost small watch-mode" data-do="nav" data-page="settings" aria-label="Monitor Only. Open global settings">'+icon('eye')+'<span>Monitor Only</span></button>':''}
+   ${state.settings?.automation?.monitorOnly?'<button type="button" class="button ghost small watch-mode" data-do="nav" data-page="settings" data-settings-tab="projects" aria-label="Monitor Only. Open global settings">'+icon('eye')+'<span>Monitor Only</span></button>':''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
    <button class="icon-button ${ui.page==='guide'?'active':''}" data-do="nav" data-page="guide" aria-label="Guide" title="Guide">${icon('help')}</button>
    <button class="icon-button theme-toggle" data-theme-toggle data-do="theme" aria-label="Toggle light and dark theme" title="Toggle theme">${icon('sun','theme-sun')}${icon('moon','theme-moon')}</button>
@@ -1954,18 +1954,20 @@ function receiptWorkspace(p=null){
 let noticeState={key:'',index:0,paused:false};
 function projectNotices(p){
  const place=runsThere(p),offline=state.driverOffline?.[p.id],localTests=(state.testsHere||[]).includes(p.id)&&testsHereOn(p);
+ const hold=(!place||localTests)&&localRepairHold();
  const notices=[
+  hold&&['pause',hold+(p.repairOnly?' New contributions are paused for this project.':''),'nav','Global settings'],
   p.error&&['alert','Refresh failed. '+p.error],
   p.contributionPaused&&['pause','New contributions are paused.','resumeContributions','Resume contributions'],
   place&&['eye',offline!==undefined?placeTitle(place)+' is offline.'+(offline?' Last seen '+exactTime(offline)+'.':''):
    'Agents run on '+placeText(place)+'. '+(localTests?'Only testing runs here.':'This device monitors GitHub.')],
   !repairsOn(p)&&['pause','Automatic repairs are paused.','shepherdPause','Resume repairs'],
-  !shepherdPaused(p)&&p.repairOnly&&['wrench','Repair only. New contributions are paused.'],
+  !hold&&!shepherdPaused(p)&&p.repairOnly&&['wrench','Repair only. New contributions are paused.'],
   p.provider==='gitlab'&&['alert','GitLab tracking is unavailable. Project skills are still available.']
  ].filter(Boolean);
  if(!notices.length)return '';
  const items=notices.map(([ic,message,action,label],i)=>`<div class="ws-notice" ${i?'hidden':''}>
-  ${icon(ic)}<span>${esc(message)}</span>${action?`<button type="button" class="button small" data-do="${action}" data-id="${esc(p.id)}" data-paused="">${icon('play')}${label}</button>`:''}</div>`).join('');
+  ${icon(ic)}<span>${esc(message)}</span>${action?`<button type="button" class="button small" data-do="${action}" ${action==='nav'?'data-page="settings" data-settings-tab="projects"':`data-id="${esc(p.id)}" data-paused=""`}>${icon(action==='nav'?'settings':'play')}${label}</button>`:''}</div>`).join('');
  const controls=notices.length>1?`<div class="ws-notice-nav">
   <button type="button" class="icon-button" data-do="noticeStep" data-step="-1" aria-label="Previous project notice">${icon('left')}</button>
   <span class="ws-notice-count">1 / ${notices.length}</span>
@@ -2115,7 +2117,7 @@ function prRowProgress(pr){
 }
 function localRepairHold(){
  const policy=state.settings?.automation;
- return policy?.monitorOnly?'Monitor Only is on. Agents are stopped on this device.':policy?.repairs===false?'Repairs are paused in global settings.':'';
+ return policy?.monitorOnly?'Monitor Only is on. Local repairs and testing are paused.':policy?.repairs===false?'Repairs are paused in global settings.':'';
 }
 function actionAvailability(action,selected,p){
  const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
@@ -2144,11 +2146,9 @@ function actionDock(p,selected){
  const repairDone=selected.every(s=>['approval','ready','merged','closed'].includes(tableStatus(s).key));
  const dockActions=repairDone?PR_ACTIONS.filter(a=>a!=='repair'):PR_ACTIONS;
  const primary=!r&&(repairDone?'testing':'repair');
- const hold=!r&&localRepairHold();
- const settings=hold?`<button type="button" class="dock-action" data-do="nav" data-page="settings" title="${esc(hold)}">${icon('settings')}<span>${state.settings.automation.monitorOnly?'Monitor Only':'Repairs paused'}</span></button>`:'';
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
-  <div class="dock-actions">${run}${settings}${dockActions.map(a=>{const why=actionAvailability(a,selected,p)||(r&&!['status','explain'].includes(a)?held:'');return `<button class="dock-action ${a===primary?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${run}${dockActions.map(a=>{const why=actionAvailability(a,selected,p)||(r&&!['status','explain'].includes(a)?held:'');return `<button class="dock-action ${a===primary?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
 /* Repair's default direction: the race to ready for review in as few rounds as possible, naming the stations that apply to
@@ -4668,7 +4668,7 @@ function improveRuns(runs,projects){
 const scheduleLabel=hours=>({1:'Hourly',12:'Every 12 hours',24:'Daily'})[hours];
 function improveControls(im,p){
  if(state.settings?.automation?.monitorOnly||state.settings?.automation?.rsi===false)
-  return '<button type="button" class="button ghost small" data-do="nav" data-page="settings">RSI paused in global settings</button>';
+  return '<button type="button" class="button ghost small" data-do="nav" data-page="settings" data-settings-tab="projects">RSI paused in global settings</button>';
  const c=im.controls;
  if(!c)return improveBadge(im.automatic?'Auto-apply · On':'Auto-apply · Off',im.automatic?'good':'warn');
  const mode=(key,label,on,disabled)=>themedPick({id:'rsi-'+key,change:'rsiSetting',label,prefix:label,small:true,disabled,
@@ -4738,7 +4738,7 @@ function shepherdOff(){
  return a?.monitorOnly||a?.shepherd===false||a?.repairs===false;
 }
 function shepherdPause(p=project()){
- if(shepherdOff())return '<button type="button" class="button ghost small" data-do="nav" data-page="settings">Global settings</button>';
+ if(shepherdOff())return '<button type="button" class="button ghost small" data-do="nav" data-page="settings" data-settings-tab="projects">Global settings</button>';
  if(!p)return '';const on=!repairsOn(p);
  return `<button type="button" class="button ${on?'primary':'amber'} compact" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="${on?'':'1'}" title="${esc(on?`Shepherd ${p.name}'s PRs again`:`Stop Shepherd reading and restarting ${p.name}'s PRs`)}">${icon(on?'play':'pause')}${on?'Resume':'Pause'}</button>`;
 }
@@ -8526,7 +8526,7 @@ function projectPriorityPanel(){
   const select=themedPick({id:`project-priority-${p.id}`,label:`${p.name} priority`,change:'priorityTier',value:current,small:true,options:options.map(([value,label])=>({value,label}))});
   const moveStatus=storageMoveStatus(move);
   const openCount=openPRCount(p);
-  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openCount} open PR${openCount===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span><span>${badge({home:'Core',hot:'Active',cold:'Quiet'}[rank.tier],{home:'purple',hot:'blue',cold:'muted'}[rank.tier])}</span>${select}<span class="project-storage-place">${projectDiskPick(p,storage,move)}</span></li>`;
+  return `<li><span class="priority-project"><strong>${esc(p.name)}</strong><small>${openCount} open PR${openCount===1?'':'s'} · ${esc(rank.reason)}${rank.reviewDays!==null?` · ${Math.round(rank.reviewDays)}d first response`:''}${shepherdPaused(p)?' · Paused':''}</small>${moveStatus.detail?`<small class="error-text">${esc(moveStatus.detail)}</small>`:''}</span>${select}<span class="project-storage-place">${projectDiskPick(p,storage,move)}</span></li>`;
  };
  return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?repairFocusLabel(state.settings):'Ranked scheduling','purple')}</header>
  <div class="setting-row"><span><strong>Repair focus</strong><small>Repair existing PRs. Core projects first.</small></span>${themedPick({id:'repair-focus',label:'Repair focus',change:'repairFocus',value:state.settings.priorityRepairOnly?(state.settings.priorityRepairScope==='all'?'all':state.settings.priorityRepairScope==='hot'?'hot':'home'):'off',options:[{value:'all',label:'All PR repairs'},{value:'hot',label:'Core + Active'},{value:'home',label:'Core only'},{value:'off',label:'All eligible work'}]})}</div>
@@ -8556,25 +8556,33 @@ function storagePanels(){
 }
 const automationLabels={monitorOnly:'Monitor Only',contributions:'New PRs',repairs:'Repairs',shepherd:'Shepherd',rsi:'RSI'};
 function automationPanel(){
+ if(!loaded)return '<section class="panel global-automation" aria-label="Global automation" aria-busy="true"><header class="panel-head"><h3>Global automation</h3><span role="status">Loading settings…</span></header></section>';
  const saved=state.settings?.automation||{},watch=Boolean(saved.monitorOnly);
- const toggle=(key,detail='')=>{
-  const main=key==='monitorOnly',on=main?watch:saved[key]!==false;
-  return `<label class="setting-row switch-setting"><span><strong>${automationLabels[key]}</strong>${detail?`<small>${detail}</small>`:''}</span><input type="checkbox" role="switch" data-change="automation" value="${key}" aria-label="${automationLabels[key]}" ${on?'checked':''}><span class="switch" aria-hidden="true"></span></label>`;
+ const toggle=(key,detail)=>{
+  const main=key==='monitorOnly',locked=watch&&!main,on=main?watch:!locked&&saved[key]!==false;
+  const needsRepairs=key==='shepherd'&&on&&saved.repairs===false;
+  const status=!on?'Off':needsRepairs?'Needs Repairs':'On';
+  const hint=needsRepairs?'Turn on Repairs to allow automatic follow-up.':detail;
+  return `<label class="automation-toggle switch-setting">
+   <input type="checkbox" role="switch" data-change="automation" value="${key}" aria-label="${automationLabels[key]}" aria-describedby="automation-${key}-state automation-${key}-hint" ${locked?'disabled':on?'checked':''}><span class="switch" aria-hidden="true"></span>
+   <strong>${automationLabels[key]}</strong><span class="automation-state" id="automation-${key}-state">${status}</span>
+   <small id="automation-${key}-hint">${hint}</small></label>`;
  };
  return `<section class="panel global-automation" aria-label="Global automation">
-  <header class="panel-head"><h3>Global automation</h3>${badge(watch?'Local agents off':'All local projects',watch?'amber':'muted')}</header>
-  ${toggle('monitorOnly','Keep GitHub and the dashboard up to date. Stop all agents on this machine and block new runs.')}
-  ${watch?'<p class="automation-note">These choices take effect when you turn off Monitor Only.</p>':''}
-  <div class="automation-options">${toggle('contributions','Triage and builds')}${toggle('repairs','Fixes and testing')}${toggle('shepherd','Automatic PR follow-up')}${toggle('rsi','Self-improvement')}</div>
+  <header class="panel-head"><h3>Global automation</h3></header>
+  ${toggle('monitorOnly',watch?'GitHub monitoring continues. All local agents are paused. Turn off Monitor Only to use the controls below.':'Local agents follow the settings below and each project’s rules.')}
+  <div class="automation-options" role="group" aria-label="Local agent settings">
+   ${toggle('contributions','Triage and builds')}${toggle('repairs','Fixes and testing')}${toggle('shepherd','Automatic PR follow-up')}${toggle('rsi','Self-improvement')}
+  </div>
  </section>`;
 }
 function changeAutomation(input){
  const key=input.value,value=input.checked,label=automationLabels[key],saved=state.settings?.automation||{};
+ if(key!=='monitorOnly'&&saved.monitorOnly){input.checked=false;return;}
  input.checked=!value;
- const resume=Object.keys(automationLabels).filter(k=>k!=='monitorOnly'&&saved[k]!==false).map(k=>automationLabels[k]);
+ const resume=Object.keys(automationLabels).filter(k=>k!=='monitorOnly'&&saved[k]!==false&&(k!=='shepherd'||saved.repairs!==false)).map(k=>automationLabels[k]);
  const detail=key==='monitorOnly'?(value?'Stop running agents and prevent all starts across local projects. GitHub monitoring stays on. Cloud workers are unaffected.':
-  `Agents can start immediately, including interrupted work. ${resume.length?'Enabled features include '+resume.join(', ')+'.':''} Project pauses still apply.`):
-  saved.monitorOnly?'Monitor Only stays on. This choice applies when you leave it.':
+  resume.length?`${new Intl.ListFormat('en').format(resume)} will turn on. Eligible work can start immediately. Project pauses still apply.`:'All four agent switches will stay off. You can turn them on individually.'):
   value?'Eligible work can start on this machine. Project pauses still apply.':'Stop matching runs and prevent new ones across all projects on this machine.';
  const verb=value?'Turn on':'Turn off';
  confirmSetting(`${verb} ${label}?`,detail,verb,async()=>{
@@ -8594,8 +8602,9 @@ function settingsPage(){
  return `${pageHeader('Settings','Priorities, agents and appearance.')}
  <nav class="settings-tabs" aria-label="Settings sections">${tabs.map(([id,label])=>`<button type="button" data-do="settingsTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>
  <div class="settings-stack">
- ${automationPanel()}
- ${tab==='projects'?`${projectPriorityPanel()}
+ ${tab==='projects'?`
+  ${automationPanel()}
+  ${projectPriorityPanel()}
 `:tab==='agents'?`
   ${machinesPanel()}
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
@@ -8936,7 +8945,7 @@ function setStyle(style){
 const actions={
  noticeStep:t=>showNotice(t.closest('.ws-notices'),Number(t.dataset.step)),
  noticePause:t=>{noticeState.paused=!noticeState.paused;showNotice(t.closest('.ws-notices'));},
- nav:t=>go(t.dataset.page),
+ nav:t=>{if(t.dataset.settingsTab)ui.settingsTab=t.dataset.settingsTab;go(t.dataset.page);},
  healthDetail:t=>toast(t.dataset.tip),
  runContext:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;

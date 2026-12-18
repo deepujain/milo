@@ -52,6 +52,24 @@ test('legacy text and paired images remain accessible without claiming a test of
  assert.match(cell({...pr,testingPosted:null}).html,/revision unconfirmed/);
 });
 
+test('global settings explain why a repair-only project cannot run local repairs',()=>{
+ const state={settings:{automation:{monitorOnly:true}}};
+ const ctx={icon,esc,state,runsThere:p=>p.remote,placeText:String,shepherdPaused:()=>false,repairsOn:()=>true,setInterval(){}};
+ const hold=app.slice(app.indexOf('function localRepairHold('),app.indexOf('function actionAvailability('));
+ vm.runInNewContext(hold+app.slice(app.indexOf('let noticeState='),app.indexOf('function projectWorkspace(p)')),ctx);
+ const p={id:'p',repairOnly:true};
+ const html=ctx.projectNotices(p);
+ assert.match(html,/Monitor Only is on.*repairs.*paused.*New contributions are paused/);
+ assert.match(html,/data-do="nav" data-page="settings" data-settings-tab="projects".*Global settings/);
+ assert.doesNotMatch(html,/Repair only|noticeStep/);
+ assert.doesNotMatch(ctx.projectNotices({...p,remote:'cloud'}),/Monitor Only/);
+ state.settings.automation={repairs:false};
+ assert.match(ctx.projectNotices({...p,error:'offline'}),/Repairs are paused in global settings[\s\S]*Refresh failed/);
+ state.settings.automation={repairs:true,shepherd:false};
+ assert.match(ctx.projectNotices(p),/Repair only/);
+ assert.doesNotMatch(ctx.projectNotices(p),/Global settings/);
+});
+
 test('one project notice rotates at a time and stops on focus or reduced motion',()=>{
  let tick,focused=false;
  const items=[{},{},{}],count={},toggle={setAttribute(){}};
