@@ -297,7 +297,21 @@ function updatePR(pr,patch,extra={}){
   if(next!==latest)Object.assign(latest,next,extra,{summary:summarizePR(next)});
   if(pr!==latest)Object.assign(pr,latest);
   if(was!==latest.state&&['MERGED','CLOSED'].includes(latest.state))queueFinishedCleanup();
+  if(was!==latest.state&&latest.state==='CLOSED')void creditClosed(latest);
   return latest;
+}
+// A PR closed without GitHub's merge is checked once per close for upstream credit, wherever the close is read: the
+// project sync runs only on a manual refresh, so a Goal's closure read must credit a landing too. A closure read
+// carries no labels, so they are read live.
+const crediting=new Set();
+async function creditClosed(pr){
+  if(!creditRepos.has(pr.repo.toLowerCase())||pr.state!=='CLOSED'||pr.mergedAt||pr.acceptance||pr.creditCheckedFor===pr.closedAt||crediting.has(pr.id)||!(Date.parse(pr.closedAt)>Date.now()-7*86400000))return;
+  crediting.add(pr.id);
+  try{const {labels}=JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','labels']));if(Array.isArray(labels))pr.labels=labels;
+    const credit=await acceptanceCredit(pr.repo,pr,gh);pr.creditCheckedFor=pr.closedAt;
+    if(credit){pr.acceptance=credit;pr.summary=summarizePR(pr);event('merged',`#${pr.number} landed on ${pr.baseRefName} upstream. ${credit.reason}`,pr.id);}
+    store.save();broadcast();
+  }catch{}finally{crediting.delete(pr.id);}
 }
 function recordLanding(pr,{deferAssignment=false}={}){
   if(store.state.celebrations.some(c=>c.prId===pr.id))return;
@@ -806,9 +820,7 @@ async function syncProject(project) {
     }
     // A PR that closed since the last credit scan is checked for upstream credit once, so a maintainer-landed close
     // reads as merged now instead of after the next history scan.
-    if(creditRepos.has(project.repo.toLowerCase()))for(const pr of store.state.prs.filter(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.state==='CLOSED'&&!p.mergedAt&&!p.acceptance&&p.creditCheckedFor!==p.closedAt&&Date.parse(p.closedAt)>Date.now()-7*86400000)){
-      try{const credit=await acceptanceCredit(project.repo,pr,gh);pr.creditCheckedFor=pr.closedAt;if(credit){pr.acceptance=credit;event('merged',`#${pr.number} landed on ${pr.baseRefName} upstream. ${credit.reason}`,pr.id);}}catch{}
-    }
+    for(const pr of store.state.prs.filter(p=>p.repo.toLowerCase()===project.repo.toLowerCase()))await creditClosed(pr);
     // A PR that merged after the last count recounts now instead of within the hour. Search can lag the merge, so a count
     // that has not moved yet is retried on later syncs for ten minutes.
     if(store.state.prs.some(p=>p.repo.toLowerCase()===project.repo.toLowerCase()&&p.mergedAt&&Date.parse(p.mergedAt)>Date.parse(project.mergedObservedAt||0)))project.mergedPending=true;
