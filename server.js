@@ -6209,7 +6209,8 @@ async function scheduleAutoTests() {
     if (((store.state.monitor?.pausedProjects || []).includes(prProject(pr).id) || prProject(pr).contributionPaused) && !testsHere(pr)) continue;
     if (me && String(pr.author?.login || '').toLowerCase() !== me.toLowerCase()) continue;
     const runs = store.state.runs.filter(r => (r.prIds || []).includes(pr.id));
-    if (retryAutoTest(pr, runs)) delete pr.autoTest;
+    // A head skipped only because no tester was available gets its test once a tester is.
+    if (retryAutoTest(pr, runs) || pr.autoTest?.noTester) delete pr.autoTest;
     if (pr.autoTest?.head === pr.headRefOid) continue;
     const ended = testedHead(pr, runs);
     if (ended) { pr.autoTest = { head: pr.headRefOid, at: new Date(now).toISOString(), runId: ended.id }; store.save(); continue; }
