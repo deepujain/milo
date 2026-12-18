@@ -4,14 +4,12 @@
 import {preparationRecovery} from '../lib/agent-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {dependencies,dependencyLanded,codeRabbitReceipt,savedPublicationHold,savedPublicationDecision,savedReviewNeedsRepair,savedRepairSignature,incompleteAdvisor,legacyPublicationVerification,prerequisiteSignature} from '../lib/goal.js';
 import {hostPublicationBlocked,signerMissing} from '../lib/git-hooks.js';
 import {classify,askable,shepherdDependency} from '../lib/monitor.js';
 import {publicationHookBlocker,savedRepairCommit,preparedPrerequisite} from '../public/live-journey.js';
-import {parseProofReply,proofNeedsAttempt,proofPublishable} from '../lib/testing.js';
 const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
 test('the fixed symlink executor failure gets one recovery after admission, with its original scope and permissions',async()=>{
@@ -292,72 +290,6 @@ test('a Goal stopped on a missing CodeRabbit review carries on once that review 
  await context.invoke();assert.equal(calls.length,0,'still no review');
  pr.comments=[{author:{login:'coderabbitai[bot]'},body:'Reviewing files between abc1234 and head.'}];
  await context.invoke();assert.equal(calls.length,1);assert.match(calls[0].continuationMessage,/that review is on the PR now/);assert.equal(last.carriedOn,true);
-});
-
-test('same-head testing proof survives refused admission and reload until an accepted child run is recorded',async()=>{
- const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head'};
- const project={id:'project',repo:'o/r'};
- const last={id:'parent',action:'goal',status:'completed',finishedAt:'2026-01-01',prIds:['p'],permissions:{publish:true},goal:{end:{kind:'blocked',head:'head'}}};
- const tested={id:'test',intent:'testing',status:'completed',head:'head',startedAt:'2026-01-02',prIds:['p']};
- const state={prs:[pr],projects:[project],runs:[tested,last]},calls=[];
- let proof={images:[],comment:'',at:null},mode='busy',saved=0,spare=true;
- const install=target=>{
-  const context={enabled:()=>true,shuttingDown:false,devDraining:()=>false,spareForTesting:()=>spare,createHash,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,proofNeedsAttempt,backgroundReads:()=>1,
-   cleanDiagnostic:String,store:{state:target,save(){},flush(){saved++;return true;}},dataDir:'/d',prDataDir:()=>'/d',testingDir:()=>'/d/testing',
-   readTesting:async()=>proof,broadcast(){},startCommand:async (data,_batch,opts)=>{
-    assert.ok(saved,'queue saved before admission');calls.push({data,opts});
-    if(mode==='busy')throw Error('worker busy');
-    const child={id:'child-'+calls.length,intent:'testing-proof',status:'running',prIds:['p'],proofContinuation:opts.proofContinuation};
-    if(mode==='accepted')target.runs.unshift(child);
-    return child;
-   }};
-  vm.runInNewContext(source.slice(source.indexOf('const proofStarting='),source.indexOf('async function updateTestingDescription'))+'\nglobalThis.invoke=continueTestingProof;',context);
-  return context.invoke;
- };
- const invoke=install(state);
- await invoke('p');assert.equal(calls.length,0,'no proof, no queue');
- proof={images:[{name:'7-after.png'}],comment:'Before: hangs. After: completes.',at:'2026-01-02T01:00:00Z'};
- spare=false;await invoke('p');assert.equal(tested.proofContinuation,undefined);assert.equal(calls.length,0);
- spare=true;await Promise.all([invoke('p'),invoke('p')]);
- assert.equal(calls.length,1);assert.equal(tested.proofContinuation.error,'worker busy');
- assert.equal(tested.proofContinuation.childRunId,undefined);
- const reloaded=JSON.parse(JSON.stringify(state)),resumed=install(reloaded);
- reloaded.runs.unshift({...last,id:'newer',finishedAt:'2026-01-03',permissions:{publish:false}});
- await resumed();assert.equal(calls.length,1,'a later nonpublishing Goal keeps the proof queued');
- reloaded.runs[0].permissions.publish=true;
- mode='unrecorded';await resumed();assert.equal(reloaded.runs[1].proofContinuation.childRunId,undefined);
- mode='accepted';await resumed();assert.equal(reloaded.runs[2].proofContinuation.childRunId,'child-3');
- assert.equal(calls[2].opts.proofContinuation.key,tested.proofContinuation.key);
- assert.deepEqual(JSON.parse(JSON.stringify(calls[2].data)),{command:'repair',target:'project',prIds:['p'],publish:true});
- await resumed();reloaded.runs[0].status='completed';await resumed();assert.equal(calls.length,3);
- reloaded.prs[0].headRefOid='moved';await resumed();assert.equal(calls.length,3);
-});
-
-test('the proof child rechecks author permission, body and head before a description-only write',async()=>{
- const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head'},project={id:'project'},head='head';
- const proof={images:[{name:'after.png'}],comment:'Before it hung. After it completed.',at:'2026-01-02'};
- const key=createHash('sha256').update(JSON.stringify([head,proof.at,proof.comment,proof.images])).digest('hex');
- const receipt={key,head,prId:'p',testRunId:'test',parentRunId:'parent'};
- const run={status:'running',permissions:{publish:true},proofContinuation:receipt},parent={id:'parent',action:'goal',prIds:['p'],goal:{end:{head}},permissions:{publish:true}};
- let body='Existing text',authority=true,move=false,unavailable=false,reads=0,writes=0;
- const context={enabled:()=>true,store:{state:{prs:[pr],runs:[run,parent,{id:'test',proofContinuation:receipt}]},save(){},flush:()=>true},
-  shuttingDown:false,cleanDiagnostic:String,prProject:()=>project,projectAutomationHeld:()=>false,proofPublishable,parseProofReply,readFile:async()=>'',manualGitHubMessages:()=>false,heldPolicy:()=>[],
-  bodyProblem:()=>'',proofRead:async()=>proof,proofKey:()=>key,localReference:()=>false,prTextProblems:()=>[],you:{},homedir:()=>'/h',
-  root:'/workspace',githubMessageGuidance:()=>'',readOnlyTurn:async opts=>{assert.equal(opts.localOnly,true);return '{"evidence":"The scenario completed after the fix."}';},
-  gh:async args=>{
-   if(args.includes('PATCH')){writes++;assert.equal(args[3],'repos/o/r/pulls/7');body=args.at(-1).slice(5);return '{}';}
-   if(unavailable&&writes)throw Error('readback interrupted');
-   return JSON.stringify({data:{repository:{pullRequest:{state:'OPEN',headRefOid:move&&++reads>=2?'moved':head,body,viewerCanUpdate:authority,viewerDidAuthor:true}}}});
-  },addProgress(){},updatePR(){}};
- vm.runInNewContext(source.slice(source.indexOf('async function updateTestingDescription'),source.indexOf('/* A before and after test saved for'))+'\nglobalThis.invoke=updateTestingDescription;',context);
- authority=false;await assert.rejects(context.invoke(run,{}),/author edit permission/);assert.equal(writes,0);
- authority=true;move=true;await assert.rejects(context.invoke(run,{}),/exact proof head/);assert.equal(writes,0);
- move=false;unavailable=true;await context.invoke(run,{});assert.equal(writes,1);
- assert.match(body,/^Existing text[\s\S]*The scenario completed after the fix/);assert.equal(run.status,'interrupted');
- const reloaded={...run,status:'running',proofDraft:undefined};
- context.store.state.runs=[reloaded,...context.store.state.runs];unavailable=false;
- await context.invoke(reloaded,{});assert.equal(writes,1,'a write already visible on GitHub is only reconciled');
- assert.equal(reloaded.proofResult.state,'verified');
 });
 
 test('the closure watcher finalizes a parked Goal and blocks a resume while GitHub is stale',async()=>{

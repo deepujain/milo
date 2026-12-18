@@ -8,6 +8,7 @@ export const EXECUTION_VERSION=1;
 export const EXECUTION_STATES=['running','waiting','scheduled','external','paused','ready','done'];
 export function executionFacts(pr){
  const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','mergeStateStatus','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','parkedRuns','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
+ if(pr?.acceptance)fields.push('acceptance');
  const text=JSON.stringify(fields.map(k=>pr?.[k]??null));let a=2166136261,b=2246822519;
  for(let i=0;i<text.length;i++){a=Math.imul(a^text.charCodeAt(i),16777619);b=Math.imul(b^text.charCodeAt(i),3266489917);}
  return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');

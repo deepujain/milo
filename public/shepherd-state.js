@@ -4,7 +4,7 @@
 import {projectAutomationHold} from './quota-policy.js';
 import {runCoversPR,agentRounds,handoffReceipt,indexRunCoverage} from './run-progress.js';
 import {inProject,indexProjectLines} from './project-lines.js';
-import {currentExecution} from './pr-status.js';
+import {currentExecution,landed} from './pr-status.js';
 
 // Explain a zero-worker dashboard using current project holds, rather than
 // implying that there is no unfinished work or quoting an unrelated disk hold.
@@ -112,8 +112,9 @@ export function shepherdEntry(state,pr,{running=false,project,runs=state.runs||[
  const entry=state.monitor?.prs?.[pr?.id]||{};
  if(running)return {...entry,state:'working'};
  const execution=currentExecution(pr);
- if(execution){const states={running:'working',waiting:'waiting',scheduled:'stalled',external:'waiting',paused:'held',ready:'waiting',done:pr.state==='MERGED'?'landed':'closed'};
+ if(execution){const states={running:'working',waiting:'waiting',scheduled:'stalled',external:'waiting',paused:'held',ready:'waiting',done:landed(pr)?'landed':'closed'};
   return {...entry,state:states[execution.state],owner:({reviewer:'reviewers',author:'you'}[execution.owner]||execution.owner),reason:execution.reason,retryAt:execution.retryAt,execution,diagnosing:execution.state==='running'&&execution.label==='Shepherd is checking',error:undefined};}
+ if(pr&&landed(pr))return {...entry,state:'landed',reason:'Merged.',owner:'none',error:undefined,diagnosing:false};
  const hold=projectAutomationHold(state,project||{repo:pr?.repo});
  if(hold)return {...entry,state:'held',reason:hold.message,owner:'warpspeed',diskHold:undefined,hold:undefined,retryAt:undefined,error:undefined,diagnosing:false};
  const storage=pr?.executionHold;

@@ -3,35 +3,64 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseProofReply,proofNeedsAttempt,proofPublishable} from '../lib/testing.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {testedHead,testingComment} from '../lib/testing.js';
 
-test('a project that validates its own PR descriptions takes no automatic evidence edit',()=>{
- assert.equal(proofPublishable(undefined),true);
- assert.equal(proofPublishable({body:{}}),true);
- assert.equal(proofPublishable({body:{run:'scripts/check-pr-body'}}),false);
- assert.equal(proofPublishable({openingReport:true}),false);
+test('automatic testing posts settled evidence once for the current head and respects local ownership and pauses',async()=>{
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const pr={id:'pr',author:{login:'me'},headRefOid:'h',state:'OPEN'};
+ const run={id:'run',intent:'testing',status:'completed',testingSettled:true,prIds:['pr'],prHeads:{pr:'h'},startedAt:'2026-01-01'};
+ const project={repo:'o/r'},proof={images:[{},{}],comment:'The new result.',at:'2026-01-02'};
+ const state={prs:[pr],runs:[run]},posts=[];
+ const context={testingImageTarget:()=>'',enabled:()=>true,shuttingDown:false,githubIdentity:async()=>'me',prProject:()=>project,projectAutomationHeld:()=>false,
+  store:{state,save(){}},testsHere:()=>false,testingCommentAllowed:async()=>true,testingComment,testedHead,
+  readTesting:async()=>proof,testingDir:()=>'',prDataDir:()=>'',githubCommentProblem:()=>false,localReference:()=>false,gh(){},
+  publishTestingComment:async opts=>{posts.push(opts.text);pr.testingPosted={head:opts.head};return {changed:true};},
+  broadcast(){},event(){},logError:(_,m)=>assert.fail(m),cleanDiagnostic:String};
+ vm.runInNewContext(src.slice(src.indexOf('async function postTesting('),src.indexOf('setInterval(() => { void postTesting();')),context);
+ for(const [obj,key,value] of [[pr,'headRefOid','new'],[pr,'watch',{runsOn:'cloud'}],[run,'testingSettled',false],
+  [context,'enabled',()=>false],[context,'projectAutomationHeld',()=>true],[context,'testingCommentAllowed',async()=>false],
+  [proof,'at','2025-12-31'],[pr,'isDraft',true]]){
+  const old=obj[key];obj[key]=value;await context.postTesting();obj[key]=old;
+ }
+ assert.deepEqual(posts,[]);
+ await context.postTesting(pr.id);await context.postTesting();
+ assert.deepEqual(posts,[proof.comment]);
+ // The same head may already have a text-only comment from an earlier version.
+ context.testingImageTarget=()=> 'me/tracker';
+ context.publishTestingComment=async opts=>{
+  assert.equal(typeof opts.imageForReport,'function');
+  posts.push(opts.text);
+  pr.testingPosted={head:opts.head,runId:opts.runId,imageStatus:'attached'};
+  return {changed:true};
+ };
+ await context.postTesting();await context.postTesting();
+ assert.deepEqual(posts,[proof.comment,proof.comment]);
 });
 
-test('saved testing evidence gets one more publication attempt after a failure, and none after two',()=>{
- assert.equal(proofNeedsAttempt([]),true);
- assert.equal(proofNeedsAttempt([{status:'interrupted'}]),true);
- assert.equal(proofNeedsAttempt([{status:'completed'}]),false);
- assert.equal(proofNeedsAttempt([{status:'running'}]),false);
- assert.equal(proofNeedsAttempt([{status:'failed'}]),true);
- assert.equal(proofNeedsAttempt([{status:'failed'},{status:'interrupted'}]),true);
- assert.equal(proofNeedsAttempt([{status:'failed'},{status:'failed'}]),false);
+test('the testing UI reports only the current comment image and copies a joined PNG directly',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const ctx={};vm.runInNewContext(app.slice(app.indexOf('const PICTURE='),app.indexOf('const postedMark='))+';globalThis.posted=testPosted;',ctx);
+ const image='![joined](https://github.com/user-attachments/assets/example)';
+ const pr={author:{login:'me'},headRefOid:'a',testingPosted:{url:'url',head:'a'},comments:[{url:'other',author:{login:'me'},body:image}]};
+ assert.equal(ctx.posted(pr).pictures,0);
+ pr.comments.push({url:'url',author:{login:'me'},body:'<details>\n<summary>Earlier test images</summary>\n'+image+'</details>'});
+ assert.equal(ctx.posted(pr).pictures,0);
+ pr.comments[1].body=image;assert.equal(ctx.posted(pr).pictures,1);
+ pr.headRefOid='b';assert.equal(ctx.posted(pr),null);
+ assert.match(app,/data-do="copyTestingImage"/);
+ assert.match(app,/await copyWorkspaceImage\(image\)/);
 });
 
-test('a proof reply that repeats its object or adds notes still yields the evidence paragraph',()=>{
- const object='{\n "evidence": "Before: the second apply left no backup. After: the backup matches the earlier record {as saved}."\n}';
- assert.equal(parseProofReply(object),'Before: the second apply left no backup. After: the backup matches the earlier record {as saved}.');
- assert.equal(parseProofReply(`${object}\n${object}`),'Before: the second apply left no backup. After: the backup matches the earlier record {as saved}.');
- assert.equal(parseProofReply('```json\n{"evidence":"First."}\n```\nI kept it short.\n{"evidence":"Final."}'),'Final.');
- assert.equal(parseProofReply('{"evidence": ""}\n{"note":"nothing new"}'),'');
-});
-
-test('a proof reply without an evidence object is reported, not treated as already covered',()=>{
- assert.equal(parseProofReply('I could not find a result in the observations.'),null);
- assert.equal(parseProofReply('{"summary":"no evidence key"}'),null);
- assert.equal(parseProofReply(''),null);
+test('standing test report permission never opens community replies',async()=>{
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const {authorshipHolds}=await import('../public/authorship.js');
+ const settings={},context={authorshipHolds,store:{state:{settings}},prProject:()=>({policy:[{id:'ai-no-replies'}]}),
+  personalReplies:()=>true,manualGitHubMessages:()=>false,quietKubernetes:()=>false,heldPolicy:()=>[]};
+ vm.runInNewContext(src.slice(src.indexOf('async function testingCommentAllowed('),src.indexOf('async function postTesting(')),context);
+ assert.equal(await context.testingCommentAllowed({},{report:true}),false);
+ settings.authorshipAuthority=true;
+ assert.equal(await context.testingCommentAllowed({},{report:true}),true);
+ assert.equal(await context.testingCommentAllowed({}),false);
 });

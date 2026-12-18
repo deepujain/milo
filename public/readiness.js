@@ -6,7 +6,7 @@
    reviews that start on promotion finished cleanly?). Applicability comes from what the repository actually configures
    and reports, never from one project's check names: a tool the repository does not use is not applicable, and a
    source that could not be read is "needs assessment", never passed. */
-import {handoffClear,hasConflict,latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,approvalHeld,APPROVAL_BOT} from './pr-status.js';
+import {landed,handoffClear,hasConflict,latestChecks,reviewDisposition,realDate,prowTide,okToTest,ownChecks,heldGates,approvalHeld,APPROVAL_BOT} from './pr-status.js';
 
 const rabbitName=s=>/^coderabbit(?:ai)?(?:\[bot\])?(?:[\s/:_-].*)?$/i.test(s||'');
 /* NVIDIA's copy-pr-bot runs no workflow from an outside author until a vetter comments "/ok to test <sha>" naming the
@@ -433,7 +433,7 @@ export function readiness(pr,facts={}){
  const unknown=applicable.filter(r=>r.state==='needs-assessment'&&!draftGate.includes(r));
  const unread=unknown.length?` Could not assess: ${unknown.map(r=>r.name).join(', ')}.`:'';
  let summary;
- if(pr.state&&pr.state!=='OPEN')summary={state:'closed',label:pr.state==='MERGED'?'Merged':'Closed',detail:'No readiness work remains.'};
+ if(pr.state&&pr.state!=='OPEN')summary={state:'closed',label:landed(pr)?'Merged':'Closed',detail:'No readiness work remains.'};
  else if(bad)summary={state:'blocked',label:'Blocked',detail:`${bad.name}: ${bad.reason}`,owner:bad.owner||null,gate:bad.id,gateName:bad.name,blocking:bad.tally?.blocking??null,...(bad.incomplete?{incomplete:true,runId:bad.runId}:{}),...(bad.state==='stale'?{stale:true}:{}),...(bad.coverage?{coverage:true}:{})};
  else if(pr.isDraft&&waiting.length)summary={state:'draft-running',label:waiting.every(r=>r.state==='needs-assessment')?'Needs assessment':'Checks running',detail:`Waiting on ${waiting.map(r=>r.name).join(', ')}.${unread}`};
  else if(pr.isDraft){const next=deferred.filter(r=>!BAD.includes(r.state));

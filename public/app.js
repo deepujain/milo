@@ -1149,7 +1149,7 @@ function projectsPage(){
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
   <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1>
-   <p>${plural(state.prs.filter(p=>p.state==='OPEN'&&!p.watch&&projectOf(p)).length,'open PR')} across ${plural(total,'project')}.</p></div>
+   <p>${plural(state.prs.filter(p=>p.state==='OPEN'&&(!p.watch||p.watch.runsOn)&&projectOf(p)).length,'open PR')} across ${plural(total,'project')}.</p></div>
   <div class="hero-gems">
    ${heroGem('sapphire','layers',total,total===1?'project':'projects','projects','','Go to the project view',visible===total?'':`${visible} shown`)}
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
@@ -1292,7 +1292,7 @@ function workflowOf(pr){
 }
 const shepherdWatching=(p=null)=>state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&workflowOf(pr).key!=='paused'&&!shepherdPaused(projectOf(pr))&&!runsThere(projectOf(pr))&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
 function shepherdTiles(p){
- const mine=state.prs.filter(pr=>!pr.watch&&projectOf(pr)&&(!p||projectOf(pr).id===p.id||pr.repo===p.repo));
+ const mine=state.prs.filter(pr=>(!pr.watch||pr.watch.runsOn&&landed(pr))&&projectOf(pr)&&(!p||projectOf(pr).id===p.id));
  const open=mine.filter(pr=>pr.state==='OPEN'),groups=openPRStates(open),watching=shepherdWatching(p);
  const icons={queued:'clock',building:'wrench',repairing:'wrench',testing:'camera',checks:'github',approval:'clock',ready:'check',paused:'pause'};
  const tones={queued:'sapphire',building:'amethyst',repairing:'amethyst',testing:'amethyst',checks:'sapphire',approval:'topaz',ready:'emerald',paused:'muted'};
@@ -1319,7 +1319,10 @@ function prFlow(){
  const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
  const from=range==='now'?new Date().setHours(0,0,0,0):range==='week'?Date.now()-7*864e5:range==='month'?Date.now()-30*864e5:d.getTime();
  const since=range==='now'?'':range==='night'?`since ${dayLabel(from).replace(/^Yesterday$/,'yesterday')} 6 PM`:`since ${new Date(from).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;
- const mine=state.prs.filter(p=>!p.watch&&projectOf(p)),after=v=>(Date.parse(v||0)||0)>=from,open=mine.filter(p=>p.state==='OPEN');
+ // Cloud ownership affects local dispatch, not the contributor's results.
+ const login=connections.github?.login?.toLowerCase();
+ const mine=state.prs.filter(p=>(!p.watch||p.watch.runsOn&&(!login||p.author?.login?.toLowerCase()===login))&&projectOf(p));
+ const after=v=>Date.parse(v)>=from,allOpen=mine.filter(p=>p.state==='OPEN'),open=allOpen.filter(p=>!p.watch);
  const reached=p=>{
   if(range==='now')return true;
   let first=Infinity;
@@ -1331,7 +1334,7 @@ function prFlow(){
  };
  const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
- const landed=mine.filter(p=>p.state==='MERGED'&&after(p.mergedAt)),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||p.acceptance));
+ const merged=mine.filter(p=>landed(p)&&after(landedAt(p))),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||landed(p)));
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&(prWork(r)||r.intent==='testing')&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
  const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||worked(p));
  const waiting=open.filter(p=>now.get(p.id)==='approval');
@@ -1344,9 +1347,9 @@ function prFlow(){
  // cloud place the spend shows from the start; the eye still hides it.
  const shown=costShown(),hide=v=>shown?v:'•••';
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
- const tiles=[range==='now'?['open','sapphire','pr','Open',open,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
+ const tiles=[range==='now'?['open','sapphire','pr','Open',allOpen,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
   ...(testing.length?[['testing','sapphire','camera','Testing',testing,'',null]]:[]),['ready','violet','check','Ready for review',repaired,'',null],
-  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',landed,'',null],
+  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',merged,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</header>
@@ -1367,7 +1370,7 @@ function agiShare(){
  const me=String(connections.github?.login||'').toLowerCase();
  const recent=t=>(Date.parse(t)||0)>=AGI_SINCE,rfr=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&recent(r.finishedAt)).flatMap(r=>r.prIds||[]));
  const prs=state.prs.filter(p=>!p.watch&&(!me||String(p.author?.login||'').toLowerCase()===me)&&recent(p.createdAt));
- const reached=p=>p.mergedAt&&recent(p.mergedAt)||rfr.has(p.id)||prReady(p);
+ const reached=p=>landed(p)&&recent(landedAt(p))||rfr.has(p.id)||prReady(p);
  const yours=r=>r.origin==='page'||(r.notes||[]).some(n=>n.by==='page');
  const on=pr=>state.runs.filter(r=>(r.prIds||[]).includes(pr.id)||r.prId===pr.id||r.scope?.[0]===pr.repo&&(r.openedPRs||[]).includes(pr.number));
  const touched=pr=>pr.humanTouches?.length||pr.chatTouches?.length||on(pr).some(yours);
@@ -1754,7 +1757,7 @@ function loadMapPRs(p,set,days,id=''){
 }
 const sameRepo=(x,p)=>String(x.repo||'').toLowerCase()===p.repo.toLowerCase();
 const mapOpenPRs=p=>state.prs.filter(x=>sameRepo(x,p)&&x.state==='OPEN'&&!offLine(x,p));
-const mapLandedPRs=(p,days)=>state.prs.filter(x=>sameRepo(x,p)&&!offLine(x,p)&&x.state==='MERGED'&&x.mergedAt&&Date.parse(x.mergedAt)>=Date.now()-days*864e5).sort((a,b)=>String(b.mergedAt).localeCompare(String(a.mergedAt)));
+const mapLandedPRs=(p,days)=>state.prs.filter(x=>sameRepo(x,p)&&!offLine(x,p)&&landed(x)&&Date.parse(landedAt(x))>=Date.now()-days*864e5).sort((a,b)=>String(landedAt(b)).localeCompare(String(landedAt(a))));
 // What the cloud shows right now, and the PR records with their files that it needs.
 function mapState(p,cm){
  const days=mapDays(),open=loadMapPRs(p,'open'),view=ui.mapView||'main';
@@ -1881,11 +1884,11 @@ function mapWorkspace(p){
  const err=v.set?.error?`<p class="codemap-error">${icon('alert')}Could not read the PRs: ${esc(v.set.error)}</p>`:'';
  const radius=ui.mapRadius!==false;
  if(v.view==='pr'){
-  const pr=v.pr,view=prView(map,ix,pr.files,{radius}),landed=pr.state==='MERGED';
+  const pr=v.pr,view=prView(map,ix,pr.files,{radius}),landed=!!pr.landed||pr.state==='MERGED';
   const read=pr.files.length,listed=pr.changedFiles;
   const tr=testsFor(map,ix,view);
   side=`${mapAsk('What could this PR break?',!view.changed?'Nothing on the map: it changes no source file here':radius?(view.reached?`${(view.reached-tr.tests.length).toLocaleString()} ${grain} of code and ${tr.tests.length.toLocaleString()} ${tr.tests.length===1?'test':'tests'} depend on its changes`:'Nothing imports the files it changes'):`${view.changed} ${view.changed===1?grain.slice(0,-1):grain} changed`,[[CHANGED,`changed by the PR <em>${view.changed}</em>`],...(radius?[[REACHED,`code that imports a change <em>${(view.reached-tr.tests.length).toLocaleString()}</em>`],[REACH_TEST,`unit or integration test <em>${(tr.tests.length-tr.e2e).toLocaleString()}</em>`],...(tr.e2e?[[REACH_E2E,`end-to-end test <em>${tr.e2e.toLocaleString()}</em>`]]:[])]:[])])}<h4><a href="${esc(pr.url)}" target="_blank" rel="noreferrer">#${pr.number}</a> ${esc(pr.title)}</h4>
-  <p class="muted">${map.branch&&pr.base&&pr.base!==map.branch?`${landed?`Landed on <code>${esc(pr.base)}</code> ${relative(pr.mergedAt)}`:`Targets <code>${esc(pr.base)}</code>`}. This map reads <code>${esc(map.branch)}</code>, so its files are listed but not placed.`:landed?`Landed ${relative(pr.mergedAt)}. Drawn on today's ${esc(map.branch||'main')}, which may have moved since it merged.`:`${pr.state==='CLOSED'?'Closed without merging':pr.isDraft?'Draft':'Open'} at <code>${esc(String(pr.head||'').slice(0,10))}</code>, drawn on today's ${esc(map.branch||'main')}.`}</p>
+  <p class="muted">${map.branch&&pr.base&&pr.base!==map.branch?`${landed?`Landed on <code>${esc(pr.base)}</code> ${relative(pr.landedAt||pr.mergedAt)}`:`Targets <code>${esc(pr.base)}</code>`}. This map reads <code>${esc(map.branch)}</code>, so its files are listed but not placed.`:landed?`Landed ${relative(pr.landedAt||pr.mergedAt)}. Drawn on today's ${esc(map.branch||'main')}, which may have moved since it merged.`:`${pr.state==='CLOSED'?'Closed without merging':pr.isDraft?'Draft':'Open'} at <code>${esc(String(pr.head||'').slice(0,10))}</code>, drawn on today's ${esc(map.branch||'main')}.`}</p>
   <p class="codemap-count">${listed!=null?`GitHub lists <b>${listed}</b> changed ${listed===1?'file':'files'}; Warp Speed read <b>${read}</b>.${listed!==read?` <span class="codemap-warn">${icon('alert')}The counts differ, so this view may be missing files.</span>`:''}`:`Warp Speed read <b>${read}</b> changed files from GitHub.`}${pr.error?` <span class="codemap-warn">${esc(pr.error)}</span>`:''}</p>
   <div class="codemap-key"><span><i style="background:${CHANGED}"></i><b>${view.changed}</b> changed ${view.changed===1?grain.slice(0,-1):grain} on the map</span></div>
   ${tr.sourceSeeds.length?(tr.untested.length?`<p class="codemap-warn">${icon('alert')}No test imports ${tr.untested.length===tr.sourceSeeds.length?(tr.untested.length===1?'the changed file':`any of the ${tr.untested.length} changed files`):`${tr.untested.length} of the ${tr.sourceSeeds.length} changed files`}, directly or through other files.</p>${mapRows(`untested:${pr.id}`,tr.untested,i=>mapNode(map.nodes[i].id,mapBadge('!',UNTESTED)),4)}`:`<p class="codemap-ok">${icon('check')}Tests import every changed source file, directly or through other files.</p>`):''}
@@ -3119,7 +3122,7 @@ function issueRunDetails(run,p,{ruled=false}={}){
   if(listed.some(c=>c.url===i.url))return `<button type="button" class="button primary small" disabled>${icon('rocket')}Launch</button>`;
   return researchable.some(r=>r.url===i.url)?`<button type="button" class="button ghost small" data-do="ijStart" data-url="${esc(i.url)}" ${dis}>${icon('book')}Research</button>`:'';};
  // One row per issue: what it is, where it stands and the one next step; the reasoning opens on request.
- const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),[label,tone]=handed?(linked?[`PR #${linked.number} · ${linked.state==='MERGED'?'merged':'in Live'}`,'green']:issueStage(p,i.url)):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
+ const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),[label,tone]=handed?(linked?[`PR #${linked.number} · ${landed(linked)?'merged':'in Live'}`,'green']:issueStage(p,i.url)):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null,go=discover&&!handed?startButton(i):'';
   // A triage row says it all in its checks and status, and a skipped issue's reason is its failed gate again, so
   // neither has anything to open.
@@ -4042,7 +4045,7 @@ function prDetail(id){
   ${pr.state==='OPEN'&&!pr.watch?decisionPanel(pr,p):''}
   ${pr.state==='OPEN'?readinessPanel(pr,readinessCache.get(id)):''}
   ${prHarness(pr)}
-  ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Local files</h3><p class="hint">Delete what this ${pr.state==='MERGED'?'merged':'closed'} PR left on this Mac: its checkouts, worktrees and Docker images. Nothing on GitHub changes.</p><div class="row-actions"><button class="button ghost small" data-do="cleanupPR" data-id="${esc(pr.id)}">${icon('trash')}Clean up</button></div></section>`}
+  ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Local files</h3><p class="hint">Delete what this ${landed(pr)?'merged':'closed'} PR left on this Mac: its checkouts, worktrees and Docker images. Nothing on GitHub changes.</p><div class="row-actions"><button class="button ghost small" data-do="cleanupPR" data-id="${esc(pr.id)}">${icon('trash')}Clean up</button></div></section>`}
   ${pr.state==='OPEN'?'':`<section class="drawer-section"><h3>Reviews</h3>${reviews.length?`<ul class="check-list">${reviews.map(r=>`<li>${gemDot(r.state==='APPROVED'?'green':'amber')}<span><strong>${esc(r.login)}${r.bot?' <em>bot</em>':''}</strong><small>${r.state==='APPROVED'?'Approved':'Changes requested'}${r.at?' · '+relative(r.at):''}${r.earlier?' · on an earlier commit':''}</small></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open review">${icon('external')}</a>`:''}</li>`).join('')}</ul>`:'<p class="hint">No approvals or change requests yet.</p>'}
    ${pr.reviewRequests?.length?`<p class="hint">Review requested from ${esc(pr.reviewRequests.map(r=>r.login||r.name||r.slug||'reviewer').join(', '))}.</p>`:''}
    ${e?.rabbit||prSignals(pr).codeRabbit.label!=='Not reported'?`<p class="hint">CodeRabbit: ${esc(prSignals(pr).codeRabbit.label)}${prSignals(pr).codeRabbit.reviewLabel&&prSignals(pr).codeRabbit.reviewLabel!=='No review reported'?' · '+esc(prSignals(pr).codeRabbit.reviewLabel):''}. A passing check does not mean every finding is resolved.</p>`:''}
@@ -4707,7 +4710,7 @@ function monitorWorkspace(){
  const toRow=(pr,saved={})=>{const q=pr&&projectOf(pr),e=pr?.state==='OPEN'?shepherdView(pr):{...saved,repo:pr?.repo||saved.repo,number:pr?.number||saved.number,title:pr?.title||saved.title};const workflow=pr?workflowOf(pr):{key:saved.done?'merged':'queued',label:saved.done?'Merged':'Queued',tone:saved.done?'green':'muted',detail:e.reason};return {id:pr?.id||saved.id,...e,pr,q,workflow,state:workflow.key,reason:workflow.detail||e.reason,ready:workflow.key==='ready'};};
  const watchingRows=shepherdWatching(p).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||(b.number||0)-(a.number||0));
  const pausedRows=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&projectOf(pr)&&workflowOf(pr).key==='paused'&&inProject(pr,pr)).map(pr=>toRow(pr,m.prs?.[pr.id])).sort((a,b)=>String(a.repo||'').localeCompare(String(b.repo||''))||(b.number||0)-(a.number||0));
- const mergedRows=Object.entries(m.prs||{}).map(([id,saved])=>toRow(state.prs.find(x=>x.id===id),{id,...saved})).filter(e=>e.state==='merged'&&(e.nudges?.length||e.done)&&inProject(e.pr,e)).sort((a,b)=>(Date.parse(b.pr?.mergedAt||b.seenAt||0)||0)-(Date.parse(a.pr?.mergedAt||a.seenAt||0)||0));
+ const mergedRows=Object.entries(m.prs||{}).map(([id,saved])=>toRow(state.prs.find(x=>x.id===id),{id,...saved})).filter(e=>e.state==='merged'&&(e.nudges?.length||e.done)&&inProject(e.pr,e)).sort((a,b)=>(Date.parse((b.pr&&landedAt(b.pr))||b.seenAt||0)||0)-(Date.parse((a.pr&&landedAt(a.pr))||a.seenAt||0)||0));
  const filter=['watching','paused','merged'].includes(ui.nudgeFilter)?ui.nudgeFilter:'watching';
  const sort=ui.nudgeSort||{key:'',dir:1};
  const base=filter==='paused'?pausedRows:filter==='merged'?mergedRows:watchingRows;
@@ -6237,7 +6240,7 @@ function testingDialog(pr){
  for(const f of t.images){const id=t.comparisonHead?'comparison':key(f);let r=rows.find(r=>r.key===id&&f.side&&!r[f.side]);if(!r||!f.side){r={key:f.side?id:f.name};rows.push(r);}r[f.side||'before']=f;}
  rows.sort((x,y)=>x.key.replace(/\.\w+$/,'').localeCompare(y.key.replace(/\.\w+$/,''),undefined,{numeric:true}));
  const k=rows.reduce((n,r)=>n+Math.max(ratio(r.before),ratio(r.after)),0).toFixed(4);
- const joined=!t.comparisonHead&&t.joined||'';
+ const joined=!t.comparisonHead&&t.joined||'',published=testPosted(pr);
  const head=`<div class="dialog-head"><span class="dialog-icon lane-icon is-pass">${icon('camera')}</span><div><h2 id="dialog-title">Testing · #${esc(pr.number)}</h2><p>${esc(pr.title||'')}${t.at?` · saved ${esc(exactTime(t.at))}`:''}</p></div></div>`;
  const err=testingError(pr),failure=err?`<section class="testing-problem testing-failed"><h3>${err.failed?'Test failed':'Test not started'} · ${esc(exactTime(err.at))}</h3><p>${esc(err.text)}</p></section>`:'';
  const again=err?`<button type="button" class="button ghost" data-do="runEvidence" data-id="${esc(pr.id)}">${icon('camera')}<span>Test again</span></button>`:'';
@@ -6264,11 +6267,11 @@ function testingDialog(pr){
    ${failure}${t.comparisonHead?`<section class="testing-problem"><h3>Saved comparison</h3><p>Before and after evidence from earlier work on <code>${esc(t.comparisonHead.slice(0,7))}</code>. The captions describe how each image was produced.</p></section>`:`
    ${t.problem?`<section class="testing-problem"><h3>The problem</h3><p>${esc(t.problem)}</p></section>`:''}
    ${t.comment?`<section class="testing-comment"><header><h3>Comment</h3><button type="button" class="button ghost small" data-do="copyTesting" data-id="${esc(pr.id)}">${icon('copy')}<span>Copy</span></button></header><pre id="testing-comment">${esc(t.comment)}</pre></section>`:''}
-   <p class="hint">${t.quiet?'This project takes no AI-written comments. Attach the picture and paste the comment on GitHub yourself.':pr.testingPosted?.head===pr.headRefOid&&pr.testingPosted.url?`Posted on the PR. <a href="${esc(pr.testingPosted.url)}" target="_blank" rel="noreferrer">Edit that comment</a> and drop in the one picture at the end.`:'Warp Speed posts this comment on the PR. Then edit it on GitHub and drop in the one picture at the end.'}</p>`}
+   <p class="hint">${published?`<a href="${esc(published.url)}" target="_blank" rel="noopener noreferrer">View test comment</a> · ${published.pictures?'Image attached':t.autoImage?'Image pending':'Text posted. Copy the image to paste it on GitHub.'}`:t.quiet?'This project requires you to post your own comment.':'Test evidence goes in one PR comment.'}</p>`}
   </div>
   ${joined?`<div class="testing-shots testing-joined"><b class="testing-side">Before <small>merge base</small> · After <small>this PR</small></b>${fig({name:joined,joined:true})}</div>`:`<div class="testing-shots" style="--rows:${rows.length};--k:${k}"><b class="testing-side">Before <small>merge base</small></b><b class="testing-side">After <small>this PR</small></b>${rows.map(r=>fig(r.before)+fig(r.after)).join('')}</div>`}
  </div>
- <footer class="dialog-actions">${again}${joined?`<a class="button primary" href="${esc(testingSrc(pr,{name:joined},true))}" download="${esc(joined)}" title="Before and after side by side in one picture, to drop into the PR comment">${icon('download')}Download picture</a>`:t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
+ <footer class="dialog-actions">${again}${joined?`<button type="button" class="button primary" data-do="copyTestingImage" data-id="${esc(pr.id)}">${icon('copy')}Copy image</button><a class="button ghost" href="${esc(testingSrc(pr,{name:joined},true))}" download="${esc(joined)}" title="Before and after side by side in one picture, to drop into the PR comment">${icon('download')}Download picture</a>`:t.images.length>1?`<button type="button" class="button ghost" data-do="downloadTesting" data-id="${esc(pr.id)}">${icon('download')}Download all</button>`:''}<button type="button" class="button" data-do="closeModal">Close</button></footer>`;
 }
 function relatedLane(pr){
  const me=String(pr.author?.login||'').toLowerCase(),own=new Set([pr.number,pr.epic?.number,...linkedIssues(pr).map(i=>i.number)].filter(Boolean)),seen=new Map();
@@ -7519,13 +7522,17 @@ const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:
 // Status sorts by how far the PR has come, so descending puts ready for review first, then maintainer approval.
 const STATUS_RANK={closed:-1,paused:0,queued:1,building:2,repairing:3,testing:4,checks:5,approval:6,ready:7,merged:8};
 /* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
-// The author's latest PR comment carrying pictures uploaded to GitHub: one joined picture or a pair is the before and after.
-const PICTURE=/<img\b[^>]*\bsrc="https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\/|!\[[^\]]*\]\(https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\//gi;
-const testPosted=pr=>{const who=String(pr.author?.login||'').toLowerCase();
- const c=who?(pr.comments||[]).map(c=>({...c,pictures:(String(c.body||'').match(PICTURE)||[]).length})).filter(c=>c.pictures&&String(c.author?.login||'').toLowerCase()===who).at(-1):null;
- const t=pr.testingPosted;
- return c||(t?.url?{url:t.url,createdAt:t.at,pictures:0}:null);};
-const postedMark=c=>{if(!c)return '';const half=!c.pictures,say=half?`Test comment posted on the PR ${relative(c.createdAt)}: add the before and after picture to it`:`Before and after posted on the PR ${relative(c.createdAt)}`;
+// A screenshot in an unrelated comment or an earlier comparison does not
+// establish that the latest test has an image.
+const PICTURE=/<img\b[^>]*\bsrc=["']https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\/|!\[[^\]]*\]\(https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\//gi;
+const testPosted=pr=>{
+ const who=String(pr.author?.login||'').toLowerCase(),t=pr.testingPosted;
+ if(!who||!t?.url||t.head!==pr.headRefOid)return null;
+ const c=(pr.comments||[]).find(c=>c.url===t.url&&c.author?.login?.toLowerCase()===who);
+ const current=String(c?.body||'').replace(/<details>\s*<summary>Earlier [\s\S]*?<\/details>/gi,'');
+ return {url:t.url,createdAt:t.at,pictures:(current.match(PICTURE)||[]).length};
+};
+const postedMark=c=>{if(!c)return '';const half=!c.pictures,say=half?'Test comment posted. No current comparison image.':'Test comment and comparison image posted.';
  return `<a class="mc-posted${half?' half':''}" href="${esc(c.url||'')}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
 function testCell(pr){
  if(pr.issue||pr.state!=='OPEN'||pr.watch&&!testedHere(pr)||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
@@ -7607,7 +7614,7 @@ function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
   station:`<div class="mc mc-station" data-k="Station">${c?c.cells.station:none}</div>`,
   round:`<div class="mc mc-no num" data-k="Rounds">${c?c.cells.round:done?`<b>${done}</b>`:none}</div>`,
   time:`<div class="mc mc-time num ${c?.cells.live?'running':''}" data-k="Duration">${c?c.cells.time:none}</div>`,
-  updated:`<div class="mc mc-updated num" data-k="Updated"><time datetime="${esc(when||'')}" title="${esc(`${pr.state==='OPEN'?'Updated':pr.mergedAt?'Merged':'Closed'} ${exactTime(when)}`)}">${esc(relative(when))}</time></div>`,
+  updated:`<div class="mc mc-updated num" data-k="Updated"><time datetime="${esc(when||'')}" title="${esc(`${pr.state==='OPEN'?'Updated':landed(pr)?'Merged':'Closed'} ${exactTime(when)}`)}">${esc(relative(when))}</time></div>`,
   test:`<div class="mc mc-test-col" data-k="Testing">${c?c.cells.test:none}</div>`};
  return {keys,wide:cols.includes('project'),html:`<div class="motion-cells">${cols.filter(k=>k!=='pr').map(k=>cell[k]).join('')}</div>`};
 }
@@ -8728,9 +8735,16 @@ async function setReviewMode(p,mode){
  catch(e){toast(e.message,'error');}
 }
 const reviewRequestsFor=p=>(state.reviewRequests?.items||[]).filter(i=>!p||i.projectId===p.id);
+function landingMessage(c){
+ const pr=state.prs.find(p=>p.id===c.prId);
+ const project=(pr&&projectOf(pr)?.name)||c.project||pr?.repo;
+ const number=c.number??pr?.number,title=c.title||pr?.title;
+ const who=[project,number&&`#${number}`].filter(Boolean).join(' ');
+ return who?`${who} landed.${title?' '+title:''}`:`${title||'A PR'} landed.`;
+}
 function celebrateNew(){
  const seen=JSON.parse(localStorage.getItem('warpspeed-celebrated')||'[]');
- for(const c of state.celebrations||[])if(!seen.includes(c.id)){seen.push(c.id);celebrate(`${c.title} landed. Confirmed by GitHub.`);}
+ for(const c of state.celebrations||[])if(!seen.includes(c.id)){seen.push(c.id);celebrate(landingMessage(c));}
  localStorage.setItem('warpspeed-celebrated',JSON.stringify(seen));
 }
 
@@ -8964,6 +8978,20 @@ const actions={
  postTesting:async t=>{const id=t.dataset.id,c=testingCache.get(id),d=c?.data?.draft,text=testingComment(document.getElementById('testing-draft')?.value);if(!d||!text)return;
   t.disabled=true;try{const out=await api(`/api/prs/${id}/comment`,{key:d.key,body:text});c.data.draft={...d,body:text,posted:{at:new Date().toISOString(),url:out.url}};toast(`Posted the testing comment on #${out.number}.`);refreshModal();}catch(e){t.disabled=false;toast(e.message,'error');}},
  copyTesting:async t=>{const c=testingComment(document.getElementById('testing-draft')?.value||testingCache.get(t.dataset.id)?.data?.comment);if(!c)return;try{await copyWorkspaceText(c);const l=t.querySelector('span');l.textContent='Copied';setTimeout(()=>{if(l.isConnected)l.textContent='Copy';},1800);}catch{toast('Could not copy: select the comment and copy it.');}},
+ copyTestingImage:async t=>{
+  const pr=state.prs.find(p=>p.id===t.dataset.id),name=testingCache.get(pr?.id)?.data?.joined;
+  if(!pr||!name||t.disabled)return;
+  t.disabled=true;
+  try{
+   const image=fetch(testingSrc(pr,{name})).then(r=>{
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error('No image');
+    return r.blob();
+   });
+   await copyWorkspaceImage(image);
+   toast('Comparison copied. Paste it into the GitHub comment.');
+  }catch{toast('Could not copy the image. Download picture is still available.','error');}
+  finally{t.disabled=false;}
+ },
  downloadTesting:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id);
   const files=testingCache.get(pr?.id)?.data?.images||[];
@@ -9721,8 +9749,10 @@ import('./dev-reload.js').then(m=>{devHandler=m.devReload();devQueue.splice(0).f
 let burstStart=0;
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-do]'))actedAt=Date.now();},true);
 document.addEventListener('submit',()=>{actedAt=Date.now();},true);
-stream.onmessage=()=>{
- if(ui.page==='projects'&&(homeRefreshing||Date.now()-actedAt>15000)){homeStale=true;return;}
+stream.onmessage=event=>{
+ // Idle dashboards defer agent chatter, but a landing should show immediately.
+ const landing=event?.data&&JSON.parse(event.data).landings;
+ if(ui.page==='projects'&&(homeRefreshing||!landing&&Date.now()-actedAt>15000)){homeStale=true;return;}
  const now=Date.now();burstStart||=now;clearTimeout(backgroundTimer);
- backgroundTimer=setTimeout(async()=>{burstStart=0;if(backgroundLoading){stream.onmessage();return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},Math.max(0,Math.min(300,burstStart+1000-now)));
+ backgroundTimer=setTimeout(async()=>{burstStart=0;if(backgroundLoading){stream.onmessage(event);return;}backgroundLoading=true;try{await load(true);}finally{backgroundLoading=false;}},Math.max(0,Math.min(300,burstStart+1000-now)));
 };

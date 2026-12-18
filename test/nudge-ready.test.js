@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {prWorkflowStatus,agentStateKey} from '../public/pr-status.js';
+import {runInNewContext} from 'node:vm';
+import {prWorkflowStatus,agentStateKey,landed,landedAt} from '../public/pr-status.js';
 
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const nudgeReady=pr=>prWorkflowStatus(pr).key==='ready';
@@ -26,12 +27,13 @@ test('the Rounds view moves to a round added since it was scrolled back',()=>{
  assert.match(app,/fresh=!s\|\|s\.cols!==v\.dataset\.cols;if\(fresh\)rgScroll\.delete\(v\.dataset\.rg\);v\.scrollLeft=fresh\?v\.scrollWidth:s\.left;/);
 });
 
-test('Shepherd is always on for every open PR: no switch for it, its projects or its PRs',()=>{
+test('Shepherd honors global automation controls before checking PRs',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(app,/monitorPr\b|monitorRepo|monitorSet|mon-projects/);
  assert.doesNotMatch(/function monitorWorkspace\(\)\{[\s\S]*?\n\}/.exec(app)[0],/Turn off/);
  assert.doesNotMatch(server,/data\.prOn|data\.repoOn|typeof data\.on==='boolean'/);
- assert.match(server,/if\(shuttingDown\|\|monitorBusy\|\|devDraining\('repair'\)\)return;[\s\S]{0,120}m\.on=true;delete m\.offRepos;/);
+ assert.match(server,/async function monitorTick[^\n]*\n\s*if\(!enabled\('shepherd'\)\|\|!enabled\('repairs'\)\)return;/);
+ assert.match(server,/if\(shuttingDown\|\|monitorBusy\|\|devDraining\('repair'\)\)return;[\s\S]{0,120}delete m\.offRepos;/);
  assert.match(server,/delete e\.paused;delete e\.off;/);
 });
 
@@ -60,7 +62,6 @@ test('a project journey uses per-project station applicability',()=>{
 test('the home page shows the range: PRs opened, under repair, ready for review and landed, then its cost',()=>{
  assert.match(app,/ <\/section>\n \$\{prFlow\(\)\}\n <div class="toolbar">/);
  const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
- assert.match(f,/const landed=mine\.filter\(p=>p\.state==='MERGED'&&after\(p\.mergedAt\)\),opened=mine\.filter\(p=>after\(p\.createdAt\)&&\(p\.state!=='CLOSED'\|\|p\.acceptance\)\);/,'a PR closed without landing is not counted as opened');
  assert.match(f,/handoffReceipt\(run,p\)/);
  assert.match(f,/receipt\.head===p\.headRefOid/);
  assert.match(f,/first!==Infinity&&first>=from/);
@@ -72,7 +73,7 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(states,/workflowOf\(p\)\.key/,'the canonical workflow partitions every open PR');
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
- assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',landed,'',null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',merged,'',null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
  assert.match(f,/testing\.length\?\[\['testing'[\s\S]*\$\{flowRow\(tiles,tiles\.length\)\}/);
  const pins=Function('projectOf',`${/const FLOW_PINS=\d+;\nfunction flowPins[\s\S]*?\n\}/.exec(app)[0]};return flowPins;`)(p=>({id:p.repo}));
  const prs=[...Array.from({length:12},(_,i)=>({repo:'a',number:i})),{repo:'b',number:100},{repo:'c',number:200}];
@@ -177,7 +178,7 @@ test('the dashboard shows AGI for PRs: PRs opened since counting began that reac
   assert.match(app,/const yours=r=>r\.origin==='page'\|\|\(r\.notes\|\|\[\]\)\.some\(n=>n\.by==='page'\);/);
   assert.match(app,/const AGI_SINCE=new Date\(2026,10,17\)\.getTime\(\)/,'counting starts on Nov 17');
   assert.match(app,/recent\(p\.createdAt\)\);/,'every PR opened since then is in the total');
-  assert.match(app,/const reached=p=>p\.mergedAt&&recent\(p\.mergedAt\)\|\|rfr\.has\(p\.id\)\|\|prReady\(p\);/,'only PRs that reached ready for review or landed count as done');
+  assert.match(app,/const reached=p=>landed\(p\)&&recent\(landedAt\(p\)\)\|\|rfr\.has\(p\.id\)\|\|prReady\(p\);/,'only PRs that reached ready for review or landed count as done');
   assert.match(app,/const touched=pr=>pr\.humanTouches\?\.length\|\|pr\.chatTouches\?\.length\|\|on\(pr\)\.some\(yours\);/,'one step of yours, from the page or in chat, takes the whole PR out');
   assert.match(app,/const auto=prs\.filter\(pr=>reached\(pr\)&&!touched\(pr\)\)\.length/);
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -203,4 +204,41 @@ test('a mergeable UNKNOWN read while GitHub recomputes keeps the readiness and v
  assert.equal(currentReadiness(live)?.state,'handoff');
  assert.equal(currentAgentNext(live)?.next,'wait-review');
  assert.equal(currentReadiness({...live,mergeable:'CONFLICTING'}),null,'a real change still drops it');
+});
+
+test('the merge banner shows project and number for new events and older saved events only once',()=>{
+ const code=app.slice(app.indexOf('function landingMessage('),app.indexOf('/* ─',app.indexOf('function celebrateNew(')));
+ const messages=[],state={prs:[{id:'p',number:7,repo:'org/repo'}],celebrations:[
+  {id:'live',prId:'p',title:'Fix startup'}, {id:'archived',project:'PyTorch',number:8,title:'Fix export'}]};
+ let saved;
+ runInNewContext(code+';celebrateNew();celebrateNew();',{state,projectOf:()=>({name:'Project v1'}),
+  localStorage:{getItem:()=>saved,setItem:(_,s)=>{saved=s;}},celebrate:m=>messages.push(m)});
+ assert.deepEqual(messages,['Project v1 #7 landed. Fix startup','PyTorch #8 landed. Fix export']);
+});
+
+test('dashboard totals include cloud landings but exclude external watches and ordinary closures',()=>{
+ const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
+ const at=new Date().toISOString(),cloud={runsOn:'remote'};
+ const closed={state:'CLOSED',createdAt:at,closedAt:at,author:{login:'me'},watch:cloud};
+ const prs=[{...closed,acceptance:{kind:'closing-commit'}},{...closed,state:'MERGED',mergedAt:at},closed,
+  {...closed,watch:{},acceptance:{}},{...closed,author:{login:'another'},acceptance:{}},{...closed,state:'OPEN'}];
+ let tiles;
+ runInNewContext(f+';prFlow()',{state:{prs},connections:{github:{login:'Me'}},projectOf:()=>true,landed,landedAt,
+  OVERNIGHT_RANGES:[['week','Week']],ui:{overnightRange:'week'},openPRStates:()=>new Map(),factoryData:()=>null,
+  costShown:()=>false,icon:()=>'',repairStorageMessage:()=>'',themedPick:()=>'',esc:String,flowRow:t=>{tiles=t;}});
+ assert.deepEqual(Array.from(tiles.find(t=>t[0]==='landed')[4]),prs.slice(0,2));
+ assert.deepEqual(Array.from(tiles.find(t=>t[0]==='open')[4]),[prs[0],prs[1],prs[5]]);
+});
+
+test('an idle dashboard refreshes for landings without polling for every agent update',async()=>{
+ let timer,loads=0;
+ const stream={};
+ runInNewContext(app.slice(app.indexOf('stream.onmessage=event=>')),{
+  stream,ui:{page:'projects'},homeRefreshing:null,actedAt:0,burstStart:0,backgroundLoading:false,
+  backgroundTimer:null,clearTimeout(){},setTimeout(fn){timer=fn;},load:async()=>{loads++;}});
+ stream.onmessage({data:'{"type":"update"}'});
+ assert.equal(timer,undefined);
+ stream.onmessage({data:'{"type":"update","landings":true}'});
+ await timer();
+ assert.equal(loads,1);
 });

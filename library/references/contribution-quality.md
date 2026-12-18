@@ -242,7 +242,11 @@ they do not change this private draft format.
 
 Respect reviewer time: omit test totals, generic statements that tests, Breeze,
 lint, or CI passed, routine push/rebase updates, and timing differences without
-a meaningful impact. Keep detailed execution receipts in Warp Speed. Public
+a meaningful impact. Keep detailed execution receipts in Warp Speed.
+Warp Speed publishes the before-and-after report and its comparison image
+in one testing comment. Never put that report or its images in the PR
+description or post a second copy. Keep required template fields and
+ordinary validation instructions in the description. Public
 text should explain the actual before-and-after behavior, link useful visual
 evidence, and retain material failures, limitations, and unresolved questions.
 Include reproduction commands when they help a reviewer verify the change;

@@ -234,6 +234,7 @@ Warp Speed writes the project's adapter; it does not start a contribution.
 - **Settings → Agents → Worker pool** controls concurrent work. Runs waiting on hosted CI release their workers.
 - Each Repair or Build runs its own checks, including pre-push checks. Managed commands run at low priority with disk and time limits. Nested tools share the outer command’s time limit.
 - Automatic before-and-after tests, explanations and evidence updates use spare workers after repairs and builds. Required project checks stay with the agent doing the work.
+- Warp Speed keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.warpspeed/testing-images.json`. The images remain public in Git history. Warp Speed checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
 - With an external drive configured, new Active and Quiet projects start there. Use **Settings → Projects** to choose a disk and confirm a move. The repository and its branch worktrees move together once idle. Core projects stay internal.
 - Warp Speed never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 

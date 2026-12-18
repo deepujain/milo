@@ -65,7 +65,7 @@ test('a failed publish goes back to the agent, up to twice, and PR text that nam
  assert.equal(prTextProblems('Scope choice for @monalisa \u2014 see /home/mona/x. Octo Cat decided.',who).length,4);
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/for\(let back=0;!sent&&run\.handoffFailure&&run\.threadId&&back<HANDOFF_BACKS[\s\S]*?prompt:handoffBackPrompt\(run\.handoffFailure\)[\s\S]*?sent=await publishHandoff\(run,spec\);\}/);
- assert.match(s,/const wrong=prTextProblems\(`\$\{title\}\\n\$\{body\}`,\{login:you\.github,name:you\.name,home:homedir\(\)\}\)/);
+ assert.match(s,/const wrong=prTextProblems\(`\$\{title\}\\n\$\{body\}`,\{login:you\.github,name:you\.name,home:homedir\(\),description:true\}\)/);
  assert.doesNotMatch(/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0],/no PR text from the agent[^\n]*fail\(/,'a launch the agent stopped on purpose is not handed back');
 });
 
