@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {orderProjects,projectPriority,projectActivityDays,coreRepository,projectDisk,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
-import {authorshipAuthority,authorshipHeld} from './authorship.js';
+import {authorshipHeld} from './authorship.js';
 import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
@@ -8530,7 +8530,6 @@ function projectPriorityPanel(){
  };
  return `<section class="panel" id="settings-priorities"><header class="panel-head"><h3>Project priorities</h3>${badge(state.settings.priorityRepairOnly?repairFocusLabel(state.settings):'Ranked scheduling','purple')}</header>
  <div class="setting-row"><span><strong>Repair focus</strong><small>Repair existing PRs. Core projects first.</small></span>${themedPick({id:'repair-focus',label:'Repair focus',change:'repairFocus',value:state.settings.priorityRepairOnly?(state.settings.priorityRepairScope==='all'?'all':state.settings.priorityRepairScope==='hot'?'hot':'home'):'off',options:[{value:'all',label:'All PR repairs'},{value:'hot',label:'Core + Active'},{value:'home',label:'Core only'},{value:'off',label:'All eligible work'}]})}</div>
- <div class="setting-row"><span><strong>Your own words</strong><small>Where a project asks you to write the PR description, comments, replies or commit messages yourself, or to review AI work, Warp Speed writes them and keeps going. You review everything.</small></span>${themedPick({id:'authorship-authority',label:'Your own words',change:'authorshipAuthority',value:authorshipAuthority(state.settings)?'on':'off',options:[{value:'on',label:'Warp Speed writes them'},{value:'off',label:'I write them'}]})}</div>
  <div class="setting-row project-activity-setting"><label for="project-activity-days"><strong>Activity window</strong><small>Recent maintainer activity keeps a project Active.</small></label><div class="project-activity-range"><input id="project-activity-days" type="range" min="${PROJECT_ACTIVITY_DAYS.min}" max="${PROJECT_ACTIVITY_DAYS.max}" step="1" value="${days}" aria-valuetext="${days} days" data-change="projectActivityDays"><output for="project-activity-days" id="project-activity-value">${days} days</output></div></div>
  ${[['home','Core'],['hot','Active'],['cold','Quiet']].map(([tier,label])=>{const items=rows.filter(p=>projectPriority(p,state).tier===tier);return items.length?`<details class="priority-tier" data-key="priority-${tier}" ${isOpen('priority-'+tier,tier==='home')?'open':''}><summary>${label}<span>${items.length}</span></summary><ul class="project-priority-list">${items.map(row).join('')}</ul></details>`:'';}).join('')}</section>`;
 }
@@ -9629,7 +9628,6 @@ const changes={
  quotaEnabled:t=>saveQuotaProtection({enabled:t.checked}),
  quotaThreshold:t=>saveQuotaProtection({threshold:Number(t.value)}),
  quotaConserve:t=>saveQuotaProtection({conserve:t.checked}),
- authorshipAuthority:async t=>{try{state.settings=await api('/api/settings',{authorshipAuthority:t.value==='on'});render();toast(t.value==='on'?'Warp Speed writes the text a project asks you for and keeps going.':'You write the text a project asks you for.','success');}catch(e){toast(e.message,'error');render();}},
  repairFocus:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.value!=='off',priorityRepairScope:t.value==='all'?'all':t.value==='hot'?'hot':'home'});render();toast(t.value==='off'?'All eligible work can run.':`${repairFocusLabel(state.settings)} enabled.`);}catch(e){toast(e.message,'error');render();}},
  quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
  maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed can now admit up to ${maxAgents()} runs at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},

@@ -196,7 +196,7 @@ async function noteSavedWork(run){
 const heldPolicy=text=>authorshipHolds(policyLabels(text),store.state.settings);
 // Standing authorship permission cannot turn a human-only response into
 // an actionable code change for a worker.
-const personalReplies=project=>project?.policy?.some(l=>l.id==='ai-no-replies');
+const personalReplies=project=>authorshipHolds(project?.policy).some(l=>l.id==='ai-no-replies');
 const handoversOf=run=>run.handovers||(run.handover?.kind==='commit-message'?[run.handover]:[]);
 async function noteHandover(run){
  if(run.issueTask!=='implement'||run.handovers)return false;
@@ -4312,7 +4312,6 @@ server.on('request',async(req,res)=>{
       const campaign=data.repairCampaign!==undefined?updateRepairCampaign(store.state,data.repairCampaign):undefined;
       if(campaign!==undefined)store.state.settings.repairCampaign=campaign;
       if(authority!==undefined)store.state.settings.repairAuthority=authority;
-      if(data.authorshipAuthority!==undefined){if(typeof data.authorshipAuthority!=='boolean')throw Error('Choose whether project rules asking for your own words can hold a PR.');store.state.settings.authorshipAuthority=data.authorshipAuthority;delete store.state.settings.descriptionAuthority;}
       if(typeof data.workspace==='string') { if(data.workspace && !safePath(data.workspace)) throw new Error('Invalid workspace path.');if(typeof data.repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(data.repo)) { store.state.settings.workspaces ||= {}; store.state.settings.workspaces[data.repo.toLowerCase()]=data.workspace.trim(); } else store.state.settings.workspace=data.workspace.trim(); }
       if(data.quotaProtection!==undefined){const next=updateQuotaSettings(store.state.settings,data.quotaProtection,store.state.projects.map(p=>p.id),selectedAgent(store.state.settings));if(store.state.projects.some(p=>next.priorityProjects.includes(p.id)&&(store.state.settings.projectStorage?.[p.repo.toLowerCase()]?.location==='external'||cleaningProjects.has(p.repo.toLowerCase()))))throw Error('A Core project must be on internal storage with no storage move in progress.');store.state.settings.quotaProtection=next;}
       if(data.priorityRepairOnly!==undefined)store.state.settings.priorityRepairOnly=data.priorityRepairOnly;

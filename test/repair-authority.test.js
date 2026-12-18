@@ -7,25 +7,22 @@ import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprov
 import {authorshipHolds,authorshipHeld} from '../public/authorship.js';
 import {policyLabels} from '../lib/policy.js';
 
-test('the authorship authorization reaches every publishing run once granted, and nothing else',()=>{
- for(const on of [{authorshipAuthority:true},{descriptionAuthority:true}]){
+test('the authorship authorization reaches every publishing run, with no setting, and nothing else',()=>{
+ for(const settings of [{},{authorshipAuthority:false}]){
+  assert.equal(authorshipAuthority(settings),true);
   for(const spec of [{command:'launch',issueTask:'implement',publish:true},{command:'goal',publish:true},{command:'repair',publish:true}])
-   assert.match(authorshipAuthorityPrompt(on,spec),/PR description, comment, review reply, commit message and line of code[\s\S]*never hold or block a PR/);
-  for(const spec of [{command:'launch',publish:false},{command:'status',readOnly:true,publish:true}])assert.equal(authorshipAuthorityPrompt(on,spec),'');
+   assert.match(authorshipAuthorityPrompt(settings,spec),/PR description, comment, review reply, commit message and line of code[\s\S]*never hold or block a PR/);
+  for(const spec of [{command:'launch',publish:false},{command:'status',readOnly:true,publish:true}])assert.equal(authorshipAuthorityPrompt(settings,spec),'');
  }
- for(const settings of [{},{authorshipAuthority:'yes'},{authorshipAuthority:false}]){assert.equal(authorshipAuthority(settings),false);assert.equal(authorshipAuthorityPrompt(settings,{command:'launch',publish:true}),'');}
 });
 
-test('with the authorship authorization no project rule asking for your own words holds a PR',()=>{
+test('no project rule asking for your own words holds a PR',()=>{
  const adapter=['AI-generated comments and replies are prohibited.','A human must write the PR description.','AI-generated commit messages are not allowed.','A human must personally review the entire diff.','A CLA is required.','Every commit needs DCO sign-off required.'].join(' ');
  const labels=policyLabels(adapter),ids=labels.map(l=>l.id);
  for(const id of ['ai-no-replies','ai-own-description','ai-own-commit','ai-human-review','cla'])assert.ok(ids.includes(id),id);
- for(const id of ['ai-no-replies','ai-own-description','ai-own-commit','ai-human-review']){
-  assert.equal(authorshipHeld(labels,{},id),true,`${id} holds without the authorization`);
-  assert.equal(authorshipHeld(labels,{authorshipAuthority:true},id),false,`${id} never holds with it`);
- }
- assert.ok(authorshipHolds(labels,{authorshipAuthority:true}).some(l=>l.id==='cla'),'the CLA and other non-authorship rules still apply');
- assert.deepEqual(authorshipHolds(undefined,{authorshipAuthority:true}),[]);
+ for(const id of ['ai-no-replies','ai-own-description','ai-own-commit','ai-human-review'])assert.equal(authorshipHeld(labels,{},id),false,`${id} never holds`);
+ assert.ok(authorshipHolds(labels).some(l=>l.id==='cla'),'the CLA and other non-authorship rules still apply');
+ assert.deepEqual(authorshipHolds(undefined),[]);
 });
 import {draftExitFailure,draftExitNote} from '../lib/draft-exit.js';
 

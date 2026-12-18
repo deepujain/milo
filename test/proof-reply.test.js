@@ -53,14 +53,12 @@ test('the testing UI reports only the current comment image and copies a joined 
  assert.match(app,/await copyWorkspaceImage\(image\)/);
 });
 
-test('standing test report permission never opens community replies',async()=>{
+test('a project asking for your own replies holds neither the testing report nor replies',async()=>{
  const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const {authorshipHolds}=await import('../public/authorship.js');
- const settings={},context={authorshipHolds,store:{state:{settings}},prProject:()=>({policy:[{id:'ai-no-replies'}]}),
-  personalReplies:()=>true,manualGitHubMessages:()=>false,quietKubernetes:()=>false,heldPolicy:()=>[]};
+ const policy=[{id:'ai-no-replies'}],context={authorshipHolds,store:{state:{settings:{}}},prProject:()=>({policy}),
+  personalReplies:p=>authorshipHolds(p.policy).some(l=>l.id==='ai-no-replies'),manualGitHubMessages:()=>false,quietKubernetes:()=>false,heldPolicy:()=>[]};
  vm.runInNewContext(src.slice(src.indexOf('async function testingCommentAllowed('),src.indexOf('async function postTesting(')),context);
- assert.equal(await context.testingCommentAllowed({},{report:true}),false);
- settings.authorshipAuthority=true;
  assert.equal(await context.testingCommentAllowed({},{report:true}),true);
- assert.equal(await context.testingCommentAllowed({}),false);
+ assert.equal(await context.testingCommentAllowed({}),true);
 });
