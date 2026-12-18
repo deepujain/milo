@@ -61,6 +61,7 @@ import {rsiAgent,activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursor
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
+import {refreshableProjects} from './lib/sync-scope.js';
 import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
 import {checkIn,assign,applyRunsOn,unreadRunsOn,placeName,placeLabel,handsOffTesting,isPlace} from './lib/drivers.js';
@@ -559,7 +560,7 @@ async function refresh(background=false) {
   if (refreshing || Date.parse(store.state.syncStatus?.retryAt)>Date.now()) return;
   refreshing = true;
   try {
-    const projects=store.state.projects.filter(p=>p.provider==='github'&&p.observedAt&&!p.branchOf);
+    const projects=refreshableProjects(store.state.projects);
     const projectRepos=new Set(projects.map(p=>p.repo.toLowerCase()));
     const queue=projects.filter(p=>syncDue(p,background));
     async function syncQueue(){while(queue.length){if(Date.parse(store.state.syncStatus?.retryAt)>Date.now())break;await syncProject(queue.shift());}}
