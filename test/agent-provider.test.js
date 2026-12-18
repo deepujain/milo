@@ -181,3 +181,10 @@ test('the PR tab sends a project with four builds and no open PRs to Journey',()
  assert.doesNotMatch(render(project),/Find new issues/);
  builds.length=0;assert.match(render(project),/Find new issues/);
 });
+test('a read-only Perplexity turn counts its time limit from the claim, not from the queue',async()=>{
+ const q=JSON.stringify({type:'system',subtype:'queued'}),done=JSON.stringify({type:'result',subtype:'success',result:'ok'});
+ const script=`let n=0;const t=setInterval(()=>{if(++n<6)console.log(${JSON.stringify(q)});else{clearInterval(t);console.log(${JSON.stringify(done)});}},100)`;
+ const run=timeout=>readAgentReply({binary:process.execPath,args:['-e',script],cwd:process.cwd(),env:process.env,agent:'perplexity',timeout});
+ assert.equal(await run(250),'ok');
+ await assert.rejects(readAgentReply({binary:process.execPath,args:['-e','setTimeout(()=>{},2000)'],cwd:process.cwd(),env:process.env,agent:'perplexity',timeout:200}),/timed out/);
+});

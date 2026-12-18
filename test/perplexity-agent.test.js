@@ -107,3 +107,12 @@ test('an unclaimed Perplexity job reports itself queued while a worker beats, so
   await finishJob(job.id,{text:'Done.'},env);assert.equal(await new Promise(r=>child.on('close',r)),0);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('a worker cannot finish as done a job Warp Speed already stopped',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
+ try{
+  const job=await fileJob({prompt:'p',readOnly:true},env);await claimJob(job.id,'worker',env);
+  await finishJob(job.id,{ok:false,text:'Warp Speed stopped this run.'},env);
+  await assert.rejects(finishJob(job.id,{text:'late report'},env),/stopped by Warp Speed: Warp Speed stopped this run/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
