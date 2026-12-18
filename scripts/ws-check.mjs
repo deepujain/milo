@@ -14,7 +14,7 @@ import {dirname,join,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {discoverProjects} from '../lib/projects.js';
-import {preflightPlan,stationCommand,stationFor,titlePlan} from '../lib/preflight.js';
+import {checkoutBase,preflightPlan,stationCommand,stationFor,titlePlan} from '../lib/preflight.js';
 import {requirementsFor,verifyRequirements,runComparison} from '../lib/verification.js';
 
 const root=dirname(dirname(fileURLToPath(import.meta.url))),library=join(root,'library');
@@ -28,8 +28,8 @@ const key=who.toLowerCase(),project=projects.find(p=>p.id===key||p.repo.toLowerC
 if(!project)stop(`No project matches ${who}. Known: ${projects.map(p=>p.id).join(', ')}`);
 const checks=project.checks;
 if(!checks)stop(`${project.name} has no checks.json beside its adapter.`);
-const base=flag('base')||project.branch||'main';
 const execute=promisify(execFile);
+const base=flag('base')||project.branch||await checkoutBase(execute)||'main';
 if(checks.issues?.length)stop(`Invalid verification contract: ${checks.issues.join('; ')}`);
 
 if(what==='doctor'){

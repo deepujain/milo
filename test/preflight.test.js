@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PREFLIGHT_TRIES,bodyProblem,couldNotRun,loadChecks,parseChecks,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,stationCommand,stationFor,stationHints,titlePlan,titleProblem} from '../lib/preflight.js';
+import {checkoutBase,PREFLIGHT_TRIES,bodyProblem,couldNotRun,loadChecks,parseChecks,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,stationCommand,stationFor,stationHints,titlePlan,titleProblem} from '../lib/preflight.js';
 import {execFileSync} from 'node:child_process';
 import {autoFixes} from '../lib/improve.js';
 import {selfApplyPrompt,selfImprovePrompt} from '../lib/run-archive.js';
@@ -140,4 +140,10 @@ test('ws-check lists a project\'s checks and runs one station by CI check name',
  assert.match(run(`${dir}dco-ok.md`),/dco-check: passed/);
  assert.match(run(`${dir}dco-bad.md`),/^exit 1: [\s\S]*dco-check: failed/);
  assert.throws(()=>execFileSync('node',[tool,'nope','list'],{stdio:'pipe'}),e=>e.status===2);
+});
+
+test('the checkout default branch is the preflight base when the project names none',async()=>{
+ const run=(cmd,args)=>{assert.deepEqual([cmd,...args],['git','symbolic-ref','--short','refs/remotes/origin/HEAD']);return {stdout:'origin/master\n'};};
+ assert.equal(await checkoutBase(run),'master');
+ assert.equal(await checkoutBase(()=>{throw Error('no origin/HEAD');}),'','a checkout without origin/HEAD falls back to the caller default');
 });
