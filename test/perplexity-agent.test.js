@@ -92,3 +92,18 @@ test('after a rename the worker and the server still share the jobs folder that 
   assert.equal(bridgeDir({HOME,WARPSPEED_PERPLEXITY_DIR:'/x'}),'/x');
  }finally{await rm(HOME,{recursive:true,force:true});}
 });
+
+test('an unclaimed Perplexity job reports itself queued while a worker beats, so the idle limit does not stop it before it starts',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir,WARPSPEED_PERPLEXITY_POLL_MS:'20',WARPSPEED_PERPLEXITY_QUEUE_MS:'40'};
+ const lines=o=>o.trim().split('\n').map(l=>JSON.parse(l)),queued=o=>lines(o).filter(m=>m.subtype==='queued');
+ try{
+  const child=spawn(process.execPath,[script,'-p','--cwd','/w'],{env});let out='';child.stdout.on('data',c=>out+=c);child.stdin.end('fix it');
+  const [job]=await until(()=>listJobs(env).then(j=>j.length&&j));
+  await new Promise(r=>setTimeout(r,200));assert.equal(queued(out).length,0);
+  await beat('worker',env);await until(()=>queued(out).length);
+  assert.equal(agentEvent('perplexity',queued(out)[0]),null);
+  await claimJob(job.id,'worker',env);await new Promise(r=>setTimeout(r,150));const n=queued(out).length;
+  await new Promise(r=>setTimeout(r,200));assert.equal(queued(out).length,n);
+  await finishJob(job.id,{text:'Done.'},env);assert.equal(await new Promise(r=>child.on('close',r)),0);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

@@ -23,9 +23,14 @@ async function run(){
   try{const {size}=await f.stat();if(size<=offset)return;const b=Buffer.alloc(size-offset);await f.read(b,0,b.length,offset);
    const text=b.toString('utf8'),end=text.lastIndexOf('\n')+1;offset+=Buffer.byteLength(text.slice(0,end));
    for(const line of text.slice(0,end).split('\n').filter(Boolean))try{out(JSON.parse(line));}catch{}}finally{await f.close();}};
+ /* A job no worker has claimed yet is queued, not silent: while a worker beats, a queued line keeps Warp Speed's idle limit
+    from stopping the run before it starts. Without a worker, nothing is printed and the idle limit still applies. */
+ const queueMs=Number(process.env.WARPSPEED_PERPLEXITY_QUEUE_MS)||60000;let queuedAt=Date.now();
+ const queued=async()=>{if(Date.now()-queuedAt<queueMs)return;queuedAt=Date.now();
+  if((await readJob(job.id))?.status==='pending'&&(await perplexityConnection()).connected)out({type:'system',subtype:'queued',session_id:job.id});};
  // Like Claude Code, the final text arrives as an assistant message too: Warp Speed reads each round's report from those.
  for(;;){
-  await drain();
+  await drain();await queued();
   const r=await readResult(job.id);
   if(r){await drain();if(r.ok&&String(r.text).trim())out(textEvent(r.text));out(r.ok?{type:'result',subtype:'success',result:r.text,session_id:job.id}:{type:'result',subtype:'error',is_error:true,result:r.text||'The Perplexity worker reported an error.',session_id:job.id});return r.ok?0:1;}
   if(stop){await finishJob(job.id,{ok:false,text:'Warp Speed stopped this run.'}).catch(()=>{});return 1;}
