@@ -411,6 +411,24 @@ dialog.onboarding-dialog .modal-body{padding:0}
 .step-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--amethyst-soft);color:var(--amethyst-ink);flex:none}
 
 /* ── Workspace ────────────────────────────────────────── */
+.ws-notices{display:flex;gap:12px;align-items:center;margin:0 0 12px;padding:6px 10px 6px 14px;min-height:42px;border-radius:12px;background:var(--topaz-soft);border:1px solid color-mix(in srgb,var(--topaz) 30%,transparent);font:inherit;font-size:13px;font-weight:550;line-height:1.4;color:var(--topaz-ink)}
+.ws-notice-stack{flex:1;min-width:0}
+.ws-notice{display:flex;align-items:center;gap:10px;min-height:28px}
+.ws-notice[hidden]{display:none}
+.ws-notice>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ws-notice>.icon{flex:none;width:17px;height:17px}
+.ws-notice .button.small{height:28px;flex:none;background:var(--surface);border:1px solid color-mix(in srgb,currentColor 25%,transparent);color:inherit;font-size:12px}
+.ws-notice-nav{display:flex;align-items:center;gap:3px;flex:none;padding-left:8px;border-left:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.ws-notice-count{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ws-notice-nav .icon-button{height:28px;width:28px;color:inherit;border-radius:7px}
+.ws-notice-nav .icon-button:hover{background:var(--surface)}
+.ws-notice-nav .icon{width:15px;height:15px}
+@media(max-width:680px){
+ .ws-notices{gap:4px;padding:7px 8px;align-items:flex-start}
+ .ws-notice{flex-wrap:wrap;gap:6px}
+ .ws-notice>span{flex-basis:calc(100% - 24px)}
+ .ws-notice-nav{gap:0;padding-left:4px}
+}
 .ws-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px;flex-wrap:wrap}
 .ws-identity{display:flex;align-items:center;gap:16px;min-width:0}
 .ws-identity p{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
@@ -518,21 +536,10 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .mc-posted svg{width:13px;height:13px;stroke-width:3}
 .mc-posted:hover{transform:scale(1.12)}
 .mc-posted.half{background:var(--topaz,#f59e0b);box-shadow:0 2px 6px -2px color-mix(in srgb,var(--topaz,#f59e0b) 70%,transparent)}
-.button.small.mc-test{gap:6px;height:28px;padding:0 11px;border-radius:9px;font-weight:600;cursor:pointer}
-.button.small.mc-test.start{background:linear-gradient(135deg,#9f7aea,var(--amethyst) 55%,#7c3aed);color:#fff;box-shadow:0 1px 0 #ffffff30 inset,0 4px 12px -6px #7c3aedaa}
+.button.small.mc-test{gap:5px;height:28px;padding:0 7px;border-radius:9px;font-weight:600;cursor:pointer}
 .button.small.mc-test.done{background:var(--emerald-soft);border-color:color-mix(in srgb,var(--emerald) 45%,transparent);color:var(--emerald-ink)}
-.button.small.mc-test.none{background:color-mix(in srgb,var(--topaz,#f59e0b) 14%,var(--surface));border-color:color-mix(in srgb,var(--topaz,#f59e0b) 45%,transparent);color:color-mix(in srgb,var(--topaz,#f59e0b) 55%,var(--ink))}
-.button.small.mc-test.fail{background:var(--ruby-soft);border-color:color-mix(in srgb,var(--ruby) 45%,transparent);color:var(--ruby-ink)}
 .button.small.mc-test:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.04)}
 .button.small.mc-test:disabled{opacity:.55;cursor:not-allowed}
-.mc-test.run{position:relative;overflow:hidden;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--amethyst,#8b5cf6) 14%,var(--surface));color:color-mix(in srgb,var(--amethyst,#8b5cf6) 80%,var(--ink));font-weight:600}
-.mc-test.run svg{animation:mc-snap 1.6s ease-in-out infinite}
-.mc-test.run::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255/.55) 50%,transparent 80%);transform:translateX(-100%);animation:mc-shine 1.8s ease-in-out infinite}
-.mc-dots{display:inline-flex;gap:2px;margin-left:-2px}.mc-dots b{width:3px;height:3px;border-radius:50%;background:currentColor;animation:mc-dot 1.2s ease-in-out infinite}.mc-dots b:nth-child(2){animation-delay:.15s}.mc-dots b:nth-child(3){animation-delay:.3s}
-@keyframes mc-shine{to{transform:translateX(100%)}}
-@keyframes mc-snap{0%,70%,100%{transform:none}78%{transform:scale(.82)}86%{transform:scale(1.08)}}
-@keyframes mc-dot{0%,60%,100%{opacity:.25;transform:none}30%{opacity:1;transform:translateY(-2px)}}
-@media (prefers-reduced-motion:reduce){.mc-test.run::after,.mc-test.run svg,.mc-dots b{animation:none}}
 .motion-cells{display:contents}
 .mc{min-width:0;font-size:12.5px;color:var(--ink-2)}
 .mc-no .round-chip{display:inline-flex;align-items:center;gap:7px}.mc-no b{font-weight:700;color:var(--ink)}

@@ -127,6 +127,16 @@ export function rememberJobs(pr){
 /* A review gate whose only blockers are E2E it recommends: red until it judges the head again after that E2E, but with
    nothing to repair before the E2E runs. */
 export const recommendsOnly=w=>String(w?.conclusion||'').toLowerCase()==='failure'&&!w.incomplete&&!w.blockers?.count&&w.blockers?.e2e?.count>0;
+// GitHub closes unapproved fork runs as failures after 30 days. A refresh
+// can already have cleared parkedRuns. Only infer expiry in that narrow
+// window on a first attempt with a complete, empty check list.
+function expiredApproval(pr,w){
+ if(!pr.headRefOid||pr.checksIncomplete||pr.statusCheckRollup?.length!==0||w.status!=='completed'||
+    w.conclusion!=='failure'||w.attempt>1||w.jobs?.total||w.jobs?.length)return false;
+ const age=Date.parse(w.updatedAt)-Date.parse(w.startedAt);
+ return age>=30*86400000&&age<30*86400000+3600000;
+}
+const expiredDetail='The 30-day CI approval window expired before any checks ran. A maintainer needs to restart CI.';
 export function prSignals(pr){
  const checks=heldGates(pr,latestChecks(pr.statusCheckRollup)),rabbit=checks.filter(isRabbit),own=checks.filter(c=>!isRabbit(c)),reviewChecks=['REVIEW_REQUIRED','CHANGES_REQUESTED'].includes(pr.reviewDecision)?own.filter(c=>awaitsApproval(pr,c)):[],
   deploy=own.filter(c=>c.name&&String(c.status||'').toUpperCase()==='WAITING'),ci=checkSummary(own.filter(c=>!reviewChecks.includes(c)&&!deploy.includes(c)));
@@ -141,10 +151,12 @@ export function prSignals(pr){
   if(!own.length){
    // A run held for approval that then failed was ended by GitHub unapproved, before any job ran: nothing failed.
    const parked=new Set(pr.parkedRuns?.head===pr.headRefOid?pr.parkedRuns.approval||[]:[]);
-   const runs=evidence.workflows.map(w=>({name:w.name,status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()})),unstarted=w=>w.conclusion==='STARTUP_FAILURE'||w.conclusion==='FAILURE'&&parked.has(w.name);
-   Object.assign(ci,checkSummary(runs.filter(w=>!unstarted(w))));
-   const n=runs.filter(unstarted).length;
+   const expired=evidence.workflows.filter(w=>expiredApproval(pr,w));
+   const started=evidence.workflows.filter(w=>!expired.includes(w)&&w.conclusion!=='startup_failure'&&!(w.conclusion==='failure'&&parked.has(w.name)));
+   Object.assign(ci,checkSummary(started.map(w=>({name:w.name,status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()}))));
+   const n=evidence.workflows.length-started.length;
    if(n){ci.notStarted=n;if(!ci.total){ci.label='Not started';ci.tone='amber';}}
+   if(expired.length===evidence.workflows.length){ci.expiredApproval=true;ci.approvalRequired=true;ci.label='CI approval expired';}
   }
   const gated=evidence.workflows.filter(w=>w.conclusion==='action_required').length;
   if(gated){ci.label='Approval required';ci.tone='amber';ci.approvalRequired=true;ci.awaitingApproval=gated;ci.failed=Math.max(0,ci.failed-(own.length?own.filter(c=>(c.conclusion||c.state)==='ACTION_REQUIRED').length:gated));}
@@ -187,7 +199,7 @@ export function reviewDisposition(pr){
 const FAILED=['FAILURE','ERROR','TIMED_OUT','ACTION_REQUIRED','CANCELLED','STARTUP_FAILURE'];
 function failingNames(pr){
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
- return [...new Set([...latestChecks(pr.statusCheckRollup).filter(c=>FAILED.includes(c.conclusion||c.state||'')).map(c=>c.name||c.context||''),...(evidence?.workflows||[]).filter(w=>FAILED.includes(String(w.conclusion||'').toUpperCase())&&w.conclusion!=='action_required').map(w=>w.name||'')])];
+ return [...new Set([...latestChecks(pr.statusCheckRollup).filter(c=>FAILED.includes(c.conclusion||c.state||'')).map(c=>c.name||c.context||''),...(evidence?.workflows||[]).filter(w=>FAILED.includes(String(w.conclusion||'').toUpperCase())&&w.conclusion!=='action_required'&&!expiredApproval(pr,w)).map(w=>w.name||'')])];
 }
 function labelOnlyFailure(pr){const failing=failingNames(pr);return failing.length>0&&failing.every(n=>/label/i.test(n));}
 
@@ -365,6 +377,8 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
  if(['disk','storage'].includes(pr.executionHold?.kind)&&pr.executionHold.head===pr.headRefOid)return {owner:'Warp Speed',label:pr.executionHold.kind==='disk'?'Repair waiting for disk space':'Repair waiting for project storage',detail:pr.executionHold.reason,action:null};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
+ if(ci.expiredApproval&&maintainerApprovalRequired(pr)?.kind==='ci-expired')
+  return {owner:'Maintainer',label:'Restart CI',detail:expiredDetail,action:null};
  const agent0=useAgent&&currentAgentNext(pr);
  // A verdict to wait while GitHub reports a conflict missed it; only a local resolution, a repair retry, or a close
  // (a superseded PR conflicts with the change that replaced it) still applies.
@@ -457,7 +471,7 @@ export function handoffClear(pr,ci=prSignals(pr).ci){
 }
 export function maintainerApprovalRequired(pr){
  if(pr.state!=='OPEN'||hasConflict(pr))return null;
- const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr);
+ const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr)||ci.expiredApproval;
  const rerun=pr.execution?.blocker==='rerun-denied'&&currentExecution(pr);
  if(unpublishedRepair(pr)&&currentExecution(pr)?.blocker!=='publication-authority')return null;
  if((rerun?.state==='external'&&rerun.owner==='maintainer'||rerun?.action==='refresh')&&rerun.blocker==='rerun-denied')
@@ -471,6 +485,7 @@ export function maintainerApprovalRequired(pr){
  const denial=pr.draftExitTried;
  if(pr.isDraft&&denial?.head===pr.headRefOid&&denial.permissionDenied)
   return {owner:'Maintainer',detail:denial.reason||denial.detail,evidence:pr.url,kind:'draft-promotion'};
+ if(ci.expiredApproval)return {owner:'Maintainer',detail:expiredDetail,evidence:pr.url,kind:'ci-expired'};
  if(ci.approvalRequired||ci.awaitingOkToTest||approvalHeld(pr))
   return {owner:'Maintainer',detail:ci.awaitingOkToTest?'A project member must approve CI with /ok-to-test.':ci.deploymentApproval?.length&&!approvalHeld(pr)?`A project member must approve the protected deployment for ${ci.deploymentApproval.join(', ')} before CI can run.`:'A maintainer must approve the CI workflows before they can run.',evidence:pr.url,kind:'ci-approval'};
  // Vetted runners (NVIDIA's /ok to test <sha>) report the same boundary as a readiness row.
@@ -536,7 +551,7 @@ export function prStatus(pr){
  if(!approval&&ready?.state==='handoff'&&handoffClear(pr,ci)&&nextAction(pr,{execution:false}).action!=='repair')return make('ready',ready.detail||'Every gate passed on this head. Human review is next.');
  if(approval)return make('approval',approval.detail);
  if(ci.awaitingOkToTest)return make('approval','A project member must approve CI with /ok-to-test.');
- if(ci.approvalRequired)return make('approval','A maintainer must approve the CI workflows before they can run.');
+ if(ci.approvalRequired&&!ci.expiredApproval)return make('approval','A maintainer must approve the CI workflows before they can run.');
  if(pr.reviewDecision==='APPROVED'&&!ci.pending)return make('approved',ci.passed?`Approved, and all ${ci.passed} checks passed on the current head.`:'Approved; no checks ran on the current head.');
  if(ci.pending)return make('running',`${ci.pending} of ${ci.total} checks still running on the current head.`);
  if(ci.passed)return make('passed',ready?.detail||`All ${ci.passed} checks passed on the current head; readiness is not green yet.`);
@@ -545,7 +560,7 @@ export function prStatus(pr){
 }
 export function projectChecks(pr){
  const evidence=pr.evidence?.head===pr.headRefOid?pr.evidence:null;
- const workflows=[...(evidence?.workflows||[]),...(evidence?.linked||[])].map(w=>({name:w.name,status:w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
+ const workflows=[...(evidence?.workflows||[]),...(evidence?.linked||[])].map(w=>({name:w.name,status:evidence.workflows?.includes(w)&&expiredApproval(pr,w)?'expired':w.status==='completed'?w.conclusion:w.status,url:w.url,at:w.updatedAt||w.startedAt}));
  const checks=latestChecks(pr.statusCheckRollup).filter(c=>!rabbitName(c.name||c.context)&&!rabbitName(c.app?.slug)).map(c=>({name:c.name||c.context||'Check',status:c.conclusion||c.state||c.status||'Unknown',url:c.detailsUrl||c.targetUrl,at:c.completedAt||c.startedAt}));
  return [...workflows,...checks.filter(c=>!workflows.some(w=>w.name===c.name))];
 }
@@ -570,6 +585,7 @@ export function watchReport(pr){
  const e2eNote=e2eFailed.length?`${e2eFailed.length} E2E ${e2eFailed.length===1?'run':'runs'} failed`:e2eRunning.length?`${e2eRunning.length} E2E ${e2eRunning.length===1?'run':'runs'} running`:'';
  const label=conflict?[conflict,ci.failed?`CI: ${ci.failed} failed`:ci.pending&&`${ci.pending} running`].filter(Boolean).join(' · ')
   :e2eNote&&!ci.failed&&!ci.pending&&ci.total&&!ci.approvalRequired?`${e2eNote} · ${ci.passed}/${counted} checks passed`
+  :ci.expiredApproval&&!ci.failed?'CI approval expired'
   :!ci.total?'No checks reported yet'
   :ci.approvalRequired?`CI needs approval · ${ci.passed}/${counted} passed`
   :ci.failed?`CI: ${ci.failed} failed`

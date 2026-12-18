@@ -1590,6 +1590,8 @@ function drawWorkspace(main,next,previous){
   main.children[2].innerHTML=next.body;
   if(next.dock!==previous.dock)main.children[3].innerHTML=next.dock||'';
  }
+ const notices=main.children[0].querySelector('.ws-notices');
+ if(notices&&previous?.header!==next.header)showNotice(notices);
  const tabId='tab-'+ui.tab,tabBar=main.children[1];
  const selected=tabBar.querySelector('[aria-selected="true"]'),tab=document.getElementById(tabId);
  if(selected!==tab){
@@ -1949,21 +1951,52 @@ function receiptWorkspace(p=null){
  if(!receiptUI)return loadingBlock('Loading the receipt machine…');
  return receiptUI.html();
 }
+let noticeState={key:'',index:0,paused:false};
+function projectNotices(p){
+ const place=runsThere(p),offline=state.driverOffline?.[p.id],localTests=(state.testsHere||[]).includes(p.id)&&testsHereOn(p);
+ const notices=[
+  p.error&&['alert','Refresh failed. '+p.error],
+  p.contributionPaused&&['pause','New contributions are paused.','resumeContributions','Resume contributions'],
+  place&&['eye',offline!==undefined?placeTitle(place)+' is offline.'+(offline?' Last seen '+exactTime(offline)+'.':''):
+   'Agents run on '+placeText(place)+'. '+(localTests?'Only testing runs here.':'This device monitors GitHub.')],
+  !repairsOn(p)&&['pause','Automatic repairs are paused.','shepherdPause','Resume repairs'],
+  !shepherdPaused(p)&&p.repairOnly&&['wrench','Repair only. New contributions are paused.'],
+  p.provider==='gitlab'&&['alert','GitLab tracking is unavailable. Project skills are still available.']
+ ].filter(Boolean);
+ if(!notices.length)return '';
+ const items=notices.map(([ic,message,action,label],i)=>`<div class="ws-notice" ${i?'hidden':''}>
+  ${icon(ic)}<span>${esc(message)}</span>${action?`<button type="button" class="button small" data-do="${action}" data-id="${esc(p.id)}" data-paused="">${icon('play')}${label}</button>`:''}</div>`).join('');
+ const controls=notices.length>1?`<div class="ws-notice-nav">
+  <button type="button" class="icon-button" data-do="noticeStep" data-step="-1" aria-label="Previous project notice">${icon('left')}</button>
+  <span class="ws-notice-count">1 / ${notices.length}</span>
+  <button type="button" class="icon-button" data-do="noticeStep" data-step="1" aria-label="Next project notice">${icon('right')}</button>
+  <button type="button" class="icon-button" data-do="noticePause" aria-label="Pause notice rotation">${icon('pause')}</button></div>`:'';
+ return `<section class="ws-notices" aria-label="Project notices" data-notices="${esc(p.id+':'+notices.map(n=>n[2]||n[0]).join(','))}"><div class="ws-notice-stack">${items}</div>${controls}</section>`;
+}
+function showNotice(el,step=0){
+ const items=el.querySelectorAll('.ws-notice');
+ if(noticeState.key!==el.dataset.notices)noticeState={key:el.dataset.notices,index:0,paused:reducedMotion()};
+ if(items.length<2)return;
+ noticeState.index=(noticeState.index+step+items.length)%items.length;
+ items.forEach((item,i)=>{item.hidden=i!==noticeState.index;});
+ el.querySelector('.ws-notice-count').textContent=(noticeState.index+1)+' / '+items.length;
+ const toggle=el.querySelector('[data-do="noticePause"]');
+ toggle.innerHTML=icon(noticeState.paused?'play':'pause');
+ toggle.title=(noticeState.paused?'Resume':'Pause')+' notice rotation';
+ toggle.setAttribute('aria-label',toggle.title);
+}
+setInterval(()=>{
+ if(document.hidden||noticeState.paused||ui.page!=='workspace')return;
+ const el=document.querySelector('.ws-notices');
+ if(el&&!el.matches(':hover,:focus-within'))showNotice(el,1);
+},8000);
 function projectWorkspace(p){
  const open=openPRs(p);
- const notices=[
-  p.contributionPaused&&['topaz','alert','Contributions are paused for this project.','You can still browse PRs and fetch their status.',`<button type="button" class="button small primary" data-do="resumeContributions" data-id="${esc(p.id)}">${icon('play')}Resume contributions</button>`],
-  runsThere(p)&&['sapphire','eye',`Runs on ${esc(placeText(runsThere(p)))}.`,`${(state.testsHere||[]).includes(p.id)?'Warp Speed there runs its agents. Here you see its PRs on GitHub, and only their before and after tests run.':'Warp Speed there runs its agents. Here you see its PRs on GitHub, and nothing runs.'}${state.driverOffline?.[p.id]!==undefined?` ${placeTitle(runsThere(p))} is offline${state.driverOffline[p.id]?` since ${exactTime(state.driverOffline[p.id])}`:''}; this one still runs nothing.`:''}`],
-  shepherdPaused(p)&&['topaz','pause','Repairs are paused for this project.','Shepherd will not start automatic repairs until you resume it.',`<button type="button" class="button small primary" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="">${icon('play')}Resume repairs</button>`],
-  !shepherdPaused(p)&&p.repairOnly&&['sapphire','wrench','Repair only.','Existing PRs can be repaired; new contributions is paused.'],
-  p.provider==='gitlab'&&['muted','alert','GitLab tracking is not connected.','Project skills are available, but live PR tracking is GitHub-only.'],
-  p.error&&['ruby','alert','Refresh failed.',esc(p.error)]
- ].filter(Boolean);
  const header=`<header class="ws-header">
   <div class="ws-identity"><div><h1 class="page-title"><span aria-hidden="true">${projectLogo(p,'sm')}</span>${esc(p.name)}</h1><p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.repo)}${icon('external')}</a><span>·</span>${p.syncing?'Refreshing…':p.observedAt?`Checked ${relative(p.observedAt)}`:'Not synced yet'}${p.contributionLimit?`<span>·</span>${esc(slotText(p))}`:''}</p>${policyChips(p)}</div></div>
   <div class="ws-header-actions">${apiBudget()}${projectSelect('scope-select')}<button class="button ghost" data-do="projectSkills">${icon('book')}Skills</button></div>
  </header>
- ${notices.map(([tone,ic,title,text,action])=>`<div class="callout ${tone} ${action?'with-action':''}">${icon(ic)}<div><strong>${title}</strong> <span>${text}</span></div>${action?`<span class="callout-action">${action}</span>`:''}</div>`).join('')}`;
+ ${projectNotices(p)}`;
  const tabs=workspaceTabs(open.length,p);
  const body=ui.tab==='assigned'?assignedWorkspace(p):ui.tab==='triage'?triageWorkspace(p):ui.tab==='issues'?issueWorkspace(p):ui.tab==='review'&&(!p||reviewsOn(p))?reviewWorkspace(p):ui.tab==='live'?liveWorkspace(p):ui.tab==='receipt'?receiptWorkspace(p):ui.tab==='map'?mapWorkspace(p):ui.tab==='settings'&&p?projectSettings(p):prWorkspace(p);
  return {header,tabs,body};
@@ -2080,10 +2113,15 @@ function prRowProgress(pr){
  const [label,tone]=runState(run);
  return `<small class="pr-progress-k">Last run</small><button class="link-button" data-do="prDetail" data-id="${esc(pr.id)}" title="Open the previous run's log">${gemDot(tone)}${esc(ACTIONS[runAction(run)]?.label||run.action)}</button><small>${esc(label)} · ${relative(run.finishedAt||run.startedAt)}</small>`;
 }
+function localRepairHold(){
+ const policy=state.settings?.automation;
+ return policy?.monitorOnly?'Monitor Only is on. Agents are stopped on this device.':policy?.repairs===false?'Repairs are paused in global settings.':'';
+}
 function actionAvailability(action,selected,p){
  const open=selected.filter(pr=>pr.state==='OPEN'),closed=selected.length-open.length;
  if(!selected.length)return 'Select pull requests first.';
- if(p.contributionPaused&&!['status','explain'].includes(action))return 'Contributions are paused for this project.';
+ if(['repair','testing','goal','autopilot','chain'].includes(action)&&localRepairHold())return localRepairHold();
+ if(p.contributionPaused&&!['status','explain'].includes(action))return 'This project is paused. Resume repairs to work on existing PRs only.';
  const watched=open.filter(pr=>pr.watch);
  if(watched.length&&!['status','explain'].includes(action))return `${watched.map(pr=>'#'+pr.number).join(', ')} ${watched.length>1?'are':'is'} watched: another agent owns ${watched.length>1?'them':'it'}. Stop watching to run ${ACTIONS[action]?.label||action} on ${watched.length>1?'them':'it'}.`;
  if(['repair','goal','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
@@ -2106,9 +2144,11 @@ function actionDock(p,selected){
  const repairDone=selected.every(s=>['approval','ready','merged','closed'].includes(tableStatus(s).key));
  const dockActions=repairDone?PR_ACTIONS.filter(a=>a!=='repair'):PR_ACTIONS;
  const primary=!r&&(repairDone?'testing':'repair');
+ const hold=!r&&localRepairHold();
+ const settings=hold?`<button type="button" class="dock-action" data-do="nav" data-page="settings" title="${esc(hold)}">${icon('settings')}<span>${state.settings.automation.monitorOnly?'Monitor Only':'Repairs paused'}</span></button>`:'';
  return `<div class="action-dock" role="toolbar" aria-label="Actions for selected pull requests">
   <div class="dock-count"><strong>${selected.length}</strong><span>selected</span><button class="link-button" data-do="clearSelection">Clear</button></div>
-  <div class="dock-actions">${run}${dockActions.map(a=>{const why=actionAvailability(a,selected,p)||(r&&!['status','explain'].includes(a)?held:'');return `<button class="dock-action ${a===primary?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
+  <div class="dock-actions">${run}${settings}${dockActions.map(a=>{const why=actionAvailability(a,selected,p)||(r&&!['status','explain'].includes(a)?held:'');return `<button class="dock-action ${a===primary?'primary':''}" data-do="openAction" data-action="${a}" ${why?'disabled':''} title="${esc(why||ACTIONS[a].desc)}">${icon(ACTIONS[a].icon)}<span>${DOCK_LABEL[a]||ACTIONS[a].label}</span></button>`;}).join('')}</div>
  </div>`;
 }
 /* Repair's default direction: the race to ready for review in as few rounds as possible, naming the stations that apply to
@@ -2546,7 +2586,7 @@ function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set()
 function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return verdictRuns(p).flatMap(r=>triageVerdicts(r,p)).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
 function pickableIssues(p){return [...eligibleIssues(p),...researchableIssues(p)];}
 function policyChips(p,list=p.policy){
- const scope=[p.contributionPaused&&{label:'Contributions paused',meaning:'You paused new contributions here. Warp Speed keeps repairing open PRs but starts no new work.'},p.repairOnly&&{label:'Repair only',meaning:'Warp Speed only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
+ const scope=[p.contributionPaused&&{label:'Project paused',meaning:'New contributions and repairs are paused. Resume repairs to maintain existing PRs only.'},p.repairOnly&&{label:'Repair only',meaning:'Warp Speed only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
  const all=[...scope,...(list||[])];if(!all.length)return '';
  return `<ul class="policy-chips" aria-label="Project policy">${all.map(l=>`<li><button type="button" class="policy-chip ${l.ai?'ai':''}" data-do="policyInfo" data-label="${esc(l.label)}" data-meaning="${esc(l.meaning||'')}" data-evidence="${esc(l.evidence||'')}" data-ai="${l.ai?'1':''}">${esc(l.label)}</button></li>`).join('')}</ul>`;
 }
@@ -4699,7 +4739,7 @@ function shepherdOff(){
 }
 function shepherdPause(p=project()){
  if(shepherdOff())return '<button type="button" class="button ghost small" data-do="nav" data-page="settings">Global settings</button>';
- if(!p)return '';const on=shepherdPaused(p);
+ if(!p)return '';const on=!repairsOn(p);
  return `<button type="button" class="button ${on?'primary':'amber'} compact" data-do="shepherdPause" data-id="${esc(p.id)}" data-paused="${on?'':'1'}" title="${esc(on?`Shepherd ${p.name}'s PRs again`:`Stop Shepherd reading and restarting ${p.name}'s PRs`)}">${icon(on?'play':'pause')}${on?'Resume':'Pause'}</button>`;
 }
 function monitorWorkspace(){
@@ -7521,28 +7561,47 @@ const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').
 const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:'Others'};
 // Status sorts by how far the PR has come, so descending puts ready for review first, then maintainer approval.
 const STATUS_RANK={closed:-1,paused:0,queued:1,building:2,repairing:3,testing:4,checks:5,approval:6,ready:7,merged:8};
-/* The PR's before and after test, in the list: running, its result to open, or a start. Reads only the saved test folder. */
+// The local viewer and the GitHub comment are independent, especially for cloud projects.
 // A screenshot in an unrelated comment or an earlier comparison does not
 // establish that the latest test has an image.
 const PICTURE=/<img\b[^>]*\bsrc=["']https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\/|!\[[^\]]*\]\(https:\/\/(?:github\.com\/user-attachments|[\w.-]*githubusercontent\.com)\//gi;
-const testPosted=pr=>{
+// Cloud tests can arrive as GitHub comments without a local run or receipt.
+// Only a matching revision proves that the report covers the current head.
+const publishedTesting=pr=>{
  const who=String(pr.author?.login||'').toLowerCase(),t=pr.testingPosted;
- if(!who||!t?.url||t.head!==pr.headRefOid)return null;
- const c=(pr.comments||[]).find(c=>c.url===t.url&&c.author?.login?.toLowerCase()===who);
- const current=String(c?.body||'').replace(/<details>\s*<summary>Earlier [\s\S]*?<\/details>/gi,'');
- return {url:t.url,createdAt:t.at,pictures:(current.match(PICTURE)||[]).length};
+ if(!who)return null;
+ let report=null;
+ for(const c of pr.comments||[]){
+  if(!c.url||c.author?.login?.toLowerCase()!==who)continue;
+  const tracked=c.url===t?.url,body=String(c.body||'').replace(/<details>\s*<summary>Earlier [\s\S]*?<\/details>/gi,'');
+  const comparison=/^[ \t]*(?:>[ \t]*)?Before \(base of this PR\):/mi.test(body)&&/^[ \t]*(?:>[ \t]*)?After \(this PR\):/mi.test(body);
+  if(!tracked&&!comparison)continue;
+  if(!tracked&&(!pr.url||!c.url.startsWith(pr.url+'#issuecomment-')||!/^https:\/\/github\.com\//i.test(c.url)))continue;
+  const asset=body.match(/https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/pr-evidence\/([^/\s]+\/[^/\s]+)\/(\d+)\/([a-f0-9]{40})-[a-f0-9]{64}\.png/i);
+  const sha=asset&&asset[1].toLowerCase()===pr.repo?.toLowerCase()&&Number(asset[2])===pr.number?asset[3]:tracked?t.head:null;
+  const current=!!sha&&sha===pr.headRefOid;
+  if(!current&&!comparison)continue;
+  const entry={url:c.url,createdAt:c.updatedAt||c.createdAt||t?.at,pictures:(body.match(PICTURE)||[]).length,current,sha};
+  if(!report||current&&!report.current||current===report.current&&entry.createdAt>report.createdAt)report=entry;
+ }
+ if(report?.current)return report;
+ if(t?.url&&t.head&&t.head===pr.headRefOid&&!report)return {url:t.url,createdAt:t.at,pictures:0,current:true,sha:t.head};
+ return report;
 };
-const postedMark=c=>{if(!c)return '';const half=!c.pictures,say=half?'Test comment posted. No current comparison image.':'Test comment and comparison image posted.';
- return `<a class="mc-posted${half?' half':''}" href="${esc(c.url||'')}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
+const testPosted=pr=>{
+ const report=publishedTesting(pr);
+ return report?.current?report:null;
+};
+const postedMark=c=>{if(!c)return '';const half=!c.pictures;
+ const revision=c.current?'Current test':c.sha?'Earlier test on '+c.sha.slice(0,8):'Test report, revision unconfirmed';
+ const say=revision+(half?' without image':' with image')+'. Open comment on GitHub';
+ return `<a class="mc-posted${half?' half':''}" href="${esc(c.url)}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
 function testCell(pr){
- if(pr.issue||pr.state!=='OPEN'||pr.watch&&!testedHere(pr)||!state.capabilities?.beforeAfter)return {rank:-1,html:'<span class="mc-none">–</span>'};
- if(evidenceRun(pr))return {rank:3,html:`<span class="mc-test run" role="status" title="Before and after test running">${icon('camera')}<span>Testing</span><i class="mc-dots" aria-hidden="true"><b></b><b></b><b></b></i></span>`};
- const t=testingFor(pr),n=t?.images?.length||0,posted=testPosted(pr),err=testingError(pr);
- if(err)return {rank:.5,html:`<button type="button" class="button small mc-test ${err.failed?'fail':'none'}" data-do="openTesting" data-id="${esc(pr.id)}" title="${esc(err.text)}">${icon('camera')}${err.failed?'Failed':'Not started'}</button>`};
- if(posted&&!n&&!t?.comment)return {rank:2.5,html:postedMark(posted)};
- if(n||t?.comment)return {rank:posted?2.5:2,html:`${posted?'<span class="mc-test-pair">':''}<button type="button" class="button small mc-test done" data-do="openTesting" data-id="${esc(pr.id)}" title="${esc(`Test result saved${n?`: ${plural(n,'picture')}`:''}${t.comment?' and a comment':''}`)}">${icon('camera')}View</button>${posted?`${postedMark(posted)}</span>`:''}`};
- if(t?.problem)return {rank:1,html:`<button type="button" class="button small mc-test none" data-do="openTesting" data-id="${esc(pr.id)}" title="Tested, no pictures. Open to see why.">${icon('camera')}No pictures</button>`};
- return {rank:0,html:pr.isDraft?'<span class="mc-none">–</span>':`<button type="button" class="button small mc-test start" data-do="runEvidence" data-id="${esc(pr.id)}" ${isBusy([pr.repo],[pr.id])?'disabled':''} title="Run the scenario the PR changes on its base and on its head and save the pictures and a comment, then post the comment on the PR.">${icon('camera')}Start testing</button>`};
+ if(pr.issue)return {rank:-1,html:'<span class="mc-none">–</span>'};
+ const local=Boolean(testingFor(pr)?.images?.length),report=publishedTesting(pr);
+ const label=local?`<button type="button" class="button small mc-test done" data-do="openTesting" data-id="${esc(pr.id)}">${icon('camera')}View</button>`
+  :'<span class="mc-test" title="No comparison image saved on this instance">No Image</span>';
+ return {rank:(local?2:0)+(report?1:0),html:`<span class="mc-test-pair">${label}${postedMark(report)}</span>`};
 }
 /* One set of columns for every open PR. Only one round runs at a time, so it has one status: where its journey stands and
    how that station is doing. The round number carries how the round ended. keys are what each column sorts by. */
@@ -7605,9 +7664,9 @@ function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
  const c=pr.state==='OPEN'?prColumns(pr,gid,order):null,st=workflowOf(pr),home=projectOf(pr),none='<span class="mc-none">–</span>';
  const known=v=>v==null||v<0?null:v;
  const when=pr.state==='OPEN'?pr.updatedAt||pr.observedAt:pr.mergedAt||pr.closedAt||pr.updatedAt,done=!c&&roundCount(prStarts(pr));
- const ps=tableStatus(pr);
+ const ps=tableStatus(pr),pastTest=c?null:testCell(pr);
  const keys={pr:pr.number,project:home?.name||pr.repo,status:ps.rank,station:c?known(c.keys.station):null,
-  round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:c?known(c.keys.test):null,next:order};
+  round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:known(c?c.keys.test:pastTest.rank),next:order};
  const cell={
   project:`<div class="mc mc-project" data-k="Project">${home?`${projectLogo(home,'sm')}<span>${esc(home.name)}</span>`:`<span>${esc(pr.repo)}</span>`}</div>`,
   status:`<div class="mc mc-status" data-k="Status" title="${esc(ps.detail)}">${badge(ps.label,ps.tone)}</div>`,
@@ -7615,7 +7674,7 @@ function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
   round:`<div class="mc mc-no num" data-k="Rounds">${c?c.cells.round:done?`<b>${done}</b>`:none}</div>`,
   time:`<div class="mc mc-time num ${c?.cells.live?'running':''}" data-k="Duration">${c?c.cells.time:none}</div>`,
   updated:`<div class="mc mc-updated num" data-k="Updated"><time datetime="${esc(when||'')}" title="${esc(`${pr.state==='OPEN'?'Updated':landed(pr)?'Merged':'Closed'} ${exactTime(when)}`)}">${esc(relative(when))}</time></div>`,
-  test:`<div class="mc mc-test-col" data-k="Testing">${c?c.cells.test:none}</div>`};
+  test:`<div class="mc mc-test-col" data-k="Testing">${c?c.cells.test:pastTest.html}</div>`};
  return {keys,wide:cols.includes('project'),html:`<div class="motion-cells">${cols.filter(k=>k!=='pr').map(k=>cell[k]).join('')}</div>`};
 }
 function prHead(s=ui.prSort||{},act='prSort',cols=WS_COLS){
@@ -8875,6 +8934,8 @@ function setStyle(style){
 }
 
 const actions={
+ noticeStep:t=>showNotice(t.closest('.ws-notices'),Number(t.dataset.step)),
+ noticePause:t=>{noticeState.paused=!noticeState.paused;showNotice(t.closest('.ws-notices'));},
  nav:t=>go(t.dataset.page),
  healthDetail:t=>toast(t.dataset.tip),
  runContext:async t=>{
@@ -9178,10 +9239,17 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
  remoteCheck:()=>{ui.remoteCheck=true;render();},
  benchStart:async t=>{const p=project();if(!p)return;try{await api('/api/factory/benchmark',{project:p.id,cases:Number(t.dataset.cases)||3,...(t.dataset.kind?{kind:t.dataset.kind}:{})});toast('Benchmark started.');}catch(e){toast(e.message,'error');}factoryCache.clear();render();},
- shepherdPause:async t=>{const want=Boolean(t.dataset.paused),q=state.projects.find(x=>x.id===t.dataset.id);
-  try{await api('/api/monitor',{pause:t.dataset.id,paused:want});await load();
-   if(shepherdPaused(q)!==want)toast('The local server is older than this page and did not change the pause. Restart the server, then try again.','error');
-   else toast(`Shepherd ${want?'paused':'resumed'} for ${q?.name||'this project'}.`);}catch(e){toast(e.message,'error');}render();},
+ shepherdPause:async t=>{const pause=Boolean(t.dataset.paused),id=t.dataset.id;
+  try{
+   // Resume through the dashboard operation so a fully paused project
+   // becomes repair-only without enabling new contributions.
+   const result=pause?await api('/api/monitor',{pause:id,paused:true}):await api('/api/projects/group',{projectIds:[id],act:'start'});
+   await load();
+   const q=state.projects.find(p=>p.id===id);
+   if(!q||result?.skipped?.length||(pause?!shepherdPaused(q):!repairsOn(q)))throw new Error('Could not change repairs for this project. Check its project settings.');
+   const hold=localRepairHold()||(shepherdOff()?'Shepherd is off globally.':'');
+   toast(pause?`Automatic repairs paused for ${q.name}.`:`Repairs enabled for ${q.name}. ${hold}`.trim());
+  }catch(e){toast(e.message,'error');}render();},
  shepherdResume:async t=>{const id=t.dataset.id,q=state.projects.find(x=>x.id===t.dataset.project),pr=state.prs.find(x=>x.id===id);
   try{if(q?.contributionPaused)await api(`/api/projects/${encodeURIComponent(q.id)}/settings`,{mode:'repair',cap:Math.min(q.upstreamCap||20,q.contributionLimit||5)});
    await api('/api/monitor',{...(q?{pause:q.id,paused:false}:{}),release:id,check:id});

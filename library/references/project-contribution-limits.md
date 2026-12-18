@@ -18,7 +18,7 @@ repository-specific live cap overrides this registry when lower.
 | Spark | apache/spark | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. No public numeric cap found |
 | Superset | apache/superset | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. No public numeric cap found |
 | ClawHub | openclaw/clawhub | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
-| Hermes Agent | NousResearch/hermes-agent | untracked | Unknown | Dashboard visible. Contributions paused by the user 2026-12-15. `CONTRIBUTING.md` and `AGENTS.md` have no per-author cap |
+| Hermes Agent | NousResearch/hermes-agent | 5; repair only | Unknown | Repair only, set by the user 2026-12-18. `CONTRIBUTING.md` and `AGENTS.md` have no per-author cap |
 | Inspect AI | UKGovernmentBEIS/inspect_ai | 5; repair only | None stated | Repair only, set by the user 2026-12-08. Upstream removed its former cap; accepted-issue policy still applies |
 | Inspect Petri | meridianlabs-ai/inspect_petri | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | Inspect Evals | UKGovernmentBEIS/inspect_evals | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Dashboard restored by user decision 2026-10-16. Upstream accepts PRs only from contributors listed in `APPROVED_CONTRIBUTORS.md`; check eligibility before any launch. |

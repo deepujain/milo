@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import test from 'node:test';import assert from 'node:assert/strict';
-import {prStatus,agentStateKey,approvalHeld} from '../public/pr-status.js';
+import {prStatus,agentStateKey,approvalHeld,prSignals,nextAction,maintainerApprovalRequired,projectChecks} from '../public/pr-status.js';
 
 const head='a'.repeat(40);
 const passing=[{__typename:'CheckRun',name:'test',workflowName:'CI',status:'COMPLETED',conclusion:'SUCCESS',startedAt:'2026-12-01T00:00:00Z'}];
@@ -85,4 +85,27 @@ test('open review findings on this head ask for changes before an E2E run waits 
 test('a failed check still wins over a ready handoff and over an approval',()=>{
  const failed=[{__typename:'CheckRun',name:'lint',workflowName:'CI',status:'COMPLETED',conclusion:'FAILURE'}];
  assert.equal(prStatus(handedOff(open({statusCheckRollup:failed,reviewDecision:'APPROVED'}))).label,'Checks failed');
+});
+
+test('when approval history is gone, zero-check workflows expiring at 30 days need a maintainer restart',()=>{
+ const run={name:'CI',status:'completed',conclusion:'failure',attempt:1,startedAt:'2026-11-03T03:21:39Z',updatedAt:'2026-12-03T03:21:40Z'};
+ const pr=open({statusCheckRollup:[],evidence:{head,workflows:[run,{...run,name:'Docker'}]},parkedRuns:{head,approval:[]},
+  readiness:{head,rows:[{kind:'checks',state:'missing',id:'checks:ci'}]}});
+ assert.equal(approvalHeld(pr),false);
+ assert.equal(prSignals(pr).ci.failed,0);
+ assert.equal(prStatus(pr).label,'Maintainer Approval Required');
+ assert.match(prStatus(pr).detail,/restart CI/);
+ assert.equal(nextAction(pr).label,'Restart CI');
+ assert.equal(maintainerApprovalRequired(pr).kind,'ci-expired');
+ assert.equal(projectChecks(pr)[0].status,'expired');
+ assert.equal(prStatus({...pr,evidence:{...pr.evidence,head:'old'}}).key,'none');
+ assert.equal(prStatus({...pr,mergeable:'CONFLICTING'}).key,'conflict');
+ assert.equal(prStatus({...pr,checksIncomplete:true}).key,'failed');
+ assert.equal(prStatus({...pr,statusCheckRollup:[{...passing[0],conclusion:'FAILURE'}]}).key,'failed');
+ assert.equal(prStatus({...pr,statusCheckRollup:passing}).key,'passed');
+ for(const patch of [{attempt:2},{jobs:{total:1}},{updatedAt:'2026-11-03T03:22:00Z'},{updatedAt:'2026-12-05T03:22:00Z'}]){
+  const mixed={...pr,evidence:{head,workflows:[run,{...run,name:'test',...patch}]}};
+  assert.equal(prStatus(mixed).key,'failed');
+  assert.equal(prSignals(mixed).ci.failed,1);
+ }
 });
