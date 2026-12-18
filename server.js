@@ -98,7 +98,7 @@ import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairC
 import {executionFacts,agentStateKey,journeyTrouble,currentAgentNext,maintainerAsk,unanswered,effortSummary,linkedIssues,maintainerApprovalRequired} from './public/pr-status.js';
 import {createMergedReceipts,creditedItems,mergedWindow} from './lib/merged.js';
 import {findProjects,DISCOVER_WINDOW_DAYS} from './lib/discover.js';
-import {resolveProfile,profileNote,validProfile,fillProfile,setupPicks,libraryArrivals} from './lib/profile.js';
+import {resolveProfile,profileNote,validProfile,fillProfile,setupPicks,libraryArrivals,unreadProjects} from './lib/profile.js';
 import {commandSpec, commandPrompt, explainSkillPath, clipped} from './lib/commands.js';
 import {standingCatalog} from './lib/standing.js';
 import {noProgress,noProgressPrompt} from './lib/pr-progress.js';
@@ -4823,6 +4823,7 @@ server.on('request',async(req,res)=>{
       }
       store.state.profile=saved;store.state.setup={needed:false,at:new Date().toISOString()};
       store.save();await refreshYou();await discover();
+      for(const p of unreadProjects(store.state.projects))void syncProject(p).then(broadcast,()=>{});
       return json(res,200,{ok:true});
     }
     if(url.pathname==='/api/discover' && req.method==='GET'){

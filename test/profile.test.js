@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveProfile,fillProfile,profileNote,validProfile,defaultCheckoutRoots} from '../lib/profile.js';
+import {resolveProfile,fillProfile,profileNote,validProfile,defaultCheckoutRoots,unreadProjects} from '../lib/profile.js';
 
 const home='/home/octo',exists=p=>p==='/home/octo/code';
 
@@ -63,4 +63,9 @@ test('a project that reaches the library after setup stays off unless this machi
  assert.deepEqual(libraryArrivals(found,{skip:['b']}),{skip:['b'],known:['a','b','new']});
  // Once known, a later arrival on that profile stays off too.
  assert.deepEqual(libraryArrivals([...found,{id:'later'}],{skip:['b'],known:['a','b','new']}).skip,['b','later']);
+});
+
+test('setup reads each onboarded repository project this machine has never read, and no branch line or read one',()=>{
+  const projects=[{id:'a--superset',provider:'github'},{id:'a--read',provider:'github',observedAt:'2026-12-18T00:00:00Z'},{id:'a--superset--v1',provider:'github',branchOf:'a--superset'},{id:'g--lab',provider:'gitlab'}];
+  assert.deepEqual(unreadProjects(projects).map(p=>p.id),['a--superset']);
 });
