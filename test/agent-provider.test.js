@@ -181,3 +181,12 @@ test('the PR tab sends a project with four builds and no open PRs to Journey',()
  assert.doesNotMatch(render(project),/Find new issues/);
  builds.length=0;assert.match(render(project),/Find new issues/);
 });
+test('a read-only turn limit counts silence from the claim, and a turn still working ends at twice the limit',async()=>{
+ const q=JSON.stringify({type:'system',subtype:'queued'}),msg=JSON.stringify({type:'assistant',message:{content:[{type:'text',text:'working'}]}}),done=JSON.stringify({type:'result',subtype:'success',result:'ok'});
+ const lines=(first,n,every)=>`let i=0;const t=setInterval(()=>{if(++i<${n})console.log(${JSON.stringify(first)});else{clearInterval(t);console.log(${JSON.stringify(done)});}},${every})`;
+ const run=(script,timeout)=>readAgentReply({binary:process.execPath,args:['-e',script],cwd:process.cwd(),env:process.env,agent:'perplexity',timeout});
+ assert.equal(await run(lines(q,6,100),250),'ok','queue time does not count');
+ assert.equal(await run(lines(msg,4,100),250),'ok','progress past the limit keeps a turn going');
+ await assert.rejects(run(lines(msg,20,100),250),/timed out/,'a turn still talking ends at twice the limit');
+ await assert.rejects(run('setTimeout(()=>{},2000)',200),/timed out/,'a silent turn ends at the limit');
+});

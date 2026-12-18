@@ -21,7 +21,7 @@ test('an issue is assigned once its PR lands, never before work starts',()=>{
 import {runInNewContext} from 'node:vm';
 import {mergePR,summarizePR} from '../lib/domain.js';
 import {landed,landedAt} from '../public/pr-status.js';
-import {needsLandingCheck} from '../lib/acceptance.js';
+import {creditRepos,needsLandingCheck} from '../lib/acceptance.js';
 import {inProject,projectOf} from '../public/project-lines.js';
 
 test('monitor-only counts live and historical landings once, celebrates only new ones, and respects branches',async()=>{
@@ -30,7 +30,7 @@ test('monitor-only counts live and historical landings once, celebrates only new
  const prs=[1,2,3].map(number=>({id:String(number),number,title:'Fix '+number,author:{login:'me'},repo:project.repo,
   state:'OPEN',baseRefName:number===1?'v1':'main',watch:{runsOn:'cloud'}}));
  const state={projects:[project,branch],prs,celebrations:[]};
- const context={store:{state,save(){},event(){}},crypto,mergePR,summarizePR,landed,landingTime:landedAt,needsLandingCheck,
+ const context={store:{state,save(){},event(){}},crypto,mergePR,summarizePR,landed,landingTime:landedAt,creditRepos,needsLandingCheck,
   prProject:p=>projectOf(p,state.projects,prs),repoProject:()=>project,inProject:(p,q)=>inProject(p,q,state.projects,prs),
   monitorOnly:()=>true,backgroundReads:()=>true,shuttingDown:false,landingsChanged:false,queueFinishedCleanup(){},broadcast(){},
   githubIdentity:async()=>'me',gh(){},landingEvidence:async batch=>new Map(batch.map(p=>[p,{kind:'closing-commit'}])),
