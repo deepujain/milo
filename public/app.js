@@ -1148,8 +1148,7 @@ function projectsPage(){
  const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
-  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1>
-   <p>${plural(state.prs.filter(p=>p.state==='OPEN'&&(!p.watch||p.watch.runsOn)&&projectOf(p)).length,'open PR')} across ${plural(total,'project')}.</p></div>
+  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1></div>
   <div class="hero-gems">
    ${heroGem('sapphire','layers',total,total===1?'project':'projects','projects','','Go to the project view',visible===total?'':`${visible} shown`)}
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
@@ -1266,7 +1265,8 @@ function flowPins(prs,n=FLOW_PINS){
  for(let i=0;out.length<n&&queues.some(q=>i<q.length);i++)for(const q of queues)if(i<q.length&&out.length<n)out.push(q[i]);
  return out;
 }
-const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}${ui.flowFocus?.key===key&&Date.now()<ui.flowFocus.until?' is-focus':''}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${flowPins(prs).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>FLOW_PINS?`<span class="muted">+${prs.length-FLOW_PINS}</span>`:''}</div></div>`).join('')}</div>`;
+const flowLabel=(key,label)=>key==='landed'?esc(label).replace(/\b\d+\b/,'<strong>$&</strong>'):esc(label);
+const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}${ui.flowFocus?.key===key&&Date.now()<ui.flowFocus.until?' is-focus':''}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${flowLabel(key,label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${flowPins(prs).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>FLOW_PINS?`<span class="muted">+${prs.length-FLOW_PINS}</span>`:''}</div></div>`).join('')}</div>`;
 // Who holds a stalled PR's next step: you, a project maintainer (approving CI, /ok-to-test), or CI and upstream.
 // Who Shepherd waits on; a wait it recorded without one falls back to the last Goal's hand-back on the same head.
 const goalOwner=p=>{const r=state.runs.filter(r=>r.goal?.end&&(r.prIds||[]).includes(p.id)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0];
@@ -1335,6 +1335,7 @@ function prFlow(){
  const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
  const merged=mine.filter(p=>landed(p)&&after(landedAt(p))),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||landed(p)));
+ const mergedProjects=new Set(merged.map(p=>projectOf(p).id)).size;
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&(prWork(r)||r.intent==='testing')&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
  const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||worked(p));
  const waiting=open.filter(p=>now.get(p.id)==='approval');
@@ -1349,7 +1350,7 @@ function prFlow(){
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
  const tiles=[range==='now'?['open','sapphire','pr','Open',allOpen,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
   ...(testing.length?[['testing','sapphire','camera','Testing',testing,'',null]]:[]),['ready','violet','check','Ready for review',repaired,'',null],
-  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge','Merged',merged,'',null],
+  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge',`Merged - ${plural(mergedProjects,'project')}`,merged,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</header>

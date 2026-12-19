@@ -3689,6 +3689,7 @@ a.nudge-item{text-decoration:none}
 .flow-head{display:flex;align-items:center;gap:10px}
 .flow-head strong{font-size:26px;line-height:1;font-weight:700}
 .flow-head small{color:var(--ink-3);font-size:13px}
+.flow-head small strong{vertical-align:middle;color:var(--ink)}
 .flow-tile.is-focus{border-color:var(--ruby);box-shadow:0 0 0 3px color-mix(in srgb,var(--ruby) 28%,transparent);transition:box-shadow .3s}
 .flow-tile em{font-style:normal;font-size:12px;color:var(--ink-2)}
 .flow-tile.tone-emerald .on-icon{background:var(--emerald-soft);color:var(--emerald-ink)}
