@@ -154,7 +154,7 @@ export function prSignals(pr){
    const parked=new Set(pr.parkedRuns?.head===pr.headRefOid?pr.parkedRuns.approval||[]:[]);
    const expired=evidence.workflows.filter(w=>expiredApproval(pr,w));
    const started=evidence.workflows.filter(w=>!expired.includes(w)&&w.conclusion!=='startup_failure'&&!(w.conclusion==='failure'&&parked.has(w.name)));
-   Object.assign(ci,checkSummary(started.map(w=>({name:w.name,status:w.status.toUpperCase(),conclusion:w.conclusion?.toUpperCase()}))));
+   Object.assign(ci,checkSummary(started.map(w=>({name:w.name,status:w.status?.toUpperCase(),conclusion:w.conclusion?.toUpperCase()}))));
    const n=evidence.workflows.length-started.length;
    if(n){ci.notStarted=n;if(!ci.total){ci.label='Not started';ci.tone='amber';}}
    if(expired.length===evidence.workflows.length){ci.expiredApproval=true;ci.approvalRequired=true;ci.label='CI approval expired';}
@@ -473,6 +473,7 @@ export function handoffClear(pr,ci=prSignals(pr).ci){
 export function maintainerApprovalRequired(pr){
  if(pr.state!=='OPEN'||hasConflict(pr))return null;
  const ci=prSignals(pr).ci,rows=pr.readiness&&pr.readiness.head===pr.headRefOid?pr.readiness.rows||[]:[],held=approvalHeld(pr)||ci.expiredApproval;
+ const vetting=rows.find(r=>r.id==='ok-to-test'&&r.state==='blocked');
  const rerun=pr.execution?.blocker==='rerun-denied'&&currentExecution(pr);
  if(unpublishedRepair(pr)&&currentExecution(pr)?.blocker!=='publication-authority')return null;
  if((rerun?.state==='external'&&rerun.owner==='maintainer'||rerun?.action==='refresh')&&rerun.blocker==='rerun-denied')
@@ -480,9 +481,9 @@ export function maintainerApprovalRequired(pr){
  // A review on an older commit does not itself identify a change to make.
  // Never let an approval wait hide a current finding or maintainer question.
  if(ci.failed||unansweredPeople(pr).length||['actionable','unknown'].includes(reviewDisposition(pr))||rows.some(r=>
-  !(held&&r.kind==='review-tool'&&r.state==='stale')&&
+  !((held||vetting)&&r.kind==='review-tool'&&r.state==='stale')&&
   !['human','protection','promotion','ok-to-test'].includes(r.id)&&r.kind!=='authorization'&&
-  !((held||ci.awaitingOkToTest||rows.some(row=>row.id==='ok-to-test'&&row.state==='blocked'))&&r.kind==='checks'&&['missing','blocked'].includes(r.state))&&['failed','blocked','missing','stale'].includes(r.state)))return null;
+  !((held||ci.awaitingOkToTest||vetting)&&r.kind==='checks'&&['missing','blocked'].includes(r.state))&&['failed','blocked','missing','stale'].includes(r.state)))return null;
  const denial=pr.draftExitTried;
  if(pr.isDraft&&denial?.head===pr.headRefOid&&denial.permissionDenied)
   return {owner:'Maintainer',detail:denial.reason||denial.detail,evidence:pr.url,kind:'draft-promotion'};
@@ -490,7 +491,6 @@ export function maintainerApprovalRequired(pr){
  if(ci.approvalRequired||ci.awaitingOkToTest||approvalHeld(pr))
   return {owner:'Maintainer',detail:ci.awaitingOkToTest?'A project member must approve CI with /ok-to-test.':ci.deploymentApproval?.length&&!approvalHeld(pr)?`A project member must approve the protected deployment for ${ci.deploymentApproval.join(', ')} before CI can run.`:'A maintainer must approve the CI workflows before they can run.',evidence:pr.url,kind:'ci-approval'};
  // Vetted runners (NVIDIA's /ok to test <sha>) report the same boundary as a readiness row.
- const vetting=rows.find(r=>r.id==='ok-to-test'&&r.state==='blocked');
  if(vetting)return {owner:'Maintainer',detail:vetting.reason||'A project member must approve CI for this commit.',evidence:pr.url,kind:'ci-approval'};
  if(ci.reviewApprovalRequired)return {owner:'Maintainer',detail:'A code owner must approve this PR.',evidence:pr.url,kind:'review-approval'};
  const e=currentExecution(pr);

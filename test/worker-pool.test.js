@@ -16,7 +16,7 @@ import {
   loopBreakerLimit,
   BORROW_GRACE_MS,
   shouldRestoreBorrow,
-  pickBorrowCandidate,
+  pickBorrowCandidate, repairDemand, hasLaunchDemand,
 } from '../lib/worker-pool.js';
 import { nudgePlan } from '../lib/monitor.js';
 
@@ -133,34 +133,32 @@ test('recommendWorkerPool scales day/night/reserved counts to host CPU, RAM, and
   assert.deepEqual(HOST_MACHINE.recommended, recommendWorkerPool({ cores: HOST_MACHINE.cores, ramGB: HOST_MACHINE.ramGB, diskGB: HOST_MACHINE.diskFreeGB }));
 });
 
-test('pickBorrowCandidate picks a paused project with work under its cap, and shouldRestoreBorrow restores once terminal', () => {
-  const projects = [
-    { id: 'active', provider: 'github', contributionPaused: false, repairOnly: false },
-    { id: 'full-paused', provider: 'github', contributionPaused: true, repairOnly: false },
-    { id: 'ready-paused', provider: 'github', contributionPaused: true, repairOnly: false },
-    { id: 'stalled-repair-only', provider: 'github', contributionPaused: true, repairOnly: true },
-  ];
-  const pick = pickBorrowCandidate({
-    projects,
-    pausedMonitorIds: new Set(['full-paused', 'ready-paused']),
-    borrowed: {},
-    openCountOf: p => (p.id === 'full-paused' ? 5 : 2),
-    capOf: () => 5,
-    hasStalledPR: p => p.id === 'stalled-repair-only',
-  });
-  assert.equal(pick?.id, 'ready-paused');
+test('idle repairs consider only paused local repair projects, regardless of the open PR cap',()=>{
+ const project={id:'local',provider:'github',repairOnly:true,contributionLimit:1};
+ const projects=[{...project,id:'remote'},{...project,id:'off',contributionPaused:true},{...project,id:'launch',repairOnly:false},project];
+ const opts={projects,pausedMonitorIds:new Set(projects.map(p=>p.id)),borrowed:{},blocked:p=>p.id==='remote',demand:()=>2};
+ assert.equal(pickBorrowCandidate(opts),project);
+ assert.equal(pickBorrowCandidate({...opts,borrowed:{other:{}}}),null);
+ assert.equal(pickBorrowCandidate({...opts,demand:()=>0}),null);
+ assert.equal(pickBorrowCandidate({...opts,retry:{local:Date.now()+10000}}),null);
+ const state={projects,settings:{},lane:{local:{launch:'old'},launch:{launch:'ready'}}};
+ assert.equal(hasLaunchDemand(state,()=>true),false);
+ assert.equal(hasLaunchDemand(state,()=>false),true);
+ state.settings.automation={contributions:false};
+ assert.equal(hasLaunchDemand(state,()=>false),false);
+});
 
-  // If ready-paused is already borrowed, picks stalled-repair-only next.
-  const pick2 = pickBorrowCandidate({
-    projects,
-    pausedMonitorIds: new Set(['full-paused', 'ready-paused']),
-    borrowed: { 'ready-paused': { at: new Date().toISOString() } },
-    openCountOf: p => (p.id === 'full-paused' ? 5 : 2),
-    capOf: () => 5,
-    hasStalledPR: p => p.id === 'stalled-repair-only',
-  });
-  assert.equal(pick2?.id, 'stalled-repair-only');
+test('idle demand follows PR evidence even when saved Shepherd entries are stale',()=>{
+ const pr={state:'OPEN',headRefOid:'abc',author:{login:'me'},mergeable:'MERGEABLE'};
+ assert.equal(repairDemand(pr),0);
+ assert.equal(repairDemand({...pr,mergeable:'CONFLICTING'}),2);
+ assert.equal(repairDemand({...pr,statusCheckRollup:[{name:'test',conclusion:'FAILURE'}]}),2);
+ assert.equal(repairDemand({...pr,comments:[{author:{login:'reviewer'},createdAt:new Date().toISOString(),body:'Please add a test.'}]}),3);
+ assert.equal(repairDemand({...pr,isDraft:true,evidence:{head:'abc',workflows:[{conclusion:'action_required'}]}}),0);
+ for(const extra of [{watch:{}},{state:'CLOSED'},{state:'MERGED'}])assert.equal(repairDemand({...pr,mergeable:'CONFLICTING',...extra}),0);
+});
 
+test('restore waits for the grace period and any outstanding work',()=>{
   const now = Date.now();
   const recent = { at: new Date(now - 30_000).toISOString(), hadContributionPaused: true, hadMonitorPaused: true };
   const older = { at: new Date(now - BORROW_GRACE_MS - 1000).toISOString(), hadContributionPaused: true, hadMonitorPaused: true };
@@ -221,19 +219,31 @@ test('the settings panel and server agree on the active manual profile',async()=
  assert.match(panel(),/data-value="auto"/);assert.doesNotMatch(panel(),/switches to/);
 });
 
-test('a borrowed project waits for its own recovery only, then returns to pause',async()=>{
+test('rotation runs with new PRs disabled, waits for work and hands off exactly one project',async()=>{
  const {readFileSync}=await import('node:fs');
- const {pendingLaunch}=await import('../lib/launch-handoff.js');
  const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const body=src.slice(src.indexOf('async function borrowPausedTick()'),src.indexOf('let sweeping=null'));
- const p={id:'a',repo:'o/a'},m={pausedProjects:[]};
- const retry={scope:['o/a'],status:'blocked',validationCommit:'abc1234',launchRetry:{until:Date.now()+60000}};
- const state={projects:[p],settings:{},borrowedPaused:{a:{hadContributionPaused:true,hadMonitorPaused:true}},runs:[retry,{scope:['o/b'],id:'other',status:'running'}]};
- const deps={monitorOnly:()=>false,enabled:()=>true,shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes:new Set(['other']),sameLine:()=>true,shouldRestoreBorrow,pendingLaunch,projectHasStalledPR:()=>false,devDraining:()=>false,event(){},broadcast(){}};
- const tick=Function(...Object.keys(deps),body+';return borrowPausedTick;')(...Object.values(deps));
- await tick();assert.ok(state.borrowedPaused.a);
- retry.carriedOn=true;await tick();assert.equal(state.borrowedPaused.a,undefined);
- assert.deepEqual(m.pausedProjects,['a']);assert.equal(p.contributionPaused,true);
+ const body=src.slice(src.indexOf('function manualBorrowOverride('),src.indexOf('let sweeping=null'));
+ const projects=['a','b','cloud'].map(id=>({id,name:id,repo:'o/'+id,provider:'github',repairOnly:true}));
+ const m={pausedProjects:['a','b','cloud'],prs:{}},state={projects,settings:{workerPool:{borrowPaused:true}},assignments:{},runsOn:{cloud:'remote'},monitor:m,
+  prs:projects.map(p=>({id:p.id,repo:p.repo,state:'OPEN',mergeable:'CONFLICTING'})),runs:[]};
+ let starts=0;
+ const deps={enabled:k=>k!=='contributions',shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes:new Set(['run']),
+  sameLine:()=>true,shouldRestoreBorrow,devDraining:()=>false,event(){},broadcast(){},you:{},inProject:(pr,p)=>pr.repo===p.repo,
+  projectAutomationHold:()=>null,selectedAgent:()=>'',currentExecution:p=>p.execution,repairDemand,backgroundReads:()=>1,workerCount:()=>0,
+  repairSlots:()=>1,spareForTesting:()=>true,launchesWaiting:()=>false,pickBorrowCandidate,orderProjects:p=>p,LANE_EVERY_MS:600000,EXECUTION_POLL_MS:60000,
+  executionRecoveryTick:async()=>{starts++;}};
+ const [tick,manual]=Function(...Object.keys(deps),body+';return [borrowPausedTick,manualBorrowOverride];')(...Object.values(deps));
+ await tick();await tick();
+ assert.deepEqual(m.pausedProjects,['b','cloud']);assert.equal(starts,1);
+ state.borrowedPaused.a.at=new Date(Date.now()-BORROW_GRACE_MS-1).toISOString();
+ await tick();assert.equal(starts,1,'the conflict still needs repair');
+ state.prs[0].execution={state:'ready'};state.runs=[{scope:['o/a'],id:'run',status:'running'}];
+ await tick();assert.equal(starts,1,'wait for the running worker');
+ state.runs=[];await tick();assert.deepEqual(Object.keys(state.borrowedPaused),['b']);
+ assert.ok(m.pausedProjects.includes('a'));assert.equal(starts,2);
+ manual('b',true);m.pausedProjects.push('b');await tick();
+ assert.deepEqual(state.borrowedPaused,{});assert.equal(starts,2,'honor an explicit stop');
+ assert.ok(projects.every(p=>p.repairOnly));
 });
 
 test('repair focus frees launch reservations and model-free waits while keeping setup and real turns counted',async()=>{

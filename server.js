@@ -36,7 +36,7 @@ import {runContext,findSession} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
-import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,launchCapacity,localPriority,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate} from './lib/worker-pool.js';
+import {HOST_MACHINE,normalizeWorkerPool,effectivePoolCap,repairSlotCap,launchCapacity,localPriority,loopBreakerLimit,shouldRestoreBorrow,pickBorrowCandidate,repairDemand,hasLaunchDemand} from './lib/worker-pool.js';
 import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
@@ -1194,7 +1194,7 @@ const sandboxNote=(worker,readOnly,fullAccess)=>worker.agent==='cursor'&&!readOn
    once because local test suites are heavy. Read-only runs (status, explain) never touch a checkout and only count toward the cap. */
 // How many agents run at once, from Settings; AGENT_LIMITS bounds what Settings accepts.
 const AGENT_LIMITS={min:1,max:50,default:10};
-const existingPRsOnly=()=>store.state.settings.priorityRepairOnly&&store.state.settings.priorityRepairScope==='all';
+const existingPRsOnly=projectId=>Boolean(store.state.borrowedPaused?.[projectId]?.repairs)||store.state.settings.priorityRepairOnly&&store.state.settings.priorityRepairScope==='all';
 const maxAgents=()=>effectivePoolCap(store.state.settings,new Date(),AGENT_LIMITS.default);
 import {occupiesWorker,recordServiceMinute} from './public/shepherd-state.js';
 function workerCount(){
@@ -1207,7 +1207,7 @@ function workerCount(){
 }
 const launchSlots=()=>launchCapacity(maxAgents(),workerCount(),store.state.runs.some(r=>processes.has(r.id)&&['goal','repair','fix'].includes(r.action)));
 const activeLaunchCount=()=>store.state.runs.filter(r=>r.status==='running'&&processes.has(r.id)&&['assess','implement'].includes(r.issueTask)).length;
-const launchesWaiting=()=>Object.values(store.state.lane||{}).some(l=>Boolean(l&&(l.launch||/agent slot/.test(l.wait||''))));
+const launchesWaiting=()=>hasLaunchDemand(store.state,projectAutomationHeld);
 const repairSlots=()=>repairSlotCap(store.state.settings,{launchesWaiting:launchesWaiting(),activeLaunches:activeLaunchCount()});
 const capacityError=()=>Object.assign(busyError(`Worker pool full (${workerCount()}/${maxAgents()}). Wait for a free slot.`),{workerCapacity:true});
 // A refusal that clears once a running agent finishes; the PR queue waits on these instead of failing.
@@ -1841,61 +1841,61 @@ function schedulePoolRefill(){
   if(shuttingDown||devDraining())return;
   if(existingPRsOnly()&&!process.env.MILO_DATA_DIR&&workerCount()<repairSlots())
    void executionRecoveryTick({refill:true}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
-  void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(()=>{});
+  void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
  },1500);
  poolRefillTimer.unref();
 }
-function projectHasStalledPR(project){
- const m=store.state.monitor?.prs||{};
- return store.state.prs.some(pr=>pr.state==='OPEN'&&!pr.watch&&inProject(pr,project)&&m[pr.id]?.state==='stalled'&&!m[pr.id]?.hold);
+function manualBorrowOverride(id,paused){
+ const m=monitorState(),excluded=new Set(m.borrowExcluded||[]);
+ if(paused&&store.state.settings.workerPool?.borrowPaused)excluded.add(id);else excluded.delete(id);
+ m.borrowExcluded=[...excluded];
+ if(store.state.borrowedPaused)delete store.state.borrowedPaused[id];
 }
+// A rotation changes only the Shepherd pause. Project contribution modes and
+// remote assignments are never switched to create work for idle agents.
 async function borrowPausedTick(){
- if(monitorOnly())return;
- if(shuttingDown||activeBatch)return;
- const borrowed=store.state.borrowedPaused||={};
- const m=monitorState(),pausedSet=new Set(m.pausedProjects||[]);
- let changed=false;
- // 1. Restore any borrowed project whose work has reached a terminal state (no active runs, no stalled PRs, no pending launch) or that runs on another machine.
- for(const [pid,record] of Object.entries(borrowed)){
-  const project=store.state.projects.find(p=>p.id===pid);
-  if(!project||store.state.settings.priorityRepairOnly&&project.repairOnly&&!pausedSet.has(pid)){delete borrowed[pid];changed=true;continue;}
-  const remote=Boolean(store.state.runsOn?.[pid]);
-  const belongs=r=>r.scope?.includes(project.repo)&&sameLine(r,project);
-  const hasRunning=store.state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&belongs(r));
-  const laneEntry=store.state.lane?.[pid];
-  const pendingResume=store.state.runs.some(r=>pendingLaunch(r)&&belongs(r));
-  const wantsLaunch=pendingResume||!remote&&Boolean(laneEntry&&!laneEntry.error&&(laneEntry.launch||laneEntry.triage||/agent slot/.test(laneEntry.wait||'')));
-  if(remote||shouldRestoreBorrow({record,hasRunning,hasStalledPR:projectHasStalledPR(project),wantsLaunch})){
-   if(record.hadContributionPaused)project.contributionPaused=true;
-   if(record.hadMonitorPaused)pausedSet.add(pid);
-   delete borrowed[pid];changed=true;
-   event('pool',`Restored paused state for ${project.name} after idle worker borrow finished.`);
+ if(shuttingDown||activeBatch||devDraining())return;
+ const state=store.state,m=monitorState(),paused=new Set(m.pausedProjects||[]);
+ const borrowed=state.borrowedPaused||={},retry=m.borrowRetry||={};
+ const on=enabled('shepherd')&&enabled('repairs')&&state.settings.workerPool?.borrowPaused&&!state.settings.priorityRepairOnly;
+ if(!on&&!Object.keys(borrowed).length)return;
+ const mine=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&!pr.issue&&(!you.github||pr.author?.login?.toLowerCase()===you.github.toLowerCase()));
+ const open=p=>mine.filter(pr=>inProject(pr,p));
+ const blocked=p=>Boolean(state.runsOn?.[p.id]||m.borrowExcluded?.includes(p.id)||projectAutomationHold(
+  {...state,monitor:{...m,pausedProjects:[]}},p,selectedAgent(state.settings)));
+ for(const [id,record] of Object.entries(borrowed)){
+  const p=state.projects.find(x=>x.id===id);
+  const active=p&&state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&r.scope?.includes(p.repo)&&sameLine(r,p));
+  if(p&&on&&record.repairs&&p.repairOnly&&!paused.has(id)&&!blocked(p)){
+   const pending=open(p).some(pr=>{
+    const e=currentExecution(pr);
+    if(e?.state==='ready'||e?.state==='external')return false;
+    if(e?.state==='waiting'&&e.owner==='ci')return true;
+    if(m.prs[pr.id]?.hold||e?.blocker==='storage'||e?.blocker==='disk')return false;
+    return repairDemand(pr)>0&&(!e||e.state==='running'||e.state==='scheduled'&&Date.parse(e.retryAt)<=Date.now()+EXECUTION_POLL_MS);
+   });
+   if(!shouldRestoreBorrow({record,hasRunning:active,hasStalledPR:pending}))continue;
   }
+  if(p&&record.hadContributionPaused)p.contributionPaused=true;
+  if(p&&record.hadMonitorPaused)paused.add(id);
+  delete borrowed[id];
+  // Give other projects a turn if a hold or a failed read persists.
+  retry[id]=Date.now()+LANE_EVERY_MS;
+  m.pausedProjects=[...paused];
+  if(p)event('pool',`Restored the pause for ${p.name} after idle repairs.`);
+  store.save();broadcast();
  }
- if(changed){m.pausedProjects=[...pausedSet];store.save();broadcast();}
- // 2. If enabled and workers are idle with no active project work waiting, borrow one paused project that runs here and has work under its cap.
- if(!enabled('repairs')||!enabled('contributions')||devDraining()||store.state.settings.priorityRepairOnly||!store.state.settings.workerPool?.borrowPaused)return;
- if(workerCount()>=maxAgents()||launchesWaiting()||(store.state.prQueue?.items||[]).some(i=>i.status==='queued'))return;
- const openCountOf=p=>store.state.prs.filter(pr=>pr.state==='OPEN'&&inProject(pr,p)).length;
- const capOf=p=>Number.isInteger(p.contributionLimit)&&p.contributionLimit>0?p.contributionLimit:5;
- const pick=pickBorrowCandidate({
-  projects:orderProjects(store.state.projects,store.state),
-  pausedMonitorIds:pausedSet,
-  borrowed,
-  openCountOf,
-  capOf,
-  hasStalledPR:projectHasStalledPR,
-  blocked:p=>Boolean(store.state.runsOn?.[p.id])||Boolean(quotaBlock(store.state,[p],selectedAgent(store.state.settings))),
- });
+ if(!on||Object.keys(borrowed).length||!state.assignments||!backgroundReads(state.rateLimit)||
+    workerCount()>=repairSlots()||!spareForTesting()||launchesWaiting())return;
+ const pick=pickBorrowCandidate({projects:orderProjects(state.projects,state),pausedMonitorIds:paused,borrowed,blocked,retry,
+  demand:p=>Math.max(0,...open(p).map(repairDemand))});
  if(!pick)return;
- borrowed[pick.id]={at:new Date().toISOString(),hadContributionPaused:Boolean(pick.contributionPaused),hadMonitorPaused:pausedSet.has(pick.id)};
- pick.contributionPaused=false;
- pausedSet.delete(pick.id);
- m.pausedProjects=[...pausedSet];
- event('pool',`Temporarily unpaused ${pick.name} for idle workers; paused state will be restored once its work reaches a terminal state.`);
+ borrowed[pick.id]={at:new Date().toISOString(),repairs:true,hadMonitorPaused:true};
+ m.pausedProjects=m.pausedProjects.filter(id=>id!==pick.id);
+ event('pool',`Resumed ${pick.name} for idle repairs only. Contributions stay off.`);
  store.save();broadcast();
- void monitorTick().catch(()=>{});
- void laneTick().catch(()=>{});
+ // Use the normal execution queue, which refreshes old heads before dispatch.
+ void executionRecoveryTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
 }
 let sweeping=null,lastSweepAt=0,floorNoticeAt=0;
 function sweepNow(reason='scheduled'){
@@ -2083,7 +2083,7 @@ function spareForTesting(prId){
    needed.add(pr.repo);
   }else needed.add(pr.id);
  }
- if(!state.settings.priorityRepairOnly){
+ if(!state.settings.priorityRepairOnly&&state.settings.automation?.contributions!==false){
   for(const project of state.projects){
    const lane=state.lane?.[project.id];
    if(!lane||project.repairOnly||project.queueTracked===false||projectAutomationHeld(project))continue;
@@ -2118,6 +2118,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
   if(!store.state.assignments&&!tests)throw busyError('Milo has not read yet which place runs each project, so it starts nothing until its first check-in.');
   const place=store.state.runsOn?.[data.target];if(place&&!tests)throw busyError(`This project runs on ${placeLabel(place).toLowerCase()}: Milo there runs its agents, so this one only shows its status.`);}
  // A stopped project starts nothing on its own: not Shepherd, a Goal woken by GitHub or one carried on after a restart.
+ if((data.issueTask||['launch','train','topup'].includes(data.command))&&store.state.borrowedPaused?.[data.target]?.repairs)
+  throw busyError('This project is temporarily active for repairs only.');
  if(data.origin!=='page'&&!(data.intent==='testing'&&(store.state.testsHere||[]).includes(data.target))){const held=new Set(store.state.monitor?.pausedProjects||[]);
   if([data.target,...(data.prIds||[]).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean).map(pr=>prProject(pr)?.id)].some(id=>id&&held.has(id)))throw busyError('This project is paused. Resume it on the dashboard to let Milo work there again.');}
  // One agent per PR: a PR a running launch or Repair is already working on is not given a second one.
@@ -2420,7 +2422,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    if(spec.publish&&!spec.readOnly&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=EVIDENCE_PROMPT;
    if(!spec.readOnly&&spec.prs.length){
     prompt+='\nCheckpoint saved work and validation results before expensive steps. Reuse matching receipts on resume and report the exact unfinished step before the time limit.';
-    if(existingPRsOnly())prompt+='\nExisting PRs only. Do not create new pull requests, including prerequisites.';
+    if(spec.scope.some(p=>existingPRsOnly(p.id)))prompt+='\nExisting PRs only. Do not create new pull requests, including prerequisites.';
    }
    if(!spec.testing&&!spec.readOnly&&spec.scope.length===1&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command)))prompt+=exemplarPrompt(exemplars(store.state.prs,store.state.runs,spec.scope[0].repo,{branch:spec.scope[0].branch||null,others:store.state.projects.filter(p=>p.branchOf===spec.scope[0].id).map(p=>p.branch)}),spec.scope[0].repo);
    if(spec.issueTask==='implement'&&spec.publish)prompt+=LAUNCH_GOAL;
@@ -3900,7 +3902,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(stopped())return;
   if(publication&&pr.headRefOid!==localHead)continue;
   const authority=publication?.code==='publication-authority'||publication?.base&&savedPublicationHold(run.prNext?.[pr.number],pr)?.owner==='maintainer';
-  let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap}):metadata||goalDecision({prerequisite,prerequisitesAllowed:Boolean(!existingPRsOnly()&&prerequisite&&await maintainerRole(pr.repo)),prerequisiteRounds:prerequisite?store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)).flatMap(r=>r.goal?.rounds||[]):[],rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,openingReportJob:openingPolicy?.job,expected:expectedGates(store.state.prs,pr),
+  let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap}):metadata||goalDecision({prerequisite,prerequisitesAllowed:Boolean(!existingPRsOnly(prProject(pr)?.id)&&prerequisite&&await maintainerRole(pr.repo)),prerequisiteRounds:prerequisite?store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)).flatMap(r=>r.goal?.rounds||[]):[],rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,openingReportJob:openingPolicy?.job,expected:expectedGates(store.state.prs,pr),
    qualification,markReady,promotedAt:run.goal.promotedAt||0,
    e2e,awaitingDispatchedE2E:run.goal.dispatchedWait,advisorStrategyGate:run.advisorStrategy?.head===pr.headRefOid&&run.advisorStrategy.base===(pr.baseRefOid||'')?run.advisorStrategy.attempts[0][0]:'',
    baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:advisorMayWrite&&Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
@@ -4071,6 +4073,7 @@ function wakeExecutions(){
 }
 function pollExecutions(){
  void checkLandings();
+ if(!process.env.MILO_DATA_DIR)void borrowPausedTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
  // The cached, batched GitHub query needs neither a running agent nor an open browser.
  if(!shuttingDown&&backgroundReads(store.state.rateLimit)&&(!process.env.MILO_DATA_DIR||!enabled('repairs')||!enabled('shepherd')))
   void liveStatus.get(livePRs()).catch(e=>logError('sync',cleanDiagnostic(e.message)));
@@ -4355,7 +4358,7 @@ server.on('request',async(req,res)=>{
       let text=null,stopped=0;const skipped=[];
       for(const p of chosen){
         if(act==='halt'){stopped+=stopProjectRuns(p);continue;}
-        if(store.state.borrowedPaused&&['start','stop'].includes(act))delete store.state.borrowedPaused[p.id];
+        if(['start','stop'].includes(act))manualBorrowOverride(p.id,act==='stop');
         if(act==='stop'){held.add(p.id);stopped+=stopProjectRuns(p);continue;}
         const mode=p.contributionPaused?'paused':p.repairOnly?'repair':'contribute';
         if(act==='start')held.delete(p.id);
@@ -5172,6 +5175,7 @@ server.on('request',async(req,res)=>{
       if(data.restart===true){for(const e of Object.values(m.prs))for(const k of ['waitKey','ungrounded','hold','error','escalated','diagnosing'])delete e[k];if(monitorBusy&&Date.now()-monitorBusyAt>15*60000)monitorBusy=false;monitorLog(m,'Shepherd restarted: reading every open PR again.');logInfo('shepherd','restarted: reading every open PR again.');}
       if(data.release){const e=m.prs[data.release];if(e){delete e.escalated;e.nudges=[];monitorLog(m,`#${e.number} handed back to Shepherd.`);logInfo('shepherd',`#${e.number} handed back to Shepherd.`);}}
       if(data.pause){const q=store.state.projects.find(x=>x.id===String(data.pause));if(!q)return json(res,404,{error:'Project not found.'});
+        manualBorrowOverride(q.id,data.paused!==false);
         const s=new Set(m.pausedProjects||[]);if(data.paused===false)s.delete(q.id);else s.add(q.id);m.pausedProjects=[...s];
         monitorLog(m,`Shepherd ${data.paused===false?'resumed':'paused'} for ${q.name}.`);logInfo('shepherd',`${data.paused===false?'resumed':'paused'} for ${q.name}.`);}
       store.save();broadcast();
@@ -5450,7 +5454,7 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const key=agentStateKey(view);
   // The browser judges readiness current by its key, so a refresh that only moves the key must reach it too.
   // Live stations read these rows, so the journey and the readiness table report the same gates.
-  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,tally,rabbitItems})=>({id,name,kind,state,reason,...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
+  const rows=r.rows.filter(x=>x.applicability!=='n/a').map(({id,name,kind,state,reason,command,tally,rabbitItems})=>({id,name,kind,state,reason,...(command&&{command}),...(tally?{tally}:{}),...(rabbitItems?{rabbitItems}:{})}));
   const parent=await stacked;
   // A cached or slow readiness read can finish after a newer status poll.
   if(Date.parse(latest.observedAt)>Date.parse(fresh.observedAt)&&fresh.state!=='MERGED'){
@@ -5750,7 +5754,7 @@ async function runLanePass(){
     }catch(e){lane[project.id].error=e.message;}
   }
   store.save();broadcast();
-  void borrowPausedTick().catch(()=>{});
+  void borrowPausedTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
 }
 setInterval(()=>{void laneTick().catch(()=>{});},LANE_EVERY_MS).unref();
 setTimeout(()=>{void laneTick().catch(()=>{});},90000).unref();
@@ -6195,7 +6199,7 @@ async function carryOnGoals({only=null}={}) {
     if(store.state.monitor?.pausedProjects?.includes(target))continue;
     const exits = Boolean(store.state.projects.find(p => p.id === target)?.draftExitOptIn);
     const prepared=preparedPrerequisite(last,pr);
-    if(prepared&&existingPRsOnly()){diagnosePublication(last);continue;}
+    if(prepared&&existingPRsOnly(target)){diagnosePublication(last);continue;}
     if(prepared&&last.status==='completed'&&last.goal?.end?.kind==='blocked'&&last.permissions?.publish){
       const key=prerequisiteSignature(pr,prepared);
       // Recovery is a separate publication operation, never an extra retry of unchanged CI.

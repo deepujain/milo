@@ -303,7 +303,9 @@ p{margin:0}
 .table-scroll{overflow-x:auto}
 
 /* ── Projects ─────────────────────────────────────────── */
-.hero{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin-bottom:26px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 28px;align-items:start;margin-bottom:26px}
+.hero-copy{display:grid;align-content:space-between;align-self:stretch;gap:12px}
+.hero-copy .page-title{margin:0}
 .hero h1 span{background:linear-gradient(90deg,#a78bfa,#8b5cf6,#34d399);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero-gems{display:flex;justify-content:flex-end;gap:10px}
 .hero-gems>.hero-gem{min-width:104px}
@@ -324,9 +326,9 @@ p{margin:0}
 @media (hover:none){.card-check{opacity:1;transform:none}}
 .project-card{position:relative;display:grid;gap:14px;align-content:start;text-align:left;padding:16px;border-radius:18px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);transition:transform .2s var(--ease),box-shadow .2s,border-color .2s}
 .project-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--line-strong)}
-.project-card.is-running{border-color:color-mix(in srgb,var(--emerald) 70%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--emerald) 22%,transparent),0 0 26px color-mix(in srgb,var(--emerald) 30%,transparent),var(--shadow)}
-@media (prefers-reduced-motion:no-preference){.project-card.is-running{animation:card-glow 2.4s ease-in-out infinite}}
-@keyframes card-glow{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--emerald) 30%,transparent),0 0 40px color-mix(in srgb,var(--emerald) 45%,transparent),var(--shadow)}}
+.project-card.is-running{--card-glow:var(--emerald);border-color:color-mix(in srgb,var(--emerald) 70%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--emerald) 22%,transparent),0 0 26px color-mix(in srgb,var(--emerald) 30%,transparent),var(--shadow)}
+@media (prefers-reduced-motion:no-preference){.project-card.is-running,.project-card.is-borrowed,.swim-row.is-borrowed{animation:card-glow 2.4s ease-in-out infinite}}
+@keyframes card-glow{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--card-glow) 30%,transparent),0 0 40px color-mix(in srgb,var(--card-glow) 45%,transparent),var(--shadow)}}
 .project-card-head{display:flex;align-items:center;gap:12px;min-width:0}
 .project-card-name{display:grid;min-width:0;flex:1}
 .project-card-name strong{font-size:15px;font-weight:680;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3676,10 +3678,10 @@ a.nudge-item{text-decoration:none}
 .on-card.tone-ruby .on-icon{background:color-mix(in srgb,var(--ruby,#e11d48) 14%,transparent);color:var(--ruby,#e11d48)}
 .on-card.tone-ruby{border-color:color-mix(in srgb,var(--ruby,#e11d48) 35%,var(--line))}
 .pr-flow{display:grid;gap:10px;margin:-8px 0 22px}
-.pr-flow header{display:flex;align-items:center;gap:10px}
-.pr-flow header small{color:var(--ink-3);font-size:12px}
-.pr-flow header .select-pill .pick-label{font-size:15px;font-weight:700}
-.pr-flow header .pick-menu{left:0;right:auto;min-width:160px}
+.flow-range{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.flow-range small{color:var(--ink-3);font-size:12px}
+.flow-range .select-pill .pick-label{font-size:15px;font-weight:700}
+.flow-range .pick-menu{left:0;right:auto;min-width:160px}
 .flow-row{display:grid;grid-template-columns:repeat(var(--flow-cols,5),minmax(0,1fr));gap:12px}
 .mon-panel .pr-flow.shepherd-flow{margin:4px 18px 18px}
 .flow-tile{position:relative;display:grid;gap:8px;align-content:start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
@@ -3689,7 +3691,6 @@ a.nudge-item{text-decoration:none}
 .flow-head{display:flex;align-items:center;gap:10px}
 .flow-head strong{font-size:26px;line-height:1;font-weight:700}
 .flow-head small{color:var(--ink-3);font-size:13px}
-.flow-head small strong{vertical-align:middle;color:var(--ink)}
 .flow-tile.is-focus{border-color:var(--ruby);box-shadow:0 0 0 3px color-mix(in srgb,var(--ruby) 28%,transparent);transition:box-shadow .3s}
 .flow-tile em{font-style:normal;font-size:12px;color:var(--ink-2)}
 .flow-tile.tone-emerald .on-icon{background:var(--emerald-soft);color:var(--emerald-ink)}
@@ -3754,7 +3755,11 @@ a.nudge-item{text-decoration:none}
 .swim-row.is-empty,.swim-row.is-fail{border-left-color:var(--ruby,#dc2626)}
 .swim-row.is-full{border-left-color:var(--topaz,#d97706)}
 .swim-row.is-done{border-left-color:var(--emerald,#059669)}
-.swim-row.is-off{opacity:.65}
+.swim-row.is-off:not(.is-borrowed){opacity:.65}
+.project-card-wrap>button.project-card.is-borrowed,.swim-row.is-borrowed{
+ --card-glow:var(--topaz);border-color:var(--topaz);box-shadow:0 0 0 2px color-mix(in srgb,var(--topaz) 20%,transparent),0 0 0 transparent,var(--shadow)
+}
+.project-card-wrap.selected>.project-card.is-borrowed::after{content:"";position:absolute;inset:2px;border:2px solid var(--amethyst);border-radius:inherit;pointer-events:none}
 .swim-name{display:flex;align-items:center;gap:10px;min-width:0}
 .swim-project{display:grid;gap:4px;min-width:0}
 .swim-project-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}

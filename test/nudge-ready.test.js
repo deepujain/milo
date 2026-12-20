@@ -60,7 +60,8 @@ test('a project journey uses per-project station applicability',()=>{
 });
 
 test('the home page shows the range: PRs opened, under repair, ready for review and landed, then its cost',()=>{
- assert.match(app,/ <\/section>\n \$\{prFlow\(\)\}\n <div class="toolbar">/);
+ assert.match(app,/class="hero-copy".*greeting\(\).*\$\{flow.controls\}<\/div>\n  <div class="hero-gems">/);
+ assert.match(app,/ <\/section>\n \$\{flow.cards\}\n <div class="toolbar">/);
  const f=/function prFlow\(\)\{[\s\S]*?\n\}\n/.exec(app)[0];
  assert.match(f,/handoffReceipt\(run,p\)/);
  assert.match(f,/receipt\.head===p\.headRefOid/);
@@ -73,7 +74,7 @@ test('the home page shows the range: PRs opened, under repair, ready for review 
  assert.match(states,/workflowOf\(p\)\.key/,'the canonical workflow partitions every open PR');
  assert.match(app,/r\.issueTask&&r\.issueTask!=='implement'\?r\.prId===p\.id\|\|\(r\.prIds\|\|\[\]\)\.includes\(p\.id\):runCoversPR\(r,p\)/,'a launch that opened the PR counts as its running repair');
  assert.match(app,/const prState=openPRStates\(\)/,'the lanes colour each project\'s open PRs by the same states');
- assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge',`Merged - [^`]+`,merged,'',null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
+ assert.match(f,/\['open','sapphire','pr','Opened',opened[\s\S]*\['repair','amethyst','wrench','Under repair',underRepair[\s\S]*\['ready','violet','check','Ready for review',repaired[\s\S]*\['landed','emerald','merge','Merged',merged,'',null\],\n  \['cost','topaz','gauge','Cost',null,/,'the range\'s cost follows Landed');
  assert.match(f,/testing\.length\?\[\['testing'[\s\S]*\$\{flowRow\(tiles,tiles\.length\)\}/);
  const pins=Function('projectOf',`${/const FLOW_PINS=\d+;\nfunction flowPins[\s\S]*?\n\}/.exec(app)[0]};return flowPins;`)(p=>({id:p.repo}));
  const prs=[...Array.from({length:12},(_,i)=>({repo:'a',number:i})),{repo:'b',number:100},{repo:'c',number:200}];
@@ -97,6 +98,32 @@ test('the Shepherd page uses current workflow cards directly above drafts',()=>{
  assert.match(f,/openPRStates\(open\)/);
  assert.doesNotMatch(f,/Stalled now/);
  assert.match(app,/\$\{shepherdTiles\(p\)\}\$\{drafts\}/);
+});
+
+test('borrowed repairs stand out in cards and lanes from setup until Shepherd restores the pause',()=>{
+ const p={id:'a',repo:'org/a',name:'A',repairOnly:true},state={projects:[p],runs:[],borrowedPaused:{a:{repairs:true}}};
+ const empty=()=>'',id=x=>x;
+ const ctx={state,ui:{batch:{ids:new Set()}},openPRs:()=>[],projectRepairing:()=>0,projectBuilding:()=>0,
+  projectViewHealth:empty,runsThere:empty,herePlace:empty,placeText:id,quotaBlock:empty,selectedAgent:empty,
+  shepherdPaused:()=>!state.borrowedPaused.a,slotPeers:()=>[],dashboardHidden:empty,projectLogo:empty,modelMark:empty,
+  esc:id,icon:empty,badge:id,relative:empty,reducedMotion:()=>true,projectPriority:()=>({tier:'cold'}),dashboardVisible:()=>true,
+  lanesCache:{at:1,data:[{...p,open:0,cap:1,auto:false,next:{wait:'Contributions paused'}}]}};
+ const render=name=>runInNewContext('('+app.match(new RegExp('function '+name+'\\([^]*?\\n\\}'))[0]+')',ctx);
+ ctx.laneState=render('laneState');
+ const card=render('projectCard'),lanes=render('swimLanes');
+ for(const html of [card(p),lanes()]){
+  assert.match(html,/is-borrowed/);
+  assert.match(html,/Borrowed for repairs/);
+  assert.doesNotMatch(html,/is-paused|Contributions paused/);
+ }
+ ctx.projectRepairing=()=>1;
+ assert.match(card(p),/project-card is-running is-borrowed/);
+ assert.doesNotMatch(card({...p,id:'b'}),/is-borrowed|Borrowed for repairs/);
+ delete state.borrowedPaused.a;
+ ctx.projectRepairing=()=>0;
+ assert.match(card(p),/is-paused/);
+ assert.match(lanes(),/Contributions paused/);
+ for(const html of [card(p),lanes()])assert.doesNotMatch(html,/is-borrowed|Borrowed for repairs/);
 });
 
 test('the dashboard Lanes view shows each lane\'s room, what it is doing, and lanes that found no ready issue', ()=>{
@@ -216,11 +243,11 @@ test('the merge banner shows project and number for new events and older saved e
  assert.deepEqual(messages,['Project v1 #7 landed. Fix startup','PyTorch #8 landed. Fix export']);
 });
 
-test('the merged tile emphasizes both counts and leaves other tile labels alone',()=>{
- const code=app.slice(app.indexOf('const flowLabel='),app.indexOf('// Who holds a stalled PR'));
+test('the merged tile shows only its PR count and Merged',()=>{
+ const code=app.slice(app.indexOf('const flowRow='),app.indexOf('// Who holds a stalled PR'));
  const row=runInNewContext(code+';flowRow',{esc:String,icon:()=>'',flowPins:()=>[],FLOW_PINS:10,ui:{}});
- const html=row([['landed','emerald','merge','Merged - 16 projects',Array(50)],['open','sapphire','pr','Opened',[]]]);
- assert.match(html,/<strong>50<\/strong><small>Merged - <strong>16<\/strong> projects<\/small>/);
+ const html=row([['landed','emerald','merge','Merged',Array(50)],['open','sapphire','pr','Opened',[]]]);
+ assert.match(html,/<strong>50<\/strong><small>Merged<\/small>/);
  assert.match(html,/<strong>0<\/strong><small>Opened<\/small>/);
 });
 
@@ -235,16 +262,16 @@ test('dashboard totals include cloud landings but exclude external watches and o
   plural:(n,word)=>n+' '+word+(n===1?'':'s'),
   OVERNIGHT_RANGES:[['week','Week']],ui:{overnightRange:'week'},openPRStates:()=>new Map(),factoryData:()=>null,
   costShown:()=>false,icon:()=>'',repairStorageMessage:()=>'',themedPick:()=>'',esc:String,flowRow:t=>{tiles=t;}});
- const mergedLabel=()=>{render();return tiles.find(t=>t[0]==='landed')[3];};
- assert.equal(mergedLabel(),'Merged - 1 project');
+ const mergedCount=()=>{render();const tile=tiles.find(t=>t[0]==='landed');assert.equal(tile[3],'Merged');return tile[4].length;};
+ assert.equal(mergedCount(),2);
  assert.deepEqual(Array.from(tiles.find(t=>t[0]==='landed')[4]),prs.slice(0,2));
  assert.deepEqual(Array.from(tiles.find(t=>t[0]==='open')[4]),[prs[0],prs[1],prs[5]]);
  prs.push({...prs[1],repo:'old',mergedAt:'2000-01-01T00:00:00Z'});
- assert.equal(mergedLabel(),'Merged - 1 project');
+ assert.equal(mergedCount(),2);
  for(let i=0;i<12;i++)prs.push({...prs[1],repo:'project-'+i});
- assert.equal(mergedLabel(),'Merged - 13 projects');
+ assert.equal(mergedCount(),14);
  prs.length=0;
- assert.equal(mergedLabel(),'Merged - 0 projects');
+ assert.equal(mergedCount(),0);
 });
 
 test('an idle dashboard refreshes for landings without polling for every agent update',async()=>{

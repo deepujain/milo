@@ -1150,7 +1150,7 @@ function greeting(){const h=new Date().getHours();return h<5?'Burning the midnig
 function projectsPage(){
  if(!loaded)return loadingBlock('Loading your projects…');
  const merged=state.projects.reduce((n,p)=>n+(p.mergedCount||0),0);
- const initials=userInitials();
+ const initials=userInitials(),flow=prFlow();
  const hidden=state.projects.filter(dashboardHidden).length;
  const shown=state.projects.filter(p=>!dashboardHidden(p));
  const list=homeShown();
@@ -1159,7 +1159,7 @@ function projectsPage(){
  const repairs=new Map(ui.projectSort==='repairing'?list.map(p=>[p.id,projectRepairing(p)]):[]);
  list.sort((a,b)=>(repairs.get(b.id)||0)-(repairs.get(a.id)||0)||(b.mergedCount??-1)-(a.mergedCount??-1)||a.name.localeCompare(b.name));
  return `<section class="hero">
-  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1></div>
+  <div class="hero-copy"><h1 class="page-title">${pageIcon()}<bdi>${esc(greeting())}${initials?`, <span>${esc(initials)}</span>`:''}.</bdi></h1>${flow.controls}</div>
   <div class="hero-gems">
    ${heroGem('sapphire','layers',total,total===1?'project':'projects','projects','','Go to the project view',visible===total?'':`${visible} shown`)}
    ${heroGem('emerald','merge',merged,'merged','prs','merged','','overall')}
@@ -1167,7 +1167,7 @@ function projectsPage(){
    ${SHOW_AGI?(a=>heroGem('emerald','gauge',a.total?`${a.pct}%`:'–','AGI for PRs','activity','',a.total?`Of ${a.total} PRs opened since ${agiSince()}, ${a.auto} reached ready for review or landed with no person stepping in. You stepped in on ${a.helped}.`:`No PRs opened since ${agiSince()} yet.`,`RFR or landed, since ${agiSince()}`))(agiShare()):''}
   </div>
  </section>
- ${prFlow()}
+ ${flow.cards}
  <div class="toolbar">
   ${themedPick({id:'home-view',change:'projectSort',label:'View',value:ui.projectSort,options:[
    {group:'Sort',value:'merged',label:'Most merged'},{group:'Sort',value:'repairing',label:'Repair'},{group:'Sort',value:'lanes',label:'Lanes'},
@@ -1223,6 +1223,7 @@ function laneState(l,p){
  const test=live.filter(r=>['testing','testing-proof'].includes(r.intent)),fix=live.filter(r=>repairExecution(r)&&(r.prId||r.prIds?.length));
  if(fix.length)return ['run',`Repairing ${plural(fix.length,'PR')}`,'sapphire',nums(fix),'prs'];
  if(test.length)return ['run',`Testing ${plural(test.length,'PR')}`,'sapphire',nums(test),'prs'];
+ if(state.borrowedPaused?.[p.id]?.repairs)return ['off','Repairs only','topaz','','prs'];
  const w=String(l.next?.wait||'');
  if(!l.auto||/Auto launch is off|Contributions paused|Repair only|Excluded from automatic contributions|does not take AI-written/.test(w))return ['off',w.replace(/^This repository /,'')||'Off','muted','','prs'];
  if(/lane's cap|this line's share/.test(w))return ['full','Full, idle','topaz','','prs'];
@@ -1249,11 +1250,12 @@ function swimLanes(){
   const mineOpen=openPRs(p),theirs=sibs.flatMap(openPRs).filter(pr=>!mineOpen.includes(pr)),shown=[...mineOpen.map(pr=>slotOf(pr,false)),...theirs.map(pr=>slotOf(pr,true))];
   const slots=[...shown,...Array.from({length:Math.max(0,all-shown.length)},()=>'<i class="on is-wait"></i>'),...Array.from({length:Math.max(0,l.cap-Math.max(all,shown.length))},()=>'<i></i>')].join('');
   const t=l.triage,tri=t?`Last triage ${ago(t.at)}${t.status==='running'?' (running)':`: ${plural(t.screened,'issue')} screened, ${t.ready} ready${t.quick?`, ${t.quick} quick`:''}${t.rescreen?' · full re-screen':''}`}`:'Never triaged';
-  return `<div class="swim-row is-${st[0]}" role="button" tabindex="0" data-do="openProject" data-id="${esc(l.id)}" data-tab="${st[4]}">
+  const borrowed=state.borrowedPaused?.[p.id]?.repairs;
+  return `<div class="swim-row is-${st[0]}${borrowed?' is-borrowed':''}" role="button" tabindex="0" data-do="openProject" data-id="${esc(l.id)}" data-tab="${st[4]}">
    <div class="swim-name">${projectLogo(p,'sm')}<div class="swim-project"><strong>${esc(l.name)}</strong><div class="swim-project-meta">${badge({home:'Core',hot:'Active',cold:'Quiet'}[priority.tier],{home:'purple',hot:'blue',cold:'muted'}[priority.tier])}<small>${esc(l.lane==='own'?'Own lane':'Upstream lane')}</small></div></div></div>
    <div class="swim-slots" title="${l.shares?.length?`${l.open} from this line, ${all-l.open} from ${l.shares.join(', ')}; one cap of ${l.cap}`:`${l.open} open of ${l.cap}`}">${slots}<b>${all} of ${l.cap} used</b>${l.shares?.length?`<small>shared with ${esc(l.shares.join(', '))}</small>`:''}</div>
    <div class="swim-state"><span class="swim-chip tone-${st[2]}">${st[0]==='run'?'<span class="live-dot"></span>':''}${esc(st[1])}</span><small>${esc(st[3]||tri)}</small></div>
-   <div class="swim-why">${esc(l.next?.wait||(st[0]==='run'?'Working now.':''))}</div>
+   <div class="swim-why">${borrowed?badge('Borrowed for repairs','topaz'):esc(l.next?.wait||(st[0]==='run'?'Working now.':''))}</div>
   </div>`;};
  return `<section class="swim${reducedMotion()?' is-still':''}" aria-label="Lanes">
   <header class="swim-head"><span><strong>${inUse}</strong> of ${cap} PR slots used</span><span class="swim-key"><i class="is-rfr"></i>Ready for review<i class="is-fix"></i>Repairing<i class="is-bad"></i>Failed<i class="is-held"></i>Blocked on others<i class="is-wait"></i>Waiting</span><small>Read ${ago(new Date(lanesCache.at).toISOString())}</small></header>
@@ -1276,8 +1278,7 @@ function flowPins(prs,n=FLOW_PINS){
  for(let i=0;out.length<n&&queues.some(q=>i<q.length);i++)for(const q of queues)if(i<q.length&&out.length<n)out.push(q[i]);
  return out;
 }
-const flowLabel=(key,label)=>key==='landed'?esc(label).replace(/\b\d+\b/,'<strong>$&</strong>'):esc(label);
-const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}${ui.flowFocus?.key===key&&Date.now()<ui.flowFocus.until?' is-focus':''}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${flowLabel(key,label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${flowPins(prs).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>FLOW_PINS?`<span class="muted">+${prs.length-FLOW_PINS}</span>`:''}</div></div>`).join('')}</div>`;
+const flowRow=(tiles,cols=tiles.length)=>`<div class="flow-row" style="--flow-cols:${cols}">${tiles.map(([key,tone,ic,label,prs,sub,w,extra,value])=>value!=null?`<div class="flow-tile tone-${tone}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${esc(value)}</strong><small>${esc(label)}</small></span>${sub?`<em>${esc(sub)}</em>`:''}${extra||''}</div>`:`<div class="flow-tile tone-${tone}${ui.flowFocus?.key===key&&Date.now()<ui.flowFocus.until?' is-focus':''}" data-flow="${key}"><span class="flow-head"><span class="on-icon">${icon(ic)}</span><strong>${prs.length}</strong><small>${esc(label)}</small></span>${extra||''}${sub?`<em>${esc(sub)}</em>`:''}<div class="on-chips">${flowPins(prs).map(p=>flowChip(p,w)).join('')||'<span class="muted">None</span>'}${prs.length>FLOW_PINS?`<span class="muted">+${prs.length-FLOW_PINS}</span>`:''}</div></div>`).join('')}</div>`;
 // Who holds a stalled PR's next step: you, a project maintainer (approving CI, /ok-to-test), or CI and upstream.
 // Who Shepherd waits on; a wait it recorded without one falls back to the last Goal's hand-back on the same head.
 const goalOwner=p=>{const r=state.runs.filter(r=>r.goal?.end&&(r.prIds||[]).includes(p.id)).sort((a,b)=>String(b.finishedAt||'').localeCompare(String(a.finishedAt||'')))[0];
@@ -1347,7 +1348,6 @@ function prFlow(){
  const now=openPRStates(),busy=new Set(open.filter(p=>['building','repairing'].includes(now.get(p.id))).map(p=>p.id));
  const ready=open.filter(p=>now.get(p.id)==='ready');
  const merged=mine.filter(p=>landed(p)&&after(landedAt(p))),opened=mine.filter(p=>after(p.createdAt)&&(p.state!=='CLOSED'||landed(p)));
- const mergedProjects=new Set(merged.map(p=>projectOf(p).id)).size;
  const worked=p=>runsForPR(p).some(r=>r.kind==='command'&&(prWork(r)||r.intent==='testing')&&!r.issueTask&&(r.status==='running'||after(r.startedAt)||after(r.finishedAt)));
  const touched=range==='now'?open:open.filter(p=>after(p.createdAt)||worked(p));
  const waiting=open.filter(p=>now.get(p.id)==='approval');
@@ -1362,12 +1362,10 @@ function prFlow(){
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
  const tiles=[range==='now'?['open','sapphire','pr','Open',allOpen,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
   ...(testing.length?[['testing','sapphire','camera','Testing',testing,'',null]]:[]),['ready','violet','check','Ready for review',repaired,'',null],
-  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>[pr.isDraft?'Draft':'Out of draft',workflowOf(pr).detail].filter(Boolean).join(' · ')],['landed','emerald','merge',`Merged - ${plural(mergedProjects,'project')}`,merged,'',null],
+  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>[pr.isDraft?'Draft':'Out of draft',workflowOf(pr).detail].filter(Boolean).join(' · ')],['landed','emerald','merge','Merged',merged,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
- return `<section class="pr-flow" aria-label="PR flow">
-  <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</header>
-  ${flowRow(tiles,tiles.length)}
- </section>`;
+ return {controls:`<div class="flow-range">${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</div>`,
+  cards:`<section class="pr-flow" aria-label="PR flow">${flowRow(tiles,tiles.length)}</section>`};
 }
 function heroGem(tone,ic,value,label,page,filter,title='',span=''){
  return `<button class="hero-gem tone-${tone}" data-do="heroGem" data-page="${page}" data-filter="${filter}"${title?` title="${esc(title)}"`:''}><span class="hero-gem-icon">${icon(ic)}</span><strong>${value}</strong><small>${esc(label)}</small>${span?`<em class="hero-gem-span">${esc(span)}</em>`:''}</button>`;
@@ -1420,15 +1418,15 @@ function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
  const count=(p.observedAt||open.length)?open.length:null,repairing=projectRepairing(p,open),building=projectBuilding(p);
  const working=state.runs.some(r=>agentExecuting(r)&&runInProject(r,p));
- const health=projectViewHealth(p);
+ const health=projectViewHealth(p),borrowed=state.borrowedPaused?.[p.id]?.repairs;
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
  const place=state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()||'local',cloud=/^cloud\b/.test(place);
  const where=['','sapphire',`Agents run on ${placeText(place)}${cloud?' (Perplexity)':/^local\b/.test(place)?' (your computer)':''}${place===herePlace()?', this machine':''}.`,cloud?'cloud':'laptop'];
- const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],p.repairOnly&&['','sapphire','Repairs only','wrench'],(place!==(herePlace()||'local')||p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause','is-paused'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
+ const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],borrowed?['Borrowed for repairs','topaz','Shepherd will restore the pause after repairs. New PRs stay off.']:p.repairOnly&&['','sapphire','Repairs only','wrench'],!borrowed&&(place!==(herePlace()||'local')||p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause','is-paused'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
- return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card${repairing||building?' is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card${repairing||building?' is-running':''}${borrowed?' is-borrowed':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}${borrowed?', borrowed for repairs':''}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
@@ -8402,8 +8400,8 @@ function confirmInput(t,save){
    `Allow up to ${p.dayAgents} agents by day and ${p.nightAgents} at night.`:
    `Use a fixed limit of ${state.settings.maxAgents??10} agents and clear manual mode.`,input.checked?'Turn on':'Turn off',apply);
  }
- if(name==='poolBorrowPaused')return confirmSetting(input.checked?'Let idle workers borrow paused projects?':'Stop borrowing paused projects?',
-  input.checked?'Idle workers can temporarily resume work on paused projects.':'Idle workers will leave paused projects alone.',input.checked?'Allow borrowing':'Stop borrowing',apply);
+ if(name==='poolBorrowPaused')return confirmSetting(input.checked?'Rotate paused projects for repairs?':'Stop borrowing paused projects?',
+  input.checked?'Shepherd can resume one paused Repair only project at a time. No new PRs will be opened there.':'Idle workers will leave paused projects alone.',input.checked?'Allow borrowing':'Stop borrowing',apply);
  if(name==='projectProvider')return confirmSetting(`Change provider for ${label}?`,input.value?`New runs for this project will use ${value}.`:'New runs for this project will follow the default provider.','Change provider',apply);
  if(name==='repairFocus')return confirmSetting('Change repair focus?',`Use “${value}” for future work.`,'Change focus',apply);
  if(t.type==='number')return confirmSetting(`Set ${label} to ${value}?`,name==='maxAgents'&&workerPool().schedule?'This fixed limit applies when the Day / Night schedule is off.':'Running agents will continue.','Save limit',apply);
@@ -8691,7 +8689,7 @@ function workerPoolPanel(){
   ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when this machine is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
   ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
-  <label class="setting-row switch-setting"><span><strong>Borrow paused projects when idle</strong><small>When active projects have no work left and workers sit idle, temporarily unpause a paused project (respecting its upstream Open PR cap) and restore its paused state once its work reaches a terminal state.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  <label class="setting-row switch-setting"><span><strong>Repair paused projects when idle</strong><small>Shepherd rotates through local projects set to Repair only, one project at a time. It restores the pause when repairs finish. Projects with both modes off stay paused.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
  </section>`;
 }
 function capacityPlannerPanel(){
@@ -9661,7 +9659,7 @@ const changes={
  poolReserveDay:async t=>{try{state.settings=await api('/api/settings',{workerPool:{reservedLaunchDay:Number(t.value)}});render();toast(`Day reserved launch slots set to ${workerPool().reservedLaunchDay}.`);}catch(e){toast(e.message,'error');render();}},
  poolReserveNight:async t=>{try{state.settings=await api('/api/settings',{workerPool:{reservedLaunchNight:Number(t.value)}});render();toast(`Night reserved launch slots set to ${workerPool().reservedLaunchNight}.`);}catch(e){toast(e.message,'error');render();}},
  poolLoopBreaker:async t=>{try{state.settings=await api('/api/settings',{workerPool:{loopBreakerLimit:Number(t.value)}});render();toast(workerPool().loopBreakerLimit?`PR loop breaker set to ${workerPool().loopBreakerLimit} non-progress attempts.`:'PR loop breaker turned off.');}catch(e){toast(e.message,'error');render();}},
- poolBorrowPaused:async t=>{try{state.settings=await api('/api/settings',{workerPool:{borrowPaused:t.checked}});render();toast(t.checked?'Idle workers will borrow paused projects and restore their paused state when done.':'Idle workers will leave paused projects untouched.');}catch(e){toast(e.message,'error');render();}},
+ poolBorrowPaused:async t=>{try{state.settings=await api('/api/settings',{workerPool:{borrowPaused:t.checked}});render();toast(t.checked?'Idle workers will repair one paused project at a time.':'Idle workers will leave paused projects untouched.');}catch(e){toast(e.message,'error');render();}},
  agentModel:t=>saveAgent({model:t.value}),
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),

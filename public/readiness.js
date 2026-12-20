@@ -114,9 +114,21 @@ function checkRows(pr,facts){
 }
 
 // Prow starts no tests on a PR from outside the org until a member comments /ok-to-test, so none report.
-function okToTestRow(pr){
- if(vettingWait(pr))return {id:'ok-to-test',name:'Test authorization',kind:'authorization',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'Maintainer',command:'/ok to test',
-  reason:'No CI has started on this head. NVIDIA\'s runners run it only after a vetter comments /ok to test with this commit.',at:pr.observedAt||''};
+function okToTestRow(pr,checks){
+ if(vettingWait(pr)){
+  // The bot's original comment stays on the PR after authorization. Count actual
+  // build/test jobs on this head, never the bot, setup jobs or workflow summaries.
+  const jobs=checks.flatMap(row=>row.members);
+  const ran=jobs.some(m=>!m.setup&&!m.summary&&!m.held&&['passed','failed','running'].includes(m.state)&&
+   ['build','ci','e2e','images'].includes(m.category[0])&&/\b(?:ci|build|compile|tests?|e2e|integration|end-to-end)\b/i.test(m.workflow+' '+m.name));
+  const remaining=jobs.filter(m=>m.required&&['missing','blocked'].includes(m.state));
+  if(ran&&(!remaining.length||jobs.some(m=>m.state==='failed')))return null;
+  const reason=ran
+   ? 'CI ran. Waiting for a vetter to authorize the remaining checks with /ok to test. Still missing: '+remaining.slice(0,3).map(m=>m.name).join(', ')+'.'
+   : 'Protected CI is waiting for a vetter to comment /ok to test with this commit.';
+  return {id:'ok-to-test',name:'Test authorization',kind:'authorization',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'Maintainer',command:'/ok to test',
+   reason,at:pr.observedAt||''};
+ }
  if(!okToTest(pr))return null;
  return {id:'ok-to-test',name:'Test authorization',kind:'authorization',applicability:'required',draft:'required',after:'required',state:'blocked',owner:'Maintainer',
   reason:'No tests have started. Prow runs them only after a project member comments /ok-to-test.',at:pr.observedAt||''};
@@ -418,16 +430,22 @@ function facets(pr,rows){
   m?m.state==='passed'?['Mergeable','green']:m.state==='failed'?['Conflicts','red']:['Merge blocked','amber']:['Merge state unknown','amber']].map(([label,tone])=>({label,tone}));
 }
 export function readiness(pr,facts={}){
- const rows=[mergeRow(pr,facts),okToTestRow(pr),...checkRows(pr,facts),...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),dispatchRow(pr,facts),humanRow(pr,facts),protectionRow(pr)].filter(Boolean);
+ const checks=checkRows(pr,facts);
+ const rows=[mergeRow(pr,facts),okToTestRow(pr,checks),...checks,...gateRows(pr,facts),rabbitRow(pr,facts),signatureRow(facts),findingsRow(pr,facts),promotionRow(pr,facts),dispatchRow(pr,facts),humanRow(pr,facts),protectionRow(pr)].filter(Boolean);
  const applicable=rows.filter(r=>r.applicability!=='n/a');
  const gating=k=>applicable.filter(r=>['required','assumed','qualification'].includes(r[k]));
  const draftGate=gating('draft'),afterGate=gating('after');
  // Skipped CI checks satisfy branch rules; a skipped review or promotion workflow is not a completed result.
  // An advisory row is advice the author may leave open, so nothing waits on it.
  const done=r=>r.state==='passed'||r.state==='advisory'||['checks','promotion'].includes(r.kind)&&r.state==='skipped';
- const bad=(pr.isDraft?draftGate:afterGate).find(r=>BAD.includes(r.state));
+ // An observed failure takes precedence over missing jobs in another CI category.
+ const blocker=gates=>{
+  const first=gates.find(r=>BAD.includes(r.state));
+  return first?.kind==='checks'?gates.find(r=>r.kind==='checks'&&r.state==='failed')||first:first;
+ };
+ const bad=blocker(pr.isDraft?draftGate:afterGate);
  // Promotion is Milo's own step, so a promotable draft is described by what decides it afterwards.
- const later=pr.isDraft?afterGate.find(r=>BAD.includes(r.state)):null;
+ const later=pr.isDraft?blocker(afterGate):null;
  const waiting=draftGate.filter(r=>WAIT.includes(r.state));
  const deferred=pr.isDraft?applicable.filter(r=>r.draft==='deferred'||r.draft==='none'&&r.after==='required'||r.draft==='advisory'&&r.after==='qualification'):[];
  const unknown=applicable.filter(r=>r.state==='needs-assessment'&&!draftGate.includes(r));
