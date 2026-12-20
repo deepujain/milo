@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /* orbit: playful skins for a web page. A skin is turned on by one attribute on <html>, data-orbit="aura",
    "crayon", "whiskers" or "sketchbook", and its stylesheet does the rest. createOrbit() keeps that attribute in step with the
    visitor's saved choice and, unless told not to, brings out what a skin draws beyond CSS: Crayon's doodles and the

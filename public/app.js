@@ -11,7 +11,7 @@ import {improvementTrends,shepherdEntry,repairExecution,agentExecuting,repairSto
 import {agentHealth,providerFailure} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
-// Icons adapted from Lucide (ISC). See lucide-LICENSE.txt.
+// Icons adapted from Lucide and Feather. See lucide-LICENSE.txt.
 import {handoffReceipt,pastActivityWindow,shepherdApprovalWait,approvalWaitSummary,journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';

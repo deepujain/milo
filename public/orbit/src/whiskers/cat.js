@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Adapted from Orbit (MIT). Milo changes are licensed under Apache-2.0.
 
 // Whiskers: a fluffy cat that lives in the whole window of a web page. Every card on screen is a box it walks on,
 // hops between under real physics (cat-physics.js), shoves along and naps on; page headings are shelves; the bottom

@@ -1,8 +1,3 @@
-/*
- * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
- * SPDX-License-Identifier: Apache-2.0
- */
-
 /* orbit: Whiskers. A cat that lives in the whole window and plays on the page's cards. <html data-orbit="whiskers">
    gives the page its lavender room; startWhiskers() from orbit/whiskers brings out the cat, its toys, the fish and
    the trick panel, all styled here. Their colours come from the --kc-* variables below. */

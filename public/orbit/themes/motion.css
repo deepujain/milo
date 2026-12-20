@@ -1,8 +1,3 @@
-/*
- * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
- * SPDX-License-Identifier: Apache-2.0
- */
-
 /* orbit motion: the build-in effects startMotion() plays. Mark a block with data-motion and each moving part
    with data-m="<effect>"; parts side by side start --m-step apart (at most --m-cap steps, twelve unless set),
    after --m-delay.

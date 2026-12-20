@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Adapted from Orbit (MIT). Milo changes are licensed under Apache-2.0.
 
 /* Record: a narrated tour of the page, filmed as a video. It is an action, not a skin, so it films the page in
    whatever skin is on. It adds a Record button to every page that has a script, or drives the app's own button when

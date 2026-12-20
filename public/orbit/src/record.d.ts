@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Adapted from Orbit (MIT). Milo changes are licensed under Apache-2.0.
 
 export interface RecordStep {
   /** Text of a heading on the page; the part around it is ringed. */

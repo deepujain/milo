@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 // The insights charts, as things a cat plays with. Each chart is marked with what it is, data-cat-chart, or is a
 // Recharts chart read by what it draws, and each kind answers the cat in its own way:
 //   bars   columns are posts: it hops from top to top, and each one squashes under its weight and springs back.

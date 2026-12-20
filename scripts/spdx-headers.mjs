@@ -12,7 +12,7 @@ const LICENSE='SPDX-License-Identifier: Apache-2.0';
 const PRESENT=/(?:^|\n)\s*(?:\/\/|#|\*|<!--)?\s*SPDX-License-Identifier: Apache-2\.0\s*(?:-->|\*\/)?(?:\n|$)/;
 const STYLE={js:'line',mjs:'line',cjs:'line',ts:'line',swift:'line',py:'hash',sh:'hash',css:'block',html:'markup'};
 // Third-party code keeps its own notices and never takes the project license header.
-const THIRD_PARTY=['library/skills/humanizer/'];
+const THIRD_PARTY=['library/skills/humanizer/','public/orbit/'];
 
 export const styleFor=path=>STYLE[path.split('.').pop()]||null;
 export const needsHeader=path=>Boolean(styleFor(path))&&!THIRD_PARTY.some(p=>path.startsWith(p));
@@ -27,7 +27,8 @@ export function header(style){
 }
 
 export function withHeader(path,text){
- if(hasHeader(text))return text;
+ if(!needsHeader(path)||hasHeader(text))return text;
+ if(/SPDX-License-Identifier:/.test(text.slice(0,600)))throw new Error(`Review the existing license in ${path} before adding a header.`);
  const style=styleFor(path),block=header(style);
  // A shebang, doctype or Swift tools-version line must stay first.
  const keep=style==='markup'?/^<!doctype[^>]*>\n/i:/^(?:#!|\/\/ swift-tools-version)[^\n]*\n/;
@@ -49,5 +50,5 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  }else if(missing.length){
   console.error(`${missing.length} source file${missing.length===1?' lacks':'s lack'} the SPDX license header. Run node scripts/spdx-headers.mjs --write.\n${missing.join('\n')}`);
   process.exitCode=1;
- }else console.log('Every source file carries the SPDX license header.');
+ }else console.log('Every Milo source file carries the SPDX license header.');
 }

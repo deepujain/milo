@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 export declare const SKETCHBOOK_FONTS: string;
 export declare const SKETCHBOOK_ART: { walk: string; ride: string; talk: string };
 

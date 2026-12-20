@@ -45,6 +45,20 @@ test('release tooling, sweep history and the personal registry stay out; the res
  for(const p of ['server.js','library/projects/nemoclaw/SKILL.md','LICENSE'])assert.equal(publicPath(p),true,p);
 });
 
+test('the project license and all bundled license notices ship with Milo',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+ const notices=read('THIRD-PARTY-NOTICES.md');
+ assert.equal(JSON.parse(read('package.json')).license,'Apache-2.0');
+ assert.match(read('LICENSE'),/^\s*Apache License\s+Version 2\.0/);
+ assert.match(read('NOTICE'),/Copyright/);
+ for(const file of ['public/orbit/LICENSE','public/fonts/OFL.txt','library/skills/humanizer/LICENSE','public/lucide-LICENSE.txt']){
+  assert.ok(publicPath(file)&&notices.includes('('+file+')'),file);
+  assert.ok(read(file).includes('Copyright'),file);
+ }
+ assert.match(read('public/lucide-LICENSE.txt'),/ISC License[\s\S]*The MIT License/);
+});
+
 test('the actual install dependencies and the original Orbit license must ship together',async()=>{
  const {readFileSync}=await import('node:fs');
  const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');

@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /** Moves choices saved under the library's old name, playskin and playskin.*, to orbit and orbit.*, once. */
 export function moveSaved(store = globalThis.localStorage) {
   try {

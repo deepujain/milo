@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 // The timeline cat's physics: one body under gravity on one-way platforms (the timeline's bars) above a floor. 1 m is
 // 168 px and gravity is 9.8 m/s² in those units, so the cat is a big kitten about 30 cm tall. A real cat
 // clears four to five times its height from a crouch, but it picks easy hops; the planner keeps every hop under three

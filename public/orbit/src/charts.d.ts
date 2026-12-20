@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /** Every builder takes plain data and returns the chart's markup as a string; see src/charts.js for each one's fields. */
 type Row = { label: string; value: number };
 type Format = (value: number) => string;

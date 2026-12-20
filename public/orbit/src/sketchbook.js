@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /* Sketchbook's pieces for a page that builds its own posters: the Google Fonts address for its three faces, the three
    drawings that ship with it, and poster(), which writes the markup themes/sketchbook.css styles. */
 

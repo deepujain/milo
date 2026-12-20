@@ -1,8 +1,3 @@
-/*
- * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
- * SPDX-License-Identifier: Apache-2.0
- */
-
 /* orbit: Record, the narrated tour action. Not a skin: it changes no colours, so the video shows the page in
    whatever skin is on. Its button, ring and captions take colours from the page: --orbit-record-accent, -surface,
    -ink and -line, or else the Tailwind-style variables the skins read. Its button, and anything marked

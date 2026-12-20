@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /* Crayon's drawings: a paper plane, a ladybug, a snail, a sun and moon for the light and dark button, a crayon icon, and
    the keyframes of the plane's loop-the-loop. themes/crayon.css colours them in light and dark. */
 const INK = "#2b2118";

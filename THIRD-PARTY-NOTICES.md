@@ -1,25 +1,39 @@
 # Third-party notices
 
-Milo includes or installs the following third-party open-source software. Each component
-keeps its own license.
+The components below retain their original terms. Milo's own code is licensed
+under the [Apache License 2.0](LICENSE).
 
-## humanizer
+## Orbit
 
-- Source: <https://github.com/blader/humanizer>, commit `225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8`
-- Included at: `library/skills/humanizer`
-- Copyright (c) 2025 Siqi Chen
-- Licensed under the MIT License. See [library/skills/humanizer/LICENSE](library/skills/humanizer/LICENSE).
+[Orbit 0.2.0](public/orbit) is based on commit
+`2b3347fbbde1ea3433352c1956cb47d488e1a539`. The original code and artwork
+are covered by the [MIT license](public/orbit/LICENSE). Milo's changes to
+recording and Whiskers are licensed under Apache-2.0.
 
-## orbit
+The [cat recording](public/orbit/src/whiskers/meow.m4a) comes from
+*Micro Pack - Cat Meows* and is dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-Milo includes Orbit 0.2.0 in [public/orbit](public/orbit). The bundled
-package retains the upstream code and assets from commit
-`2b3347fbbde1ea3433352c1956cb47d488e1a539`. The [original MIT copyright and
-permission notice](public/orbit/LICENSE) applies to that material. The
-Milo distribution is licensed under [Apache 2.0](LICENSE).
+## Lucide
+
+Milo adapts [Lucide](https://github.com/lucide-icons/lucide) icons in
+[the dashboard](public/app.js) and [receipts](public/receipt-ui.js).
+The [icon notices](public/lucide-LICENSE.txt) include Lucide's ISC license
+and the MIT license for icons derived from Feather.
 
 ## Inter
 
-[Inter](https://github.com/rsms/inter) is included in [public/fonts](public/fonts).
-Copyright 2020 The Inter Project Authors. Distributed under the
-[SIL Open Font License 1.1](public/fonts/OFL.txt).
+The [Inter font](public/fonts/inter.ttf) by [The Inter Project Authors](https://github.com/rsms/inter)
+is distributed under the [SIL Open Font License 1.1](public/fonts/OFL.txt).
+
+## humanizer
+
+Milo adapts [humanizer](https://github.com/blader/humanizer) by Siqi Chen
+from commit `225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8`.
+See the [MIT license](library/skills/humanizer/LICENSE) and
+[adaptation notes](library/skills/humanizer/SOURCE.md).
+
+## Project logos
+
+[Project names and logos](public/project-artwork-sources.json) identify the
+projects Milo tracks. Their owners retain the rights to their marks.

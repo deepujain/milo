@@ -26,9 +26,10 @@ Open [localhost:4317](http://localhost:4317). There is no build step.
 - Match the code around you: its naming, layout and comment density.
 - Keep personal data out of tracked files: no names, logins, emails, home paths or machine names.
   Tests use placeholders such as `monalisa` and `/home/mona`.
-- Include the Apache 2.0 SPDX license identifier in new source files. Run
-  `node scripts/spdx-headers.mjs --write` to add missing license headers.
-  Preserve existing copyright notices and third-party license terms.
+- Use `SPDX-License-Identifier: Apache-2.0` in new Milo source files.
+  Run `node scripts/spdx-headers.mjs --write` to add missing headers.
+- Keep upstream licenses and copyright notices with bundled files. Document
+  their source and any local changes in [third-party notices](THIRD-PARTY-NOTICES.md).
 - Keep runtime state out of Git. It lives under `.milo/`, which is ignored.
 - Put a project's guidance in its adapter under `library/projects/<project>/`, not in shared references.
 

@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 import type { WhiskersOptions } from "./whiskers/index.js";
 import type { CrayonOptions } from "./crayon.js";
 import type { Motion, MotionOptions } from "./motion.js";

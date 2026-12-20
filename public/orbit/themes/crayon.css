@@ -1,8 +1,3 @@
-/*
- * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
- * SPDX-License-Identifier: Apache-2.0
- */
-
 /* orbit: Crayon. Cream ruled paper by day, a green chalkboard by night. Turn it on with <html data-orbit="crayon">;
    dark is <html class="dark"> or <html data-theme="dark">. startCrayon() from orbit/crayon brings out the drawings. */
 [data-orbit="crayon"] {

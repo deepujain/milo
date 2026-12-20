@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /* Motion: cards and charts that build in as they come into view, the way modern dashboards do on their
    charts. An app marks a block with data-motion and each moving part inside it with data-m="<effect>"
    (rise, fade, slide-left, slide-right, grow-x, grow-y, pop, zoom, flip, blur, draw, reveal, plus sheen, and the

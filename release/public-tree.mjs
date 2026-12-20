@@ -29,8 +29,10 @@ export function rewrite(text,repo,cfg=config){
 }
 // Orbit's published MIT notice is mandatory. Permit only that exact file,
 // never the author's name elsewhere or extra content appended to the notice.
-const bundled=['orbit','Inter','humanizer'];
 const orbitLicense='public/orbit/LICENSE';
+const bundledLicenses={Orbit:orbitLicense,Lucide:'public/lucide-LICENSE.txt',Inter:'public/fonts/OFL.txt',humanizer:'library/skills/humanizer/LICENSE'};
+const bundled=Object.keys(bundledLicenses);
+const requiredNotices=['LICENSE','NOTICE','THIRD-PARTY-NOTICES.md',...Object.values(bundledLicenses)];
 const orbitDigest='507f0216d2c0d75204280770e2b92ed9209bcbe428e9b3ff50c186ef14e03c78';
 export function problems(path,text,cfg=config){
  if(path===orbitLicense)return createHash('sha256').update(text).digest('hex')===orbitDigest?[]:[path+': original MIT notice missing or modified'];
@@ -60,9 +62,9 @@ export function checkTree(repo='OWNER/milo'){
  const target=scanTarget(repo);
  const files=execFileSync('git',['-C',root,'ls-files','-z'],{encoding:'utf8'}).split('\0').filter(f=>f&&publicPath(f));
  const hits=[];
- if(!files.includes(orbitLicense))hits.push(orbitLicense+': missing from Git');
+ for(const path of requiredNotices)if(!files.includes(path))hits.push(path+': missing from Git');
  const read=f=>readFileSync(join(root,f),'utf8');
- for(const dep of unnoticed(JSON.parse(read('package.json')),read('THIRD-PARTY-NOTICES.md'),bundled))hits.push('Missing third-party notice: '+dep);
+ if(files.includes('THIRD-PARTY-NOTICES.md'))for(const dep of unnoticed(JSON.parse(read('package.json')),read('THIRD-PARTY-NOTICES.md'),bundled))hits.push('Missing third-party notice: '+dep);
  for(const f of files){
   const buf=readFileSync(join(root,f));
   if(f===orbitLicense||!binary(buf))hits.push(...problems(f,rewrite(buf.toString('utf8'),target)));
@@ -89,7 +91,7 @@ export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
  for(const name of Object.keys(pkg.scripts||{}))if(name.startsWith('release:'))delete pkg.scripts[name];
  writeFileSync(join(out,'package.json'),JSON.stringify(pkg,null,2)+'\n');
  const hits=[];let files=0;
- if(!existsSync(join(out,orbitLicense)))hits.push(orbitLicense+': missing from export');
+ for(const path of requiredNotices)if(!existsSync(join(out,path)))hits.push(path+': missing from export');
  for(const f of readdirSync(out,{recursive:true})){
   const path=join(out,f);if(!lstatSync(path).isFile())continue;files++;
   const buf=readFileSync(path);if(f!==orbitLicense&&binary(buf))continue;

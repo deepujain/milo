@@ -346,7 +346,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE). The humanizer skill in
-`library/skills/humanizer` keeps its own MIT license, in
-[library/skills/humanizer/LICENSE](library/skills/humanizer/LICENSE). Third-party software
-and its licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Milo is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE)
+for copyright information and [third-party notices](THIRD-PARTY-NOTICES.md)
+for bundled code, icons, fonts and media.

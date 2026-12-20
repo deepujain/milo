@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /* Whiskers: brings the cat out onto the page. It shows while the page's skin is "whiskers" and leaves when the skin
    changes. Pages tell it what to stand on and what to leave alone with a few attributes:
    data-orbit-floor  the element whose top edge is its floor, such as a bottom tab bar

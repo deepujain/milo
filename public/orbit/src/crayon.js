@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 /* Crayon's moving parts. startCrayon() brings out everything Crayon draws beyond CSS: the doodles behind the page, a
    paper plane that loops off the brand, a sun or moon in the light and dark button, bunting under the top bar and a
    crayon for every letter of the wordmark. The app only marks its parts: data-brand, data-wordmark, data-topbar,

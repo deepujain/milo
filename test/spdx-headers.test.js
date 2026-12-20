@@ -8,7 +8,7 @@ import {header,withHeader,needsHeader,missingHeaders} from '../scripts/spdx-head
 
 const repo=fileURLToPath(new URL('..',import.meta.url));
 
-test('every tracked source file carries the SPDX license header',()=>{
+test('every tracked Milo source file carries the SPDX license header',()=>{
  assert.deepEqual(missingHeaders(repo),[]);
 });
 
@@ -25,6 +25,10 @@ test('the header follows a shebang, doctype or Swift tools-version line and is a
 });
 
 test('configuration, data, documentation and third-party files take no header',()=>{
- for(const f of ['a.json','a.yaml','README.md','notes.txt','library/skills/humanizer/x.js'])assert.equal(needsHeader(f),false);
+ for(const f of ['a.json','a.yaml','README.md','notes.txt','library/skills/humanizer/x.js','public/orbit/src/index.js','public/orbit/themes/aura.css'])assert.equal(needsHeader(f),false);
+ const upstream='// SPDX-License-Identifier: MIT\nexport {};\n';
+ assert.equal(withHeader('public/orbit/src/index.js',upstream),upstream);
+ assert.equal(withHeader('public/orbit/themes/aura.css','body{}'),'body{}');
+ assert.throws(()=>withHeader('other.js',upstream),/Review the existing license/);
  for(const f of ['a.js','a.mjs','a.cjs','a.py','a.sh','a.swift','a.css','a.html'])assert.equal(needsHeader(f),true);
 });

@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 // The timeline cat in 3D. A WebGL shader ray-marches a chibi kitten built from rounded shapes that blend into each
 // other, so legs, neck and tail grow out of the body, and lights it like a soft plush toy with a fuzzy edge. It follows
 // the pose values the SVG cat is animated with (the CSS custom properties on its parts), so every pose, act and mood

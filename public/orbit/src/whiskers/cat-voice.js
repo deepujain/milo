@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 // The timeline cat's voice. Its meows are one recording (below); the rest is synthesized with Web Audio, made the way
 // a cat makes it: a buzzy
 // throat (a source rich in harmonics, with a little jitter in its pitch and some breath) through three resonances that

@@ -1,6 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0
-
 import { SNAIL_SVG } from "./crayon-art.js";
 
 /* Crayon doodles behind the page: bunting, drifting clouds, corner drawings and a snail that crawls the page and back. crayon.css shows them
