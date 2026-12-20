@@ -3,7 +3,10 @@
  */
 
 .page-mission{padding-bottom:24px}
-.mc-shell{display:grid;grid-template-columns:clamp(188px,17vw,258px) minmax(0,1fr) clamp(272px,25vw,400px);height:calc(100dvh - 220px);min-height:490px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow);color:var(--ink);font-size:14px}
+/* Leave the top edge clear for Whiskers, even when the title and New chat wrap. */
+[data-style="game"] .page-mission{--cat-space:36px}
+[data-style="game"] .page-mission .page-header{margin-bottom:calc(22px + var(--cat-space))}
+.mc-shell{display:grid;grid-template-columns:clamp(188px,17vw,258px) minmax(0,1fr) clamp(272px,25vw,400px);height:calc(100dvh - 220px - var(--cat-space,0px));min-height:490px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow);color:var(--ink);font-size:14px}
 .mc-shell *{min-width:0}
 .mc-shell button{font:inherit;text-align:left;color:inherit;cursor:pointer}
 .mc-shell button:not(.button){background:none;border:0}
@@ -72,7 +75,7 @@
 .mc-you .mc-pr .icon,.mc-approval .mc-pr .icon{color:var(--topaz-ink)}
 .mc-working .mc-pr .icon,.mc-checks .mc-pr .icon{color:var(--amethyst-ink)}
 @media(max-width:1150px){
- .mc-shell{grid-template-columns:minmax(0,1fr) 305px;grid-template-rows:auto minmax(0,1fr);height:calc(100dvh - 240px)}
+ .mc-shell{grid-template-columns:minmax(0,1fr) 305px;grid-template-rows:auto minmax(0,1fr);height:calc(100dvh - 240px - var(--cat-space,0px))}
  .mc-rail{grid-column:1/-1;flex-direction:row;overflow:auto;border:0;border-bottom:1px solid var(--line);padding:8px}
  .mc-rail h2,.mc-rail small,.mc-rail-foot{display:none}
  .mc-rail>button{flex:none;width:auto;font-size:13px;gap:5px;padding:6px}

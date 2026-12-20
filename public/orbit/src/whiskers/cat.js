@@ -775,7 +775,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   return {top:ok(doc.querySelector('.jl-station:not([hidden]) .jl-gem')?.getBoundingClientRect()),timeline:ok(sc?.view?.getBoundingClientRect()),chips:all.some(p=>p.perch==='pick')?1:0};}
  for(const ev of ['wheel','touchmove','keydown'])win.addEventListener?.(ev,()=>{userScrollAt=Date.now();},{passive:true});
  win.addEventListener?.('scroll',()=>{if(Date.now()>pageScrollAt+300)userScrollAt=Date.now();},{passive:true});
- function keepInView(){if(!follow)return;if(showStill&&showing()||!sc||el.hidden||g||s.mode==='carry'||s.mode==='peek'||s.leaving)return;const t=Date.now();if(t<pageScrollAt||t-userScrollAt<FOLLOW_USER)return;
+ function keepInView(){if(!follow)return;if(showStill&&showing()||!sc||el.hidden||g||s.mode==='carry'||s.mode==='peek'||s.hop?.portal||s.leaving)return;const t=Date.now();if(t<pageScrollAt||t-userScrollAt<FOLLOW_USER)return;
   const top=sc.box.top+b.y-CAT_H,bot=sc.box.top+b.y,H=win.innerHeight;let dy=0;
   if(top<60)dy=top-150;else if(bot>H-30)dy=bot-H+170;
   if(dy){pageScrollAt=t+1400;win.scrollBy?.({top:dy,behavior:'smooth'});}}
@@ -857,7 +857,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(s.mode==='hang'){const h=s.hang,k=(t-h.t0)/1000;b.y=h.top+h.depth;s.tilt=Math.sin(k*5.2)*9*Math.exp(-k*.7);if(t>=h.until)letGo();return;}
   edgeScroll(t);
   if(s.mode==='air'&&s.ride){const tk=all.find(p=>p.perch==='ticket');if(tk){const x=Math.max(tk.l+18,Math.min(tk.r-18,b.x));b.x+=(x-b.x)*Math.min(1,dt*6);}}
-  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.ride?all.filter(p=>p.perch==='ticket'):s.falling?all.filter(p=>p.y>s.fallFrom+8):s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
+  if(s.mode==='air'){const vy=b.vy,hit=flyStep(b,dt,s.ride?all.filter(p=>p.perch==='ticket'):s.falling?all.filter(p=>p.y>s.fallFrom+8):s.hop?.through!=null?all.filter(p=>p.y>=s.hop.through):all,s.hop?.portal?Math.min(b.x,edgeL):edgeL,edgeR);s.tilt=Math.max(-22,Math.min(22,Math.atan2(b.vy,Math.abs(b.vx)+60)*20));
    if(!hit&&b.vy>0&&b.y>sc.bottom+6){fellOut();return;}
    if(Math.abs(b.vx)>20)s.face=b.vx>0?1:-1;if(hit){land(hit,vy);s.tilt=0;if(s.after){const f=s.after;s.after=null;later(s.landUntil-t+20,f);}}return;}
   // A station sliding under it carries it along.
@@ -917,7 +917,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!t){b.y=sc.bottom;b.vx=0;b.vy=0;return;}
   const inset=Math.min(30,(t.r-t.l)/2),to={x:Math.max(t.l+inset,Math.min(t.r-inset,b.x)),y:t.y},L=launch(b,to,{maxUp:Infinity,maxVx:Infinity});
   s.falling=false;s.hop=null;s.route=null;s.walk=null;s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('Phew!',1200);voice.call('mew');}
- function hide(){charts.reset();fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())for(const p of pieces(e))p.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.ride=null;s.route=null;s.walk=null;s.mode='idle';}
+ function hide(){charts.reset();fog.hidden=true;cap.hidden=true;dropRope();for(const e of sway.keys())for(const p of pieces(e))p.style.rotate='';sway.clear();s.hang=null;s.edge=null;s.falling=false;s.hop=null;el.style.clipPath='';s.peek=null;hush();clearTimers();ropeReset();unwobAll();unchipAll();s.shoving=null;s.feast=false;if(goalEl)goalEl.hidden=true;stopAll();voice.purrOff();s.mood=null;set('mood',null);s.act=null;set('act',null);s.leaving=false;s.comeback=false;s.front=false;s.quest=null;s.ride=null;s.route=null;s.walk=null;s.mode='idle';}
  /* A station double-clicked sends the orb and its ticket off from there; the cat leaps onto the ticket and rides along,
     steering in the air toward it as it moves. */
  const RIDE_REST=3000;
@@ -928,12 +928,28 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   s.mode='air';s.surf=null;b.vx=L.vx;b.vy=L.vy;s.face=to.x>=b.x?1:-1;pose('jump');caption('All aboard!',1400);voice.call('chirp');return true;}
  // It comes alive in the window of the station the PR waits at: its head rises inside the diamond, it looks one way and
 // the other, crouches, and jumps out and down onto the timeline. With no such window on screen it walks in from the left.
- const gemRect=()=>{const at=sc&&home(sc.id),g=at!=null?doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`):null;const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
+ const gemRect=()=>{
+  const portal=sc?.portal?.(doc);
+  if(sc?.portal)return portal?.width>12&&portal.height>12&&portal.bottom>0&&portal.top<win.innerHeight?portal:null;
+  const at=sc&&home(sc.id),g=at!=null?doc.querySelector(`.jl-station[data-station="${at}"]:not([hidden]) .jl-gem`):null;const r=g?.getBoundingClientRect();return r&&r.width>12&&r.bottom>0&&r.top<win.innerHeight?r:null;};
  const TURN=2/.32;
  const PEEK={rise:600,look:1500,turn:2300,crouch:2900,jump:3300};
  function peekAt(r,lift){b.x=r.left+r.width/2-sc.box.left-s.face*14;b.y=r.top+r.height/2-sc.box.top-CAT_H*16.6/42+CAT_H-1+lift;}
  function peekStep(){
   const r=gemRect(),t=now()-s.peek.t0;if(!r){el.style.clipPath='';s.mode='air';s.peek=null;pose('jump');return;}
+  // A round host portal can be outside the play area, above and to its left.
+  // Let the cat peek through it, then fall under normal gravity onto the page.
+  if(s.peek.portal){
+   peekAt(r,Math.max(0,1-t/220)*14);
+   if(t<400)return;
+   el.style.clipPath='';s.peek=null;s.mode='air';s.surf=null;pose('jump');
+   // Clear even an expanded sidebar before reaching the first ledge.
+   s.hop={portal:true};b.vy=-75;
+   const drop=Math.max(0,Math.min(...all.filter(p=>p.y>b.y).map(p=>p.y))-b.y);
+   const flight=(Math.sqrt(b.vy*b.vy+2*G*drop)-b.vy)/G;
+   b.vx=Math.max(480,(sc.left+CAT_W/2-b.x)/flight);
+   return;
+  }
   if(t<PEEK.rise){peekAt(r,(1-Math.sin(t/PEEK.rise*Math.PI/2))*16);return;}
   if(t<PEEK.look){if(el.dataset.act!=='look')set('act','look');peekAt(r,0);return;}
   if(t<PEEK.turn){if(s.peek.turned!==1){s.peek.turned=1;s.face=-s.face;set('act',null);win.requestAnimationFrame(()=>set('act','look'));}peekAt(r,0);return;}
@@ -946,6 +962,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   el.style.clipPath='';s.peek=null;s.face=to.x>=b.x?1:-1;b.vx=L?L.vx:s.face*120;b.vy=L?L.vy:-260;s.mode='air';s.surf=null;pose('jump');
  }
  function clipToGem(){const r=gemRect();if(!r)return;const L=sc.box.left+b.x-CAT_W/2,T=sc.box.top+b.y-CAT_H+1,cx=r.left+r.width/2-L,cy=r.top+r.height/2-T,hw=r.width/2-3,hh=r.height/2-3;
+  if(s.peek?.portal){el.style.clipPath=`circle(${Math.min(hw,hh)}px at ${cx}px ${cy}px)`;return;}
   el.style.clipPath=`polygon(${cx}px ${cy-hh}px,${cx+hw}px ${cy}px,${cx}px ${cy+hh}px,${cx-hw}px ${cy}px)`;}
  // It only ever stands on a bar: with no station window on screen it hops up from below onto a low bar, and with no bar
  // in reach it stays out of sight.
@@ -953,7 +970,7 @@ export function startTimelineCat({doc=document,win=window,reducedMotion=()=>fals
   if(!all.length)return;voice.warm?.();
   if(reducedMotion()){const t=all[0];Object.assign(b,{x:(t.l+t.r)/2,y:t.y,vx:0,vy:0});Object.assign(s,{surf:t,mode:'idle',walk:null,face:1,vis:1,leaving:false});el.hidden=false;set('act','nap');pose('sleep');return;}
   const r=gemRect();
-  if(r){Object.assign(b,{vx:0,vy:0});Object.assign(s,{mode:'peek',peek:{t0:now()},face:1,vis:1,leaving:false,surf:null,walk:null});peekAt(r,16);el.hidden=false;pose('stand');clipToGem();return;}
+  if(r){Object.assign(b,{vx:0,vy:0});Object.assign(s,{mode:'peek',peek:{t0:now(),portal:Boolean(sc.portal)},face:1,vis:1,leaving:false,surf:null,walk:null});peekAt(r,16);el.hidden=false;pose('stand');clipToGem();return;}
   const low=all.filter(p=>p.y>=sc.floor-MAX_UP&&p.r-p.l>=40).sort((p,q)=>q.y-p.y)[0];if(!low)return;
   const x=Math.max(low.l+16,Math.min(low.r-16,(low.l+low.r)/2+rand(-40,40))),from={x:x-rand(20,40),y:sc.floor+CAT_H*.6},L=launch(from,{x,y:low.y},{maxUp:MAX_UP+CAT_H});if(!L)return;
   Object.assign(b,{...from,vx:L.vx,vy:L.vy});Object.assign(s,{surf:null,mode:'air',face:1,vis:1,leaving:false,walk:null});el.hidden=false;pose('jump');}

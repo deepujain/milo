@@ -191,7 +191,13 @@ const audioContext=sharedContext(window);
 const music=pageMusic(window,{makeContext:audioContext,storage:(()=>{try{return localStorage;}catch{return null;}})(),
  hidden:()=>document.hidden,theme:pageStyle(),onChange:()=>paintMusicButton(document.getElementById('music-toggle'),music,{still:reducedMotion()})});
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(!e.target.closest?.('#music-toggle'))music.gesture();},{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>music.visibility());
+function replayLogoCat(){
+ if(pageStyle()==='game'&&['mission','projects','factory'].includes(ui.page))window.miloCat?.replay?.();
+}
+document.addEventListener('visibilitychange',()=>{
+ music.visibility();
+ if(!document.hidden)replayLogoCat();
+});
 // Local activity is polled only while the tab is visible, so a returning tab re-reads it at once.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity(true);});
 window.miloMusic={debug:()=>music.debug()};
@@ -889,7 +895,10 @@ function drawPage(){
   if(next.nav!==chromeMarkup.nav)app.lastElementChild.outerHTML=next.nav;
  }
  const main=document.getElementById('main'),pageClass=`page page-${ui.page}`;
- if(main.className!==pageClass)main.className=pageClass;
+ if(main.className!==pageClass){
+  main.className=pageClass;
+  replayLogoCat();
+ }
  if(next.workspace)drawWorkspace(main,next.workspace,chromeMarkup?.workspace);
  else main.innerHTML=next.content;
  if(homeRefreshing&&ui.page==='projects')paintRefreshProgress();
@@ -8945,6 +8954,7 @@ function setTheme(mode){
 function setStyle(style){
  const next=window.miloStyle?.set(style)||'normal';
  music.setTheme(next);markGame();
+ if(next==='game')replayLogoCat();
  render();styleMenu.paint();
  toast(`Style: ${STYLE_NAMES[next]}`);
 }
@@ -8956,7 +8966,9 @@ const actions={
  ...mission.actions,
  noticeStep:t=>showNotice(t.closest('.ws-notices'),Number(t.dataset.step)),
  noticePause:t=>{noticeState.paused=!noticeState.paused;showNotice(t.closest('.ws-notices'));},
- nav:t=>{if(t.dataset.settingsTab)ui.settingsTab=t.dataset.settingsTab;go(t.dataset.page);},
+ nav:t=>{
+  if('brand' in t.dataset&&ui.page==='projects')replayLogoCat();
+  if(t.dataset.settingsTab)ui.settingsTab=t.dataset.settingsTab;go(t.dataset.page);},
  healthDetail:t=>toast(t.dataset.tip),
  runContext:async t=>{
   const run=state.runs.find(r=>r.id===t.dataset.run);if(!run)return;

@@ -12,7 +12,7 @@ import {EventEmitter} from 'node:events';
 import {STATION_LINES,REVIEW_JOKES,catLine} from '../public/orbit/src/whiskers/index.js';
 import {TOY_SVG} from '../public/orbit/src/whiskers/cat-physics.js';
 import {catSpeech,cleanLine} from '../lib/cat-speech.js';
-import {homeScene,factoryScene,CAT_OPTIONS,JOKES} from '../public/cat-scenes.js';
+import {homeScene,factoryScene,missionScene,CAT_OPTIONS,JOKES} from '../public/cat-scenes.js';
 
 test('it talks as the PR\'s author on the PR journey and as the reviewer on the PR Review Journey',()=>{
   assert.ok(REVIEW_JOKES.includes(catLine({work:'review',r:()=>0})),'a reviewer\'s joke');
@@ -77,7 +77,7 @@ test('the cat is orbit Whiskers, loaded directly, out in the Game style with Mil
 });
 
 test('Milo sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
-  assert.deepEqual(CAT_OPTIONS.scenes,[homeScene,factoryScene]);
+  assert.deepEqual(CAT_OPTIONS.scenes,[homeScene,factoryScene,missionScene]);
   assert.equal(CAT_OPTIONS.room,false);assert.equal(CAT_OPTIONS.pet,false);assert.equal(CAT_OPTIONS.aloud,true);assert.equal(CAT_OPTIONS.slide,true);assert.equal(CAT_OPTIONS.follow,true);
   assert.equal(CAT_OPTIONS.global,'miloCat');assert.equal(CAT_OPTIONS.storage,'milo.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
   assert.match(CAT_OPTIONS.label,/^A cat at work on the PR/);
@@ -90,6 +90,36 @@ test('Milo sets its cat up as its own: its pages instead of the room, no pet nam
 const rect=(l,t,w,h)=>({left:l,top:t,right:l+w,bottom:t+h,width:w,height:h});
 const box=(r,extra={})=>({getBoundingClientRect:()=>r,...extra});
 const ctx=(pages)=>({doc:{querySelector:q=>pages[q]||null},win:{innerHeight:900},chipY:()=>0,onScreen:v=>v.width>=220,CAT_W:44,CAT_H:40});
+
+test('Whiskers enters Mission Control from the current Milo logo and lands above the panels',()=>{
+  const shell='main.page-mission .mc-shell',logo='[data-brand] .brand-mark';
+  assert.equal(missionScene(ctx({})),null);
+  assert.equal(missionScene(ctx({[shell]:box(rect(0,0,0,0))})),null);
+  for(const [left,width] of [[268,1120],[18,337]]){
+    const pages={[shell]:box(rect(left,216,width,580))},context=ctx(pages),sc=missionScene(context);
+    assert.equal(sc.view,pages[shell]);
+    assert.deepEqual(sc.plats,[{key:'mission:rim',l:0,r:width,y:0}]);
+    assert.equal(sc.left,context.CAT_W/2);
+    assert.equal(sc.right,width-context.CAT_W/2);
+    assert.equal(sc.portal(context.doc),undefined);
+    for(const x of [26,12]){
+      const mark=rect(x,16,30,30);
+      pages[logo]=box(mark);
+      assert.equal(sc.portal(context.doc),mark,'read the current header even after a redraw');
+    }
+  }
+});
+
+test('clicking the Milo logo can bring Whiskers home in Lanes or with an empty grid',()=>{
+  for(const selector of ['.swim','.project-grid']){
+    const grid=box(rect(100,300,620,360),{querySelectorAll:()=>[]});
+    const host=box(rect(10,60,1200,800),{querySelector:q=>q===selector?grid:null});
+    const mark=rect(26,16,30,30),context=ctx({'main.page-projects':host,'[data-brand] .brand-mark':box(mark)});
+    const sc=homeScene(context);
+    assert.equal(sc.portal(context.doc),mark);
+    assert.deepEqual(sc.plats,[{key:'home:rim',l:90,r:710,y:240}]);
+  }
+});
 
 test('on the Projects page every row of cards are its boxes, the toolbar and stat tiles its shelves, the ground under them, toys on the first row',()=>{
   const cards=[0,1,2,3].map(i=>box(rect(100+(i%2)*320,300+Math.floor(i/2)*200,300,160),{querySelector:()=>({dataset:{id:`p${i}`}})}));
