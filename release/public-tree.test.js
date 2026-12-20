@@ -12,7 +12,7 @@ test('every tracked file that ships names no person, machine or internal host',(
 test('a personal name, home path, internal host or address is caught, and public NVIDIA endpoints are not',()=>{
  for(const line of ['by deepujain','github:deepujain/orbit#abc','see /Users/dejain/x','Deepak decided','https://gitlab-master.nvidia.com/a/b','mail someone@nvidia.com','https://nvbugs.nvidia.com/1','a@gmail.com'])
   assert.equal(problems('f',line).length,1,line);
- for(const line of ['https://integrate.api.nvidia.com/v1','psirt@nvidia.com','GitHub_Conduct@nvidia.com','https://www.nvidia.com/en-us/security/','/Users/you/src','/Users/me/w'])
+ for(const line of ['https://integrate.api.nvidia.com/v1','https://www.nvidia.com/en-us/security/','/Users/you/src','/Users/me/w'])
   assert.deepEqual(problems('f',line),[],line);
 });
 

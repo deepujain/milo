@@ -1,50 +1,26 @@
-## Security
+# Milo security
 
-NVIDIA is dedicated to the security and trust of its software products and services, including all source code repositories managed through our organization.
+## Report a vulnerability privately
 
-If you need to report a security issue, use the appropriate contact points outlined below.
-**DO NOT report security vulnerabilities through public GitHub issues or pull requests.**
+If **Security → Report a vulnerability** is available in this repository,
+use it to send the maintainers a private report. Otherwise, contact the
+maintainer who granted you access through the same private channel.
+If you need a contact, ask for a private reporting channel without describing
+the vulnerability.
 
-## How to Report a Vulnerability
+Keep sensitive details out of public issues, pull requests and comments.
+Do not attach credentials, complete agent transcripts or a copy of `.milo/`.
 
-Report a potential security vulnerability in Milo or any NVIDIA product through one of the following channels.
+## What to include
 
-### NVIDIA Vulnerability Disclosure Program
+- The Milo commit, operating system and affected component.
+- The permissions, agent provider and automation settings involved.
+- Minimal steps to reproduce the problem in a disposable project.
+- The impact you observed, with secrets and private project details removed.
 
-Submit a report through the [NVIDIA Vulnerability Disclosure Program](https://www.nvidia.com/en-us/security/report-vulnerability/).
-This is the preferred method for reporting security concerns across all NVIDIA products.
+If a credential was exposed, revoke it at its provider. If an agent can
+still take unintended actions, switch on **Monitor Only** in **Settings →
+Projects** on each affected machine.
 
-### Email
-
-Send an encrypted email to [psirt@nvidia.com](mailto:psirt@nvidia.com).
-Use the [NVIDIA public PGP key](https://www.nvidia.com/en-us/security/pgp-key) to encrypt the message.
-
-### GitHub Private Vulnerability Reporting
-
-Use [GitHub's private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository) on this repository.
-Open the **Security** tab and select **Report a vulnerability**.
-
-## What to Include
-
-- Product name and version or commit that contains the vulnerability.
-- Type of vulnerability (code execution, credential exposure, privilege escalation, and so on).
-- Step-by-step instructions to reproduce it.
-- Proof-of-concept or exploit code.
-- Potential impact, including how an attacker could exploit it.
-
-## What to Expect
-
-NVIDIA's Product Security Incident Response Team (PSIRT) triages all incoming reports:
-
-1. NVIDIA acknowledges receipt and begins analysis.
-2. NVIDIA validates the report and determines severity.
-3. NVIDIA develops and tests corrective actions.
-4. NVIDIA publishes a security bulletin and releases a fix.
-
-See the [PSIRT Policies](https://www.nvidia.com/en-us/security/) page for timelines and acknowledgement practices.
-
-## Scope
-
-Milo runs coding agents on your machine with your GitHub and agent sign-ins. Reports about how it handles
-those credentials, the local server on `localhost:4317`, agent sandboxes, the testing-key proxy, and what it
-publishes to GitHub are in scope. Vulnerabilities in the coding agents themselves belong to their vendors.
+Please coordinate disclosure with the maintainers while they investigate
+the report and prepare a fix.

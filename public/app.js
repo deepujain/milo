@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {createMission} from './mission-view.js';
 import {orderProjects,projectPriority,projectActivityDays,coreRepository,projectDisk,PROJECT_ACTIVITY_DAYS} from './project-priority.js';
 import {authorshipHeld} from './authorship.js';
 import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './storage-usage.js';
@@ -736,7 +737,7 @@ let homeStale=false,homeRefreshing=null,actedAt=0;
 async function load(background=false,paint=render){
  let next;homeStale=false;
  try{next=await fetchState();}
- catch{if(!background)toast('The local Milo service is unavailable. Reconnect to resume.','error');return;}
+ catch{if(!background)toast('The local Milo service is unavailable. Reconnect to resume.','error');return false;}
  // A page that fails to draw is a Milo bug, not a lost service, and says so.
  try{
   if(!next){if(!background)await paint();return;}
@@ -759,7 +760,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 /* ───────────────────────── Routing ───────────────────────── */
 
 const PR_FILTERS=['open','you','stalled','waiting','closed'];
-const PAGES=['projects','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
+const PAGES=['projects','mission','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
 const WORKSPACE_SCOPE_KEY='milo-workspace-scope';
 const allWorkspaceTab=tab=>tab==='triage'?'issues':['assigned','issues','prs','live','receipt'].includes(tab)?tab:'prs';
 function readRoute({startup=false}={}){
@@ -842,7 +843,7 @@ const pageReads=()=>{const b=state.rateLimit?.buckets?.find(x=>x.id==='core');re
    its path of tag, first class and position, and data-scroll names what it shows: a pane showing something else starts at the top. */
 const SCROLL_OWN='.agent-terminal,.pick-menu';
 // Live logs read from their latest line: they open at the bottom and stay there unless the reader scrolled up.
-const SCROLL_PIN='.agent-focus,.journey-logs,.issue-live-log';
+const SCROLL_PIN='.mc-thread,.agent-focus,.journey-logs,.issue-live-log';
 const atBottom=e=>e.scrollHeight-e.scrollTop-e.clientHeight<24;
 function scrollPath(el){
  const parts=[];
@@ -916,7 +917,7 @@ function placeRowMenus(){for(const m of document.querySelectorAll('details.row-m
 addEventListener('scroll',placeRowMenus,true);addEventListener('resize',placeRowMenus);
 document.addEventListener('toggle',e=>{const key=e.target.dataset?.key;if(key)detailsState.set(key,e.target.open);if(e.target.open&&e.target.matches?.('.row-menu')){for(const m of document.querySelectorAll('details.row-menu[open]'))if(m!==e.target)m.open=false;placeRowMenus();}if(e.target.open&&e.target.dataset?.fullRun)loadFullProgress(e.target.dataset.fullRun);},true);
 
-const NAV=[['projects','grid','Projects'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','RSI'],['settings','settings','Settings']];
+const NAV=[['projects','grid','Projects'],['mission','compass','Mission Control'],['workspace','workspace','Workspace'],['prs','pr','Pull requests'],['activity','activity','Activity'],['nudge','shield','Shepherd'],['factory','gauge','Tokenomics'],['resources','cpu','Resources'],['improve','sparkles','RSI'],['settings','settings','Settings']];
 const isImproving=r=>r.intent==='self-improve'||r.intent==='self-apply'||Boolean(r.autoImprove);
 function shell(){
  const runs=activeRuns(),run=runs[0],batch=activeBatch();
@@ -971,6 +972,7 @@ function brandMark(live){const now=Date.now()/1000,pace=live?.5:1;
  return `<svg class="brand-mark milo ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="milo-void" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--milo-glow)"/><stop offset=".12" stop-color="var(--milo-deep)" stop-opacity=".7"/><stop offset=".55" stop-color="var(--milo-void)" stop-opacity=".95"/><stop offset="1" stop-color="var(--milo-void)"/></radialGradient><clipPath id="milo-clip"><circle cx="16" cy="16" r="15"/></clipPath></defs><circle cx="16" cy="16" r="15" fill="url(#milo-void)"/><g clip-path="url(#milo-clip)">${streaks}</g><circle class="milo-core" cx="16" cy="16" r="1.6"/><circle class="milo-rim" cx="16" cy="16" r="15"/></svg>`;}
 function pageBody(){
  switch(ui.page){
+  case 'mission':return loaded?mission.page():loadingBlock('Loading the factory…');
   case 'workspace':return workspacePage();
   case 'prs':return prsPage();
   case 'activity':return activityPage();
@@ -8947,7 +8949,11 @@ function setStyle(style){
  toast(`Style: ${STYLE_NAMES[next]}`);
 }
 
+const mission=createMission({getState:()=>state,workflowOf,needsYou,runsForPR,projectOf,runScopeName,esc,icon,relative,
+ pageHeader:(subtitle,buttons)=>pageHeader('Mission Control',subtitle,buttons),render,api,load,confirmSetting,withRenderReads,
+ focusRun:id=>{ui.activityAgent=id;setProject('all');go('activity');}});
 const actions={
+ ...mission.actions,
  noticeStep:t=>showNotice(t.closest('.ws-notices'),Number(t.dataset.step)),
  noticePause:t=>{noticeState.paused=!noticeState.paused;showNotice(t.closest('.ws-notices'));},
  nav:t=>{if(t.dataset.settingsTab)ui.settingsTab=t.dataset.settingsTab;go(t.dataset.page);},
@@ -9664,6 +9670,7 @@ document.addEventListener('change',e=>{
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
 document.addEventListener('input',e=>{
+ if(e.target.id==='mc-input'){mission.draft(e.target.value);return;}
  if(e.target.id==='project-activity-days'){ui.projectActivityDays=Number(e.target.value);const text=`${e.target.value} days`;e.target.setAttribute('aria-valuetext',text);document.getElementById('project-activity-value').textContent=text;return;}
  if(['pool-plan-cpu','pool-plan-ram','pool-plan-disk'].includes(e.target.id)){
   const plan=plannerState(),v=Number(e.target.value);
@@ -9701,6 +9708,7 @@ async function submitForm(form,work){
  try{await work();}catch(err){if(error&&modal.contains(form))error.textContent=err.message;else toast(err.message,'error');if(button)button.disabled=false;}
 }
 const submits={
+ 'mission-form':form=>mission.ask(form.elements.question.value),
  'action-form':form=>submitForm(form,async()=>{
   const p=project(),data=new FormData(form),loop=form.dataset.action==='repair'&&ui.selectedPRs.length>0,action=loop?'goal':form.dataset.action;
   const payload=action==='explain'?{command:'status',intent:'explain',target:p.id,prIds:ui.selectedPRs}

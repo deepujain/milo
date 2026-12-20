@@ -62,12 +62,13 @@ further defined and clarified by project maintainers.
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported by contacting <GitHub_Conduct@nvidia.com>. All complaints will be reviewed and
-investigated and will result in a response that is deemed necessary and appropriate
-to the circumstances. The project team is obligated to maintain confidentiality with
-regard to the reporter of an incident. Further details of specific enforcement policies
-may be posted separately.
+Report unacceptable behavior privately to a Milo maintainer using the
+channel through which you joined the project. If the report concerns that
+maintainer, contact another maintainer you trust. Include dates and relevant
+links. Keep personal details out of public discussions.
+
+Maintainers will review reports confidentially, limit access to the people
+handling the report, and decide on a response appropriate to the circumstances.
 
 Project maintainers who do not follow or enforce the Code of Conduct in good
 faith may face temporary or permanent repercussions as determined by other

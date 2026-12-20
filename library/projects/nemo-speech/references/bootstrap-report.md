@@ -42,7 +42,7 @@ other checkout or to GitHub.
   `.github/ISSUE_TEMPLATE/`: bug report, dev-container bug report, feature
   request; blank issues disabled.
 - [`SECURITY.md`](https://github.com/NVIDIA/NeMo/blob/16c8a9e64756a33e074b74311ffa52bc18f363a7/SECURITY.md):
-  report through the NVIDIA PSIRT form or `psirt@nvidia.com`, not GitHub.
+  use the private reporting channels listed in the upstream security policy.
 - No CLA and no AI-contribution policy was found. The repository itself ships
   agent skills (`.claude/skills/`: `fix-issue`, `verify`,
   `nemo-speech-pr-review`, training and quantization skills) and an

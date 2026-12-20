@@ -4,7 +4,7 @@ Use this document when deciding where UI belongs. New functionality must fit a
 page's purpose; adding a capability does not justify changing the dashboard into
 an execution console.
 
-The main menu contains Projects, Workspace, Pull requests, Activity, Shepherd,
+The main menu contains Projects, Mission Control, Workspace, Pull requests, Activity, Shepherd,
 Tokenomics, Resources, RSI (Recursive Self-improvement) and Settings.
 Tokenomics (`?page=factory`) shows time, cost and outcomes by project.
 Skills, Guide, theme and page style are in the top bar. The T button opens the page style menu (`public/style-menu.js`):
@@ -43,6 +43,7 @@ with the receipt machine. On narrow screens the menu moves to the bottom.
 | Page | Purpose | Allowed content and actions |
 | --- | --- | --- |
 | Projects (dashboard) | Understand project health and choose a project | Project cards, PR counts, blockers, last update, project onboarding and navigation. Share downloads a full-page PNG of the dashboard (logos inlined through a fixed host allowlist; toasts and the Share button left out). No bulk run form or execution table. |
+| Mission Control | Ask about factory activity | Agent conversations, local reports, PR and run details, confirmed automation changes and work requests. |
 | Workspace | Execute work in one project or across eligible projects | Scope selector, Triage, Research (Launch across projects), Live and Pull Requests tabs, then Review and Receipts, relevant actions, selection, current run progress and Stop. |
 | Pull Requests | Find and compare PRs | Cross-project filters, issue links, review/check status, a details drawer with local review/repair, and navigation to project work. |
 | Activity | Inspect past and current work | Run history, per-project outcomes, blockers, expandable reports and stopping active work. No launch form. |

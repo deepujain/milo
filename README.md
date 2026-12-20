@@ -32,6 +32,26 @@ with your coding agent. All three share the same skill library.
 Milo has no model subscription of its own. Work runs on the agent and
 account you already use, and counts against that allowance.
 
+## Mission Control
+
+Open [Mission Control](http://localhost:4317/?page=mission) for a factory-wide
+conversation or select Triage, Build, Repair, Shepherd, Testing or RSI. The
+activity panel opens PR details and run reports. You can close the page without
+interrupting scheduled work.
+
+- Ask “What happened overnight?”, “What needs me?” or “Recovery status” for a
+  local report. These use the same PR and worker data as the dashboard.
+- Try “Triage Grove”, “Prioritize Grove and Snapshot”, “Pause new contributions
+  and focus on repairs” or “Run RSI”. Review the proposed action and confirm
+  before Milo submits it. Existing project limits and permissions still apply.
+- Other questions use one read-only Codex turn when Codex is selected and a
+  worker is free. The model receives the question, recent messages and a
+  summary of tracked projects, PRs and workers. Keep secrets out of chat.
+  Local reports remain available in Monitor Only mode.
+
+The browser keeps the last 24 messages per conversation in this tab. **New
+chat** clears the selected conversation. Milo records agent usage in Activity.
+
 ## Mac app
 
 The Mac app connects to the same local Milo engine and opens the full

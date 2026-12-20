@@ -17,6 +17,13 @@ export const PAGE_SCRIPTS={
   {target:'.project-grid, .swim',say:'Each project shows how much work is open, how many repairs are running and how many changes have landed.'},
   {target:'.hero',say:'Open a project to follow an individual change in its workspace.'}
  ]},
+ mission:{title:'Milo Mission Control',steps:[
+  {heading:'Mission Control',say:'Mission Control brings all your projects into a single conversation. Start with Milo or choose one of the agents.'},
+  {target:'[data-do="missionRole"]',say:'Each agent shows how many workers are executing now. Select a role to see its runs and ask a follow-up question.'},
+  {target:'#mission-form',say:'Ask what happened overnight, check a repair or propose a change. Milo asks for confirmation before it starts work or changes settings.'},
+  {target:'[data-do="missionGroup"]',say:'Live activity groups pull requests by their next step. Open one to inspect the checks and reviews.'},
+  {heading:'Mission Control',say:'Leave the page whenever you like. The factory keeps working according to your settings.'}
+ ]},
  workspace:{title:'Milo Workspace',steps:[
   {target:'.ws-header',say:'The workspace brings the work for a project together. Choose a repository, or select several projects for a batch action.'},
   {target:'#main .tabs',say:'Start with Issues to see possible work. Triage checks whether an issue is available and fits the project rules.'},
@@ -115,6 +122,7 @@ export const navTo=page=>`[data-do="nav"][data-page="${page}"]:not(a)`;
 const OVERVIEW=[
  ['projects',{target:'.hero',say:'Start at Projects. The dashboard shows what has merged overall and how many agents are working now.'}],
  [null,{target:'.pr-flow',say:'Choose a time range to see what opened, what reached review and what needs a maintainer.'}],
+ ['mission',{heading:'Mission Control',say:'Mission Control lets you ask about the factory and confirm a change before it takes effect.'}],
  ['workspace',{target:'.ws-header',say:'In Workspace, choose a repository. Triage finds candidate issues and Launch builds a change for a selected issue.'}],
  [null,{target:'#main .tabs',say:'Journey replays the checks and repairs behind a pull request, one round at a time.'}],
  ['prs',{heading:'Pull requests',say:'Pull requests brings changes from different repositories together. Find a change and check who can take the next step.'}],

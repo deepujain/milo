@@ -119,6 +119,6 @@ can restart the workflow and cancel an earlier attempt.
 
 ## Contributor settings and existing requests
 
-Use Deepak Jain <deepujain@gmail.com> for this contributor. Verify the Git author, commit signature and DCO sign-off on every commit. Use `git commit -S -s`. Omit AI attribution and generated trailers. If a required disclosure conflicts with these settings, hold publication for review.
+Use the contributor name and email from the current Milo profile. Verify the Git author, commit signature and DCO sign-off on every commit. Use `git commit -S -s`. Omit AI attribution and generated trailers. If a required disclosure conflicts with these settings, hold publication for review.
 
-Check existing claim threads in this order: [#485](https://github.com/dsx-ai-factory/model-streamer/issues/485). The account `deepujain` already commented on each issue. Read the existing plan and replies, check current assignments and competing PRs, and never repeat a claim. For #485, run the documented examples and check for overlap with other documentation PRs before publication. Continue screening other eligible code issues while waiting. Follow the live project rules and the cap in the registry.
+Check existing claim threads in this order: [#485](https://github.com/dsx-ai-factory/model-streamer/issues/485). Check for earlier comments from the configured GitHub account on each issue. Read the existing plan and replies, check current assignments and competing PRs, and never repeat a claim. For #485, run the documented examples and check for overlap with other documentation PRs before publication. Continue screening other eligible code issues while waiting. Follow the live project rules and the cap in the registry.

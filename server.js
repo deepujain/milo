@@ -12,6 +12,7 @@ import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVIT
 import {readCodexQuota} from './lib/provider-quota.js';
 import {parsePs,parseVmStat,parseSwap,PRESSURE,cpuBusy,resourceReport} from './lib/resources.js';
 import {quotaSettings,quotaProtection,quotaPriority,quotaBlock,orderQuotaProjects,updateQuotaSettings,priorityWorkBlock,projectAutomationHold} from './public/quota-policy.js';
+import {missionArgs,missionPrompt,setPriorities} from './lib/mission.js';
 import {readAgentReply} from './lib/read-only-agent.js';
 import {readQualificationRuns,qualificationState} from './lib/qualification-runs.js';
 import {bindContinuation,createContinuationStarts,createResumeRequests,savedHandover} from './lib/resume-request.js';
@@ -135,7 +136,7 @@ import { githubCommentProblem,githubMessageGuidance,manualGitHubMessages,policyL
 import {commitMessageProblems} from './public/commit-message.js';
 import { projectSkillPath } from './lib/issue-skills.js';
 import {qaQuery,qaFromResponse} from './lib/issue-qa.js';
-import { readFile, writeFile, mkdir, realpath, access, rm, stat, readdir, symlink, statfs } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, rmdir, mkdir, realpath, access, rm, stat, readdir, symlink, statfs } from 'node:fs/promises';
 import {survivingAgent,openManifest,readIndex,readEntries,listIndexes,closeManifest,liveSignals,liveCwds,cwdProtect,recordEntry,inside as insidePath} from './lib/run-manifest.js';
 import {sweepDisk} from './lib/disk-sweep.js';
 import {pruneHistory} from './lib/run-retention.js';
@@ -4087,7 +4088,7 @@ setInterval(()=>{
    changes. Edits that skip a save are picked up within a few seconds, and an unchanged body keeps its ETag so the page
    skips it. */
 let stateCache=null;
-const stateExtras=()=>JSON.stringify({capabilities:{issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
+const stateExtras=()=>JSON.stringify({capabilities:{mission:true,issueRecovery:true,explainPR:true,decidePR:true,reviewMode:true,standing:true,beforeAfter:true,prExecution:true},standing:standingCatalog(),hostMachine:HOST_MACHINE,borrowedPaused:store.state.borrowedPaused||{},storageWarning:store.storageWarning,diskPressure:diskAdmission.status});
 function stateBody(){
   // Execution reconciles on mutations and its recovery tick; reads serve the saved projection.
   const fresh=stateCache?.version===store.version&&stateCache.storageWarning===store.storageWarning&&stateCache.diskPressure===diskAdmission.status;
@@ -4134,7 +4135,39 @@ async function liveActivity(){
   return status;
 }
 function json(res, status, data) { res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
-async function body(req) { let raw=''; for await(const part of req) { raw+=part; if(raw.length>16384) throw new Error('Request is too large.'); } return raw?JSON.parse(raw):{}; }
+async function missionAnswer(data,res){
+ const input=missionPrompt(data),worker=runAgent();
+ if(worker.agent!=='codex')throw Error('Mission Control analysis requires Codex. Local reports still work.');
+ assertRunStartAllowed();assertAutomation({action:'mission'});quotaAssert([],worker.agent);
+ if(workerCount()>=maxAgents()||roundPool.busy>=agentSlots()||roundPool.queue.length)throw capacityError();
+ if(store.state.runs.some(r=>r.intent==='mission'&&r.status==='running'))throw busyError('Another question is already running.');
+ const run={id:crypto.randomUUID(),kind:'command',intent:'mission',action:'status',command:'Mission Control',readOnly:true,scope:[],prIds:[],agent:worker.agent,model:worker.model,status:'running',startedAt:new Date().toISOString(),phase:'Preparing analysis',progress:[],output:'',agentExecuting:false};
+ const stopped=()=>run.status==='stopped'||shuttingDown||res.destroyed||monitorOnly();
+ processes.set(run.id,null);store.state.runs.unshift(run);store.save();broadcast();
+ let release,dir;
+ try{
+  release=await agentSlot(run,stopped);
+  if(!release)throw Error('Analysis stopped.');
+  const runtime=await agentRuntime(worker.agent,exec,{},{localOnly:true});
+  dir=await mkdtemp(join(tmpdir(),'milo-question-'));
+  const local=priorityCommand(runtime.binary,missionArgs(worker.model,dir),localPriority(store.state.settings));
+  if(stopped())throw Error('Analysis stopped.');
+  const answer=await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input,agent:worker.agent,timeout:60000,stopped,
+   onStart:child=>{run.agentStartedAt=new Date().toISOString();run.phase='Reading factory snapshot';run.agentExecuting=true;processes.set(run.id,child);store.save();broadcast();},
+   onEvent:(m,child)=>countTurn(run,worker,m,child)});
+  if(stopped()||run.spendStop)throw Error('Analysis stopped.');
+  run.status='completed';run.report='Answered a question in Mission Control.';
+  return {text:answer.slice(0,6000),model:worker.model};
+ }catch(e){
+  run.status=stopped()?'stopped':'failed';run.error=cleanDiagnostic(e.message).slice(0,240);
+  throw Error(run.error);
+ }finally{
+  release?.();processes.delete(run.id);run.agentExecuting=false;run.finishedAt=new Date().toISOString();
+  if(dir)await rmdir(dir).catch(()=>{});
+  store.save();broadcast();
+ }
+}
+async function body(req,limit=16384) { let raw=''; for await(const part of req) { raw+=part; if(raw.length>limit) throw new Error('Request is too large.'); } return raw?JSON.parse(raw):{}; }
 const resumeCommand=createResumeRequests({runs:()=>store.state.runs,projects:()=>store.state.projects,start:startCommand});
 server.removeListener('request',starting);
 server.on('request',async(req,res)=>{
@@ -4400,6 +4433,7 @@ server.on('request',async(req,res)=>{
       store.state.prs.push(pr);event('connected',`Tracking ${pr.repo} #${pr.number}.`,pr.id);return json(res,201,pr);
     }
     if(url.pathname==='/api/refresh' && req.method==='POST') { await refresh();return json(res,200,{ok:true}); }
+    if(url.pathname==='/api/mission/ask'&&req.method==='POST')return json(res,200,await missionAnswer(await body(req,131072),res));
     if(url.pathname==='/api/settings' && req.method==='POST') {
       const data=await body(req);
       if(data.automation!==undefined){
@@ -4420,7 +4454,7 @@ server.on('request',async(req,res)=>{
       if(data.priorityRepairOnly!==undefined)store.state.settings.priorityRepairOnly=data.priorityRepairOnly;
       if(data.priorityRepairScope!==undefined)store.state.settings.priorityRepairScope=data.priorityRepairScope;
       if(data.projectActivityDays!==undefined){const n=data.projectActivityDays;if(!Number.isInteger(n)||n<PROJECT_ACTIVITY_DAYS.min||n>PROJECT_ACTIVITY_DAYS.max)throw Error(`Choose an activity window from ${PROJECT_ACTIVITY_DAYS.min} to ${PROJECT_ACTIVITY_DAYS.max} days.`);store.state.settings.projectActivityDays=n;}
-      if(data.projectPriority!==undefined){const {id,tier}=data.projectPriority||{};if(!store.state.projects.some(p=>p.id===id)||!['auto','hot','active','cold'].includes(tier))throw new Error('Choose a project priority.');store.state.settings.projectPriorities||={};if(tier==='auto')delete store.state.settings.projectPriorities[id];else store.state.settings.projectPriorities[id]=tier==='active'?'hot':tier;}
+      if(data.projectPriority!==undefined)setPriorities(store.state.settings,store.state.projects,data.projectPriority);
       if(typeof data.reducedMotion==='boolean')store.state.settings.reducedMotion=data.reducedMotion;
       if(typeof data.herdr==='boolean')store.state.settings.herdr=data.herdr;
       if(typeof data.reviewFollowUps==='boolean')store.state.settings.reviewFollowUps=data.reviewFollowUps;
@@ -5182,7 +5216,7 @@ server.on('request',async(req,res)=>{
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
     if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
-    const files = { '/':'index.html','/app.js':'app.js','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
+    const files = { '/':'index.html','/app.js':'app.js','/mission.js':'mission.js','/mission-view.js':'mission-view.js','/mission.css':'mission.css','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // Only serve Orbit scripts, styles and sounds.
     const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/.exec(url.pathname)?.[1];
     if(!skin&&!files[url.pathname] || req.method!=='GET')return json(res,404,{error:'Not found.'});
