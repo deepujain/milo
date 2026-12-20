@@ -4,6 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {mkdtemp,mkdir,realpath,rm,symlink} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {activeThreadWriter,missingAgentSession,transientAgentError,AGENT_RETRY_MINUTES} from '../lib/agent-runtime.js';
 import {savedHandover} from '../lib/resume-request.js';
 
@@ -119,7 +122,7 @@ test('a launch cut off by the turn limit, a restart or an outage resumes in its 
   assert.match(fn,/!r\.abandonedAt && !r\.carriedOn/);
   assert.match(fn,/launchResumes\(r\) <= LAUNCH_RESUMES/);
   assert.match(fn,/String\(x\.startedAt\) > String\(r\.startedAt\)/,'a later launch of the same issue took it over');
-  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: Boolean\(r\.threadId\), \.\.\.savedHandover\(r\) \}\)/,'a launch cut off before its agent started begins its issues again');
+  assert.match(fn,/startCommand\(\{ command: 'launch', target, resumeRunId: r\.id, resumeConversation: Boolean\(r\.threadId\), \.\.\.savedHandover\(r\) \},null,\{validationPath\}\)/,'a launch cut off before its agent started begins its issues again');
   assert.doesNotMatch(fn,/r\.threadId && r\.agent/,'a launch with no agent conversation yet is still carried on');
   assert.match(server,/const LAUNCH_RESUMES = 2, LAUNCH_WINDOW = 3 \* CARRY_DAY;/);
   assert.match(fn,/< LAUNCH_WINDOW\)\)/,'busy slots for a day do not drop a cut-off launch');
@@ -172,7 +175,12 @@ test('an unstarted launch waits for verified GitHub access, then resumes once wi
  assert.equal(calls.length,1);
 });
 
-test('a zero-exit launch with a saved validation timeout recovers once, after the same checkout is verified',async()=>{
+test('a zero-exit launch with a saved validation timeout recovers once, after the same checkout is verified',async t=>{
+ const base=await realpath(await mkdtemp(join(tmpdir(),'ws-validation-')));
+ t.after(()=>rm(base,{recursive:true,force:true}));
+ const home=join(base,'o','r'),primary=join(home,'issue-23453'),retry=primary+'-3';
+ for(const path of [primary,retry,primary+'-2',primary+'0',primary+'-before'])await mkdir(join(path,'.git'),{recursive:true});
+ await symlink(primary,primary+'-4');
  const {recordLaunchBlock,validationHead,launchResumes}=await import('../lib/launch-handoff.js');
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const block=source.slice(source.indexOf('const LAUNCH_RESUMES ='),source.indexOf('setInterval(() => { void carryOnLaunches();'));
@@ -184,12 +192,15 @@ test('a zero-exit launch with a saved validation timeout recovers once, after th
  const state={settings:{},prs:[],runs:[run],projects:[{id:'o--r',repo:'o/r'}]};
  const calls=[],child={};let actual='1'.repeat(40),capacity=0;
  const deps={enabled:()=>true,store:{state,save(){}},shuttingDown:false,devDraining:()=>false,CARRY_DAY:864e5,goalTurn:()=>false,launchResumes,transientAgentError,githubSetupFailure:()=>false,linkedIssues:p=>p.links,
-  validationHead,workerCount:()=>0,maxAgents:()=>capacity,worktreeBase:()=>'/trusted',exec:async(cmd,args)=>{
-   assert.equal(cmd,'git');assert.equal(args[1],'/trusted/o/r/issue-23453');return {stdout:'\n'+actual+'\n'};
+  validationHead,workerCount:()=>0,maxAgents:()=>capacity,worktreeBase:()=>base,exec:async(cmd,args)=>{
+   const path=args[1];
+   if(args[2]==='remote')return {stdout:path===primary+'-2'?'https://github.com/foreign/r':'https://github.com/o/r.git'};
+   return {stdout:'\n'+(path===primary?'2'.repeat(40):path===retry?actual:head)+'\n'};
   },projectAutomationHeld:()=>false,processes:new Map(),savedHandover,
-  startCommand:async data=>{calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
+  startCommand:async(data,_,options)=>{assert.equal(options.validationPath,retry);calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
  const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
  await tick();assert.equal(run.launchRetry.reason,'Waiting for a worker');assert.equal(calls.length,0);
+ assert.equal(await validationHead({...run,validationCommit:'2'.repeat(40)},state.projects[0],base,deps.exec),primary);
  capacity=1;await tick();assert.match(run.launchRetry.reason,/verify/);assert.equal(calls.length,0);
  actual=head;state.prs=[{repo:'o/r',state:'OPEN',links:[{url}]}];await tick();assert.equal(calls.length,0);
  state.prs=[];await tick();await tick();

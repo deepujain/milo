@@ -137,7 +137,9 @@ test('docker builds are labelled and recorded; a clone onto the internal drive i
  assert.equal(existsSync(join(root,'r-base')),false);
  const src=join(root,'src');await run('git',['init','-q',src]);await run('git',['-C',src,'-c','user.email=t@t','-c','user.name=t','commit','-q','--allow-empty','-m','x']);
  assert.equal((await shim('git',['-C',src,'worktree','add','-q','--detach',join(home,'pr-5')])).code,0);
+ assert.equal((await shim('git',['-C',src,'worktree','add','-q','-b','fix/7',join(home,'issue-7-2')])).code,0);
  const entries=await readEntries(ix.file);
+ assert.ok(entries.some(e=>e.kind==='checkout'&&e.path.endsWith('/o/r/issue-7-2')),'a numbered launch checkout survives cleanup');
  assert.ok(entries.some(e=>e.kind==='image'&&e.ref==='app:pr5'));
  assert.ok(entries.some(e=>e.kind==='checkout'&&e.path.endsWith('/o/r/pr-5')),'the PR checkout is recorded as lasting');
  assert.equal((await shim('git',['-C',src,'worktree','add','-q','--detach',join(home,'pr-5-base')])).code,1,'a base copy beside it is refused');

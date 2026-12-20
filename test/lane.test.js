@@ -85,7 +85,9 @@ test('the upstream lane launches only quick wins, quickest first, within the pro
  assert.match(laneNext({...args,runs:[t],prs:Array.from({length:3},()=>({repo:'nvidia/nemoclaw',state:'OPEN'}))}).wait,/the lane's cap of 3/);
  assert.match(laneNext({...args,project:{...up,repo:'kubernetes/kubernetes'},runs:[]}).wait,/Excluded from automatic contributions by lane settings/);
  assert.match(laneNext({...args,project:{...up,repo:'kubernetes-sigs/gateway-api'},cfg:{...ucfg,exclude:['kubernetes-sigs/gateway-api']},runs:[]}).wait,/Excluded from automatic contributions by lane settings/);
- assert.equal(laneCap('upstream',ucfg,{contributionLimit:2}),2);assert.equal(laneCap('own',{open:10},{contributionLimit:2}),10);
+ assert.equal(laneCap('upstream',ucfg,{contributionLimit:2}),2);assert.equal(laneCap('own',{open:10},{contributionLimit:2}),2);
+ assert.equal(laneCap('own',{open:15},{contributionLimit:10,upstreamCap:4}),4);
+ assert.equal(laneCap('upstream',ucfg,{contributionLimit:10,upstreamCap:4}),4);
  const own=laneNext({...base,runs:[{...t,scope:['me/warpspeed'],issueShortlist:{issues:[{url:'a',status:'ready'},{url:'b',status:'ready',quick:{rounds:1}}]}}]});
  assert.deepEqual(own,{launch:'b',quick:1},'the own lane takes any ready issue, quick wins first');
  const server=read('server.js');
@@ -95,7 +97,7 @@ test('the upstream lane launches only quick wins, quickest first, within the pro
 
 test('each lane pass reads every project, own lane first, and starts while slots last',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
+ const tick=/async function runLanePass\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
  assert.match(tick,/projects\.sort\(\(a,b\)=>projectPriority\(a,store\.state\)\.rank-projectPriority\(b,store\.state\)\.rank\|\|\(kinds\.get\(a\.id\)==='own'\?0:1\)-\(kinds\.get\(b\.id\)==='own'\?0:1\)\|\|/,'own lane first, then least recently started');
  assert.doesNotMatch(tick,/break;\n  \}/,'a start does not end the pass');
  assert.match(tick,/free:launchSlots\(\)/,'each start is checked against the slots left');
@@ -103,7 +105,7 @@ test('each lane pass reads every project, own lane first, and starts while slots
 
 test('a branch project such as NemoClaw v1 runs its own lane on its own runs and PRs',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const tick=/async function laneTick\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
+ const tick=/async function runLanePass\(\)\{[\s\S]*?\n\}\n/.exec(server)[0];
  assert.match(tick,/filter\(p=>!projectAutomationHeld\(p\)&&p\.queueTracked!==false&&\(!p\.branchOf\|\|/,'branch projects are in the pass');
  assert.match(tick,/runs:store\.state\.runs\.filter\(r=>sameLine\(r,project\)\),prs:store\.state\.prs\.filter\(pr=>inProject\(pr,project\)\)/);
 });

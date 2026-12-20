@@ -7,6 +7,19 @@ ready for review. The agents triage issues, write code and test each change.
 requests changes, Shepherd starts **Repair**. If CI needs maintainer approval,
 Shepherd waits and picks up the PR when checks resume.
 
+The factory checks GitHub in batches each minute when the API budget allows.
+A changed check, commit or review wakes the repair queue. An unchanged
+maintainer handoff needs no agent. Before a new automatic build, the queue
+rechecks issue ownership and linked PRs. A blocked issue gets another look
+after 30 minutes while the next eligible issue can start. Projects that require
+assignment can declare **Issue assignment** with the line `Issue assignment: required`
+in their project skill.
+
+Workers keep separate worktrees and reuse package caches under the project's
+`.ws-cache` directory on its configured disk. After an interruption, Warp Speed
+checks the saved repository, branch and commit before resuming from a checkpoint.
+Required tests and publication checks still apply.
+
 Track your PRs in the **web interface** or **Mac app**, or use **chat commands**
 with your coding agent. All three share the same skill library.
 
@@ -224,7 +237,10 @@ folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`
 to skip it.
 
 To add a project, choose **Add project** on Projects and enter its GitHub URL.
-Warp Speed writes the project's adapter; it does not start a contribution.
+New repositories start with contributions and repairs enabled. Warp Speed checks
+GitHub and starts triage when automation allows. The default cap is 10 open PRs
+or the repository's lower per-author limit. Branches share the repository's
+settings. Adding an existing project again preserves its settings.
 
 ## How runs work
 

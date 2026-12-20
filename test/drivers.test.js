@@ -35,6 +35,39 @@ test('an unassigned project goes to the first claim, and a machine silent for 30
  assert.deepEqual(checkedIn(next,'cloud',{place:'cloud',active:['v1','main'],now:now+60000}).record.machines.cloud.projects,{v1:ago(60)},'an earlier claim keeps its time');
 });
 
+test('Monitor Only refreshes assignments and edits just one project without claiming work',async()=>{
+ const original={machines:{other:{place:'cloud',at:ago(1),projects:{v1:ago(10)}}},assignments:{v1}};
+ const g=fakeGist(original);
+ const options={place:'local',active:['main','v1'],now,monitorOnly:true,assignments:{cached:{driver:'local',at:ago(2)}}};
+ const before=await checkIn(g.gh,'mac',options);
+ assert.deepEqual(before.runsOn,{v1:'cloud'});
+ assert.ok(g.calls.every(a=>a[1]!=='-X'));
+ const after=await assign(g.gh,'mac',options,{project:'main',driver:'cloud-b',tester:'local',by:'local'});
+ assert.deepEqual(after.runsOn,{v1:'cloud',main:'cloud-b'});
+ assert.deepEqual(g.record(),{...original,assignments:{v1,main:{driver:'cloud-b',tester:'local',by:'local',at:iso(now)}}});
+});
+
+test('Monitor Only creates private settings on explicit save only and rejects a public file',async()=>{
+ const options={place:'local',active:['main'],monitorOnly:true,now};
+ const choice={project:'main',driver:'cloud',tester:'cloud',by:'local'};
+ let content,listed=false,writes=0;
+ const gh=async args=>{
+  if(args[1]==='-X'){
+   assert.deepEqual(args.slice(0,4),['api','-X','POST','gists']);
+   assert.ok(args.includes('public=false'));
+   content=args.at(-1).split('=').slice(1).join('=');listed=true;writes++;return '{}';
+  }
+  if(args[1].includes('?'))return JSON.stringify(listed?[{id:'g1',public:false,files:{[DRIVERS_FILE]:{}}}]:[]);
+  return JSON.stringify({files:{[DRIVERS_FILE]:{content}}});
+ };
+ await checkIn(gh,'mac',options);
+ assert.equal(writes,0);
+ assert.equal((await assign(gh,'mac',options,choice)).assignments.main.driver,'cloud');
+ assert.equal(writes,1);
+ const publicGh=async args=>args[1].includes('?')?JSON.stringify([{id:'g1',public:true,files:{[DRIVERS_FILE]:{}}}]):assert.fail('unexpected call');
+ await assert.rejects(assign(publicGh,'mac',options,choice),/private/);
+});
+
 test('local with an assigned project resumed and the cloud checking in only watches it and tests it',()=>{
  const record={machines:{cloud:{place:'cloud',at:ago(2),projects:{v1:ago(60)},handsOff:true}},assignments:{v1}};
  const mac=checkedIn(record,'mac',{place:'local',active:['v1','main'],now});

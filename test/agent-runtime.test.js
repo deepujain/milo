@@ -130,7 +130,7 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/const AGENT_LIMITS=\{min:1,max:50,default:10\};/);assert.match(server,/const maxAgents=\(\)=>effectivePoolCap\(store\.state\.settings,new Date\(\),AGENT_LIMITS\.default\);/);
  assert.match(app,/const maxAgents=\(\)=>\{const p=workerPool\(\);if\(p\.schedule\)return poolIsNight\(p\)\?p\.nightAgents:p\.dayAgents;return Number\.isInteger\(state\.settings\?\.maxAgents\)\?state\.settings\.maxAgents:10;\};/,'the UI reads the same Settings value, with the same default');
  assert.match(app,/data-change="maxAgents"/,'Settings sets it');assert.match(app,/max="50" step="1" data-change="maxAgents"/,'the shared Settings UI allows 50');assert.match(server,/n<AGENT_LIMITS\.min\|\|n>AGENT_LIMITS\.max/,'the server refuses a value outside 1 to 25');
- assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask\?spec\.issueUrls\|\|\[\]:\[\],spec\.issueTask\|\|''\)/,'unresolved PRs fall back to a repository lock; issue work holds its issues');
+ assert.match(server,/if\(!spec\.readOnly\)assertAgentSlot\(spec\.scope\.map\(p=>p\.repo\),specPRIds\.length===spec\.prs\.length\?specPRIds:\[\],spec\.issueTask\?spec\.issueUrls\|\|\[\]:\[\],spec\.issueTask\|\|'',rsiWorker\)/,'unresolved PRs fall back to a repository lock; issue work holds its issues');
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(/,'local PR runs recheck after the GitHub fetch');
@@ -264,7 +264,7 @@ test('inference keys come from the Keychain only for a testing run and never lea
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const keys=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\}/);
- assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const r=await agentRuntime\(agent,exec,secrets,\{localOnly:Boolean\(hourly\)\}\)/);
+ assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const r=await agentRuntime\(agent,exec,secrets,\{localOnly:automaticFix\}\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
  assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
 });

@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {createGhPace,ghWrite} from '../lib/gh-pace.js';
 
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -36,12 +37,24 @@ test('writes are told apart from reads',()=>{
  for(const a of [['pr','view','1'],['pr','list'],['pr','checks','2'],['api','repos/o/r'],['api','graphql','-f','query=query { viewer { login } }'],['api','-X','GET','repos/o/r/pulls','-f','state=open'],['repo','clone','o/r'],['run','view','4']])assert.equal(ghWrite(a),false,a.join(' '));
 });
 
-test('every server GitHub call goes through the pace, and a pause is not reported as a stale PR or a testing stop for one PR',()=>{
+test('Monitor Only blocks ordinary writes at the GitHub pacing gate',async()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/const rawGh = args => ghPace\.run\(\(\)=>exec\('gh'/);
+ const calls=[];
+ const rawGh=vm.runInNewContext(server.slice(server.indexOf('const assignmentSave='),server.indexOf('let quotaProbe;'))+'\nrawGh',{
+  ghPace:{run(task,{write}){calls.push(write);return Promise.resolve().then(task);}},
+  ghWrite,monitorOnly:()=>true,exec:async()=>({stdout:'read'})
+ });
+ assert.equal(await rawGh(['pr','view','1']),'read');
+ for(const args of [['pr','comment','1'],['api','-X','PATCH','gists/unrelated'],['api','-X','POST','repos/o/r/issues/1/comments']])
+  await assert.rejects(rawGh(args),/Monitor Only/);
+ assert.deepEqual(calls,[false,true,true,true]);
+});
+
+test('a GitHub pause is not reported as a stale PR or a testing stop for one PR',()=>{
+ const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/pr\.state==='OPEN'&&!\/rate limit\/i\.test\(error\.message\)\)pr\.error=pr\.closureError/);
  const auto=/async function scheduleAutoTests\(\) \{[\s\S]*?\n\}/.exec(server)[0];
  assert.doesNotMatch(auto,/catch \{ return; \}/,'one PR that cannot start must not stop testing for every PR after it');
- assert.match(auto,/processes\.size >= maxAgents\(\) \|\| \/rate limit\/i\.test\(error\.message\)\) return;/);
+ assert.match(auto,/error\.workerCapacity\|\|\/rate limit\/i\.test\(error\.message\)\) return;/);
  assert.match(auto,/pr\.testingStartError = /);
 });

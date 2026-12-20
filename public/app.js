@@ -1072,7 +1072,7 @@ const testedHere=pr=>Boolean(pr?.watch)&&(state.testsHere||[]).includes(projectO
 function runsOnText(p){
  const a=state.assignments?.[p.id],there=runsThere(p),off=state.driverOffline?.[p.id];
  const who=a?.driver?`Assigned: agents run on ${placeText(a.driver)}, testing on ${a.tester?placeText(a.tester):'nobody'}. Set ${exactTime(a.at)} on ${placeText(a.by)}.`:'Unassigned: the first place that checks in runs its agents.';
- const now=there?`This one is ${placeText(herePlace())} and only shows its status${(state.testsHere||[]).includes(p.id)?', and runs its before and after tests':''}.`:`This one, ${placeText(herePlace())}, runs its agents.`;
+ const now=state.settings?.automation?.monitorOnly?'Monitor Only is on. Local agents and tests stay paused.':there?`This one is ${placeText(herePlace())} and only shows its status${(state.testsHere||[]).includes(p.id)?', and runs its before and after tests':''}.`:`This one, ${placeText(herePlace())}, runs its agents.`;
  return `${who} ${now}${off!==undefined?` ${placeTitle(there)} is offline${off?` since ${exactTime(off)}`:''}; nothing moves here until you change it.`:''}`;
 }
 // Each place that checks in, when it last did, and what it does per project; a failed check-in shows here, not only in a log.
@@ -1095,7 +1095,7 @@ function machinesPanel(){
 }
 // Where a project's agents run and whether this machine tests it; a branch line has only these.
 const placeRows=p=>`  <div class="ps-row"><div><strong>Runs on</strong><small>${esc(runsOnText(p))}</small></div><button type="button" class="button ghost small" data-do="changeRunsOn">${esc(placeTitle(state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()))} · Change</button></div>
-  ${state.assignments?.[p.id]?.tester===herePlace()&&herePlace()?`<div class="ps-row"><div><strong>Tests here</strong><small>${testsHereOn(p)?`This machine runs the before and after tests of ${esc(p.name)} and posts their result, paused or not.`:`Off. ${placeTitle(state.assignments[p.id].driver)} reports No tester available in the Testing station.`}</small></div>${segmented('projectTestsHere',[['on','On'],['off','Off']],testsHereOn(p)?'on':'off')}</div>`:''}`;
+  ${state.assignments?.[p.id]?.tester===herePlace()&&herePlace()?`<div class="ps-row"><div><strong>Tests here</strong><small>${testsHereOn(p)?state.settings?.automation?.monitorOnly?'Saved for when local testing resumes.':`This machine runs the before and after tests of ${esc(p.name)} and posts their result, paused or not.`:`Off. ${placeTitle(state.assignments[p.id].driver)} reports No tester available in the Testing station.`}</small></div>${segmented('projectTestsHere',[['on','On'],['off','Off']],testsHereOn(p)?'on':'off')}</div>`:''}`;
 // Mode, reviews, one PR at a time and slots belong to the repository, so a branch line shows and changes its main line's.
 const settingsOwner=p=>p?.branchOf?state.projects.find(x=>x.id===p.branchOf)||p:p;
 function projectSettings(line){
@@ -1312,8 +1312,9 @@ function openPRStates(prs=state.prs){
 }
 // Open PRs an agent is working on right now, by the same states as the Under repair tile.
 const repairingCount=prs=>{const now=openPRStates();return prs.filter(p=>['building','repairing'].includes(now.get(p.id))).length;};
-// Building a new PR counts as repair work: each issue a running launch builds that has no open PR yet adds one.
-const projectRepairing=(p,open=openPRs(p))=>repairingCount(open)+new Set(state.runs.filter(r=>r.status==='running'&&r.issueTask==='implement'&&runInProject(r,p)).flatMap(r=>r.issueUrls||[]).filter(u=>!issuePR(u,p.repo))).size;
+const projectRepairing=(p,open=openPRs(p))=>repairingCount(open);
+// Keep pre-publication launches separate from the open PRs in the repair tile.
+const projectBuilding=p=>new Set(state.runs.filter(r=>r.status==='running'&&r.issueTask==='implement'&&runInProject(r,p)).flatMap(r=>r.issueUrls||[]).filter(u=>!issuePR(u,p.repo))).size;
 function prFlow(){
  const range=OVERNIGHT_RANGES.some(([v])=>v===ui.overnightRange)?ui.overnightRange:'night';
  const d=new Date(Date.now()-8*36e5);if(d.getHours()<18)d.setDate(d.getDate()-1);d.setHours(18,0,0,0);
@@ -1350,7 +1351,7 @@ function prFlow(){
  const costBar=`<button type="button" class="cost-eye" data-do="toggleCost" aria-pressed="${shown}" title="${shown?'Hide':'Show'} the spend">${icon(shown?'eye':'eye-off')}</button>${costModels.length?`<ul class="cost-models">${costModels.map((x,i)=>`<li style="--c:${COST_COLORS[i]}"${shown?` title="${esc(`${x.model}: ${usd(x.usd)} over ${plural(x.runs,'agent run')}`)}"`:''}><span class="cost-name"><i></i>${esc(x.model)}</span><b>${esc(hide(usd(x.usd)))}</b><span class="cost-track"><span style="width:${(100*x.usd/costTop).toFixed(1)}%"></span></span></li>`).join('')}</ul>`:''}`;
  const tiles=[range==='now'?['open','sapphire','pr','Open',allOpen,'',null]:['open','sapphire','pr','Opened',opened,'',null],['repair','amethyst','wrench','Under repair',underRepair,underRepair.length?'':repairStorageMessage(state,open),null],
   ...(testing.length?[['testing','sapphire','camera','Testing',testing,'',null]]:[]),['ready','violet','check','Ready for review',repaired,'',null],
-  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>workflowOf(pr).detail],['landed','emerald','merge',`Merged - ${plural(mergedProjects,'project')}`,merged,'',null],
+  ['approval','topaz','clock','Maintainer approval',approval,'',pr=>[pr.isDraft?'Draft':'Out of draft',workflowOf(pr).detail].filter(Boolean).join(' · ')],['landed','emerald','merge',`Merged - ${plural(mergedProjects,'project')}`,merged,'',null],
   ['cost','topaz','gauge','Cost',null,spent&&shown?`${plural(spent.runs,'agent run')} · ${fxTok(spent.tokens)} tokens`:'',null,costBar,spent?hide(usd(spent.usd??0)):'…']];
  return `<section class="pr-flow" aria-label="PR flow">
   <header>${themedPick({id:'overnight-range',change:'overnightRange',label:'Show',value:range,options:OVERNIGHT_RANGES.map(([value,label])=>({value,label})),small:true})}${since?`<small>${esc(since)}</small>`:''}</header>
@@ -1406,7 +1407,7 @@ function runMark(run){
 }
 function projectCard(p){
  const open=openPRs(p),limit=p.contributionLimit;
- const count=(p.observedAt||open.length)?open.length:null,repairing=projectRepairing(p,open);
+ const count=(p.observedAt||open.length)?open.length:null,repairing=projectRepairing(p,open),building=projectBuilding(p);
  const working=state.runs.some(r=>agentExecuting(r)&&runInProject(r,p));
  const health=projectViewHealth(p);
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
@@ -1416,11 +1417,12 @@ function projectCard(p){
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
  if(dashboardHidden(p))tags.unshift(['Hidden','muted','Hidden from the dashboard. Select it and choose Unhide to bring it back.']);
- return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card${repairing?' is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
+ return `<div data-card class="project-card-wrap${picked?' selected':''}${dashboardHidden(p)?' is-hidden':''}">${pick}<button class="project-card${repairing||building?' is-running':''}" data-do="openProject" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}" title="${esc(p.repo)} · ${p.observedAt?'Checked '+relative(p.observedAt):'Not synced yet'}">
   <span class="project-card-head">${projectLogo(p,'lg')}<span class="project-card-name"><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></span>
   <span class="project-card-stats">
    <span><b>${count??'-'}</b><small>open${limit?slotPeers(p).length?` · ${used} of ${limit} slots`:` of ${limit}`:''}</small></span>
-   ${count||repairing?`<span><b class="repairing">${repairing}</b><small>repairing</small></span>`:''}
+   ${building?`<span><b class="repairing">${building}</b><small>building</small></span>`:''}
+   ${repairing||!building?`<span><b class="repairing">${repairing}</b><small>repairing</small></span>`:''}
    <span><b class="merged">${p.mergedCount??'-'}</b><small>merged</small></span>
   </span>
   ${limit&&used!=null?`<span class="capacity ${used>=limit?'full':''}" title="${p.observedAt?esc(slotText(p)):''}"><i style="width:${pct}%"></i></span>`:'<span class="capacity empty"></span>'}
@@ -1556,12 +1558,13 @@ function onboardingDialog(){
   return `<section class="onboarding onboarding-run">
    <header class="ob-head"><span class="step-icon">${icon(busy?'clock':added?'check':'plus')}</span><h2 id="onboarding-title">${busy?'Adding ':''}${esc(repo||'Onboarding')}</h2>${badge(runState(run)[0],runState(run)[1])}</header>
    ${st.html}
+   ${!busy&&added&&run.status==='completed'&&!added.contributionPaused&&!added.repairOnly?`<p>Contributions and repairs enabled · ${esc(added.contributionLimit)} open PR limit</p>`:''}
    <div class="row-actions">${busy?`<button class="button ghost" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button>`:`<button class="button ghost" data-do="onboardingAnother">${icon('plus')}Add another</button>${added?`<button class="button primary" data-do="onboardingProject" data-id="${esc(added.id)}">Open ${esc(added.name)} ${icon('arrow')}</button>`:`<button class="button primary" data-do="onboardingRetry" data-url="${esc(url)}" data-override="${override}" ${blocked?`disabled title="${esc(blocked)}"`:''}>${icon('refresh')}${override?'Retry with extra slot':'Try again'}</button>`}`}</div>
   </section>`;
  }
  return `<section class="onboarding">
   <div class="onboarding-form">
-   <header><span class="step-icon">${icon('plus')}</span><div><h2 id="onboarding-title">Add a project</h2><p>Warp Speed reads the repository’s contribution policies and sets up its skills. No contributions start. A branch URL adds that branch as its own project.</p></div></header>
+   <header><span class="step-icon">${icon('plus')}</span><div><h2 id="onboarding-title">Add a project</h2><p>New projects enable contributions and repairs and start triage when global settings allow. The limit is 10 open PRs or the repository’s lower limit. Branches share the repository’s settings.</p></div></header>
    <form id="onboarding-form" data-override="${override}">
     <label class="field-label" for="onboarding-repository">GitHub repository URL</label>
     <div class="input-row"><input id="onboarding-repository" class="field" type="url" required placeholder="https://github.com/owner/repository, or …/tree/branch" data-input="onboardingRepository" value="${esc(ui.onboardingRepository)}"><button class="button primary" type="submit" ${blocked?'disabled':''}>${override?'Add anyway':'Add project'}</button></div>
@@ -8572,7 +8575,7 @@ function automationPanel(){
  };
  return `<section class="panel global-automation" aria-label="Global automation">
   <header class="panel-head"><h3>Global automation</h3></header>
-  ${toggle('monitorOnly',watch?'GitHub monitoring continues. All local agents are paused. Turn off Monitor Only to use the controls below.':'Local agents follow the settings below and each project’s rules.')}
+  ${toggle('monitorOnly',watch?'All local agents are paused. GitHub monitoring continues. You can still change project and testing assignments.':'Local agents follow the settings below and each project’s rules.')}
   <div class="automation-options" role="group" aria-label="Local agent settings">
    ${toggle('contributions','Triage and builds')}${toggle('repairs','Fixes and testing')}${toggle('shepherd','Automatic PR follow-up')}${toggle('rsi','Self-improvement')}
   </div>
@@ -9118,10 +9121,10 @@ const actions={
   // Cloud, local and every named place that has checked in, such as a second cloud.
   const places=[...new Set(['cloud','local',...Object.values(state.drivers?.machines||{}).map(m=>m.place),a.driver,a.tester].filter(isPlace))];
   const pick=(id,label,v)=>`<div class="ps-row"><div><strong>${label}</strong></div><label class="select-pill small"><select id="${id}" aria-label="${label}">${places.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(placeTitle(x))}</option>`).join('')}<option value="" ${!v?'selected':''}>Unassigned</option></select>${icon('down','select-caret')}</label></div>`;
-  openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Where does ${esc(p.name)} run?</h2><p>Only this choice moves a project: no restart, pause or outage does. The other place only watches its PRs.</p></div></header><div class="project-settings">${pick('runs-on-driver','Agents run on',a.driver||runsThere(p)||herePlace())}${pick('runs-on-tester','Testing runs on',a.tester||'')}</div><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRunsOn">Save assignment</button></footer></div>`,{label:'dialog-title'});},
+  openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Where does ${esc(p.name)} run?</h2><p>${state.settings?.automation?.monitorOnly?'Saving updates the shared assignment. Monitor Only stays on and no local agents start.':'Choose where agents work and where before and after tests run.'}</p></div></header><div class="project-settings">${pick('runs-on-driver','Agents run on',a.driver||runsThere(p)||herePlace())}${pick('runs-on-tester','Testing runs on',a.tester||'')}</div><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRunsOn">Save assignment</button></footer></div>`,{label:'dialog-title'});},
  confirmRunsOn:async t=>{const p=project(),driver=document.getElementById('runs-on-driver')?.value||'',tester=document.getElementById('runs-on-tester')?.value||'';if(!p)return;
-  if(!t.dataset.sure){openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Move ${esc(p.name)}?</h2><p>${driver?`Agents run on ${placeText(driver)}; every other place only watches and runs no agents there.`:'Unassigned: the first place that checks in runs its agents.'} ${tester?`Before and after tests run on ${placeText(tester)}.`:'No place is assigned to test it.'}</p></div></header><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRunsOn" data-sure="1" data-driver="${esc(driver)}" data-tester="${esc(tester)}">Move it</button></footer></div>`,{label:'dialog-title'});return;}
-  modal.close();try{await api(`/api/projects/${encodeURIComponent(p.id)}/runs-on`,{driver:t.dataset.driver,tester:t.dataset.tester});await load();toast('Assignment saved.','success');}catch(e){toast(e.message,'error');}},
+  if(!t.dataset.sure){openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">Move ${esc(p.name)}?</h2><p>${driver?`Assign agents to ${placeText(driver)}.`:'Unassigned: the first place that checks in runs its agents.'} ${tester?`Assign before and after tests to ${placeText(tester)}.`:'No place is assigned to test it.'} ${state.settings?.automation?.monitorOnly?'Local agents and tests stay paused.':''}</p></div></header><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRunsOn" data-sure="1" data-driver="${esc(driver)}" data-tester="${esc(tester)}">Move it</button></footer></div>`,{label:'dialog-title'});return;}
+  modal.close();try{await api(`/api/projects/${encodeURIComponent(p.id)}/runs-on`,{driver:t.dataset.driver,tester:t.dataset.tester});await load();toast(state.settings?.automation?.monitorOnly?'Assignment saved. Monitor Only stays on.':'Assignment saved.','success');}catch(e){toast(e.message,'error');}},
  confirmMarkReady:async t=>{
   const id=t.dataset.id,err=document.querySelector('[data-form-error]');t.disabled=true;if(err)err.textContent='';
   try{const {pr:fresh,readiness}=await api(`/api/prs/${id}/ready`,{});const i=state.prs.findIndex(p=>p.id===id);if(i>=0)state.prs[i]=fresh;evidenceCache.set(id,fresh.evidence||{});readinessCache.set(id,readiness);render();toast(`#${fresh.number} is ready for review. Post-promotion checks are tracked below.`);prDetail(id);}

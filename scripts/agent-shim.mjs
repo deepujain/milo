@@ -12,6 +12,7 @@
    Without WARPSPEED_MANIFEST every command passes straight through. */
 import {createHash} from 'node:crypto';
 import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
+import {CHECKOUT} from '../lib/stray-copies.js';
 import {SLOW_GIT_MS} from '../lib/agent-preparation.js';
 import {buildDefaults,registerCommand} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
@@ -197,7 +198,7 @@ function git(){
  if(!path)return runGit();
  const where=physical(path);
  const homes=String(env.WARPSPEED_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
- if(kind==='worktree'&&homes.includes(dirname(where))&&/^(pr|issue)-\d+$/.test(basename(where))){record({kind:'checkout',path:where});return runGit();}
+ if(kind==='worktree'&&homes.includes(dirname(where))&&CHECKOUT.test(basename(where))){record({kind:'checkout',path:where});return runGit();}
  // One deterministic detached checkout for this PR and signed candidate.
  const pr=env.WARPSPEED_PR?.match(/#([1-9]\d*)$/)?.[1],sha=args.at(-1);
  if(kind==='worktree'&&pr&&homes.includes(dirname(where))&&/^[a-f0-9]{40}$/.test(sha)&&

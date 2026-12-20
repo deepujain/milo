@@ -97,10 +97,23 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
   state=(await request('/api/state')).data;
   assert.equal(state.runs.filter(r=>r.kind==='nudge').length,1,JSON.stringify({runs:state.runs,log}));
   assert.ok(state.runs.some(r=>r.action==='goal'),'Shepherd dispatched Repair');
+  const owners=state.runs.filter(r=>r.action==='goal');
+  assert.equal(owners.length,1);
+  const dispatch=owners[0].checkpoint.dispatch;
+  assert.ok(dispatch);
+  assert.equal(owners[0].checkpoint.attempt,1);
   const record=(await request('/api/execution')).data.records[0];assert.equal(record.prId,'p');assert.ok(record.execution);
   const delta=await request(`/api/state?since=${rev}&epoch=${epoch}`);assert.equal(delta.headers.get('X-State-Delta'),'1','ledger mutations use the incremental state protocol');assert.ok(delta.data.prs);
-  await sleep(700);
-  const saved=JSON.parse(await readFile(join(data,'state.json')));assert.ok(saved.prs[0].execution,'the next action survives server restart');
+  // State writes are debounced, including while the mock worker emits progress.
+  const deadline=Date.now()+10000;
+  let saved,owner;
+  do{
+   await sleep(150);
+   saved=JSON.parse(await readFile(join(data,'state.json')));
+   owner=saved.runs.find(r=>r.id===owners[0].id);
+  }while(!owner&&Date.now()<deadline);
+  assert.ok(saved.prs[0].execution,'the next action survives server restart');
+  assert.equal(owner?.checkpoint?.dispatch,dispatch);
  }finally{
   if(child.exitCode===null&&child.signalCode===null){const end=once(child,'close');child.kill('SIGTERM');await end;}
   await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});

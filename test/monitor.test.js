@@ -481,7 +481,8 @@ test('a project paused on the Shepherd page is skipped by every Shepherd read un
  assert.match(server,/function projectAutomationHeld\(project\)\{return Boolean\(projectAutomationHold\(store\.state,project,selectedAgent\(store\.state\.settings\)\)\);\}/);
  assert.match(server,/held=pr=>projectAutomationHeld\(prProject\(pr\)\|\|\{repo:pr\.repo\}\);\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
  assert.match(app,/projectSelect\('nudge-project'\)\+shepherdPause\(\)/,'the pause sits beside the project picker');
- assert.match(app,/await api\('\/api\/monitor',\{pause:t\.dataset\.id,paused:want\}\);await load\(\);\n   if\(shepherdPaused\(q\)!==want\)toast\('The local server is older than this page/,'a server that ignores the pause says so instead of looking like it worked');
+ assert.match(app,/pause\?await api\('\/api\/monitor',\{pause:id,paused:true\}\):await api\('\/api\/projects\/group',\{projectIds:\[id\],act:'start'\}\)/);
+ assert.match(app,/await load\(\);\s*const q=state.projects.find\(p=>p.id===id\);\s*if\(!q\|\|result\?\.skipped\?\.length\|\|\(pause\?!shepherdPaused\(q\):!repairsOn\(q\)\)\)throw new Error/,'verify the saved pause or repair-only state after reloading');
 });
 
 test('Shepherd posts its review note once per head, two days apart, and again only after a person answers',()=>{

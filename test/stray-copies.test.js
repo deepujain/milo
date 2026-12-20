@@ -60,7 +60,7 @@ test('a closed PR leaves nothing on disk: checkout, copies, notes, branches and 
 test('a run adopts the copies it made of its own PR and leaves other PRs alone',async t=>{
  const {home}=await repo();t.after(()=>rm(home,{recursive:true,force:true}));
  const since=new Date(Date.now()-1000).toISOString();
- for(const n of ['pr-12-testing','pr-12-before','pr-99-before','scratch-build','.hidden'])await mkdir(join(home,n));
+ for(const n of ['pr-12-testing','pr-12-before','pr-99-before','scratch-build','.hidden','issue-12-2'])await mkdir(join(home,n));
  const got=(await adoptStrays({homes:[home],since,own:['12']})).map(e=>e.path.split('/').pop()).sort();
  assert.deepEqual(got,['pr-12-before','pr-12-testing','scratch-build']);
  const shared=(await adoptStrays({homes:[home],since,own:['12'],othersBusy:true})).map(e=>e.path.split('/').pop()).sort();

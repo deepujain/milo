@@ -53,7 +53,7 @@ test('full pool offers one explicit setup override and the ordinary form never o
  const source=app.slice(app.indexOf('function onboardingBlocker()'),app.indexOf('// Issue Launches each'))+
   app.slice(app.indexOf('function onboardingDialog('),app.indexOf('/* ───────────────────────── Workspace'));
  const state={runs:[]},ui={onboardingRepository:'https://github.com/apache/iceberg'};
- const dialog=Function('state','ui','activeRuns','maxAgents','esc','icon','AGENT_NAMES','selectedAgent',source+';return onboardingDialog;')(state,ui,()=>state.runs,()=>8,String,()=>'',{},()=>null);
+ const dialog=Function('state','ui','activeRuns','reservedWorkers','maxAgents','esc','icon','AGENT_NAMES','selectedAgent',source+';return onboardingDialog;')(state,ui,()=>state.runs,()=>state.runs.length,()=>8,String,()=>'',{},()=>null);
  assert.match(dialog(),/data-override="false"/);assert.doesNotMatch(dialog(),/Add anyway/);
  state.runs=Array.from({length:8},()=>({action:'goal'}));
  const form=dialog();assert.match(form,/data-override="true"/);assert.match(form,/>Add anyway</);assert.doesNotMatch(form,/disabled|Agent is busy/);
@@ -74,9 +74,25 @@ test('only interactive setup can take the extra slot and concurrent setup stays 
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const src=server.slice(server.indexOf('const assertOnboarding='),server.indexOf("if(spec.command==='bootstrap')assertOnboarding();"));
  const store={state:{runs:[]}},processes=new Set(['one','two']);
- const check=override=>Function('store','processes','override','maxAgents','capacityError','busyError',src+'return assertOnboarding;')(store,processes,override,()=>2,()=>Error('full'),Error)();
+ const check=override=>Function('store','processes','override','workerCount','maxAgents','capacityError','busyError',src+'return assertOnboarding;')(store,processes,override,()=>processes.size,()=>2,()=>Error('full'),Error)();
  assert.throws(()=>check(false),/full/);check(true);
  store.state.runs.push({id:'two',action:'bootstrap'});
  assert.throws(()=>check(true),/being added/);
  store.state.runs=[];processes.add('three');assert.throws(()=>check(true),/full/);
+});
+
+test('new project builds are distinct from repairs to open PRs on dashboard cards',()=>{
+ const helpers=app.slice(app.indexOf('const repairingCount='),app.indexOf('function prFlow('));
+ const state={runs:[
+  {issueTask:'implement',status:'running',issueUrls:['one','two','two']},
+  {issueTask:'implement',status:'completed',issueUrls:['three']},
+  {issueTask:'discover',status:'running',issueUrls:['four']}
+ ]};
+ const {projectBuilding,projectRepairing}=Function('state','runInProject','issuePR','openPRStates',
+  helpers+';return {projectBuilding,projectRepairing}')(state,()=>true,u=>u==='one',()=>new Map([['a','repairing']]));
+ assert.equal(projectBuilding({repo:'o/r'}),1);
+ assert.equal(projectRepairing({},[]),0);
+ assert.equal(projectRepairing({},[{id:'a'}]),1);
+ assert.match(app,/\$\{building\}<\/b><small>building<\/small>/);
+ assert.doesNotMatch(app,/No contributions start\./);
 });

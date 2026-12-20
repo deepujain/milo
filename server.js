@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import './lib/brand.js';
+import {hostBlocker,issueBlocker,screenedLaunch} from './lib/automation-precheck.js';
+import {cacheEnv,compatibleInstall,safeModulePair,selectWorkspace} from './lib/worker-workspace.js';
+import {beginDispatch,ownsDispatch,pulse,checkpointTrees} from './lib/worker-checkpoint.js';
 import {localCommands} from './lib/heavy-slots.js';
 import {landed,landedAt as landingTime,handoffClear,updateRepairCampaign} from './public/pr-status.js';
 import {movingPath,storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
@@ -72,8 +75,8 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {uncertainPush,isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,requiresCurrentBase,verifySavedCandidate} from './lib/push-target.js';
-import {askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
-import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt} from './lib/bootstrap-resume.js';
+import {prKey,askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt,onboardingMode,startOnboardingTriage} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
 import {pendingLaunch,launchBranch,launchBase,launchResumes,recordLaunchBlock,validationHead,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
@@ -300,7 +303,10 @@ function updatePR(pr,patch,extra={},{history=false}={}){
   const hadCredit=!!latest.acceptance;
   if(next!==latest){
     for(const key of ['acceptance','landingCheckedAt','creditCheckedFor'])if(!(key in next)){delete latest[key];delete pr[key];}
+    const signal=!history&&was==='OPEN'&&next.state==='OPEN'&&(latest.signalPending&&'evidence' in extra||prKey(latest)!==prKey({...next,...extra}));
     Object.assign(latest,next,extra,{summary:summarizePR(next)});
+    if('evidence' in extra||latest.state!=='OPEN')delete latest.signalPending;
+    if(signal&&!latest.watch)wakeExecutions();
     // Live polling can observe a close long before the next project sync.
     if(was!==latest.state||hadCredit!==!!latest.acceptance){
       const project=repoProject(latest.repo);
@@ -353,8 +359,13 @@ function applyLiveStatus(items){
   for(const [id,patch] of items){
     const i=store.state.prs.findIndex(p=>p.id===id);if(i<0)continue;
     const old={...store.state.prs[i]},next=mergePR(store.state.prs[i],patch);if(next===store.state.prs[i])continue;next.summary=summarizePR(next);
-    if(JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&Boolean(old.checksIncomplete)===Boolean(next.checksIncomplete)&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
-    next.observedAt=new Date().toISOString();updatePR(store.state.prs[i],next);changed=true;
+    const activity=next.state==='OPEN'&&next.updatedAt&&old.updatedAt!==next.updatedAt;
+    if(!activity&&prKey(old)===prKey(next)&&JSON.stringify(old.summary)===JSON.stringify(next.summary)&&old.headRefOid===next.headRefOid&&old.state===next.state&&old.reviewDecision===next.reviewDecision&&old.mergeable===next.mergeable&&Boolean(old.checksIncomplete)===Boolean(next.checksIncomplete)&&liveNames(old)===liveNames(next)&&JSON.stringify(old.recentCommits)===JSON.stringify(next.recentCommits))continue;
+    // A live rollup omits comments and review threads. Fetch the full
+    // snapshot under the normal read budget before taking action.
+    if(activity||old.headRefOid!==next.headRefOid)next.signalPending=next.updatedAt||true;
+    updatePR(store.state.prs[i],next);changed=true;
+    if(activity&&!next.watch)wakeExecutions();
     if(canCelebrate(old,next))recordLanding(next);
     else if(old.headRefOid&&next.headRefOid!==old.headRefOid)store.event('push',`New commit ${next.headRefOid.slice(0,7)}. Previous review evidence is stale.`,id);
   }
@@ -408,8 +419,10 @@ function batchHolding({projectId,repo}={}){
 const batchHeldMessage=b=>`This project is part of the running ${b.command} across projects. Its actions unlock when its turn finishes; other projects can run now.`;
 let refreshing = false;
 const ghPace=createGhPace();
-const rawGh = args => ghPace.run(()=>{
-  if(monitorOnly()&&ghWrite(args))throw new Error('Monitor Only is on. GitHub changes are disabled.');
+// Only the confirmed project assignment route can save the private settings gist.
+const assignmentSave=Symbol('assignment save');
+const rawGh = (args,purpose) => ghPace.run(()=>{
+  if(monitorOnly()&&ghWrite(args)&&purpose!==assignmentSave)throw new Error('Monitor Only is on. GitHub changes are disabled.');
   return exec('gh', args, { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }).then(r => r.stdout);
 },{write:ghWrite(args)});
 let quotaProbe;
@@ -429,13 +442,13 @@ setInterval(()=>{if(!pinnedDirty)return;pinnedDirty=false;let bytes=0;
 // The name GitHub redirects a renamed repository to, so its issues still count as the project's.
 const renames=new Map();
 const repoNames=async repo=>{if(!renames.has(repo))renames.set(repo,await gh(['api',`repos/${repo}`,'--jq','.full_name']).then(s=>s.trim(),()=>''));const to=renames.get(repo);return to&&to.toLowerCase()!==String(repo).toLowerCase()?[repo,to]:repo;};
-async function gh(args) {
+async function gh(args,purpose) {
   const graphql=args[0]==='pr'||args[1]==='graphql',rest=restCall(args),pause=store.state.syncStatus;
   // A paused bucket is not asked again before its reset; GitHub would only refuse.
   if(Date.parse(pause?.retryAt)>Date.now()&&(graphql||rest&&pause.bucket!=='GraphQL'))throw new Error(pause.message);
   const ttl=readTtl(args),key=ttl&&args.join('\0'),hit=key&&restReads.get(key);
   if(hit&&Date.now()-hit.at<ttl)return hit.value;
-  try{restLedger.note(args);graphqlLedger.note(args);callerLedger.note(args);const value=await rawGh(args);
+  try{restLedger.note(args);graphqlLedger.note(args);callerLedger.note(args);const value=await rawGh(args,purpose);
     if(key){if(restReads.size>=2000)restReads.delete(restReads.keys().next().value);restReads.set(key,{at:Date.now(),value});if(ttl>=PINNED_TTL)pinnedDirty=true;}
     return value;}catch(error){
     if(/rate limit|rate_limit/i.test(error.stderr||error.message)){
@@ -747,6 +760,14 @@ async function codemapPRs(project,{set='open',days=30,id=''}={}){
   })));
   if(wrote)await writeFile(disk.file,JSON.stringify(disk.data)).catch(()=>{});
   return {set,days,sha:map.sha,branch:map.branch,commitAt:map.commitAt,total:all.length,prs:out};
+}
+async function saveProjectMode(project,mode){
+ const file=join(root,'library','references','project-contribution-limits.md');
+ const next=setProjectMode(await readFile(file,'utf8'),project.repo,mode);
+ if(next===null)return null;
+ await writeFile(file,next);
+ await discover();
+ return store.state.projects.find(p=>p.id===project.id);
 }
 async function discover({keep}={}) {
   const warpspeedRoot = join(root,'library');
@@ -2080,7 +2101,7 @@ const startCommand=createContinuationStarts(async(data,batchId,options)=>{
  try{return await startCommandRun(data,batchId,options);}
  finally{startingWork.delete(data);}
 });
-async function startCommandRun(data,batchId=null,{projectReport=true,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,hourly=null,rsiSnapshot=undefined,improvementKeys=[],improvementProject='',testingFollowUp=null,qualificationFollowUp=false,requireOpenPR=false}={}){
+async function startCommandRun(data,batchId=null,{projectReport=true,validationPath=null,timeoutRecovery=null,savedPublication=null,gateRecovery=null,prerequisiteRecovery=null,advisorStrategy=null,advisorNudge=null,fromQueue=false,hourly=null,rsiSnapshot=undefined,improvementKeys=[],improvementProject='',testingFollowUp=null,qualificationFollowUp=false,requireOpenPR=false}={}){
  // A one-PR Goal or a local test carries on after a reload, and a pending reload never refuses what someone started on the page; the reload waits instead.
  const accepted=fromQueue||data.origin==='page'||Boolean(batchId&&activeBatch?.id===batchId)||(data.command==='goal'||data.intent==='testing'&&!data.brev&&!data.gpu)&&(data.prIds||[]).length===1;
  const optionalTest=data.intent==='testing'&&data.origin!=='page';
@@ -2155,6 +2176,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  const spec=hourly?{command:'learn',selfApply:true,fixes:hourly.fixes,display:'Warp Speed platform self-improvement',
   scope:[],prs:[],readOnly:false,publish:false,merge:false,markReady:false,fullAccess:false}:
   commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
+ const previousProjects=spec.command==='bootstrap'?new Set(store.state.projects.map(p=>p.id)):null;
+ let onboardedId;
  // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
  const advisorPermissions=advisorStrategy||advisorNudge?data:(waited?.advisorStrategy||waited?.advisorNudge)&&waited.permissions;
  if(advisorPermissions){
@@ -2231,6 +2254,14 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  if(!spec.readOnly&&!spec.selfApply&&!spec.selfImprove&&spec.command!=='bootstrap'&&!data.workspace){
   for(const project of spec.scope)await prepareProjectDisk(project);
  }
+ const supervised=!spec.readOnly&&!spec.reviewTask&&!spec.testing&&(spec.issueTask==='implement'||['goal','repair'].includes(spec.command));
+ if(supervised&&data.origin!=='page'){
+  for(const project of spec.scope){
+   const home=worktreeHome(worktreeBase(),project.repo);
+   const reason=await hostBlocker({project,home:existsSync(home)?home:null});
+   if(reason)throw busyError(reason+' Automatic work will retry.');
+  }
+ }
  const diskRunId=waited?.id||crypto.randomUUID();
  await diskAdmission.reserve(diskRunId,diskSpec(spec,data));
  for(const pr of store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)))setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
@@ -2291,6 +2322,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  // Who started it: a request from the page or a batch you ran there is yours; everything else Warp Speed started itself.
  run.origin=data.origin==='page'?'page':'auto';
+ const priorWorker=waited||previous||timeoutRecovery||(selected&&store.state.runs.find(r=>r.checkpoint&&r.prIds?.includes(selected.id)&&r.prHeads?.[selected.id]===selected.headRefOid));
+ const ticket=supervised?beginDispatch(run,priorWorker):null;
+ const owns=()=>!ticket||ownsDispatch(run,ticket);
  processes.set(run.id,null);run.agentExecuting=false;if(!waited)store.state.runs.unshift(run);store.save();broadcast();
   (async()=>{let timer,tPr=null,tDir='';try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
@@ -2324,6 +2358,16 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
    if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>p.catalogue?catalogueId(p.catalogue,u):u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)).map(u=>p.catalogue?`item/${catalogueId(p.catalogue,u)}`:u)})):[];
+   if(validationPath&&placed.length===1)placed[0].path=validationPath;
+   const snapshot=restore=>ticket&&homes.length===1?checkpointTrees({run,ticket,home:homes[0],repo:spec.scope[0].repo,tasks:placed,exec,restore}):'';
+   const recovered=ticket?.prior&&!validationPath?await snapshot(true):'';
+   if(recovered)addProgress(run,'prepare',recovered.trim());
+   if(ticket&&!validationPath)for(const [i,home] of homes.entries()){
+    for(const task of placed.filter(t=>dirname(t.path)===home)){
+     const tree=await selectWorkspace({home,repo:spec.scope[i].repo,task,exec});
+     if(tree)addProgress(run,'prepare','Reusing '+tree.name+' at '+tree.head.slice(0,8)+'. Verify local changes and upstream before continuing.');
+    }
+   }
    if(['repair','goal'].includes(spec.command)&&!spec.reviewTask)for(const [i,p] of spec.scope.entries())if(dirs[i])for(const x of placed.filter(x=>x.path.startsWith(worktreeHome(worktreeBase(),p.repo)+'/')&&/^PR #\d+$/.test(x.label)))
     await preparePRTree(run,dirs[i],store.state.prs.find(q=>String(q.repo).toLowerCase()===p.repo.toLowerCase()&&`PR #${q.number}`===x.label&&q.state==='OPEN'),x.path);
    if(run.status==='stopped'||shuttingDown)throw new Error('Run stopped before execution.');
@@ -2388,6 +2432,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    }else if(spec.publish&&['launch','train'].includes(spec.command)){
     resumeOpening=openingReportPrompt(spec.scope);
     prompt+=resumeOpening;
+   }
+   if(validationPath){
+    const location='\nResume in '+JSON.stringify(validationPath)+'. Recheck HEAD against '+previous.validationCommit+' before working. Leave all other checkouts untouched.';
+    prompt+=location;resumeOpening+=location;
    }
    if(spec.command==='goal'&&spec.prs.length===1){prompt+=GOAL_FIRST;
     if(spec.publish&&spec.scope.some(p=>p.localReview||p.localTests||p.checks))prompt+=`\n${LOCAL_GATE}`;
@@ -2554,7 +2602,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
     const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.WARPSPEED_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. Run the shortest relevant regression first. Use the remaining turn time to finish required checks and record the exact signed candidate, completed checks and missing evidence. If the runner reports that the turn is ending, save progress and return the report immediately. Never treat an incomplete check as a pass. Reuse verified results for this exact candidate. Preserve mandatory gates. Do not bypass the worker pool.\n`;
-    const runtimeContext=commandPolicy+agentPreparationPrompt({...prepared,repo:spec.scope.length===1?spec.scope[0].repo:'',external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
+    const runtimeContext=(remote?'':recovered)+commandPolicy+agentPreparationPrompt({...prepared,repo:spec.scope.length===1?spec.scope[0].repo:'',external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -2565,14 +2613,21 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
    const exe=remote?remote.x.command(c):{binary:runtime.binary,args:c.args,input:c.input};if(remote)c={...c,input:exe.input};
    const launch=priorityCommand(exe.binary,exe.args,remote?'normal':localPriority(store.state.settings,compute.priority));
    const env=youEnv(runtime.env);
+   if(ticket&&!remote&&homes.length===1){
+    Object.assign(env,await cacheEnv(homes[0],env).catch(()=>({})));
+    if(!run.checkpoint.workspaces.length)await snapshot(false);
+   }
+   if(!owns()||!processes.has(run.id))throw Error('Worker dispatch superseded.');
+   if(shuttingDown)return 0;
    if(!remote&&!spec.readOnly)env.WARPSPEED_TURN_DEADLINE_MS=String(Date.now()+TURN_MAX_MS);
    if(run.status==='stopped')return 0;
    assertAutomation(run);
    const child=spawn(launch.binary,launch.args,{env,stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;
-   if(c.publicationRound)child.once('spawn',()=>{c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
+   const currentTurn=()=>owns()&&processes.get(run.id)===child;
+   if(c.publicationRound)child.once('spawn',()=>{if(!currentTurn())return;c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
    run.agentPathVersion=1;
-   child.once('close',()=>{run.agentExecuting=false;store.save();broadcast();});
-   child.once('spawn',()=>{run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
+   child.once('close',()=>{if(!currentTurn())return;run.agentExecuting=false;store.save();broadcast();});
+   child.once('spawn',()=>{if(!currentTurn())return;if(ticket)pulse(run,ticket,'executing');run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    /* A turn ends when the agent goes silent, not while it is still working: a launch that builds, tests and opens PRs for
       several issues runs well past an hour. TURN_MAX_MS still bounds a turn that never stops. */
    // A reconnect notice is the agent waiting on its model, not working, so it does not count as activity.
@@ -2585,20 +2640,30 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     if(phase!==checkPhase){checkPhase=phase;store.save();broadcast();}
    };
    let buffer='',reconnectAt=0;const track=reportTracker(),began=Date.now();clearTimeout(timer);timer=setInterval(()=>{const quiet=Date.now()-Math.max(began,Date.parse(run.lastActivityAt||0)||0);
+    if(!currentTurn())return;
     const validation=validationClock.read();showCheck(validation);
+    if(ticket){
+     const before=run.checkpoint.stage;
+     pulse(run,ticket,validation.building?'validating':'executing');
+     if(!remote&&!ticket.sampling&&(!run.checkpoint.workspaces.length||before!==run.checkpoint.stage)){
+      ticket.sampling=Promise.resolve(snapshot(false)).then(()=>{if(currentTurn())store.save();}).finally(()=>{ticket.sampling=null;});
+     }
+    }
     if(reconnectAt&&Date.now()-Math.max(reconnectAt,validation.lastBuild)>RECONNECT_STALL_MS){clearInterval(timer);run.error=`${cleanDiagnostic(run.reconnectNotice||'stream disconnected')}. No reply came for ${RECONNECT_STALL_MS/60000} minutes after it.`;endTimedOutTurn(child);return;}
     const timeout=turnTimeout({now:Date.now(),began,lastActivity:Date.parse(run.lastActivityAt)||0,validation});
     if(timeout){clearInterval(timer);run.timedOut=timeout;run.error=commandTimeoutMessage(run);endTimedOutTurn(child);return;}
     if(worker.agent==='cursor'&&!remote&&!validation.building&&quiet>STUCK_SHELL_MS)void clearStuckShells(run,child.pid);},60000);
-   child.stdout.on('data',chunk=>{buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const raw of lines){const line=scrub(raw);try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){noteStatus(run,e.text);const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
-   let errBuffer='';child.stderr.on('data',chunk=>{errBuffer+=chunk.toString();const cut=errBuffer.lastIndexOf('\n')+1;if(!cut&&errBuffer.length<8000)return;const text=scrub(cut?errBuffer.slice(0,cut):errBuffer);errBuffer=cut?errBuffer.slice(cut):'';appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
+   child.stdout.on('data',chunk=>{if(!currentTurn())return;buffer+=chunk.toString();const lines=buffer.split('\n');buffer=lines.pop();for(const raw of lines){const line=scrub(raw);try{const m=JSON.parse(line),e=agentEvent(worker.agent,m);countTurn(run,worker,m,child);if(e?.kind==='retry'){reconnectAt||=Date.now();run.reconnectNotice=e.text;}else{reconnectAt=0;run.lastActivityAt=new Date().toISOString();}if(!e)continue;if(e.text)appendRunLog(dataDir,run.id,e.kind,e.text);const report=track(e);if(report!=null)run.report=report;if(e.kind==='final'&&!run.report)run.report=stripStage(e.text);if(e.kind==='start'){if(e.threadId)run.threadId=e.threadId;if(e.model)run.agentModel=e.model;store.save();}if(e.kind==='error'){run.error=cleanDiagnostic(e.text);}if(e.kind==='command'){policyReads.push(e.text);addProgress(run,run.progress?.at(-1)?.stage||'review',cleanDiagnostic(e.text),'command');store.save();broadcast();}if(e.kind==='message'){noteStatus(run,e.text);const stage=e.text.match(/\[WARPSPEED_STAGE:(review|repair|checks|delivery)\]/g)?.at(-1)?.match(/:(\w+)/)?.[1];if(stage)run.guidanceStage=stage;agentProgress(run,e.text);run.output=(run.output+e.text+'\n\n').slice(-200000);noticeOpenedPR(run,e.text);if(spec.issueTask==='discover'&&!run.screenEnough&&liveReady(run.output,spec.scope[0].repo).length>=READY_TARGET)endScreening(run,'target');store.save();broadcast();}}catch{}}});
+   let errBuffer='';child.stderr.on('data',chunk=>{if(!currentTurn())return;errBuffer+=chunk.toString();const cut=errBuffer.lastIndexOf('\n')+1;if(!cut&&errBuffer.length<8000)return;const text=scrub(cut?errBuffer.slice(0,cut):errBuffer);errBuffer=cut?errBuffer.slice(cut):'';appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);store.save();broadcast();});child.stdin.on('error',()=>{});child.stdin.end(c.input);
    const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);}).finally(()=>{
-    clearTimeout(timer);validationClock.close();showCheck();
+    clearTimeout(timer);validationClock.close();if(currentTurn())showCheck();
    });
+   if(!currentTurn())throw Error('Worker dispatch superseded.');
    if(errBuffer){const text=scrub(errBuffer);appendRunLog(dataDir,run.id,'stderr',text);run.diagnostics=cleanDiagnostic((run.diagnostics||'')+text);}
    if(remote){try{if(run.threadId)await remote.x.sessionFrom(run.threadId,CODEX_HOME).catch(()=>null);const r=await remote.x.collect();addProgress(run,'review',r.moved?`Brought ${String(r.after).slice(0,7)} back from ${remote.host}${r.uncommitted?' with its uncommitted changes':''}.`:r.uncommitted?`Brought the uncommitted changes back from ${remote.host}.`:`Nothing changed on ${remote.host}.`);}
     catch(e){run.error=`Could not bring the turn back from ${remote.host}: ${cleanDiagnostic(e.message)}`;processes.set(run.id,null);return 1;}}
    if(code===0){run.stageManifest=await loadedGuidance({manifest:guidance.manifest,commands:policyReads});store.save();}
+   if(ticket){await ticket.sampling;await snapshot(false);if(!currentTurn())throw Error('Worker dispatch superseded.');pulse(run,ticket,'checking');store.save();}
    processes.set(run.id,null);return code;
    };
    const kept=waited?.goalStage==='rounds';
@@ -2659,14 +2724,26 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     // A renamed repository is added under the name GitHub redirects to.
     const renamed=String(await gh(['api',`repos/${asked}`,'--jq','.full_name']).catch(()=>'')).trim().toLowerCase();
     const added=p=>[asked,renamed].includes(p.repo.toLowerCase());
-    const found=async()=>{await discover({keep:added});return store.state.projects.some(p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf));};
+    const match=p=>added(p)&&(spec.branch?p.branch===spec.branch:!p.branchOf);
+    const found=async()=>{await discover({keep:added});return store.state.projects.find(p=>match(p)&&p.adapter&&p.queueTracked);};
     let ok=await found();
     for(let back=0;!ok&&run.threadId&&back<BOOTSTRAP_BACKS&&run.status!=='stopped'&&!shuttingDown;back++){
      const c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:bootstrapBackPrompt(renamed||asked,spec.branch)});
      if(await once(c,`Resumed ${worker.label}: its turn ended before the project adapter was written (${back+1} of ${BOOTSTRAP_BACKS})`)!==0)break;
      ok=await found();}
     if(run.status==='stopped')return;
-    if(!ok)throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards.`);}
+    if(!ok)throw new Error(`The project was not added: no ${spec.branch?`${spec.branch} branch `:''}adapter for it was found afterwards.`);
+    const mode=onboardingMode(ok,previousProjects);
+    if(mode){
+     const active=await saveProjectMode(ok,mode);
+     if(!active||active.contributionPaused||active.repairOnly||active.contributionLimit!==mode.cap)
+      throw new Error('Could not verify the new project settings.');
+     const m=monitorState();
+     m.pausedProjects=(m.pausedProjects||[]).filter(id=>id!==active.id);
+     event('project',`${active.name}: contributions and repairs enabled, limit ${mode.cap} open PRs.`);
+    }
+    if(!previousProjects.has(ok.id))onboardedId=ok.id;
+   }
    const goalRun=spec.command==='goal'&&spec.prs.length===1||Boolean(launched);
    // Verify the signed change before releasing the engine writer. Slow
    // session archival must not delay or lose application receipts.
@@ -2711,10 +2788,23 @@ async function startCommandRun(data,batchId=null,{projectReport=true,timeoutReco
     await goalRounds({run,spec:launched?.spec||spec,worker,once,fresh:launched?null:fresh,refreshScoped:launched?.refresh||refreshScoped,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))]});
     if(run.status==='running')run.status='completed';
    }
- }catch(e){if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!automaticFix)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
- finally{if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='blocked'?run.phase+'. No PR opened.':run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);
+ }catch(e){if(!owns())return;if(e.quotaHold){run.status='interrupted';run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';if(spec.command==='goal')run.resumeGoal=true;else if(spec.testing)run.resumeTest=true;else if(!automaticFix)run.quotaResumeData={...data};delete run.error;addProgress(run,'result',e.quotaHold.message);}else{if(run.status!=='stopped'){run.status='failed';preserveGoalWait(run,store.state.prs.find(p=>run.prIds?.includes(p.id)));}run.error=e.code==='ENOENT'?`${worker.label} could not start: executable or working directory was not found.`:agentFailure(worker,spec.readOnly,e.message);}}
+ finally{if(!owns())return;if(ticket)pulse(run,ticket,run.status);if(run.issuePool)delete run.issuePool.skipped;if(run.testKeys==='placeholder')addProgress(run,'result',keysUsed(keyProxy.release(run.id)));if(readDir)void rm(readDir,{recursive:true,force:true}).catch(()=>{});if(!run.resumeGoal)addProgress(run,'result',run.error|| (run.status==='blocked'?run.phase+'. No PR opened.':run.status==='completed'?'Agent finished. Read the report for verified changes, checks, and blockers.':'Run stopped before completion.'));clearTimeout(timer);if(run.status==='failed'||run.error)logError('run',`${run.command||run.id.slice(0,8)}: ${run.error||run.status}`);
   else logInfo('run',`${run.command||run.id.slice(0,8)}: ${run.status==='blocked'?run.phase+' (no PR opened)':run.status}`);
-  if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void postTesting(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));}})();
+  if(run.leanTrim){const lp=store.state.prs.find(p=>run.prIds?.includes(p.id));if(lp&&lp.headRefOid&&typeof run.leanTrim==='string'&&lp.headRefOid!==run.leanTrim){lp.leanSlims=(lp.leanSlims||0)+1;if(lp.lean?.slimRunId===run.id)delete lp.lean.slimRunId;setTimeout(()=>{void leanTick();},2000).unref();}}if(tDir)run.testingSettled=await settleTesting(tDir,testingDir(prDataDir(tPr),tPr,store.state.projects)).catch(()=>false);await closeRun(run);if(!owns())return;run.finishedAt=new Date().toISOString();processes.delete(run.id);diskAdmission.release(run.id);store.settleProgress(run);store.save();broadcast();if(run.testingSettled&&run.status==='completed')void postTesting(tPr.id);void archive(run);void herdrDone(dataDir,run);if(scratch)rm(scratch,{recursive:true,force:true}).catch(()=>{});void brevDown(run).then(()=>brevFollowUp(run,spec));
+  // Release the setup slot before submitting triage. The normal lane retries
+  // when capacity, a global pause or a restart prevents an immediate start.
+  if(onboardedId&&run.status==='completed'&&!shuttingDown){
+   void startOnboardingTriage(onboardedId,{
+    lookup:id=>store.state.projects.find(p=>p.id===id),
+    sync:syncProject,
+    eligible:p=>!shuttingDown&&!devDraining()&&enabled('contributions')&&!store.state.settings.priorityRepairOnly&&
+     !store.state.runsOn?.[p.id]&&!projectAutomationHeld(p)&&!store.state.runs.some(r=>r.issueTask==='discover'&&
+      r.startedAt>=run.startedAt&&r.scope?.[0]===p.repo&&sameLine(r,p)&&['running','queued','completed'].includes(r.status)),
+    start:request=>startCommand(request,null,{projectReport:false})
+   }).catch(err=>logInfo('project',`Triage for ${onboardedId} deferred: ${err.message}`));
+  }
+ }})();
  return run;
 }
 /* The first turn of a resumed launch. The stopped turn's reason tells the agent why it was cut off; the rest asks it to
@@ -2897,9 +2987,15 @@ async function settleLocalClaim(run,pr){
    run inside it, and the repository's push hooks then fail outside it. The checkout's installed packages are cloned in
    (copy-on-write on APFS), whole or by name; the agent's own install still updates anything the branch changed. */
 async function cloneModules(from,to,names=[]){
+ if(!await compatibleInstall(from,to))return 0;
  const pairs=names.length?names.map(n=>[join(from,'node_modules',n),join(to,'node_modules',n)]).filter(([a,b])=>existsSync(a)&&!existsSync(b)):[[join(from,'node_modules'),join(to,'node_modules')]];
- for(const [a,b] of pairs){await mkdir(dirname(b),{recursive:true});await exec('cp',['-cR',a,b],{timeout:10*60000}).catch(()=>exec('cp',['-R',a,b],{timeout:20*60000}));}
- return pairs.length;
+ let copied=0;
+ for(const [a,b] of pairs){
+  if(!await safeModulePair(from,to,a,b))continue;
+  await mkdir(dirname(b),{recursive:true});
+  await exec('cp',['-cR',a,b],{timeout:10*60000});copied++;
+ }
+ return copied;
 }
 const missingModules=text=>[...new Set([...String(text).matchAll(/Cannot find module '((?:@[\w.-]+\/)?[\w.-]+)/g)].map(m=>m[1]))];
 /* An agent's sandbox may not write the checkout's .git, so it cannot add a worktree there: a PR's worktree is made here,
@@ -2908,7 +3004,7 @@ async function preparePRTree(run,checkout,pr,path){
  if(!pr?.number||!pr.headRefOid||(existsSync(path)&&existsSync(join(path,'.git'))))return;
  const git=(args,timeout=180000)=>exec('git',['-C',checkout,...args],{timeout,maxBuffer:8*1024*1024}).catch(error=>{throw gitTimeout(error,args,timeout);});
  try{
-  if(existsSync(path)){await rm(path,{recursive:true,force:true});await git(['worktree','prune']).catch(()=>{});}
+  if(existsSync(path))throw Error('Workspace occupied. Preserving existing files.');
   const hasHead=await git(['cat-file','-e',pr.headRefOid+'^{commit}']).then(()=>true,()=>false);
   if(!hasHead)await git(['fetch','--quiet','--no-tags','--no-auto-maintenance','--no-recurse-submodules','origin',`pull/${pr.number}/head`],SLOW_GIT_MS);
   await git(['fetch','--quiet','--no-recurse-submodules','origin',pr.baseRefName||'main'],SLOW_GIT_MS).catch(()=>{});
@@ -2929,7 +3025,7 @@ async function prepareLaunch(run,spec,checkout,placed){
    let branch;
    if(existsSync(path)&&existsSync(join(path,'.git')))branch=await git(path,['branch','--show-current']).catch(()=>'');
    if(!branch){
-    if(existsSync(path)){await rm(path,{recursive:true,force:true});await git(checkout,['worktree','prune']).catch(()=>{});}
+    if(existsSync(path))throw Error('Workspace occupied. Preserving existing files.');
     const existing=(await git(checkout,['for-each-ref','--format=%(refname:short)',`refs/heads/fix/${n}-*`]).catch(()=>'')).split('\n').filter(Boolean)[0];
     const title=existing?'':await gh(['issue','view',String(n),'-R',repo,'--json','title','--jq','.title']).then(s=>s.trim()).catch(()=>'');
     branch=existing||launchBranch(n,title);
@@ -3964,13 +4060,20 @@ async function runExecution({pr,action}){
   if(current())deferExecution(pr,{key:action.key,reason:cleanDiagnostic(error.message)});
  }finally{reconcilePRExecutions();store.save();broadcast();}
 }
+let wakeTimer;
+function wakeExecutions(){
+ if(wakeTimer||!executionReady||shuttingDown||process.env.WARPSPEED_DATA_DIR||!enabled('repairs')||!enabled('shepherd'))return;
+ wakeTimer=setTimeout(()=>{
+  wakeTimer=null;
+  if(enabled('shepherd'))void executionRecoveryTick({refill:true}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
+ },1000).unref();
+}
 function pollExecutions(){
  void checkLandings();
  // The cached, batched GitHub query needs neither a running agent nor an open browser.
- if(!enabled('repairs')||!enabled('shepherd')){
-  if(!shuttingDown&&backgroundReads(store.state.rateLimit))void liveStatus.get(livePRs()).catch(e=>logError('sync',cleanDiagnostic(e.message)));
-  return;
- }
+ if(!shuttingDown&&backgroundReads(store.state.rateLimit)&&(!process.env.WARPSPEED_DATA_DIR||!enabled('repairs')||!enabled('shepherd')))
+  void liveStatus.get(livePRs()).catch(e=>logError('sync',cleanDiagnostic(e.message)));
+ if(!enabled('repairs')||!enabled('shepherd'))return;
  if(!process.env.WARPSPEED_DATA_DIR)void executionRecoveryTick().catch(e=>logError('goal',cleanDiagnostic(e.message)));
 }
 // Piggyback on the existing minute timer and normal state checkpoints. Avoid
@@ -4203,12 +4306,10 @@ server.on('request',async(req,res)=>{
       if(!['contribute','repair','paused'].includes(mode))return json(res,400,{error:'Choose Contribute, Repair only or Paused.'});
       const max=project.upstreamCap||20,n=Number(cap??project.contributionLimit??5);
       if(mode!=='paused'&&!(Number.isInteger(n)&&n>=1&&n<=max))return json(res,400,{error:`Choose 1 to ${max} open PRs${project.upstreamCap?`, the most ${project.name} allows one author`:''}.`});
-      const file=join(root,'library','references','project-contribution-limits.md');
-      const next=setProjectMode(await readFile(file,'utf8'),project.repo,{mode,cap:n});
-      if(next===null)return json(res,409,{error:`${project.name} has no row in the project list, so its settings cannot be changed here.`});
-      await writeFile(file,next);await discover();
+      const updated=await saveProjectMode(project,{mode,cap:n});
+      if(updated===null)return json(res,409,{error:`${project.name} has no row in the project list, so its settings cannot be changed here.`});
       event('project',`${project.name}: ${mode==='paused'?'contributions paused':mode==='repair'?'repair only':`contributing, ${n} open PR slot${n===1?'':'s'}`}.`);
-      return json(res,200,store.state.projects.find(p=>p.id===project.id)||{});
+      return json(res,200,updated||{});
     }
     /* One instruction for several projects. Stop holds Shepherd and launches there and stops the agents running there now;
        Start lets them go again, repairing or also contributing as each project's mode says; repair and contribute switch
@@ -4260,9 +4361,10 @@ server.on('request',async(req,res)=>{
         store.state.testsSwitch={...store.state.testsSwitch,[project.id]:data.on};store.save();
         event('project',`${project.name}: tests here ${data.on?'on':'off'}.`);void driverTick();return json(res,200,{on:data.on});
       }
-      const pick=v=>v===''||isPlace(v);
+      const pick=v=>v===''||typeof v==='string'&&isPlace(v);
       if(!pick(data.driver??'')||!pick(data.tester??''))return json(res,400,{error:'Choose cloud, local, another named place or unassigned.'});
       const options=checkInOptions();
+      if(options.monitorOnly)options.saveAssignment=args=>gh(args,assignmentSave);
       try{checkedInHere(await assign(gh,store.state.machineId,options,{project:project.id,driver:data.driver||'',tester:data.tester||'',by:options.place}),options.place);}
       catch(e){return json(res,502,{error:`GitHub could not confirm the assignment: ${String(e.message).split('\n')[0]}`});}
       event('project',`${project.name}: agents run on ${data.driver||'unassigned'}, testing on ${data.tester||'unassigned'}.`);
@@ -5569,7 +5671,12 @@ resumeCrashed();store.save();
    is free beyond the one kept for repairs. Own repositories launch any ready issue, upstream ones only quick wins. One
    start per tick, and the project that started least recently goes first, so no project takes every slot. A branch
    project (NemoClaw v1) is its own line: it sees only its runs and the PRs against its branch. */
-async function laneTick(){
+let lanePass;
+function laneTick(){
+ // Pool refills, scheduled scans and onboarding can coincide.
+ return lanePass??=runLanePass().finally(()=>{lanePass=null;});
+}
+async function runLanePass(){
  if(!enabled('contributions'))return;
   if(shuttingDown||activeBatch||devDraining()||store.state.settings.priorityRepairOnly)return;
   let login='';try{login=await githubIdentity();}catch{return;}
@@ -5587,7 +5694,15 @@ async function laneTick(){
     const kind=kinds.get(project.id);
     const cfg=laneConfig((await loadFactory(root,project.id)).config)[kind];
     const sibs=siblings(project),share=sibs.length?Math.ceil(laneCap(kind,cfg,project)/(sibs.length+1)):0,behind=sibs.find(q=>lineOpen(q)<share&&wantsSlot(q));
-    const next=laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:store.state.droppedIssues||{},since:dayStart(),free:launchSlots(),onePR:onePR(project.repo)});
+    const choose=holds=>laneNext({project,lane:kind,cfg,runs:store.state.runs.filter(r=>sameLine(r,project)),prs:store.state.prs.filter(pr=>inProject(pr,project)),repoOpen:store.state.prs.filter(pr=>pr.state==='OPEN'&&pr.repo.toLowerCase()===project.repo.toLowerCase()).length,shared:sibs.length?{share,waiting:behind?.name||''}:undefined,dropped:{...store.state.droppedIssues,...holds},since:dayStart(),free:launchSlots(),onePR:onePR(project.repo)});
+    const next=await screenedLaunch({choose,holds:lane[project.id]?.holds,check:async url=>{
+      if(project.provider!=='github'||project.catalogue)return '';
+      const match=/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)\/?$/i.exec(url);
+      if(!match||match[1].toLowerCase()!==project.repo.toLowerCase())return 'Issue does not belong to this project.';
+      return issueTaken(project.repo,Number(match[2]),login.toLowerCase(),project);
+    }});
+    if(!enabled('contributions')||shuttingDown||devDraining()||store.state.settings.priorityRepairOnly)break;
+    if(projectAutomationHeld(project)||project.contributionPaused||project.repairOnly)continue;
     const wasIdle=/found no ready issue/.test(lane[project.id]?.wait||''),rescreenAt=lane[project.id]?.rescreenAt;
     lane[project.id]={at:new Date().toISOString(),lane:kind,startedAt:lane[project.id]?.startedAt,...(rescreenAt?{rescreenAt}:{}),...next};
     // When this line found nothing ready, its next triage screens old verdicts again, once a day.
@@ -5609,7 +5724,7 @@ setInterval(retryGitHub,3*60000).unref();
 // A watched PR whose driver handed its before and after tests to this machine is tested and its result posted here.
 function testsHere(pr){return Boolean(pr?.watch?.runsOn&&(store.state.testsHere||[]).includes(prProject(pr)?.id));}
 const checkInOptions=()=>{const held=new Set(store.state.monitor?.pausedProjects||[]),provider=selectedAgent(store.state.settings);store.state.machineId||=crypto.randomUUID();
- return {place:placeName({provider}),active:store.state.projects.filter(p=>p.provider==='github'&&!held.has(p.id)).map(p=>p.id),handsOff:handsOffTesting(provider),testing:store.state.testsSwitch||{},assignments:store.state.assignments};};
+ return {place:placeName({provider}),monitorOnly:monitorOnly(),active:store.state.projects.filter(p=>p.provider==='github'&&!held.has(p.id)).map(p=>p.id),handsOff:handsOffTesting(provider),testing:store.state.testsSwitch||{},assignments:store.state.assignments};};
 function checkedInHere(out,place){
  const {runsOn,tests,testedBy,noTester,offline,assignments,machines}=out,was=JSON.stringify([store.state.runsOn,store.state.testsHere,store.state.testedBy,store.state.noTester,store.state.assignments]);
  Object.assign(store.state,{runsOn,testsHere:tests,testedBy,noTester,driverOffline:offline,assignments,drivers:{place,at:new Date().toISOString(),machines,error:null}});
@@ -5618,9 +5733,12 @@ function checkedInHere(out,place){
 }
 // Each machine checks in the projects it runs; a project whose agents run at another place is only watched here.
 async function driverTick(){
- if(monitorOnly())return;
  const options=checkInOptions();
- try{checkedInHere(await checkIn(gh,store.state.machineId,options),options.place);}
+ try{
+  const out=await checkIn(gh,store.state.machineId,options);
+  // A slower refresh must not undo a newer assignment or a mode switch.
+  if(options.monitorOnly===monitorOnly()&&options.assignments===store.state.assignments)checkedInHere(out,options.place);
+ }
  catch(e){
   const message=String(e.message).split('\n')[0];console.error(`Project check-in failed: ${message} ${store.state.assignments?'Keeping the last known assignments.':'Waiting for the first successful check-in.'}`);
   const runsOn=unreadRunsOn(store.state,store.state.projects.map(p=>p.id),options.place);
@@ -5786,9 +5904,11 @@ function reviewNote(rule,entry){
 // Start the next issue for the rule: the latest fresh triage's next ready issue, or a triage first when there is none.
 // Why an issue is no longer free on GitHub: closed, a PR is open for it, or someone else is assigned; '' when free.
 async function issueTaken(repo,n,me,project=null){
- const i=JSON.parse(await gh(['issue','view',String(n),'-R',repo,'--json',`state,assignees,closedByPullRequestsReferences${project?.planFit?',milestone,labels,projectItems,comments':''}`]));
- const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===repo.toLowerCase()),others=(i.assignees||[]).map(a=>a.login).filter(a=>a&&a.toLowerCase()!==me);
- return i.state!=='OPEN'?'closed':pr?`PR #${pr.number} is open for it`:others.length?`assigned to ${others.join(', ')}`:project?.planFit&&!planSignal(i,project)?'no public in-plan signal':'';
+ const i=JSON.parse(await gh(['issue','view',String(n),'-R',repo,'--json',`state,labels,assignees,closedByPullRequestsReferences${project?.planFit?',milestone,projectItems,comments':''}`]));
+ const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===repo.toLowerCase());
+ const assignmentRequired=project?.assignmentRequired===true;
+ const blocker=issueBlocker(i,me,{assignmentRequired});
+ return blocker|| (pr?`PR #${pr.number} is open for it`:project?.planFit&&!planSignal(i,project)?'no public in-plan signal':'');
 }
 const NEXT_CHECKS=10;
 async function nextIssue(project){
@@ -5958,12 +6078,14 @@ async function carryOnLaunches() {
       r.launchRetry={reason,until:Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)+LAUNCH_WINDOW};
       store.save();broadcast();
     };
+    let validationPath;
     if(r.validationCommit||commandTimeout(r)){
       if(project.contributionLimit>0&&store.state.prs.filter(p=>p.repo===project.repo&&p.state==='OPEN').length>=project.contributionLimit){
         deferred('Waiting for an open PR slot');continue;
       }
       if(workerCount()>=maxAgents()){deferred('Waiting for a worker');continue;}
-      if(r.validationCommit&&!await validationHead(r,project,worktreeBase(),exec)){
+      if(r.validationCommit)validationPath=await validationHead(r,project,worktreeBase(),exec);
+      if(r.validationCommit&&!validationPath){
         deferred('Waiting to verify the saved commit in the issue checkout');continue;
       }
     }
@@ -5971,7 +6093,7 @@ async function carryOnLaunches() {
     if(r.carriedOn||r.abandonedAt||shuttingDown||devDraining()||store.state.settings.priorityRepairOnly)continue;
     if(held()||superseded()){clearRetry();continue;}
     try {
-      const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: Boolean(r.threadId), ...savedHandover(r) });
+      const run = await startCommand({ command: 'launch', target, resumeRunId: r.id, resumeConversation: Boolean(r.threadId), ...savedHandover(r) },null,{validationPath});
       run.autoResumes = launchResumes(r); r.carriedOn = true; delete r.launchRetry; delete r.carryError; store.save(); broadcast();
       event('launch', `Resumed the launch for ${r.issueUrls.map(u => `#${u.split('/').pop()}`).join(', ')} where it stopped: ${String(r.error || r.phase || 'interrupted').split('.')[0]}.`);
     } catch (e) {
@@ -6405,7 +6527,9 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(!manualGitHubMessages(pr.repo)&&reviewFollowUps()&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
-      const plan=only&&!recovery&&!strategy&&!cls.approval?{act:'diagnose'}:nudgePlan({entry:e,cls,now,loopLimit:loopBreakerLimit(store.state.settings)});
+      const plan=only&&!recovery&&!strategy&&!cls.approval?{act:'diagnose'}:nudgePlan({entry:e,cls,pr,now,loopLimit:loopBreakerLimit(store.state.settings)});
+      if(plan.externalWait)Object.assign(e,{state:'waiting',owner:e.diagnosis.owner,reason:e.diagnosis.why||e.reason});
+      if(pr.signalPending){wakeExecutions();continue;}
       if(plan.retryAt)e.retryAt=plan.retryAt;else delete e.retryAt;
       if(plan.why)e.hold=plan.why;else delete e.hold;
       if(plan.repeat)cls={...cls,reason:`${cls.reason} ${plan.repeat}`};
@@ -6428,6 +6552,11 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
        }catch(err){if(err.diskHold)setDiskHold(pr,e,err);else e.error=cleanDiagnostic(err.message);}
        continue;
       }
+      if((!only||recovery)&&project){
+       const home=worktreeHome(worktreeBase(),project.repo);
+       const reason=await hostBlocker({project,home:existsSync(home)?home:null});
+       if(reason){e.hold=reason;e.retryAt=new Date(now+EXECUTION_POLL_MS).toISOString();continue;}
+      }
       // Diagnosis reads GitHub and saved reports. Reserve build headroom only if it actually starts Repair.
       try{await diskAdmission.check(diskSpec({command:'read',readOnly:true,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));setDiskHold(pr,e);}
       catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
@@ -6439,7 +6568,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       const advisorNudge=strategy?.evidence||last?.advisorNudge||last?.advisorStrategy;
       e.diagnosing=true;store.save();broadcast();
-      const facts=executionFacts(pr);
+      const facts=executionFacts(pr),signal=prKey(pr);
       let d=deferredDirection(e,{pr,cls,context:lookContext,parent:last?.id}),weak='';
       delete e.pendingRepair;
       const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Warp Speed nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(undefined,'shepherd',prProject(pr)?.id).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
@@ -6456,6 +6585,11 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(diag.status==='stopped'||!enabled('shepherd')||!enabled('repairs')){closeDiag(['Shepherd stopped in global settings.'],'stopped');break;}
       if(diag.error){e.looks=e.looks.filter(l=>l!==look);e.error=diag.error;closeDiag([`**Diagnosis failed:** ${diag.error}`],'failed');monitorLog(m,`Could not diagnose #${pr.number}: ${diag.error}`,pr);const health=agentHealth([diag],diag.agent);if(health){m.error=health.message;break;}continue;}
       if(shuttingDown){e.looks=e.looks.filter(l=>l!==look);diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
+      if(pr.state!=='OPEN'||pr.watch||pr.signalPending||prKey(pr)!==signal||held(pr)){
+       e.looks=e.looks.filter(l=>l!==look);
+       closeDiag(['GitHub or project eligibility changed. Rechecking before dispatch.'],'interrupted');
+       wakeExecutions();continue;
+      }
       e.checkedAt=new Date().toISOString();
       if(advisorNudge&&last?.permissions?.publish!==true&&['review','close'].includes(d?.action))
        d={action:'wait',owner:'you',why:'The Advisor follow-up has no authority to write to GitHub.'};
