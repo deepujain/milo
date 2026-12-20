@@ -160,6 +160,7 @@ test('host preparation refreshes every distinct saved object store, again on lat
   assert.equal(await git(primary,['rev-parse','HEAD']),head);
   await assert.rejects(prepareAgentBases({...pub,prs:[{...pub.prs[0],headRefOid:'f'.repeat(40)}]}),/could not verify refs\/pull\/7\/head/);
   const prompt=agentPreparationPrompt({...next,external:true,temp:join(dir,'tmp')});
+  assert.match(prompt,/GOPATH and GOTMPDIR/);assert.match(prompt,/Git fixtures and temporary clones must use the configured work volume/);
   assert.match(prompt,/Configured storage: external drive/);assert.ok(prompt.includes(newer)&&prompt.includes(saved));
   assert.match(prompt,/not additional prerequisites/);assert.match(prompt,/human approval boundaries/);
  }finally{await rm(dir,{recursive:true,force:true});}

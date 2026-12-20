@@ -145,6 +145,33 @@ test('docker builds are labelled and recorded; a clone onto the internal drive i
  assert.equal((await shim('git',['-C',src,'worktree','add','-q','--detach',join(home,'pr-5-base')])).code,1,'a base copy beside it is refused');
 });
 
+test('only local fixture clones inside the same run scratch are allowed on internal storage',async t=>{
+ const {root,dataDir}=await fixture(t);
+ const ix=await openManifest({dataDir,run:{id:'run-local'},scratchRoot:join(dataDir,'scratch')});
+ const env={...process.env,MILO_MANIFEST:ix.file,MILO_RUN:ix.run,TMPDIR:ix.scratch};
+ const dir=(await run(process.execPath,[SHIM,'mktemp','-d'],{env})).stdout.trim(),remote=join(dir,'remote.git');
+ assert.equal(join(dir,'..'),ix.scratch);
+ await run('git',['init','-q','--bare',remote]);
+ const clone=(...args)=>run(process.execPath,[SHIM,'git','clone',...args],{cwd:dir,env});
+ for(const flag of ['-q','-qn']){
+  const dest=join(dir,'checkout'+flag);
+  await clone(flag,'--no-local',remote,dest);
+  assert.ok(existsSync(join(dest,'.git')));
+  assert.ok((await readEntries(ix.file)).some(e=>e.kind==='clone'&&e.path===dest));
+ }
+ await symlink(root,join(dir,'escape'));
+ await assert.rejects(run(process.execPath,[SHIM,'git','-c','protocol.file.allow=always','clone','--no-local',remote,'copy'],{cwd:dir,env}),e=>e.code===1&&/internal drive/.test(e.stderr));
+ await run(process.execPath,[SHIM,'git','-C',dir,'clone','-qn','--no-local',remote,'local'],{env});
+ const outside=join(root,'outside.git');
+ await run('git',['init','-q','--bare',outside]);
+ for(const args of [['--no-local',remote,join(root,'copy')],['--no-local',remote,'escape/copy'],
+    ['--no-local',outside,'copy'],['--no-local','https://example.invalid/repo','copy'],['--no-local',remote,'escape/../copy'],
+    ['--separate-git-dir',join(root,'meta'),'--no-local',remote,'copy'],['--no-local',remote,'checkout-q']]){
+  await assert.rejects(clone(...args),e=>e.code===1&&/internal drive/.test(e.stderr));
+ }
+ assert.ok(!existsSync(join(root,'copy')));
+});
+
 test('merging a PR deletes its checkouts and images within one sweep',async t=>{
  const {root,dataDir}=await fixture(t);
  const d=await fakeDocker(root,{rows:{images:'img5\\t\\to/r#5\\nimg6\\t\\to/r#6\\n'}});

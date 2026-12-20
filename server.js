@@ -7,7 +7,7 @@ import {cacheEnv,compatibleInstall,safeModulePair,selectWorkspace} from './lib/w
 import {beginDispatch,ownsDispatch,pulse,checkpointTrees} from './lib/worker-checkpoint.js';
 import {localCommands} from './lib/heavy-slots.js';
 import {landed,landedAt as landingTime,handoffClear,updateRepairCampaign} from './public/pr-status.js';
-import {movingPath,storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
+import {restoredInternalCheckout,movingPath,storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota} from './lib/provider-quota.js';
 import {parsePs,parseVmStat,parseSwap,PRESSURE,cpuBusy,resourceReport} from './lib/resources.js';
@@ -252,7 +252,8 @@ async function relocateSavedWork(run){
   if(!path)return false;run.savedWork={...w,path};return true;}catch{return false;}
 }
 (async()=>{let changed=false;const since=Date.now()-14*864e5;
- for(const r of store.state.runs)if(r.issueTask==='implement'&&r.status==='completed'&&!r.abandonedAt&&Date.parse(r.startedAt)>since){
+ for(const r of store.state.runs)if(r.issueTask==='implement'&&['completed','blocked'].includes(r.status)&&!r.abandonedAt&&Date.parse(r.startedAt)>since){
+  if(r.status==='blocked'){changed=recordLaunchBlock(r)||changed;continue;}
   const saved=await(r.savedWork?relocateSavedWork(r):noteSavedWork(r));
   changed=recordLaunchBlock(r)||saved||changed;
  }
@@ -1367,6 +1368,11 @@ function recoverStorageTick(){
   finally{storageMoving--;cleaningProjects.delete(move.repo);broadcast();setTimeout(()=>{recoverStorageTick();void resumeGoals();},1000).unref();}})();
  }
 }
+for(const move of Object.values(store.state.storageMoves||{})){
+ if(move.phase!=='cancelled'||move.location!=='internal')continue;
+ const restored=await restoredInternalCheckout(move,store.state.settings,exec);
+ if(restored)await storageCheckpoint(restored);
+}
 setInterval(recoverStorageTick,60000).unref();
 setTimeout(recoverStorageTick,0).unref();
 const idleProjectBusy=(repo,path)=>resolve(path)===root||store.state.runs.some(r=>['running','queued'].includes(r.status)&&((r.scope||[]).some(s=>s.toLowerCase()===repo.toLowerCase())||r.workspace&&(r.workspace===path||r.workspace.startsWith(`${path}/`))));
@@ -1706,7 +1712,7 @@ setInterval(()=>{void pruneIdle().catch(e=>console.error('Idle project cleanup:'
 const SHIM_TOOLS=['docker','git','turbo','mypy','tsc','prek','pre-commit','breeze','npm','pnpm','yarn','pip','pip3','uv','pytest','milo-bound'];
 // Only shadow additional toolchains present on the host. A missing tool
 // must still fail a project's command -v probe.
-for(const tool of ['make','cmake','ctest','ninja','bazel','bazelisk','go','cargo','mvn','gradle','xcodebuild','swift','npx','vitest','jest']){
+for(const tool of ['mktemp','make','cmake','ctest','ninja','bazel','bazelisk','go','cargo','mvn','gradle','xcodebuild','swift','npx','vitest','jest']){
  if((process.env.PATH||'').split(':').some(d=>d&&existsSync(join(d,tool))))SHIM_TOOLS.push(tool);
 }
 const shimDir=join(dataDir,'shims'),CLEANUP_SCRIPT=join(root,'library','scripts','cleanup-run.sh'),RUN_BOUNDED=join(root,'library','scripts','run-bounded.sh');
@@ -2677,7 +2683,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    const launch=priorityCommand(exe.binary,exe.args,remote?'normal':localPriority(store.state.settings,compute.priority));
    const env=youEnv(runtime.env);
    if(ticket&&!remote&&homes.length===1){
-    Object.assign(env,await cacheEnv(homes[0],env).catch(()=>({})));
+    const repo=spec.scope[0].repo;
+    const recovery=run.validationRecovery?{host:root,repo,existingOnly:!managedExternal(repo)}:undefined;
+    Object.assign(env,await cacheEnv(homes[0],env,recovery).catch(()=>({})));
     if(!run.checkpoint.workspaces.length)await snapshot(false);
    }
    if(!owns()||!processes.has(run.id))throw Error('Worker dispatch superseded.');
@@ -2881,7 +2889,7 @@ function resumeLaunchPrompt(previous,issueUrls=previous.issueUrls){
  const issues=(issueUrls||[]).join(', ');
  const timeout=previous.previousTimeout||previous.boundStop;
  const validation=previous.validationTimeout||previous.validationRecovery||timeout?.kind==='timeout';
- const guidance=validation?'\nLocal validation timed out. Preserve the candidate in the issue checkout. Inspect prior results and dependency preparation first. Do not repeat timed-out commands, run a full build, increase limits or bypass checks. Use only a distinct, bounded, focused check or authorized CI that satisfies the project rules. If no safe alternative exists, report the missing evidence as blocked. Never publish without all mandatory pre-publication gates.':'';
+ const guidance=validation?'\nLocal validation timed out. Preserve the candidate in the issue checkout. Inspect prior results and dependency preparation first. Do not repeat timed-out commands under unchanged conditions or within the run that timed out. In this new run, verify the saved HEAD, keep the host-provided shared caches and diagnose the exact slow step. Prepare missing dependencies and prove the fix with a bounded focused check first. Only after that succeeds and the cause has changed, run the required presubmit once under the existing limits if permitted by the runner and project. Otherwise use an authorized equivalent or report the missing gate. Never increase limits, bypass the runner, skip checks or start a retry loop. If no safe alternative exists, report the missing evidence as blocked. Never publish without all mandatory pre-publication gates.':'';
  return `MILO RESUME. Your previous turn on this launch stopped before it finished: ${String((timeout?.kind==='timeout'&&`Local validation timed out running ${timeout.cmd}`)||previous.error||(validation?'Local validation timed out':null)||(handoversOf(previous).length?'it waited for the user to write the commit message':'it was stopped')).replace(/\s+/g,' ').slice(0,300)}
 Continue the same launch for ${issues} with the same permissions and instructions as the first turn. Check the current state first: the worktrees and branches for these issues, git status and commits, and whether a PR for them already exists on GitHub. Do not repeat a step that already completed and do not open a duplicate PR. Then finish the launch as the first turn asked, with the same [MILO_STAGE:...] markers, ending with the same report and milo-issues and milo-prs blocks.${guidance}`;
 }
@@ -6178,7 +6186,13 @@ const SANDBOX_BLOCK = /operation not permitted|read-only|index\.lock|FETCH_HEAD|
 /* A launch the turn limit, a restart or a model outage cut off resumes in its own conversation, so it finishes its
    issues and opens their PRs without anyone pressing Resume. A launch the user stopped stays stopped. */
 const LAUNCH_RESUMES = 2, LAUNCH_WINDOW = 3 * CARRY_DAY;
+let resumingLaunches=false;
 async function carryOnLaunches() {
+ if(resumingLaunches)return;
+ resumingLaunches=true;
+ try{await resumeEligibleLaunches();}finally{resumingLaunches=false;}
+}
+async function resumeEligibleLaunches(){
  if(!enabled('contributions'))return;
   if (shuttingDown||devDraining()) return;
   // Check the same credential and API as worker startup. Share one probe
@@ -6213,6 +6227,13 @@ async function carryOnLaunches() {
     };
     let validationPath;
     if(r.validationCommit||commandTimeout(r)){
+      // A burst of timeouts should not restart the same expensive presubmit
+      // five times at once. Only automatic recovery is deferred, before admission.
+      const external=store.state.settings.projectStorage?.[project.repo.toLowerCase()]?.location==='external';
+      if(store.state.runs.some(x=>x.status==='running'&&x.issueTask==='implement'&&!x.goal&&
+         x.scope?.includes(project.repo)&&(external||x.validationRecovery))){
+        deferred('Waiting for the current project build to finish before retrying validation');continue;
+      }
       if(project.contributionLimit>0&&store.state.prs.filter(p=>p.repo===project.repo&&p.state==='OPEN').length>=project.contributionLimit){
         deferred('Waiting for an open PR slot');continue;
       }

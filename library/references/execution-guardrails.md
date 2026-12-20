@@ -58,7 +58,10 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
   the narrowest checks for the changed files and rely on upstream CI for the
   rest. Start every local command through `scripts/run-bounded.sh`, which runs it
   at low priority under a hard limit of at most 30 minutes, and on a timeout
-  stop that command and its children. Never repeat it or raise its limit.
+  stop that command and its children. Never raise the limit or retry in the
+  same run. In a new recovery run, retry a mandatory presubmit once only if
+  project and runner rules allow it, the cause has changed and a focused
+  check has verified the fix.
   Preserve the candidate and continue with a distinct focused check or
   authorized CI where project rules permit. If a mandatory gate still lacks
   evidence, report the exact blocker and keep the candidate unpublished.
@@ -68,8 +71,9 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
   closes it. The `docker`, `git` and heavy tool commands on the run's PATH are
   wrappers:
   - Docker objects are labelled `milo.run=<run>` and recorded.
-  - A clone or worktree on the internal drive is refused, unless it is the PR's
-    own `pr-N` checkout.
+  - Internal checkouts must be managed by Milo. Tests may use `git clone
+    --no-local` from a disposable bare repository to a new sibling directory
+    inside a temporary folder under the run's `$TMPDIR`.
   - Installs and builds are skipped below the 50 GB floor (exit 75).
   - Heavy commands run through `run-bounded.sh` under the run's limit, and one
     that hits it (exit 124) stops only that command. The agent can continue.

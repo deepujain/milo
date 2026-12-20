@@ -82,6 +82,34 @@ test('host checks are bounded, ignore optional tools and never run repository sh
  assert.equal(await hostBlocker({...args,probe:async()=>true}),'');
 });
 
+test('external validation recovery shares Go caches only inside the same project with space',async t=>{
+ const host=await fixture(t),home=join(host,'project');
+ await mkdir(home);
+ const local=await cacheEnv(home);
+ const recovery={host,repo:'org/repo',free:async()=>Infinity};
+ const moved={...recovery,existingOnly:true};
+ assert.deepEqual(local,await cacheEnv(home,{},moved));
+ const warm=await cacheEnv(home,{},recovery);
+ assert.deepEqual(warm,await cacheEnv(home,{},moved));
+ assert.deepEqual(warm,await cacheEnv(home,{},{...recovery,repo:'ORG/Repo'}));
+ assert.equal(warm.PIP_CACHE_DIR,local.PIP_CACHE_DIR);
+ assert.equal(warm.GOPATH,join(host,'.ws-tmp/go-recovery/org/repo/go-path'));
+ assert.equal(warm.GOTMPDIR,join(host,'.ws-tmp/go-recovery/org/repo/tmp'));
+ assert.equal(warm.GOLANGCI_LINT_CACHE,join(host,'.ws-tmp/go-recovery/org/repo/lint'));
+ assert.ok(local.GOPATH.startsWith(home+'/'));
+ assert.equal((await cacheEnv(home,{GOPATH:'custom'},recovery)).GOPATH,undefined);
+ const {githubAgentArgs}=await import('../lib/agent-runtime.js');
+ const policy=githubAgentArgs(false).find(x=>x.startsWith('shell_environment_policy.include_only='));
+ for(const key of ['GOPATH','GOMODCACHE','GOCACHE','GOTMPDIR','GOLANGCI_LINT_CACHE'])assert.ok(policy.includes('"'+key+'"'));
+ assert.equal(warm.GOCACHE,join(host,'.ws-tmp/go-recovery/org/repo/go-build'));
+ assert.notEqual(warm.GOMODCACHE,(await cacheEnv(home,{},{...recovery,repo:'org/other'})).GOMODCACHE);
+ assert.equal((await cacheEnv(home,{GOCACHE:'custom'},recovery)).GOCACHE,undefined);
+ assert.deepEqual(local,await cacheEnv(home,{},{...recovery,free:async()=>0}));
+ assert.deepEqual(local,await cacheEnv(home,{},{...recovery,repo:'../foo'}));
+ await symlink(home,join(host,'.ws-tmp/go-recovery/foreign'));
+ assert.deepEqual(local,await cacheEnv(home,{},{...recovery,repo:'foreign/repo'}));
+});
+
 test('mapped storage isolates caches and refuses symlinks or mismatched installs',async t=>{
  const dir=await fixture(t),a=join(dir,'a'),b=join(dir,'b'),link=join(dir,'mount');
  await mkdir(a);await mkdir(b);await symlink(a,link);

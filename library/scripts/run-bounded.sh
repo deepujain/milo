@@ -5,7 +5,7 @@
 # Run one local validation command at low priority under a hard wall-clock limit.
 # Usage: run-bounded.sh <minutes 1-120 | seconds with an s suffix, e.g. 90s> <command> [args...]
 # External projects (outside NVIDIA and NemoClaw) use at most 30 minutes. On timeout the whole process group is
-# killed and the script exits 124. Do not retry a command that timed out; report it instead.
+# killed and the script exits 124. Report the timeout and do not retry in this run.
 set -uo pipefail
 
 if ! { (($# >= 2)) && [[ "$1" =~ ^[1-9][0-9]*s?$ ]]; }; then

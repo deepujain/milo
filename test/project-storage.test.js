@@ -12,7 +12,7 @@ import net from 'node:net';
 import {resolveCheckout} from '../lib/checkouts.js';
 import {projectDisk} from '../public/project-priority.js';
 import {realpath} from 'node:fs/promises';
-import {movingPath,prepareExternalHome,configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
+import {restoredInternalCheckout,movingPath,prepareExternalHome,configureExternal,externalStatus,moveProjectStorage,recoverStorageMove} from '../lib/project-storage.js';
 const exec=promisify(execFile);
 
 test('where a project is stored never limits how many agents work on it',async()=>{
@@ -30,6 +30,24 @@ async function fixture(){
  await writeFile(join(tree,'file'),'uncommitted\n');await writeFile(join(tree,'.gitignore'),'cache/\n');await mkdir(join(tree,'cache'));await writeFile(join(tree,'cache','saved'),'ignored build');
  return {dir,home,checkout,destination,tree,options:{repo:'owner/repo',home,checkout,destination,exec}};
 }
+
+test('a cancelled internal move only adopts an explicitly selected standalone clone of the right project',async t=>{
+ const f=await fixture();t.after(()=>rm(f.dir,{recursive:true,force:true}));
+ const home=await realpath(f.home),repo='owner/repo',checkout=join(home,'checkout');
+ const move={phase:'cancelled',location:'internal',repo,home};
+ const settings={worktreeRoot:join(home,'../..'),projectStorage:{[repo]:{home,path:f.destination,location:'external'}},workspaces:{[repo]:checkout}};
+ const check=()=>restoredInternalCheckout(move,settings,exec);
+ await exec('git',['-C',checkout,'remote','add','origin','https://github.com/other/repo.git']);
+ assert.equal(await check(),null);
+ await exec('git',['-C',checkout,'remote','set-url','origin','git@github.com:owner/repo.git']);
+ const result=await check();
+ assert.equal(result.phase,'completed');assert.equal(result.source,f.destination);
+ settings.workspaces[repo]=join(f.destination,'checkout');
+ assert.equal(await check(),null);
+ settings.workspaces[repo]=checkout;
+ await writeFile(join(checkout,'.git','objects','info','alternates'),f.destination);
+ assert.equal(await check(),null);
+});
 
 test('external moves preserve dirty worktrees, ignored files and existing paths, and can move back',async()=>{
  const f=await fixture();try{

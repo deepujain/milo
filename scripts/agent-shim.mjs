@@ -5,7 +5,7 @@
 /* Stands in front of docker, git and heavy local tools on an agent's PATH during a Milo run.
    docker: labels what it builds, runs and creates with milo.run=<run>, and records images, containers,
      volumes and compose projects in the run's manifest. Builds and pulls check the disk floor first.
-   git: a clone or worktree on the internal drive is refused unless it is the PR's own checkout; one on the external
+   git: a clone or worktree on the internal drive is refused except for managed checkouts and local test fixtures; one on the external
      drive is recorded and removed when the run ends.
    heavy tools and installs: check the disk floor, then run through run-bounded.sh at low priority under the run's
      limit. A timed-out command cannot run again in the same checkout during this run.
@@ -16,7 +16,7 @@ import {CHECKOUT} from '../lib/stray-copies.js';
 import {SLOW_GIT_MS} from '../lib/agent-preparation.js';
 import {buildDefaults,registerCommand} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
-import {accessSync,appendFileSync,constants,readFileSync,realpathSync,statSync,statfsSync} from 'node:fs';
+import {accessSync,appendFileSync,constants,lstatSync,readFileSync,realpathSync,statSync,statfsSync} from 'node:fs';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 
 const [name,...args]=process.argv.slice(2);
@@ -100,7 +100,7 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_
   if(lost){say('Worker pool disconnected during the command.');process.exit(75);}
   if(closing&&code===124)say('The turn is ending. This check is incomplete. Preserve local changes, inspect Git status and report the exact candidate and missing checks now.');
   else if(bound&&code===124&&checkout)say('Git checkout timed out. Inspect HEAD, status, the index and git worktree list before continuing. Preserve staged edits and the saved commit. Do not reset, delete locks or repeat the switch. Use a verified clean checkout if needed.');
-  else if(bound&&code===124)say(`${basename(bin)} hit its ${String(limit).endsWith('s')?limit:limit+'-minute'} limit and was stopped with its child processes. Do not retry it. Continue with a distinct focused check or allowed CI. If required evidence is still missing, preserve the work and report the blocker. Never skip a required gate.`);
+  else if(bound&&code===124)say(`${basename(bin)} hit its ${String(limit).endsWith('s')?limit:limit+'-minute'} limit and was stopped with its child processes. Do not retry it in this run. Continue with a distinct focused check or allowed CI. If required evidence is still missing, preserve the work and report the blocker. Never skip a required gate.`);
   process.exit(signal?128+({SIGINT:2,SIGTERM:15,SIGKILL:9,SIGHUP:1}[signal]||1):code??1);
  });
 }
@@ -119,6 +119,11 @@ if(direct)exec(bin,args.slice(2),{bounded:true,limit:args[0]});
 else if(!manifest)exec(bin,args);
 else if(name==='docker')docker();
 else if(name==='git')git();
+else if(name==='mktemp'){
+ // macOS can ignore TMPDIR for the implicit directory template.
+ const scratch=args.length===1&&args[0]==='-d'&&runScratch();
+ exec(bin,scratch?[...args,join(scratch,'tmp.XXXXXXXXXX')]:args);
+}
 else heavy();
 
 function docker(){
@@ -169,6 +174,32 @@ function quiet(argv){try{return spawnSync(bin,argv,{stdio:'ignore',timeout:15000
 function existsVolume(n){return quiet(['volume','inspect',n]);}
 function existsImage(ref){return quiet(['image','inspect',ref]);}
 
+function runScratch(){
+ try{
+  const scratch=dirname(realpathSync(manifest));
+  if(basename(manifest)==='.manifest.jsonl'&&basename(scratch)===run.slice(0,8)&&
+     realpathSync(env.TMPDIR)===scratch)return scratch;
+ }catch{}
+}
+
+// A test may create a disposable bare remote and two independent clones.
+// Only accept simple local fixture commands. Neither network URLs, another
+// checkout, redirected Git metadata nor an existing destination qualify.
+function fixtureClone(cwd,argv,dest){
+ const opts=argv.slice(0,-2),src=argv.at(-2);
+ if(!src||src.startsWith('-')||src.includes(':')||argv.at(-1).startsWith('-')||
+    argv.slice(-2).some(p=>p.split('/').includes('..'))||!opts.includes('--no-local')||
+    !opts.every(a=>/^(?:-[qn]+|--no-local|--quiet|--no-checkout)$/.test(a)))return false;
+ try{
+  const scratch=runScratch(),source=realpathSync(resolve(cwd,src));
+  const parent=realpathSync(dirname(dest));
+  if(!scratch||!lstatSync(resolve(cwd,src)).isDirectory()||
+     !parent.startsWith(scratch+'/')||dirname(source)!==parent||lstatSync(dest,{throwIfNoEntry:false}))return false;
+  return lstatSync(join(source,'HEAD')).isFile()&&lstatSync(join(source,'objects')).isDirectory()&&
+   lstatSync(join(source,'refs')).isDirectory();
+ }catch{return false;}
+}
+
 function git(){
  let i=0,cwd=process.cwd();
  while(i<args.length&&args[i].startsWith('-')){
@@ -207,6 +238,10 @@ function git(){
   floor('Publication checkout');record({kind:'checkout',path:where});return runGit();
  }
  if(internal(where)){
+  if(kind==='clone'&&(i===0||i===2&&args[0]==='-C'&&!args[1].split('/').includes('..'))&&fixtureClone(cwd,args.slice(i+1),path)){
+   floor('Test fixture clone');
+   record({kind,path:where});return runGit();
+  }
   const ext=env.MILO_EXTERNAL_ROOT;
   say(`a ${kind==='clone'?'clone':'worktree'} at ${where} would copy a checkout onto the internal drive, which is not allowed. Reuse the PR's checkout${ext?`, or add a baseline with git worktree add under ${ext}/.scratch and remove it in this run`:'; the external drive is not connected, so no baseline copy can be made'}.`);
   process.exit(1);
