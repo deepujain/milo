@@ -24,7 +24,7 @@ test('the resume asks the agent to finish, not to start over, and the failure sa
  assert.match(finalBackPrompt(miss),/Continue from where you stopped/);
  assert.match(finalBackPrompt(miss),/do not repeat a step that already completed/);
  assert.match(finalBackPrompt(miss,true),/same read-only permissions/);
- assert.equal(finalMissingError(miss,'Grok Build',2),'Grok Build ended its turn without its launch result (no warpspeed-issues block), even after Warp Speed resumed it 2 times. Open the report for details.');
+ assert.equal(finalMissingError(miss,'Grok Build',2),'Grok Build ended its turn without its launch result (no warpspeed-issues block), even after Milo resumed it 2 times. Open the report for details.');
  assert.equal(FINAL_BACKS,2);
 });
 

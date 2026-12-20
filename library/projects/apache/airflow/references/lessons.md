@@ -75,7 +75,7 @@ Provider tests (S4d):
 
 ## PR comment style
 
-- Keep routine progress and validation details in Warp Speed. Leave out test counts, generic passing-check summaries, and nanosecond timing differences without a meaningful impact.
+- Keep routine progress and validation details in Milo. Leave out test counts, generic passing-check summaries, and nanosecond timing differences without a meaningful impact.
 - If a maintainer needs an answer, surface the exact question and the new behavioral evidence privately for the user. Do not generate a public reply. Preserve useful evidence and the required disclosure in the PR body.
 
 ## UI repro follow-through
@@ -88,7 +88,7 @@ Provider tests (S4d):
 ## CI triage
 
 - **If Actions logs are blocked, say so immediately.** If `gh` is unauthenticated or GitHub log access is otherwise unavailable, say that explicitly and ask the user either to authenticate `gh` or paste the failing check names/log snippets. Do not make the user guess why you cannot see the failures.
-- **Handle stale/cancelled duplicate statuses deliberately.** If a newer check with the same name passed but an older cancelled/failing status still makes the PR red, verify the current head SHA. If direct rerun is unavailable, use a no-code empty commit to refresh checks and record the reason privately in Warp Speed.
+- **Handle stale/cancelled duplicate statuses deliberately.** If a newer check with the same name passed but an older cancelled/failing status still makes the PR red, verify the current head SHA. If direct rerun is unavailable, use a no-code empty commit to refresh checks and record the reason privately in Milo.
 - **Check statuses, then logs.** Start with PR/commit statuses to identify the failing jobs before looking for review comments.
 - **Verify the semantic result of automatic backports.** Airflow's `Automatic Backport` workflow can conclude `success` after handling a cherry-pick conflict and posting a `Backport failed to create` comment. Confirm that a backport PR was actually created, and inspect the PR comment plus the `Run backport script` output before reporting success.
 - **If local CI wrappers are blocked by Docker, still run the closest direct check you can.** For example, if `mypy-providers` via Breeze cannot run because Docker is unavailable, run direct `mypy` on the changed files plus the relevant targeted tests and note the limitation.

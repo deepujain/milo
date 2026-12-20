@@ -90,7 +90,7 @@ specific change.
 - `AGENTS.md` says: never push, open a PR or mutate GitHub unless the task
   authorizes it; do not create or switch branches or worktrees without
   approval; commit only when authorized, with small focused imperative
-  messages. Follow this in addition to the Warp Speed run's own authority.
+  messages. Follow this in addition to the Milo run's own authority.
 - Commits are authored as `{{you.name}} <{{you.email}}>` only. No DCO,
   CLA or signing rule was found in the files read; treat that as unknown
   and recheck. Do not add an AI `Co-Authored-By` trailer.

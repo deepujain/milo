@@ -1,13 +1,13 @@
 # OpenShell contribution queue policy
 
-Target healthy open contributions: 0 (none authorized). Warp Speed default
+Target healthy open contributions: 0 (none authorized). Milo default
 would be 5 (references/contribution-queues.md), but the bootstrap request did
 not authorize contributions, so the project is paused.
 Repository or contributor maximum: unknown. No numeric per-author cap was found
 in `CONTRIBUTING.md`, `AGENTS.md`, `GOVERNANCE.md`, or the PR workflows, and
 `.github/pr-limits.json` is absent (checked 2026-12-10 UTC at
 `f9d5058e0cd312b6b64144b63c6caa25cbcc06f4`).
-Configured by: bootstrap request plus Warp Speed default. Registry row is
+Configured by: bootstrap request plus Milo default. Registry row is
 `untracked` with "Dashboard visible", so the project shows on the dashboard
 with contributions paused.
 Refresh trigger: before every Launch/Train run and immediately before

@@ -61,7 +61,7 @@ test('the lean review is read-only, needs its block, and a slim-down Goal carrie
  const projects=[{id:'a',name:'A',repo:'owner/a',draftExitOptIn:true}],known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
  assert.throws(()=>commandSpec({command:'repair',intent:'lean',target:'a',prIds:['p1','p2']},projects,'',known),/one open PR/);
  const spec=commandSpec({command:'repair',intent:'lean',target:'a',prIds:['p1'],publish:true,fullAccess:true},projects,'',known);
- assert.equal(spec.readOnly,true);assert.equal(spec.publish,false);assert.equal(spec.fullAccess,false);assert.match(spec.display,/^Warp Speed lean /);
+ assert.equal(spec.readOnly,true);assert.equal(spec.publish,false);assert.equal(spec.fullAccess,false);assert.match(spec.display,/^Milo lean /);
  const p=commandPrompt(spec,'/lib');
  assert.match(p,/library\/references\/lean-review\.md/);assert.match(p,/Read-only/);assert.match(p,/warpspeed-lean/);
  assert.deepEqual(missingFinal(spec,'report'),{block:'warpspeed-lean',name:'its lean rank'});
@@ -72,7 +72,7 @@ test('the lean review is read-only, needs its block, and a slim-down Goal carrie
  const g=commandPrompt(slim,'/lib');
  assert.match(g,/LEAN REVIEW INPUT/);assert.match(g,/Production: 120 lines against a minimal 30/);assert.match(g,/serious duplicate at src\/a\.rs:10: re-implements parse_port/);
  assert.match(g,/src\/a\.rs:10-40: call parse_port instead of the copy \(saves about 30 lines\)/);assert.match(g,/The minimal fix: Call parse_port/);
- assert.doesNotMatch(g,/USER DIRECTION/,'the review is Warp Speed\'s input, not the user\'s words');
+ assert.doesNotMatch(g,/USER DIRECTION/,'the review is Milo\'s input, not the user\'s words');
 });
 
 test('the server schedules the Lean station, records its rank and holds core draft exit on it',()=>{
@@ -88,11 +88,11 @@ test('the server schedules the Lean station, records its rank and holds core dra
  assert.doesNotMatch(s,/await git\(d,\['add','-A'\]\)/);
 });
 
-test('a slim-down round blocked by the sandbox index lock hands its change to Warp Speed instead of stopping',()=>{
+test('a slim-down round blocked by the sandbox index lock hands its change to Milo instead of stopping',()=>{
  const projects=[{id:'a',name:'A',repo:'owner/a'}],known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'}];
  const p=commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1'],leanTrim:bloated},projects,'',known),'/lib');
  assert.match(p,/When git cannot write the index here \(an index\.lock you may not remove, or deleting files under \.git is refused\), do not stop and do not report tooling/);
- assert.match(p,/Warp Speed checks for stale locks, stages the listed files on that head and runs every hook before publication/);
+ assert.match(p,/Milo checks for stale locks, stages the listed files on that head and runs every hook before publication/);
 });
 
 test('retried Repairs on a Bloated head carry the Lean trims',()=>{
@@ -108,7 +108,7 @@ test('pre-push Lean check runs locally before push and rejects Bloated commits b
  assert.match(m,/pre-push Lean check ranked commit aaaaaaa Bloated, so it was not pushed \(local lean check 1 of 2\)/);
  assert.match(m,/Slim this commit locally in the worktree/);
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(s,/Warp Speed is running the Lean fitness check on \$\{head\.slice\(0,7\)\} before pushing it/);
+ assert.match(s,/Milo is running the Lean fitness check on \$\{head\.slice\(0,7\)\} before pushing it/);
  assert.match(s,/return \{lean:leanFound,commit:head,pass:leanPasses\+1\};/);
  assert.match(s,/if\(local\?\.findings\|\|local\?\.tests\|\|local\?\.pushFailed\|\|local\?\.preflight\|\|local\?\.lean\)/);
  assert.match(s,/&&!gateRecovery&&!\(data\.origin==='page'&&spec\.direction\)\)/,'slimming respects a current workflow approval wait');

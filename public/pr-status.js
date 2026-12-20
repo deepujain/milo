@@ -20,7 +20,7 @@ export function currentExecution(pr){
 }
 export function executionStep(pr){
  const e=currentExecution(pr);if(!e)return null;
- const owner={warpspeed:'Warp Speed',ci:'CI',reviewer:'Reviewer',maintainer:'Maintainer',upstream:'Upstream',author:'You',external:'External owner',none:'None'}[e.owner]||'Warp Speed';
+ const owner={warpspeed:'Milo',ci:'CI',reviewer:'Reviewer',maintainer:'Maintainer',upstream:'Upstream',author:'You',external:'External owner',none:'None'}[e.owner]||'Milo';
  return {owner,label:e.label,detail:e.reason,action:e.uiAction||null,...(e.evidence?{url:e.evidence}:{}),fromExecution:true,...(e.state==='ready'?{fromReadiness:true}:{}),retryAt:e.retryAt||undefined,runId:e.runId||undefined};
 }
 
@@ -233,7 +233,7 @@ export function maintainerAsk(pr,now=Date.now()){
 }
 
 /* The GitHub state an agent's next step was judged on. A step is shown only while the head and this state are unchanged,
-   so a CI rerun, new review or draft change makes Warp Speed fall back to its own rules until the next run. */
+   so a CI rerun, new review or draft change makes Milo fall back to its own rules until the next run. */
 export function agentStateKey(pr){
  const {ci}=prSignals(pr);
  return [pr.headRefOid||'',pr.isDraft?1:0,pr.reviewDecision||'',hasConflict(pr)?'CONFLICTING':pr.mergeable||'',ci.failed,ci.pending,ci.approvalRequired?1:0].join('|');
@@ -254,9 +254,9 @@ export function currentAgentNext(pr){
 // GitHub or Git refused the agent: SSO, credentials, scopes or permissions. The user fixes these, not a rerun.
 const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]|bad credentials|authentication (?:failed|required|error)|authori[sz]ation (?:error|required|failed)|access (?:error|denied|problem)|permission denied|lacks? (?:the )?[\w:]+ scope|requires? (?:the )?[\w:]+ scope)/i;
 export const accessError=text=>ACCESS.test(String(text||''));
-// In a project that lets Warp Speed leave draft, Warp Speed promotes a green draft itself on its next pass.
-const WARPSPEED_EXIT={owner:'Warp Speed',label:'Warp Speed takes it out of draft',action:null};
-const draftExit=detail=>({...WARPSPEED_EXIT,detail:`${detail} This project lets Warp Speed leave draft, so Warp Speed checks the draft-exit gates on GitHub again and marks it ready for review within a few minutes, then tracks the checks that start after.`});
+// In a project that lets Milo leave draft, Milo promotes a green draft itself on its next pass.
+const WARPSPEED_EXIT={owner:'Milo',label:'Milo takes it out of draft',action:null};
+const draftExit=detail=>({...WARPSPEED_EXIT,detail:`${detail} This project lets Milo leave draft, so Milo checks the draft-exit gates on GitHub again and marks it ready for review within a few minutes, then tracks the checks that start after.`});
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
  // An outside blocker (a host, a gate, another team), or a repair saved but barred from publishing, is not something a
@@ -287,10 +287,10 @@ const READINESS_STEPS={
   :{owner:'Reviewer / maintainer',label:'Await a reviewer',detail:`${r.detail} No reviewer is requested yet, and only a maintainer can request one. A handoff comment asks for a review.`,action:'request-review'},
  // Blocked checks and conflicts fall through to the CI and conflict rules below, which already name the repair.
  'blocked':(r,pr)=>{const why=r.detail.replace(/^[^:]*: /,''),gate=r.gate||'';
-  // Failures traced to another open PR or issue wait for it; Warp Speed starts the Goal again when it closes.
+  // Failures traced to another open PR or issue wait for it; Milo starts the Goal again when it closes.
   const dep=pr?.dependsOn?.head===pr?.headRefOid&&!pr.dependsOn.carried&&pr.dependsOn.numbers?.length?pr.dependsOn:null;
   if(dep&&(gate==='dispatch'||gate.startsWith('checks:'))){const refs=dep.numbers.map(n=>`#${n}`),list=refs.length>1?`${refs.slice(0,-1).join(', ')} and ${refs.at(-1)}`:refs[0],many=refs.length>1;
-   return {owner:'Upstream',label:`Waiting on ${list}`,detail:`${dep.jobs?.length?dep.jobs.join(', '):'These failures'} ${dep.jobs?.length>1||!dep.jobs?.length?'fail':'fails'} outside this change. Warp Speed continues the Goal when ${many?'they close':'it closes'}.`,action:null,dependsOn:dep.numbers};}
+   return {owner:'Upstream',label:`Waiting on ${list}`,detail:`${dep.jobs?.length?dep.jobs.join(', '):'These failures'} ${dep.jobs?.length>1||!dep.jobs?.length?'fail':'fails'} outside this change. Milo continues the Goal when ${many?'they close':'it closes'}.`,action:null,dependsOn:dep.numbers};}
   if(gate==='pull-ref')return {owner:'You',label:'Refresh the PR on GitHub',detail:why,action:null};
   if(gate==='ok-to-test')return {owner:'Maintainer',label:`Waiting for ${r.rows?.find(x=>x.id==='ok-to-test')?.command||'/ok-to-test'}`,detail:why,action:null,approval:true};
   if(gate==='findings'){const t=r.rows?.find(x=>x.id==='findings')?.tally;return {owner:'You',label:t?.rabbit&&!t.others?'Resolve CodeRabbit findings':'Resolve review findings',detail:`${why} Address or resolve each thread before review.`,action:'repair'};}
@@ -322,7 +322,7 @@ const READINESS_STEPS={
    const ran=[...new Set(latestChecks(pr?.statusCheckRollup).filter(c=>['FAILURE','ERROR','TIMED_OUT','CANCELLED'].includes(c.conclusion||c.state||'')).map(c=>c.name||c.context||''))];
    if(held.length&&ran.length)return {owner:'You',label:`${ran.length===1?`${ran[0]} failed`:`${ran.length} checks failed`}`,detail:`${ran.join(', ')} failed on this head. ${held.join(', ')} also wait for a maintainer to approve the workflow runs for this fork.`,action:null};
    return held.length?{owner:'Maintainer',label:'CI awaits approval',detail:`${held.length===1?`${held[0]} waits`:`${held.length} workflows wait`} for a maintainer to approve running them on this fork.`,held,action:null,approval:true}
-    :{owner:'CI',label:'CI not started',detail:`${why} on this head. CI may wait on a workflow approval or a rerun; Warp Speed reads it once it starts.`,action:'status'};}
+    :{owner:'CI',label:'CI not started',detail:`${why} on this head. CI may wait on a workflow approval or a rerun; Milo reads it once it starts.`,action:'status'};}
   return null;},
 };
 export const READINESS_STATION={'ok-to-test':'ci','pull-ref':'push',merge:'push',signatures:'commit',findings:'queue',coderabbit:'rabbit',human:'queue',promotion:'ci',dispatch:'e2e',protection:'queue'};
@@ -376,7 +376,7 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  const {ci,codeRabbit}=prSignals(pr);
  if(pr.state!=='OPEN')return {owner:'None',label:landed(pr)?'Merged':'Closed',detail:'No open repair work.',action:null};
  if(pr.error)return {owner:'Unknown',label:'Refresh status',detail:'Latest PR evidence could not be loaded.',action:'status'};
- if(['disk','storage'].includes(pr.executionHold?.kind)&&pr.executionHold.head===pr.headRefOid)return {owner:'Warp Speed',label:pr.executionHold.kind==='disk'?'Repair waiting for disk space':'Repair waiting for project storage',detail:pr.executionHold.reason,action:null};
+ if(['disk','storage'].includes(pr.executionHold?.kind)&&pr.executionHold.head===pr.headRefOid)return {owner:'Milo',label:pr.executionHold.kind==='disk'?'Repair waiting for disk space':'Repair waiting for project storage',detail:pr.executionHold.reason,action:null};
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  if(ci.expiredApproval&&maintainerApprovalRequired(pr)?.kind==='ci-expired')
   return {owner:'Maintainer',label:'Restart CI',detail:expiredDetail,action:null};
@@ -415,10 +415,10 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  // Reload only re-reads GitHub, so it cannot settle this; a Repair checks each finding on the current head and records it.
  if(review==='unknown')return {owner:'You',label:'Check fixes against the review',detail:'A reviewer requested changes on an earlier commit. Newer commits were pushed, but nothing confirms they address each finding. Repair checks every finding on the current head and fixes what remains.',action:'repair'};
  if(codeRabbit.reviewCurrent&&codeRabbit.reviewLabel==='Changes requested')return {owner:'You',label:'Address CodeRabbit feedback',detail:'Review current findings and repair actionable issues.',action:'repair'};
- if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:`${pr.repairPush?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.state!=='addressed'?`Warp Speed ${pr.repairPush.action==='goal'?'Goal':'Repair'} pushed this head ${String(pr.headRefOid).slice(0,7)} to answer the requested changes.`:'Repairs are verified for this head.'} GitHub’s changes-requested review remains in effect until the reviewer looks again.`,action:null};
+ if(review==='addressed')return {owner:'Maintainer',label:'Fixes pushed; awaiting maintainer re-review',detail:`${pr.repairPush?.head===pr.headRefOid&&pr.evidence?.reviewRepair?.state!=='addressed'?`Milo ${pr.repairPush.action==='goal'?'Goal':'Repair'} pushed this head ${String(pr.headRefOid).slice(0,7)} to answer the requested changes.`:'Repairs are verified for this head.'} GitHub’s changes-requested review remains in effect until the reviewer looks again.`,action:null};
  if(ci.pending)return {owner:'CI',label:'Wait for checks',detail:pr.isDraft?'Checks are still running on this draft. Decide on draft exit once they finish.':'Checks are still running.',action:null};
  if(pr.isDraft&&pr.draftExitAuto)return draftExit('Every check is green on this draft.');
- if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Warp Speed leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
+ if(pr.isDraft)return {owner:'You',label:'Mark ready for review',detail:'Milo leaves drafts as drafts unless you allow it in Repair. When the latest report shows no remaining work, click Ready for review on GitHub. Some projects start CI and reviewer assignment only after that.',action:null};
  if(pr.reviewDecision==='REVIEW_REQUIRED'||pr.reviewRequests?.length)return {owner:'Reviewer / maintainer',label:'Await required review',detail:'No repair is implied by this review status. Check existing comments for unresolved feedback.',action:null};
  if(pr.reviewDecision==='APPROVED')return {owner:'Maintainer',label:'Approved, awaits merge',detail:'Approval is recorded; a maintainer merges it once required checks and repository gates pass.',action:'status'};
  return {owner:'Unknown',label:'Read comments and checks',detail:'Review comments and checks before deciding what needs repair.',action:'status'};
@@ -502,7 +502,7 @@ export function maintainerApprovalRequired(pr){
 // Execution, failed checks and recovery reasons remain separate from this label.
 export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  const execution=currentExecution(pr),ready=currentReadiness(pr),ci=prSignals(pr).ci;
- const make=(key,detail='',owner='Warp Speed')=>{const [,label,tone]=PR_WORKFLOW.find(x=>x[0]===key);return {key,label,tone,detail,owner};};
+ const make=(key,detail='',owner='Milo')=>{const [,label,tone]=PR_WORKFLOW.find(x=>x[0]===key);return {key,label,tone,detail,owner};};
  if(landed(pr))return make('merged','GitHub confirms this change landed.','None');
  if(pr.state==='CLOSED')return make('closed','Closed without merging.','None');
  const live=run?.status==='running',approval=maintainerApprovalRequired(pr);
@@ -528,7 +528,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
 }
 export const currentPRStatus=pr=>prWorkflowStatus(pr);
 /* The PR's own state on GitHub, for the PR table's Status column: where the PR stands and how its last checks ended,
-   never what Warp Speed is doing with it (queued, paused, repairing). rank orders the column, furthest along first. */
+   never what Milo is doing with it (queued, paused, repairing). rank orders the column, furthest along first. */
 export const PR_STATUS=[['merged','Merged','green',11],['ready','Ready for review','green',10],['approved','Approved','green',9],['approval','Maintainer Approval Required','amber',8],
  ['rereview','Awaiting re-review','amber',7.5],['passed','Checks passed','green',7],['running','Checks running','purple',6],['changes','Changes requested','amber',5],['failed','Checks failed','red',4],
  ['conflict','Merge conflict','red',3],['draft','Draft','muted',2],['none','No checks','muted',1],['closed','Closed','muted',0]];
@@ -566,7 +566,7 @@ export function projectChecks(pr){
  return [...workflows,...checks.filter(c=>!workflows.some(w=>w.name===c.name))];
 }
 
-/* A watched PR belongs to an agent working outside Warp Speed. Warp Speed only reports its checks on the current head, from
+/* A watched PR belongs to an agent working outside Milo. Milo only reports its checks on the current head, from
    GitHub's check list: the same counts the CI badge shows, plus which checks are still running or failed. */
 export function watchReport(pr){
  const {ci}=prSignals(pr),own=latestChecks(pr.statusCheckRollup).filter(c=>!isRabbit(c));
@@ -599,19 +599,19 @@ export function watchReport(pr){
  const earlier=(evidence?.dispatched||[]).filter(w=>w.earlier),lastOld=Math.max(0,...earlier.map(w=>Date.parse(w.startedAt)||0));
  const fresh=new Set(runs.map(w=>w.label||w.name)),old=[...new Set(earlier.filter(w=>(Date.parse(w.startedAt)||0)>=lastOld-864e5&&!fresh.has(w.label||w.name)).map(w=>w.label||w.name))].map(name=>({name}));
  const detail=[failing.length&&`Failing: ${list(failing)}.`,running.length&&`Running: ${list(running)}.`,old.length&&`Not rerun on this head: ${list(old)}.`,!failing.length&&!running.length&&ci.total&&!ci.approvalRequired&&(unknown?'Activity unknown: not every run for this head could be read.':'Nothing is running on this head.'),
-  pr.watch?.runsOn?`Runs on ${pr.watch.runsOn==='cloud'||pr.watch.runsOn==='local'?pr.watch.runsOn:'another machine'}. Warp Speed there runs its agents; this one only watches.`:'Another agent owns this PR. Warp Speed only watches it.'].filter(Boolean).join(' ');
+  pr.watch?.runsOn?`Runs on ${pr.watch.runsOn==='cloud'||pr.watch.runsOn==='local'?pr.watch.runsOn:'another machine'}. Milo there runs its agents; this one only watches.`:'Another agent owns this PR. Milo only watches it.'].filter(Boolean).join(' ');
  // Live's caption only adds what the ticket's label does not say: the label already counts failing and running checks.
  const rows=pr.headRefOid&&pr.readiness?.head===pr.headRefOid?pr.readiness.rows||[]:[],merge=rows.find(r=>['merge','pull-ref'].includes(r.id)&&['failed','stale','blocked'].includes(r.state));
  const short=[hasConflict(pr)||merge?.id==='merge'?'Merge conflict with base':merge?'Stale pull ref':'',old.length&&!running.length&&`${old.length} selected E2E not rerun`,!failing.length&&!running.length&&ci.total&&unknown&&'activity unknown'].filter(Boolean);
  return {owner:'Agent',watching:true,label,detail,short:short.length?short.join(' · ').replace(/^./,c=>c.toUpperCase())+'.':'',action:null,tone:ci.failed||e2eFailed.length?'red':ci.pending||ci.approvalRequired||e2eRunning.length?'purple':ci.label==='Passed'?'green':'muted',failing,running,ci};
 }
 
-/* The open-PR list in four sections, by who acts next: what needs you, what is in motion (a Warp Speed run or CI), what an
-   agent outside Warp Speed owns (watched, never acted on), and what waits on someone else. A wait that has gone quiet long
+/* The open-PR list in four sections, by who acts next: what needs you, what is in motion (a Milo run or CI), what an
+   agent outside Milo owns (watched, never acted on), and what waits on someone else. A wait that has gone quiet long
    enough to ask about moves up to Needs you. */
 export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['watching','Watching'],['waiting','Waiting on others']];
 /* What the Pull requests page can start for a PR from its next step: the close the latest run recommended, a Repair or
-   Goal for a fix that is yours, or else the comment Warp Speed suggests asking a maintainer or reviewer to act. Null when
+   Goal for a fix that is yours, or else the comment Milo suggests asking a maintainer or reviewer to act. Null when
    nothing applies, the PR is watched, or an agent is already on it. */
 export function bulkStep(pr,next=nextAction(pr)){
  if(pr?.state!=='OPEN'||pr.watch||next?.running)return null;
@@ -861,7 +861,7 @@ export function prCost(runs){
 export function costCell(cost,{plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`}={}){
  const gaps=cost.unpriced.map(u=>`${plural(u.n,'run')}: ${u.why}`).join('; ');
  if(cost.usd==null)return {text:'—',sub:'',tone:'muted',sort:null,
-  title:cost.missing?`No cost recorded. ${gaps}.`:'No cost recorded: no Warp Speed agent has run on this PR.'};
+  title:cost.missing?`No cost recorded. ${gaps}.`:'No cost recorded: no Milo agent has run on this PR.'};
  const l=cost.latest,f=l?.limit?l.usd/l.limit:0,tone=l?.stopped?'ruby':!l?.limit?'sapphire':f>=0.85?'ruby':f>=0.6?'topaz':'emerald';
  const sub=l?.limit?`last run ${costText(l.usd)} of ${costText(l.limit)}${l.stopped?' · stopped':''}`:'';
  const title=[`${costText(cost.usd)} over ${plural(cost.priced,'priced agent run')}`+(cost.shared?`, ${cost.shared} shared with other PRs and split evenly`:'')+'.',

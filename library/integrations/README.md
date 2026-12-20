@@ -1,6 +1,6 @@
-# Warp Speed runtime integrations
+# Milo runtime integrations
 
-Warp Speed keeps contribution policy, project skills, queue rules, receipts, and
+Milo keeps contribution policy, project skills, queue rules, receipts, and
 the Maintain, Learn, Replenish lifecycle platform-neutral.
 
 Runtime integrations adapt that framework to a coding-agent host:

@@ -7,7 +7,7 @@ import {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-h
 import {projectPriority} from './project-priority.js';
 export {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
 
-// Calendar months follow the computer running Warp Speed, rather than UTC month boundaries.
+// Calendar months follow the computer running Milo, rather than UTC month boundaries.
 export function nextQuotaMonth(now=Date.now()){const d=new Date(now);return new Date(d.getFullYear(),d.getMonth()+1,1).toISOString();}
 export function orderQuotaProjects(projects,settings={}){
  return [...projects].sort((a,b)=>Number(quotaPriority(b,settings))-Number(quotaPriority(a,settings)));

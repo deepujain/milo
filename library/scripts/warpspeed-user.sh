@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Sourced by the sweep scripts: the person running Warp Speed. Warp Speed sets these for its agent runs from the setup
+# Sourced by the sweep scripts: the person running Milo. Milo sets these for its agent runs from the setup
 # profile; run by hand, they fall back to the GitHub CLI login, the global git identity and the home folder.
 : "${WARPSPEED_GITHUB:=$(gh api user -q .login 2>/dev/null)}"
 : "${WARPSPEED_NAME:=$(git config --global user.name)}"

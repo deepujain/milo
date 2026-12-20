@@ -17,8 +17,8 @@ test('Herdr stays off under the test runner and when turned off, and on otherwis
 });
 
 test('each project gets its own space and each run a tab named by what it works on', ()=>{
-  const run={id:'68c85967-a418-4ffc',command:'Warp Speed launch NemoClaw#14074'};
-  assert.equal(herdrSpace('NVIDIA/NemoClaw'),'NemoClaw');assert.equal(herdrSpace(''),'Warp Speed');
+  const run={id:'68c85967-a418-4ffc',command:'Milo launch NemoClaw#14074'};
+  assert.equal(herdrSpace('NVIDIA/NemoClaw'),'NemoClaw');assert.equal(herdrSpace(''),'Milo');
   assert.equal(herdrTitle(run,{pr:{number:14253},command:'repair'}),'#14253 · repair');
   assert.equal(herdrTitle(run,{pr:{number:944},command:'goal'}),'#944 · repair','the Repair button starts a goal run');
   assert.equal(herdrTitle(run,{issue:'14074',command:'launch'}),'issue #14074 · launch');

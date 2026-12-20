@@ -163,7 +163,7 @@ test('merging a PR deletes its checkouts and images within one sweep',async t=>{
  assert.deepEqual(out.checkouts,[wt]);
 });
 
-test('Warp Speed scratch goes after a week untouched, unless a file inside changed or it is the live temp folder',async t=>{
+test('Milo scratch goes after a week untouched, unless a file inside changed or it is the live temp folder',async t=>{
  const {root,dataDir}=await fixture(t);
  const ws=join(root,'.ws-tmp'),stale=join(ws,'recover-1'),fresh=join(ws,'native-2'),tmp=join(ws,'tmp');
  for(const p of [stale,fresh,tmp])await mkdir(p,{recursive:true});
@@ -180,7 +180,7 @@ test('Warp Speed scratch goes after a week untouched, unless a file inside chang
 test('the latest Spark image, links into the external drive and a live run folder all survive a sweep',async t=>{
  const {root,dataDir}=await fixture(t);
  const d=await fakeDocker(root,{rows:{images:'sparkimg\\tdead\\t\\nother\\tdead\\t\\n'}});
- const worktrees=join(root,'worktrees'),ext=join(root,'Volumes','TimeMachine','Warp Speed');
+ const worktrees=join(root,'worktrees'),ext=join(root,'Volumes','TimeMachine','Milo');
  await mkdir(join(ext,'o','far','pr-1'),{recursive:true});await writeFile(join(ext,'o','far','pr-1','.git'),'gitdir: /nowhere/.git/worktrees/pr-1\n');
  await mkdir(join(worktrees,'o'),{recursive:true});await symlink(join(ext,'o','far'),join(worktrees,'o','far'),'dir');
  const liveTree=join(worktrees,'o','near','pr-2'),orphan=join(worktrees,'o','near','pr-3');

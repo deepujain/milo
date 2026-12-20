@@ -45,7 +45,7 @@ test('standing approval persists reviewed heads and remains scoped to repairs of
 test('standing approval clears only author approval pauses, preserving real access and peer review blockers',()=>{
  const entry={outcome:'blocked',owner:'you',reason:'The validated repair awaits the author’s exact-code review before publication.'};
  assert.equal(authorApprovalPause(entry),true);
- assert.equal(authorApprovalPause({outcome:'blocked',reason:"GitHub lets only pytorch/pytorch's members take a PR out of draft, so this one stays a draft; Warp Speed opens new PRs there ready for review."}),true,'old inferred membership hand-backs must be reassessed, never inherited as current access evidence');
+ assert.equal(authorApprovalPause({outcome:'blocked',reason:"GitHub lets only pytorch/pytorch's members take a PR out of draft, so this one stays a draft; Milo opens new PRs there ready for review."}),true,'old inferred membership hand-backs must be reassessed, never inherited as current access evidence');
  for(const change of [{owner:'maintainer'},{owner:'reviewer'},{outcome:'upstream'},{reason:'GitHub HTTP 403: the author needs exact review approval.'},{reason:'The native build failed.'}])assert.equal(authorApprovalPause({...entry,...change}),false);
 });
 test('draft promotion errors retain the actual per-PR refusal without inventing a repository membership rule',()=>{

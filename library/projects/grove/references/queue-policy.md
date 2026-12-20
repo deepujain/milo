@@ -4,7 +4,7 @@ Target healthy open contributions: paused at bootstrap on 2026-12-19
 
 Repository or contributor maximum: unknown
 
-Configured by: [current Warp Speed registry](../../../references/project-contribution-limits.md)
+Configured by: [current Milo registry](../../../references/project-contribution-limits.md)
 
 Refresh trigger: before any queue run or publication and after policy changes
 

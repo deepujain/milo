@@ -12,7 +12,7 @@ const item=(n,extra)=>({prId:`p${n}`,number:n,repo:'NVIDIA/NemoClaw',command:'go
 
 test('each PR in a batch ends as one outcome, with the reason it gives',()=>{
  assert.deepEqual(itemOutcome({status:'queued'}),{group:'waiting',reason:''});
- assert.deepEqual(itemOutcome({status:'skipped',reason:'Watched: an agent outside Warp Speed owns it.'}),{group:'skipped',reason:'Watched: an agent outside Warp Speed owns it.'});
+ assert.deepEqual(itemOutcome({status:'skipped',reason:'Watched: an agent outside Milo owns it.'}),{group:'skipped',reason:'Watched: an agent outside Milo owns it.'});
  assert.deepEqual(itemOutcome({status:'done',command:'close'}),{group:'closed',reason:'Closed with the comment.'});
  assert.deepEqual(itemOutcome({status:'done',command:'ask'}),{group:'asked',reason:'Posted the review request.'});
  assert.deepEqual(itemOutcome(item(1),undefined),{group:'failed',reason:'Its run is no longer recorded.'});
@@ -37,7 +37,7 @@ test('the batch report says it all in one line, then each outcome with why, roun
  const r=fanoutReport(queue,runs,{prices});
  assert.equal(r.done,true);assert.equal(r.endedAt,'2026-11-10T15:00:00Z');
  assert.equal(r.summary,'7 PRs: 2 ready for review, 1 asked for review, 1 blocked, 1 at a round limit, 1 at the spending limit, 1 skipped.');
- assert.equal(r.rounds,15,'Warp Speed reruns are not repair rounds');assert.equal(r.usd,3,'five priced runs at $0.60');
+ assert.equal(r.rounds,15,'Milo reruns are not repair rounds');assert.equal(r.usd,3,'five priced runs at $0.60');
  assert.deepEqual(r.groups.map(g=>[g.key,g.tone,g.items.map(i=>i.number)]),[['ready','green',[1,2]],['asked','muted',[7]],['blocked','amber',[3]],['limit','red',[5]],['spend','red',[4]],['skipped','muted',[6]]]);
  const text=fanoutText(r);
  assert.match(text,/^7 PRs: 2 ready for review.*\n15 repair rounds · about \$3\.00\n/);

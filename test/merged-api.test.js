@@ -34,7 +34,7 @@ console.log('[]');
  const base=`http://127.0.0.1:${port}`;
  const get=async path=>{const r=await fetch(base+path);const type=r.headers.get('content-type');return {status:r.status,type,data:type?.includes('json')?await r.json():await r.text()};};
  try{
-  for(let i=0;i<100&&!output.includes('Warp Speed is ready');i++)await sleep(20);
+  for(let i=0;i<100&&!output.includes('Milo is ready');i++)await sleep(20);
   await fetch(base+'/api/projects/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   const state=(await get('/api/state')).data;
   const tracked=state.projects.filter(p=>p.provider==='github'&&p.queueTracked!==false&&!p.branchOf);

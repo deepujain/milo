@@ -1,6 +1,6 @@
-# Warp Speed for macOS
+# Milo for macOS
 
-Warp Speed for macOS uses the same local engine, account connections, project
+Milo for macOS uses the same local engine, account connections, project
 state and running work as the browser. Workspace has the same scope selector,
 tabs and GitHub allowance meter. It remembers the last selected project for
 the next session. Recently closed starts with one week of history. Open PRs
@@ -19,12 +19,12 @@ current table or chart in place.
 
 ## Build and run
 
-Requires macOS 14 or newer, Swift 6, and the Warp Speed server running on the same
-Mac. From the root of the Warp Speed checkout:
+Requires macOS 14 or newer, Swift 6, and the Milo server running on the same
+Mac. From the root of the Milo checkout:
 
 ```sh
 ./macos/build-app.sh
-open 'macos/dist/Warp Speed.app'
+open 'macos/dist/Milo.app'
 ```
 
 The bundle is ad hoc signed for local development. The app connects to
@@ -45,10 +45,10 @@ WARPSPEED_MAC_HYPERSPACE_IMAGE="$PWD/macos/Resources/Hyperspace.png" ./macos/tes
 | --- | --- |
 | `server.js`, `lib/` | The existing engine and API. It owns state, permissions, PR actions, schedules, Shepherd and agent execution. |
 | `public/` | The shared Workspace, all workflows and recording controls, theme tokens, and the versioned read-only Journey projection. |
-| `Sources/WarpSpeedMac/App/` | Window, menus, keyboard shortcuts, appearance controls and connection state. |
-| `Sources/WarpSpeedMac/Appearance/` | Core Graphics artwork for each appearance, rendered off the main actor and cached for Workspace and Journey. |
-| `Sources/WarpSpeedMac/Web/` | WebKit integration, loopback navigation, browser links, file dialogs, downloads and review notifications. |
-| `Sources/WarpSpeedMac/Journey/` | Typed Journey data, theme colors, SwiftUI station and lane views, animated track and Swift Charts. |
+| `Sources/MiloMac/App/` | Window, menus, keyboard shortcuts, appearance controls and connection state. |
+| `Sources/MiloMac/Appearance/` | Core Graphics artwork for each appearance, rendered off the main actor and cached for Workspace and Journey. |
+| `Sources/MiloMac/Web/` | WebKit integration, loopback navigation, browser links, file dialogs, downloads and review notifications. |
+| `Sources/MiloMac/Journey/` | Typed Journey data, theme colors, SwiftUI station and lane views, animated track and Swift Charts. |
 | `Resources/`, `Scripts/`, `Tests/` | Bundle metadata, app icon generator and the desktop smoke test. |
 
 The Journey projection calls the same code that resolves Workspace entries and
@@ -84,7 +84,7 @@ allowance meter, and the one-week closed-history default with expansion.
 ### Verification
 
 Run `./macos/test-app.sh` in a macOS desktop session to check all ten pages and
-ten project Workspace tabs against an isolated Warp Speed engine. The test
+ten project Workspace tabs against an isolated Milo engine. The test
 covers Journey, settings persistence, the Mac clipboard and link handoffs,
 native evidence preview, saved images, a server report, and an actual canvas
 recording. It generates `dist/Feature Inventory.md` from the shared web

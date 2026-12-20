@@ -1,13 +1,13 @@
 # NeMo Speech contribution queue policy
 
-Target healthy open contributions: 5 (Warp Speed default from
+Target healthy open contributions: 5 (Milo default from
 references/contribution-queues.md). Contributions active by user decision
 2026-11-19; Repair, Launch and Train are authorized, including the fork and
 first push.
 Repository or contributor maximum: unknown; no numeric per-author cap found in
 `CONTRIBUTING.md`, `AGENTS.md`, the PR template or `.github/pr-limits.json`
 (404) on 2026-11-19
-Configured by: Warp Speed default; the registry row is the current decision.
+Configured by: Milo default; the registry row is the current decision.
 Refresh trigger: before every Launch/Train run and immediately before
 publication; whenever upstream policy changes
 

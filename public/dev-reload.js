@@ -6,7 +6,7 @@
 const KEY='warpspeed-dev-scroll';
 
 const RESUMES_KEY='warpspeed-pending-resumes';
-const reloadHold=error=>error?.data?.reloading===true||/^Warp Speed is waiting for active runs to finish before reloading\./.test(error?.message||'');
+const reloadHold=error=>error?.data?.reloading===true||/^Milo is waiting for active runs to finish before reloading\./.test(error?.message||'');
 
 // Only an explicit Resume goes here. Keep its identity across a page/server reload,
 // including a lost response after the server has already accepted the request.

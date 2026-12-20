@@ -7,8 +7,8 @@ description: Select open Grove issues, trace Kubernetes operator changes and ver
 
 Canonical repository: https://github.com/ai-dynamo/grove
 Target branch: `main`
-Warp Speed E2E selection: changes
-Warp Speed E2E checks: E2E -, Kubernetes compatibility -
+Milo E2E selection: changes
+Milo E2E checks: E2E -, Kubernetes compatibility -
 
 Start with the [command contract](../../references/commands.md) and
 [queue policy](references/queue-policy.md). The 2026-12-19 bootstrap added
@@ -78,7 +78,7 @@ module. The root Makefile coordinates the modules.
 Verify `origin` is the fork of the contributor account and `upstream` is
 Grove. Refresh `CONTRIBUTING.md`, any `AGENTS.md`, `.github/` and rules for
 the actual base through authenticated `gh`. Verify the author's real name,
-email and submission rights. Use `git commit -S -s` under Warp Speed and
+email and submission rights. Use `git commit -S -s` under Milo and
 check the matching DCO trailer on every commit. Grove explicitly requires
 sign-off. No separate verified-signature rule appeared in the sampled rules.
 

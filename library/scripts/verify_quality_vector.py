@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Validate a Warp Speed quality-vector receipt and its derived decision."""
+"""Validate a Milo quality-vector receipt and its derived decision."""
 
 from __future__ import annotations
 

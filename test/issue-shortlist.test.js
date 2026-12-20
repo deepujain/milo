@@ -7,7 +7,7 @@ import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
 const block=issues=>'```warpspeed-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
-test('triage reads no source outside GitHub, so Warp Speed adds no gap for one',()=>{
+test('triage reads no source outside GitHub, so Milo adds no gap for one',()=>{
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
  assert.doesNotMatch(p,/outside GitHub|Slack tool|chat channel|"sources":/);
  assert.doesNotMatch(readFileSync(new URL('../server.js',import.meta.url),'utf8'),/requirePrioritySource/);
@@ -24,7 +24,7 @@ test('discovery and assessment are read-only; implementation is restricted to se
  assert.equal(discover.readOnly,true);assert.equal(discover.publish,false);assert.match(commandPrompt(discover,'/root'),/Do not implement anything/);
  const implement=commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[issue.url]},projects);
  assert.match(commandPrompt(implement,'/root'),/Only these selected issues/);assert.match(commandPrompt(implement,'/root'),/Local implementation only/);
- assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Warp Speed runs\. Never install globally\./);
+ assert.match(commandPrompt(implement,'/root'),/A missing development environment is not a reason to stop either: set up the one the repository documents inside the worktree[\s\S]*the user has answered yes for Milo runs\. Never install globally\./);
  assert.doesNotMatch(commandPrompt(discover,'/root'),/A missing development environment/,'triage stays read-only');
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:[]},projects),/Select issues/);
  assert.throws(()=>commandSpec({command:'launch',target:'p',issueTask:'implement',issueUrls:['https://github.com/other/repo/issues/1']},projects),/this project/);
@@ -33,7 +33,7 @@ test('a publishing Launch carries the Goal from its first prompt',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(spec\.issueTask==='implement'&&spec\.publish\)prompt\+=LAUNCH_GOAL;/);
 });
-test('the Launch goal names every station and the one batched push, and leaves E2E to Warp Speed',async()=>{
+test('the Launch goal names every station and the one batched push, and leaves E2E to Milo',async()=>{
  const {LAUNCH_GOAL}=await import('../lib/goal.js');
  assert.match(LAUNCH_GOAL,/THE GOAL: fix the issue/);assert.match(LAUNCH_GOAL,/one repair, one commit and one push/);
  assert.match(LAUNCH_GOAL,/carries that PR on as a Goal in this conversation/);assert.match(LAUNCH_GOAL,/do not dispatch E2E/);
@@ -194,7 +194,7 @@ test('a triage stopped early keeps the issues it reported live, the last report 
  assert.deepEqual(s.issues[0].quick,{rounds:1,why:'One parser and its test.'},'quick survives from the live line');
  assert.equal(liveReady(out,'owner/repo').length,2);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Warp Speed ends a triage that keeps screening past the target');
+ assert.match(server,/liveReady\(run\.output,spec\.scope\[0\]\.repo\)\.length>=READY_TARGET\)endScreening\(run,'target'\)/,'Milo ends a triage that keeps screening past the target');
  assert.match(server,/parseShortlist\(run\.output,issueRepo\)\|\|\(run\.screenEnough\|\|/,"the agent's own block wins when it returned one");
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/data-do="stopScreening"/);assert.match(app,/api\(`\/api\/runs\/\$\{t\.dataset\.id\}\/enough`/);
@@ -204,7 +204,7 @@ test('a triage cut off by a restart keeps the issues it reported live',async()=>
  const {keepScreened}=await import('../lib/issue-shortlist.js');
  const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
  const out='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/1',title:'One',status:'ready',reason:'r',gates:pass,quick:{rounds:2,why:'w'}});
- const run={issueTask:'discover',status:'interrupted',error:'Warp Speed restarted.',scope:['o/r'],output:out,startedAt:'2026-11-05T00:00:00Z'};
+ const run={issueTask:'discover',status:'interrupted',error:'Milo restarted.',scope:['o/r'],output:out,startedAt:'2026-11-05T00:00:00Z'};
  keepScreened(run);
  assert.equal(run.status,'completed');assert.equal(run.error,undefined);assert.equal(run.issueShortlist.issues[0].number,1);
  assert.match(run.issueShortlist.summary,/kept the 1 issue checked: 1 ready, 1 of them quick wins/);

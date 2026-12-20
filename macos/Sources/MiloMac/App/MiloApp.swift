@@ -6,7 +6,7 @@ import SwiftUI
 import WebKit
 
 @main
-struct WarpSpeedApp: App {
+struct MiloApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
     @StateObject private var browser: WorkspaceBrowser
 
@@ -17,7 +17,7 @@ struct WarpSpeedApp: App {
     }
 
     var body: some Scene {
-        Window("Warp Speed", id: "workspace") {
+        Window("Milo", id: "workspace") {
             ZStack {
                 WebWorkspace(view: browser.view)
                     .opacity(browser.connection == .ready ? 1 : 0)
@@ -82,12 +82,12 @@ struct WarpSpeedApp: App {
                     .disabled(browser.connection != .ready)
             }
             CommandGroup(after: .appSettings) {
-                Button("Warp Speed Settings…") { browser.navigate("settings") }
+                Button("Milo Settings…") { browser.navigate("settings") }
                     .keyboardShortcut(",", modifiers: .command)
                     .disabled(browser.connection != .ready)
             }
             CommandGroup(replacing: .help) {
-                Button("Warp Speed Guide") { browser.navigate("guide") }
+                Button("Milo Guide") { browser.navigate("guide") }
                     .disabled(browser.connection != .ready)
             }
         }
@@ -101,10 +101,10 @@ struct WarpSpeedApp: App {
             switch browser.connection {
             case .ready: EmptyView()
             case .connecting:
-                ProgressView("Connecting to Warp Speed…").controlSize(.small)
+                ProgressView("Connecting to Milo…").controlSize(.small)
             case .failed(let reason):
-                Text("Warp Speed can’t connect").font(.title2.bold())
-                Text("Start the Warp Speed server, then reconnect.")
+                Text("Milo can’t connect").font(.title2.bold())
+                Text("Start the Milo server, then reconnect.")
                     .foregroundStyle(.secondary)
                 Text(reason).font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

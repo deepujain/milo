@@ -47,7 +47,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
         baseURL = URL(string: "http://127.0.0.1:\(port)")!
         let config = WKWebViewConfiguration()
         config.websiteDataStore = persistent ? .default() : .nonPersistent()
-        config.applicationNameForUserAgent = "WarpSpeedMac/0.1"
+        config.applicationNameForUserAgent = "MiloMac/0.1"
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
 
@@ -228,7 +228,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
         case "https", "http", "mailto":
             _ = openExternal(url)
         case "cursor":
-            // Warp Speed links only to local folders. Reject any other Cursor command.
+            // Milo links only to local folders. Reject any other Cursor command.
             let path = url.path(percentEncoded: false)
             guard url.host == "file", url.port == nil, url.user == nil, url.password == nil,
                   url.query == nil, url.fragment == nil, path.hasPrefix("/"), path.count > 1,
@@ -346,11 +346,11 @@ private enum BrowserError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noConnection: "Warp Speed is connecting to its local engine."
+        case .noConnection: "Milo is connecting to its local engine."
         case .bridgeVersion: "This version of the Mac app needs a matching Journey interface from the local engine."
         case .cursorUnavailable: "Cursor could not open this worktree. Check that Cursor is installed."
-        case .downloadFailed(let code): "The export failed. The Warp Speed engine returned HTTP \(code)."
-        case .evidenceUnavailable: "Warp Speed could not open the testing image."
+        case .downloadFailed(let code): "The export failed. The Milo engine returned HTTP \(code)."
+        case .evidenceUnavailable: "Milo could not open the testing image."
         }
     }
 }
@@ -475,7 +475,7 @@ extension WorkspaceBrowser: WKDownloadDelegate {
         let file = folder.appendingPathComponent("Download")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            downloads[download] = Download(folder: folder, file: file, name: name.isEmpty ? "Warp Speed export" : name)
+            downloads[download] = Download(folder: folder, file: file, name: name.isEmpty ? "Milo export" : name)
             return file
         } catch {
             NSApp.presentError(error)

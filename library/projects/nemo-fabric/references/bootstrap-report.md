@@ -214,7 +214,7 @@ NVSkills, human-review and merge-hold gates. Route detailed work to upstream ski
 
 ## Environment proof and delivery limits
 
-This run changes only Warp Speed's NeMo-Fabric Markdown/JSON profile and its registry
+This run changes only Milo's NeMo-Fabric Markdown/JSON profile and its registry
 row. Upstream build/test commands were inspected, not executed. No complete source
 checkout, native build, harness installation, sandbox or inference environment was
 prepared. No upstream test, hosted CI, developer membership, signing readiness or

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Crayon's places in Warp Speed. The page is a kid's drawing: paper and crayon in light, a chalkboard in dark. Bunting
+// Crayon's places in Milo. The page is a kid's drawing: paper and crayon in light, a chalkboard in dark. Bunting
 // and two clouds hang under the top bar, chalk doodles sit in the bottom corners, a snail crawls along the bottom of the
 // page, and every 14 to 26 s orbit's paper plane takes off from the brand, loops once and glides away. The drawings
 // come from orbit/crayon; the plane and snail are skipped under reduced motion, in the other styles and while the tab

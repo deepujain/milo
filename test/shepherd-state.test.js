@@ -8,7 +8,7 @@ import {projectAutomationHold} from '../public/quota-policy.js';
 import {shepherdEntry,repairExecution,agentExecuting,repairStorageMessage} from '../public/shepherd-state.js';
 
 test('a zero-worker summary explains a current disconnected-drive hold without blaming unrelated work',()=>{
- const project={id:'external',repo:'owner/project'},pr={id:'p',repo:project.repo,state:'OPEN',headRefOid:'head',executionHold:{kind:'storage',head:'head',reason:'External project storage is unavailable. Reconnect its drive; Warp Speed keeps the project paused and does not clone it internally.'}};
+ const project={id:'external',repo:'owner/project'},pr={id:'p',repo:project.repo,state:'OPEN',headRefOid:'head',executionHold:{kind:'storage',head:'head',reason:'External project storage is unavailable. Reconnect its drive; Milo keeps the project paused and does not clone it internally.'}};
  const state={projects:[project],prs:[pr],settings:{externalStorage:{volume:'/Volumes/TimeMachine'},priorityRepairOnly:true,priorityRepairScope:'hot',projectPriorities:{external:'hot'}},monitor:{pausedProjects:[]}};
  assert.equal(repairStorageMessage(state),'External projects paused. Reconnect TimeMachine.');
  assert.equal(repairStorageMessage(state,[]),'','a project outside this summary does not describe it');

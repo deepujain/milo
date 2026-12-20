@@ -7,7 +7,7 @@ Canonical repository: https://github.com/BerriAI/litellm
 Read through authenticated `gh` as the contributor account (token auth, HTTPS). No clone was
 made and no upstream command was executed. Files were read from `main` with the
 contents and git-tree APIs; scratch copies live under `.ws-tmp/litellm/` in the
-Warp Speed checkout and are not part of the library.
+Milo checkout and are not part of the library.
 
 ## Observed contribution contract
 

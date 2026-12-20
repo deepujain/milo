@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-/* Builds the public Warp Speed tree from committed HEAD: excluded paths go, templates replace private files, the
+/* Builds the public Milo tree from committed HEAD: excluded paths go, templates replace private files, the
    canonical repository is rewritten, and nothing ships while any line still names a person, machine or internal host.
    The result is one fresh signed commit in a new repository; this repository and its history stay private. */
 import {createHash} from 'node:crypto';
@@ -101,7 +101,7 @@ export function exportTree(out,repo,{ref='HEAD',commit=true}={}){
  if(hits.length)throw new Error(`The public tree still names private details:\n${hits.join('\n')}`);
  if(commit){
   const git=args=>execFileSync('git',['-C',out,...args],{stdio:'inherit'});
-  git(['init','-q','-b','main']);git(['add','-A']);git(['commit','-q','-S','-s','-m','Initial public release of Warp Speed']);
+  git(['init','-q','-b','main']);git(['add','-A']);git(['commit','-q','-S','-s','-m','Initial public release of Milo']);
  }
  return {files};
 }

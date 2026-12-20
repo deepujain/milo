@@ -5,10 +5,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "WarpSpeedMac",
+    name: "MiloMac",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "WarpSpeedMac", targets: ["WarpSpeedMac"])],
+    products: [.executable(name: "MiloMac", targets: ["MiloMac"])],
     targets: [
-        .executableTarget(name: "WarpSpeedMac")
+        .executableTarget(name: "MiloMac")
     ]
 )

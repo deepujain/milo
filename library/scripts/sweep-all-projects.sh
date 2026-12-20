@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="$ROOT/.warpspeed"
 if [[ "${1:-}" != "--maintenance-only" ]]; then
   echo "sweep-all-projects.sh is maintenance-only and is not a full sweep." >&2
-  echo "For 'Warp Speed train all', launch one parallel local subagent per project." >&2
+  echo "For 'Milo train all', launch one parallel local subagent per project." >&2
   echo "Each subagent must complete Maintain, Learn, and Replenish." >&2
   exit 2
 fi

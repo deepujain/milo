@@ -75,7 +75,7 @@ test('a typed saved-object failure reaches diagnosis without bypassing commit ve
 
 test('a generic legacy verification receipt receives one guarded verification turn, then diagnosis',async()=>{
  const last=structuredClone(completed);
- last.goal.end={kind:'blocked',head,publication:commit,reason:'Saved repair bbbbbbbbbbbb. Warp Speed could not verify the saved commit, its signature, or the expected remote branch state for publication.'};
+ last.goal.end={kind:'blocked',head,publication:commit,reason:'Saved repair bbbbbbbbbbbb. Milo could not verify the saved commit, its signature, or the expected remote branch state for publication.'};
  last.prNext={7:{outcome:'local',next:'wait-review',localCommit:commit,reason:'The signed candidate awaits publication.'}};
  const c=carry({prs:[pr],runs:[last],projects:[{id:'project',repo:'o/r'}]});await c.invoke();
  assert.equal(c.calls.length,1);assert.match(c.calls[0].opts.savedPublication.key,/^verify-remote:/);

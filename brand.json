@@ -1,9 +1,9 @@
 {
-  "name": "Warp Speed",
+  "name": "Milo",
   "slug": "warpspeed",
   "tagline": "Software Factory",
   "applied": {
-    "name": "Warp Speed",
+    "name": "Milo",
     "slug": "warpspeed"
   },
   "former": [
@@ -14,6 +14,10 @@
     {
       "name": "Starfighter",
       "slug": "starfighter"
+    },
+    {
+      "name": "Warp Speed",
+      "slug": "warpspeed"
     }
   ],
   "keep": []

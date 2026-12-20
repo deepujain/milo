@@ -13,7 +13,7 @@ const facts=required=>({required,signaturesRequired:false,coderabbitConfig:false
 const pr=checks=>({state:'OPEN',isDraft:false,headRefOid:'h',mergeable:'MERGEABLE',reviewDecision:'',reviewRequests:[],statusCheckRollup:checks,evidence:{head:'h',dispatched:[]}});
 
 test('a project whose adapter builds no images has no Images station: its Docker jobs are tests',async()=>{
- assert.equal(imageBuilds('## PR readiness categories\n\nWarp Speed image builds: none\n'),false);
+ assert.equal(imageBuilds('## PR readiness categories\n\nMilo image builds: none\n'),false);
  assert.equal(imageBuilds('No such line.'),undefined,'every other project keeps its Images station as before');
  const smoke=check('docker-smoke');
  assert.equal(hostedStation(smoke),'images');
@@ -25,7 +25,7 @@ test('a project whose adapter builds no images has no Images station: its Docker
  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
  assert.equal(stationApplies({...pr([]),readiness:{head:'h',rows:[{id:'checks:images',kind:'checks',state:'failed'}]}},'images',{project:{images:false}}),false);
  const adapter=await readFile(new URL('../library/projects/skillspector/SKILL.md',import.meta.url),'utf8');
- assert.match(adapter,/^Warp Speed image builds: none$/m);
+ assert.match(adapter,/^Milo image builds: none$/m);
 });
 
 test('absent stations never become the repair target, including historical trouble labels',async()=>{

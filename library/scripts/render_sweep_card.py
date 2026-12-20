@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Render the canonical Warp Speed sweep card as deterministic SVG.
+"""Render the canonical Milo sweep card as deterministic SVG.
 
 Project adapters provide report values only.  This module owns every visual
 choice so the same sweep has the same appearance in every repository.

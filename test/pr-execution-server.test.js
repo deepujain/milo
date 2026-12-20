@@ -81,7 +81,7 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json(),headers:r.headers};};
  try{
-  for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep(30);assert.match(log,/Warp Speed is ready/);await sleep(1100);
+  for(let i=0;i<200&&!log.includes('Milo is ready');i++)await sleep(30);assert.match(log,/Milo is ready/);await sleep(1100);
   let state=(await request('/api/state')).data;assert.equal(state.prs[0].execution.state,'paused');
   assert.equal((await fetch(`http://127.0.0.1:${port}/pr-execution.js`)).status,200);
   await Promise.all([request('/api/execution/reconcile',{}),request('/api/execution/reconcile',{})]);

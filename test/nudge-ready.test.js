@@ -121,7 +121,7 @@ test('an old draft-exit refusal never opens later PRs as ready to bypass promoti
   assert.match(server,/prepared,policy,draft:true/);
 });
 
-test('every run records whether you or Warp Speed started it', ()=>{
+test('every run records whether you or Milo started it', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/run\.origin=data\.origin==='page'\?'page':'auto';/);
   assert.match(server,/resumeCommand\(\{\.\.\.await body\(req\),origin:fromPage\(req\)\?'page':'auto'\}\)/,'only the browser is you; deduplicated Resume preserves the API origin');

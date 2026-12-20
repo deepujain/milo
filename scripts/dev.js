@@ -82,7 +82,7 @@ export function createSupervisor({spawnServer,checkBusy,log=console.log,onPortCo
         if(lastWaiting==='unknown'||!status.busy)reported=false;
         const n=busyCount(status);
         if(status.storageWarning){
-          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Warp Speed to save its state');
+          if(lastWaiting!=='storage')log('[dev] Restart pending: waiting for Milo to save its state');
           lastWaiting='storage';return schedule(pollMs);
         }
         if(status.storageBusy){

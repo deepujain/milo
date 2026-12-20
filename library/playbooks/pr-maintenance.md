@@ -60,7 +60,7 @@ draft exit, human-review readiness, approval, and merge are distinct outcomes.
    project's local review gates over the full diff, as its adapter names them;
    and run the checks the change affects. If the push itself fails for a reason
    outside the change, such as a killed hook or a dropped connection, leave the
-   signed commit clean in its worktree and report outcome `local`, so Warp Speed
+   signed commit clean in its worktree and report outcome `local`, so Milo
    pushes it with the hooks instead of spending a round.
 6. Verify the remote head, author, and the repository's applicable DCO/signature
    requirements using its publication contract. Do not rebase solely to remove

@@ -12,7 +12,7 @@ would close the same issue with the same tests and safety, and ranks it.
   that wait, so the review costs no time on the critical path.
 - In a core project, where the contributor account is the maintainer and nothing
   waits, it runs once every check passes and before the PR is marked ready for
-  review. Warp Speed holds draft exit until the rank is Lean or Fit.
+  review. Milo holds draft exit until the rank is Lean or Fit.
 
 ## How to rank
 
@@ -65,5 +65,5 @@ proves the fix.
 A Bloated rank starts one repair round on the PR (a Goal) whose input is this
 review: the rank, the flags and every trim. The round applies the trims that hold
 up, keeps behavior and the proving tests, runs the PR's checks and pushes. The new
-head is ranked again. After two slim-down rounds that still end Bloated, Warp Speed
+head is ranked again. After two slim-down rounds that still end Bloated, Milo
 stops and asks the user, who may split the PR or accept it.

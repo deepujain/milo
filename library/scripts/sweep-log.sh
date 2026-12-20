@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Append a line to the Warp Speed sweep output log (human-readable verification).
+# Append a line to the Milo sweep output log (human-readable verification).
 # Usage: sweep-log.sh <project> <message>
 #        sweep-log.sh --push <project> <message>   # marks a git push (high visibility)
 set -euo pipefail

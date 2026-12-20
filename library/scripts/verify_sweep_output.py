@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Validate the mandatory user-facing Warp Speed sweep report structure."""
+"""Validate the mandatory user-facing Milo sweep report structure."""
 
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def main() -> int:
         for error in errors:
             print(f"sweep output contract: {error}", file=sys.stderr)
         return 1
-    print("Warp Speed sweep output verified.")
+    print("Milo sweep output verified.")
     return 0
 
 

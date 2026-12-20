@@ -72,4 +72,4 @@ finally:
         os.unlink(temporary_path)
 PY
 
-echo "installed Cursor Warp Speed policy in $cursor_dir"
+echo "installed Cursor Milo policy in $cursor_dir"

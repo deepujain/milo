@@ -1,6 +1,6 @@
 # Pydantic AI contribution queue policy
 
-Target healthy open contributions: 5 (Warp Speed default).
+Target healthy open contributions: 5 (Milo default).
 Repository or contributor maximum: unknown; no numeric per-author cap found in
 `CONTRIBUTING.md`, `AGENTS.md`, the PR template or the PR workflows (2026-11-19)
 Configured by: the [project registry](../../../references/project-contribution-limits.md)

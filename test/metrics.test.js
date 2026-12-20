@@ -15,7 +15,7 @@ const runs=[
  {id:'d',prIds:['p1'],startedAt:at(40),status:'failed'}
 ];
 
-test('agent rounds leave out the reruns and dispatches Warp Speed does itself',()=>{
+test('agent rounds leave out the reruns and dispatches Milo does itself',()=>{
  assert.equal(agentRound({signature:'rerun failed jobs on x'}),false);
  assert.equal(agentRound({signature:'dispatch E2E on x'}),false);
  assert.equal(agentRound({signature:'local review of x'}),true);

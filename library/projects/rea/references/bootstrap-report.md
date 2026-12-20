@@ -141,7 +141,7 @@ A bounded recent-open snapshot included JavaScript resolution/recovery/graphs
 active areas; it is not an exhaustive availability screen. No candidate was selected.
 Issue bodies/comments and broad duplicate searches remain required before selection.
 No per-author count is claimed from a paginated recent sample.
-Warp Speed's default target/cap is 5 under the shared queue policy, not a user-selected
+Milo's default target/cap is 5 under the shared queue policy, not a user-selected
 target or publication authorization. Live upstream numeric cap is unknown.
 
 ## Environment proof and limitations
@@ -150,7 +150,7 @@ Host reports Node v26.8.1/npm 11.19.0, different from development pins. The sour
 archive has no installed dependencies or built runtime. `node --check scripts/rea.mjs`
 passed, proving dispatcher syntax only. No dependency installation, source tests,
 build, package E2E or real-provider execution was attempted for this adapter-only task.
-The changed boundary is Warp Speed project and skill discovery, verified separately.
+The changed boundary is Milo project and skill discovery, verified separately.
 Do not label REA contribution-ready on this host until its pinned environment
 and relevant validation lanes run for an actual contribution.
 

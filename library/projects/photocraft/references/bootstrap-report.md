@@ -58,7 +58,7 @@ layer that owns it; use a UI-only patch for presentation-only changes.
   separate lanes cover no-HEIF I/O and web build/size. Consult the live workflow
   rather than treating every job as a required branch check.
 - **Execution limit:** PhotoCraft build, runtime, and hosted lanes were not run.
-  This bootstrap validates the Warp Speed adapter and visibility only.
+  This bootstrap validates the Milo adapter and visibility only.
 
 ## PR precedent and overlap
 
@@ -87,5 +87,5 @@ comments, PRs and the affected paths on `main` before any future selection.
 
 Refresh the policy, toolchain, CI and overlap evidence when any changes or
 before contributions resume. Verify the live author cap, branch/PR gates and
-build requirements during the first authorized contribution. The Warp Speed
+build requirements during the first authorized contribution. The Milo
 registry intentionally has no active slot target for PhotoCraft.

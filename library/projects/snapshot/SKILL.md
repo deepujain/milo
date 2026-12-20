@@ -7,8 +7,8 @@ description: Select approved work and verify Kubernetes checkpoint and restore c
 
 Canonical repository: https://github.com/ai-dynamo/snapshot
 Target branch: `main`
-Warp Speed E2E selection: Detect e2e changes
-Warp Speed E2E checks: CPU / CPU checkpoint/restore, CPU / Snapshot stores, CPU pod groups / Two-node CPU checkpoint/restore, GPU / Run Snapshot, Frameworks /, PR E2E / PR E2E
+Milo E2E selection: Detect e2e changes
+Milo E2E checks: CPU / CPU checkpoint/restore, CPU / Snapshot stores, CPU pod groups / Two-node CPU checkpoint/restore, GPU / Run Snapshot, Frameworks /, PR E2E / PR E2E
 
 Use the [command contract](../../references/commands.md) and
 [queue policy](references/queue-policy.md) first. Bootstrap on 2026-12-19
@@ -92,7 +92,7 @@ an optional scope and an imperative summary. Keep
 and limits, reviewer notes, release note, docs and checklist. Put the actual
 `Fixes #` reference with its number in visible prose. Use `NONE` for no API
 change and include `action required` when upgrading requires action. Only
-claim completed checks. Keep comparisons in Warp Speed's managed testing
+claim completed checks. Keep comparisons in Milo's managed testing
 comment. Use follow-up commits on the same branch during review. Track each
 thread and re-review request for the human author. Maintainers own merging.
 

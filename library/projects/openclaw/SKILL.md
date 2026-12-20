@@ -11,11 +11,11 @@ description: >-
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Warp Speed common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Warp Speed deltas.
+skill, then this adapter, then Milo common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Milo deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current Warp Speed command does not allow.
+write the current Milo command does not allow.
 
 - **Triage:** `.agents/skills/tag-duplicate-prs-issues` (overlap check), `.agents/skills/clawsweeper`, `.agents/skills/security-triage`; `skills/gh-issues` for candidate selection only
 - **Research:** `.agents/skills/openclaw-debugging`
@@ -114,7 +114,7 @@ Keep it concise, factual, and command/evidence driven, following recent merged P
 - `## Risk` / `## Risks`
 - optional `## Current review state` when the branch has a known proof gap, unrelated CI failure, or maintainer-only decision still pending
 
-See [PR body detail](references/lessons.md#pr-body-detail) for section content. Review PR bodies and replies for concise, natural prose while preserving issue numbers, commands, evidence, and exact claims. Use the Warp Speed `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
+See [PR body detail](references/lessons.md#pr-body-detail) for section content. Review PR bodies and replies for concise, natural prose while preserving issue numbers, commands, evidence, and exact claims. Use the Milo `humanizer` skill at `library/skills/humanizer/SKILL.md` for this pass. It is a writing aid, not an upstream publication gate.
 
 ## Existing PR: user gives URL -> take actions
 

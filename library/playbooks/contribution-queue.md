@@ -28,9 +28,9 @@ the sweep or direct ordinary next steps.
 | **Learn** | Bounded scan: review threads, CI failure shapes, CodeRabbit/Greptile/pre-commit-ci and other bot feedback; departed and peer PRs (merged and closed-without-merge). Adopt durable lessons → project learning log and/or project skill when evidence-backed |
 | **Replenish** | Advance every missing slot through the full issue screen and contribution recipe, publishing qualified work up to the live project maximum or recording a source-backed blocker. |
 
-For `Warp Speed repair`, complete the PR Repair row and report Replenish as `Not
+For `Milo repair`, complete the PR Repair row and report Replenish as `Not
 requested`; when the queue is below target, the matrix's next action is
-`Warp Speed launch <project>`. For `Warp Speed train`, continue through all three rows without
+`Milo launch <project>`. For `Milo train`, continue through all three rows without
 waiting for another user prompt.
 
 Then read the project queue policy, current contributor limit, project skill, and
@@ -51,7 +51,7 @@ agent must launch one independent local subagent per project in a single
 parallel delegation step. Each project subagent owns its complete ordered
 lifecycle, executing only phases authorized by the selected command:
 
-1. Load the Warp Speed skill, relevant engineering principles and decision rules,
+1. Load the Milo skill, relevant engineering principles and decision rules,
    this playbook, PR maintenance and continuous-learning guidance, the project
    adapter, queue policy, learning log, and current repository instructions.
 2. Create or refresh a project-scoped task artifact with an observable
@@ -158,7 +158,7 @@ that PR until you resolve it:
    the remote head and re-read applicable CI and review state.
 
 Do **not** treat `MAINTAIN #NNNN FAILED` or `gh rebase failed: conflicts` as
-"nothing to do on our side." Those mean the bash pre-step stopped; **Warp Speed
+"nothing to do on our side." Those mean the bash pre-step stopped; **Milo
 must finish the permitted integration** before reporting repair complete.
 Stop only at the project's actual policy/access boundary or a conflict whose
 resolution requires a maintainer design decision; report its next owner.
@@ -177,7 +177,7 @@ actual base and mergeability; zero behind is required only by applicable policy.
 not a sweep stop signal.** Finish the fix, verify on GitHub, then continue the
 same tick (other PRs, Learn, Replenish).
 
-| Log signal | Meaning | Warp Speed must |
+| Log signal | Meaning | Milo must |
 | --- | --- | --- |
 | `REBASE CONFLICT` / `CONFLICT` | Hunks need integration | Worktree → policy-permitted integration → resolve → validate → guarded publication → confirm mergeability |
 | `PUSH FAILED` / `stale info` | Publication failed or remote changed | Inspect remote changes; preserve them; apply the project's retry/stop contract and verify the remote head |

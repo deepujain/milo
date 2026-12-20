@@ -1,8 +1,8 @@
 # Apache Airflow sweep and replenish (scheduled)
 
-This is a `Warp Speed train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Milo train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Warp Speed sweep and replenish for **apache/airflow**.
+Run a complete Milo sweep and replenish for **apache/airflow**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:

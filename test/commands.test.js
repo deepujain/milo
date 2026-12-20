@@ -49,10 +49,10 @@ test('draft exit is opt-in, needs push, and only for projects whose guidance all
  assert.equal(ready.markReady,true);assert.match(commandPrompt(ready,'/root'),/gh pr ready <number>/);
  assert.equal(spec('m',{publish:false,markReady:true}).markReady,false);
  const plain=spec('m',{publish:true});assert.equal(plain.markReady,false);assert.doesNotMatch(commandPrompt(plain,'/root'),/gh pr ready/);assert.match(commandPrompt(plain,'/root'),/Do not change draft state/);
- assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Warp Speed to mark drafts ready/);
- // A Goal with draft exit leaves it to Warp Speed, which marks the PR ready once everything a draft runs is green.
+ assert.throws(()=>spec('n',{publish:true,markReady:true}),/does not allow Milo to mark drafts ready/);
+ // A Goal with draft exit leaves it to Milo, which marks the PR ready once everything a draft runs is green.
  const goal=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:true,markReady:true},list,'',known);
- assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Warp Speed itself marks the PR ready for review.*Do not change draft state yourself/s);
+ assert.equal(goal.markReady,true);assert.match(commandPrompt(goal,'/root'),/Milo itself marks the PR ready for review.*Do not change draft state yourself/s);
  const asked=commandSpec({command:'goal',target:'m',prIds:['owner/m'],publish:false},list,'',known);
  assert.equal(asked.publish,true,'a Goal always pushes: its one aim is ready for review');assert.equal(asked.markReady,true);
  // Leaving draft is part of a Goal wherever the project allows it, with no separate switch.
@@ -111,7 +111,7 @@ test('Explain PR is scoped and read-only even when write flags are supplied',()=
  assert.equal(spec.explain,true);assert.equal(spec.publish,false);assert.equal(spec.merge,false);assert.equal(spec.readOnly,true);
  assert.throws(()=>commandSpec({command:'status',intent:'explain',target:'p'},projects),/Select PRs/);
 });
-test('Explain PR always loads the explain-product-impact skill from the Warp Speed library',async()=>{
+test('Explain PR always loads the explain-product-impact skill from the Milo library',async()=>{
  const {commandPrompt,explainSkillPath}=await import('../lib/commands.js');
  const {readFile}=await import('node:fs/promises');
  const skill=await readFile(new URL('../'+explainSkillPath,import.meta.url),'utf8');
@@ -154,7 +154,7 @@ test('gather evidence takes one open PR, never merges or marks ready, and never 
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
   assert.throws(()=>commandSpec({command:'repair',intent:'evidence',target:'a',prIds:['p1','p2']},projects,'',known),/one PR/);
   const spec=commandSpec({command:'repair',intent:'evidence',target:'a',prIds:['p1'],publish:true,merge:true,markReady:true},projects,'',known);
-  assert.equal(spec.evidence,true);assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Warp Speed evidence /);
+  assert.equal(spec.evidence,true);assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Milo evidence /);
   const p=commandPrompt(spec,'/lib',{author:'me',maintainer:'maintain'});
   assert.match(p,/never edits, commits or pushes the PR's code/);assert.match(p,/dispatch that workflow once at the exact head SHA/);assert.match(p,/Post exactly one PR comment as @me/);
   assert.doesNotMatch(commandPrompt(spec,'/lib',{author:'me'}),/dispatch that workflow once/,'only maintainers dispatch');
@@ -164,7 +164,7 @@ test('before and after testing takes one open PR, never posts, merges or marks r
   const known=[{id:'p1',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/7'},{id:'p2',repo:'owner/a',state:'OPEN',url:'https://github.com/owner/a/pull/8'}];
   assert.throws(()=>commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1','p2']},projects,'',known),/one open PR/);
   const spec=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],publish:true,merge:true,markReady:true,fullAccess:true},projects,'',known);
-  assert.equal(spec.testing,true);assert.equal(spec.publish,false,'it never posts, even when asked');assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Warp Speed testing /);
+  assert.equal(spec.testing,true);assert.equal(spec.publish,false,'it never posts, even when asked');assert.equal(spec.merge,false);assert.equal(spec.markReady,false);assert.match(spec.display,/^Milo testing /);
   const p=commandPrompt(spec,'/lib',{testingDir:'/data/archive/a/7/testing'});
   assert.match(p,/attached testing guidance/);
   assert.doesNotMatch(p,/Read \/lib\/SKILL\.md|project adapter first/);
@@ -211,12 +211,12 @@ test('testing checks the machine first, proposes a priced Brev box instead of a 
   assert.match(p,/"next":"none\|wait-maintainer\|approve-gpu"[^\n]*"gpu":\{"type"/);
   assert.doesNotMatch(p,/brev create/,'nothing is created without approval');
   const listed=commandPrompt({...spec,brevCatalog:['massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB each, compute 12.0, x86_64, $2.63/hr']},'/lib',{testingDir:'/t'});
-  assert.match(listed,/Warp Speed read Brev's GPU catalog for you[^\n]*\n- massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB/,'the sandbox cannot reach Brev, so the catalog comes in the prompt');
+  assert.match(listed,/Milo read Brev's GPU catalog for you[^\n]*\n- massedcompute_RTXPro6000: 1x RTXPro6000, 96 GB/,'the sandbox cannot reach Brev, so the catalog comes in the prompt');
   assert.match(listed,/Do not run brev commands\. Create nothing,/);assert.doesNotMatch(listed,/brev search with the filters/);
   const ok=commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known);
   assert.equal(ok.gpu,'g2-standard-4:nvidia-l4:1');
   const q=commandPrompt({...ok,brevHost:'ws-1-test-x'},'/lib',{testingDir:'/t'});
-  assert.match(q,/Warp Speed created one Brev instance of type g2-standard-4:nvidia-l4:1 for this run, named ws-1-test-x, and deletes it when the run ends/);
+  assert.match(q,/Milo created one Brev instance of type g2-standard-4:nvidia-l4:1 for this run, named ws-1-test-x, and deletes it when the run ends/);
   assert.match(q,/ssh ws-1-test-x /);assert.match(q,/Do not run brev commands/,'the sandbox cannot write brev sign-in, so the agent only uses ssh');assert.match(q,/Never create another instance or touch any other one/);
   assert.throws(()=>commandSpec({command:'repair',intent:'testing',target:'a',prIds:['p1'],gpu:'l4; rm -rf /'},projects,'',known),/Approve a Brev instance type/);
   assert.throws(()=>commandSpec({command:'repair',target:'a',prIds:['p1'],gpu:'g2-standard-4:nvidia-l4:1'},projects,'',known),/Approve a Brev instance type/,'only Testing takes a box');
@@ -232,7 +232,7 @@ test('user direction reaches the prompt for PR runs and is refused for read-only
   const spec=commandSpec({command:'goal',target:'a',prIds:['p1'],publish:true,direction:'Port the fix to the initial prompt only.'},projects,'',known);
   const p=commandPrompt(spec,'/lib');
   assert.match(p,/USER DIRECTION[\s\S]*Port the fix to the initial prompt only\./);assert.match(p,/does not authorize anything/);
-  assert.match(p,/dispatching or rerunning E2E now[\s\S]*Warp Speed's defaults, not repository policy/,'a direction to dispatch E2E outranks the Goal\'s wait-for-green default');
+  assert.match(p,/dispatching or rerunning E2E now[\s\S]*Milo's defaults, not repository policy/,'a direction to dispatch E2E outranks the Goal\'s wait-for-green default');
   assert.throws(()=>commandSpec({command:'status',target:'a',prIds:['p1'],direction:'x'},projects,'',known),/Direction applies/);
   assert.doesNotMatch(commandPrompt(commandSpec({command:'goal',target:'a',prIds:['p1']},projects,'',known),'/lib'),/USER DIRECTION/);
 });
@@ -262,17 +262,17 @@ test('a PR from a renamed repository runs under its project, and an unknown repo
  const pr={id:'p1',number:7,repo:'o/old',state:'OPEN',url:'https://github.com/o/new-name/pull/7'};
  const spec=commandSpec({command:'goal',target:'o--old',prIds:['p1']},projects,'',[pr]);
  assert.deepEqual(spec.scope.map(p=>p.id),['o--old'],'GitHub reports the new name; the PR still belongs to its project');
- assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Warp Speed project yet\. Add it with Add project/);
+ assert.throws(()=>commandSpec({command:'repair',prUrls:'https://github.com/x/y/pull/1'},projects,'',[]),/x\/y is not a Milo project yet\. Add it with Add project/);
 });
 test('goal is the command; loop is not',()=>{
- assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'Warp Speed goal A');
+ assert.equal(commandSpec({command:'goal',target:'a'},projects,registry).display,'Milo goal A');
  assert.throws(()=>commandSpec({command:'loop',target:'a'},projects,registry),/supported/);
 });
 
-test('a publishing run leaves a push the sandbox breaks to Warp Speed, and Warp Speed pushes only a signed fast-forward',()=>{
+test('a publishing run leaves a push the sandbox breaks to Milo, and Milo pushes only a signed fast-forward',()=>{
  const spec={...commandSpec({command:'repair',target:'a',publish:true},projects,registry),prs:[{url:'https://github.com/owner/a/pull/1'}]};
  assert.match(commandPrompt(spec,'/root'),/When a push fails only because this environment breaks the repository's hooks[^.]*\), do not work around the sandbox or retry: leave the signed, tested commit checked out/);
- assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Warp Speed pushes it with every hook/);
+ assert.doesNotMatch(commandPrompt({...spec,publish:false},'/root'),/Milo pushes it with every hook/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const local=prerequisite\?null:heldCommit\?\{publication:\{commit:heldCommit,base:holdBase\}\}:await publishSaved\(run,pr,dirs,\{rules,tests,checks,worker,stopped,userAuthority:repairAuthorityPrompt\(store\.state\.settings,spec\)\}\);/);
  assert.match(server,/\n  if\(!publication&&!prerequisite\)await settleLocalClaim\(run,pr\);\n  const waitingOn=/);

@@ -106,7 +106,7 @@ test('the note box sits under the live log of a run that can take one',()=>{
 
 test('restart notes preserve a maximum-length direction and only the latest blocked Goal is recovered',async()=>{
  const {commandSpec,commandPrompt}=await import('../lib/commands.js');
- const original='x'.repeat(4000),old={id:'old',action:'goal',status:'interrupted',startedAt:'2026-11-29',direction:original+' '+GOAL_RESTART_NOTE,prIds:['p'],threadId:'conversation',permissions:{publish:true},error:'Repair could not carry on after Warp Speed restarted: Keep the direction under 4000 characters.'};
+ const original='x'.repeat(4000),old={id:'old',action:'goal',status:'interrupted',startedAt:'2026-11-29',direction:original+' '+GOAL_RESTART_NOTE,prIds:['p'],threadId:'conversation',permissions:{publish:true},error:'Repair could not carry on after Milo restarted: Keep the direction under 4000 characters.'};
  assert.equal(resumedDirection(old.direction),original);
  const project={id:'o--r',repo:'o/r',name:'R'},pr={id:'p',url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,state:'OPEN'};
  const input={command:'goal',target:project.id,prIds:['p'],direction:old.direction};
@@ -120,7 +120,7 @@ test('restart notes preserve a maximum-length direction and only the latest bloc
  const {mkdtemp,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{createStore}=await import('../lib/store.js');
  const dir=await mkdtemp(join(tmpdir(),'ws-restart-direction-'));
  try{
-  await writeFile(join(dir,'state.json'),JSON.stringify({runs:[{...old,direction:original+' '+GOAL_RESTART_NOTE,resumeGoal:false,error:'Repair could not carry on after Warp Speed restarted: Keep the direction under 4000 characters.'}]}));
+  await writeFile(join(dir,'state.json'),JSON.stringify({runs:[{...old,direction:original+' '+GOAL_RESTART_NOTE,resumeGoal:false,error:'Repair could not carry on after Milo restarted: Keep the direction under 4000 characters.'}]}));
   const store=createStore(dir);assert.equal(store.state.runs[0].resumeGoal,true,'opening persisted state restores the interrupted Goal');assert.equal(store.state.runs[0].direction,original);store.flush();
  }finally{await rm(dir,{recursive:true,force:true});}
 });

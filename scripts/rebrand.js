@@ -20,7 +20,7 @@ const MAX=5*1024*1024;
 
 /* A one-word name spells several forms the same way ("Kokoro" is its name and its PascalCase), and a two-word
    name spells them apart. Lower case, or touching a letter, digit or underscore, is code, a path or a variable, so it
-   takes the unspaced form ("WarpSpeedMac", "WARPSPEED_DIR", ".warpspeed"); anything else is prose ("Warp Speed").
+   takes the unspaced form ("MiloMac", "WARPSPEED_DIR", ".warpspeed"); anything else is prose ("Milo").
    The letter of an escape before it ("\nKokoro GOAL", /\bKokoro/) does not make it code. */
 const COMPACT=['slug','env','pascal','camel','title','kebab','snake'];
 export function renamer(from,to,keep=[]){

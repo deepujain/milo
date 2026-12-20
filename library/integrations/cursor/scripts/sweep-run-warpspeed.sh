@@ -4,7 +4,7 @@
 
 # DEPRECATED Cursor adapter: headless agent blocked by NVIDIA policy.
 # Use sweep-continuation-loop.sh + IDE agent on AGENT_LOOP_TICK instead.
-# Each tick is one full e2e Warp Speed pass via scripts/sweep-tick-prompt.sh.
+# Each tick is one full e2e Milo pass via scripts/sweep-tick-prompt.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -48,7 +48,7 @@ mkdir -p "$(dirname "$LOCK")" "$(dirname "$AGENT_LOG")"
 
 build_prompt() {
   cat <<EOF
-Warp Speed mode — COMPLETE sweep and replenish for project "${PROJECT}".
+Milo mode — COMPLETE sweep and replenish for project "${PROJECT}".
 This is NOT a status-only pass. Follow every instruction below.
 
 ## Read and apply (in order)
@@ -99,7 +99,7 @@ run_agent() {
 }
 
 if [[ "${WARPSPEED_SWEEP_AGENT:-1}" == "0" ]]; then
-  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) WARPSPEED_SWEEP_AGENT=0 — run Warp Speed manually"
+  "$LOG" "$PROJECT" "SWEEP AGENT DISABLED ($REASON) WARPSPEED_SWEEP_AGENT=0 — run Milo manually"
   exit 0
 fi
 

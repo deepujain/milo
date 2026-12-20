@@ -2,7 +2,7 @@
 
 Target healthy open contributions: 5
 Repository or contributor maximum: unknown (no explicit cap in project skill)
-Configured by: Warp Speed default; 8 authored open PRs observed 2026-09-01
+Configured by: Milo default; 8 authored open PRs observed 2026-09-01
 Refresh trigger: before every replenishment run and whenever repository policy changes
 
 Read the shared references/contribution-queues.md policy before treating this

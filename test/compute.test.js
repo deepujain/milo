@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {priorityCommand,remoteExecutor} from '../lib/compute.js';
 
-test('a lower priority wraps the agent so it still is the process Warp Speed stops',()=>{
+test('a lower priority wraps the agent so it still is the process Milo stops',()=>{
  assert.deepEqual(priorityCommand('codex',['exec'],'normal','darwin'),{binary:'codex',args:['exec']});
  assert.deepEqual(priorityCommand('codex',['exec'],'low','darwin'),{binary:'/usr/sbin/taskpolicy',args:['-c','utility','codex','exec']});
  assert.deepEqual(priorityCommand('codex',['exec'],'background','darwin'),{binary:'/usr/sbin/taskpolicy',args:['-b','codex','exec']});
@@ -25,7 +25,7 @@ test('taskpolicy runs the agent itself under the clamp on this Mac',{skip:proces
 });
 
 /* The remote machine is a directory here and ssh a stand-in that runs the remote command locally, so the turn's git
-   push, fetch, patches and the rsync of Warp Speed's guidance all really run. */
+   push, fetch, patches and the rsync of Milo's guidance all really run. */
 async function rig(){
  const top=await mkdtemp(join(tmpdir(),'remote-')),bin=join(top,'bin');await mkdir(bin);
  const ssh=join(bin,'ssh');
@@ -46,7 +46,7 @@ test('a remote turn takes the worktree there as git and brings the agent\'s comm
  assert.equal(branch,'fix');
  assert.equal(await readFile(join(dir,'a.txt'),'utf8'),'one\nlocal edit\n','uncommitted edits go over');
  assert.equal(await readFile(join(dir,'new.txt'),'utf8'),'untracked\n','new files go over');
- assert.equal(await readFile(join(x.warpspeed,'library','ref.md'),'utf8'),'ref\n','Warp Speed\'s guidance is mirrored');
+ assert.equal(await readFile(join(x.warpspeed,'library','ref.md'),'utf8'),'ref\n','Milo\'s guidance is mirrored');
  const c=x.command({args:['exec','-C',worktree,'--add-dir',warpspeedRoot,'-'],input:`Read ${warpspeedRoot}/SKILL.md in ${worktree}`});
  assert.equal(c.binary,ssh);
  assert.ok(c.args.at(-1).includes(`'-C' '${dir}'`)&&!c.args.at(-1).includes(worktree),'paths are made remote');

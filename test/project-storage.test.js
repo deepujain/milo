@@ -283,3 +283,14 @@ test('moving back also repairs worktrees originally created on the physical exte
  await moveProjectStorage({...f.options,location:'internal'});
  await exec('git',['-C',join(f.home,'issue-8'),'status','--porcelain']);
 });
+
+test('reselecting a marked drive after a display rename reuses its existing project root',async t=>{
+ const {BRAND}=await import('../lib/brand.js');
+ const volume=await mkdtemp(join(tmpdir(),'ws-rename-')),former=BRAND.former.at(-1);
+ t.after(()=>rm(volume,{recursive:true,force:true}));
+ const root=join(volume,former.name);
+ await mkdir(root);
+ await writeFile(join(root,'.'+former.slug+'-volume.json'),JSON.stringify({id:'original'}));
+ assert.deepEqual(await configureExternal(volume,[{path:volume}]),{volume,root,id:'original'});
+ await assert.rejects(lstat(join(volume,BRAND.name)),{code:'ENOENT'});
+});

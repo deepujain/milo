@@ -2,7 +2,7 @@
 
 Source: the `oss - skillspector` side chat and the main chat, 2026-09-19 21:01 PDT
 through 2026-09-20. These are the mistakes the user corrected during the
-SkillSpector bootstrap and the setup of the Warp Speed repair+replenish cron.
+SkillSpector bootstrap and the setup of the Milo repair+replenish cron.
 Every correction below is in the user's own words, quoted.
 
 Rule of thumb behind all of them: the skill already says everything. Read it,
@@ -12,27 +12,27 @@ run it verbatim, and stop improvising.
 
 ## 1. Run the skill verbatim — never paraphrase skill instructions into job bodies
 
-**(a) What the assistant did wrong.** When the user asked for "Warp Speed repair and
+**(a) What the assistant did wrong.** When the user asked for "Milo repair and
 replenish," the assistant wrote the cron job body with its own paraphrased,
 custom instructions for repair, replenish, and reporting — instead of
-deferring to the Warp Speed skill, which already defines all of that as one
-combined `Warp Speed launch <project>` command.
+deferring to the Milo skill, which already defines all of that as one
+combined `Milo launch <project>` command.
 
 **(b) the user's correction** (2026-09-19 21:28 PDT):
 
 > "Please, you need to use the repair skill to replenish skill, and the output.
 > All of that is combined into one repair and replenish and everything is there
-> in the skill, which is inside Warp Speed. You must use that."
+> in the skill, which is inside Milo. You must use that."
 
 **(c) Durable lesson.** The schedule only names the skill, the orchestrator
 contract, the project adapter, and the sweep output contract, then runs the
-skill's command verbatim (e.g. `Warp Speed launch skillspector`). Repair +
+skill's command verbatim (e.g. `Milo launch skillspector`). Repair +
 replenish, the output contract, the readiness matrix — all of it comes from the
 skill. The only thing in the job description besides that is scheduling
 bookkeeping (overlap lock, activity log entry, daily log). the user repeated the
 demand when the ts-mono and airflow hourly crons were created (2026-09-19
 22:53 PDT): "100% use skill instructions and no paraphrases." Same rule applies
-to every Warp Speed cron, present and future.
+to every Milo cron, present and future.
 
 ## 2. Return the complete validated readiness matrix after every run
 
@@ -45,7 +45,7 @@ the receipt").
 
 **(b) the user's correction** (2026-09-19 21:27 PDT):
 
-> "Are you using Warp Speed skill because that does say to give the matrix at the
+> "Are you using Milo skill because that does say to give the matrix at the
 > end you don't need to know that you need to use the skill"
 
 **(c) Durable lesson.** The worker must return the complete validated readiness
@@ -70,7 +70,7 @@ runs at 10.
 > "Skillspector allows 10 , hence project overrides must be respected"
 
 **(c) Durable lesson.** A user-confirmed queue target is the target and the
-hard cap, and it overrides the shared Warp Speed default. SkillSpector: 10 authored
+hard cap, and it overrides the shared Milo default. SkillSpector: 10 authored
 open PRs. Record the override in three places: the queue policy ("Configured
 by: user decision, confirmed 2026-09-19"), the cron job instructions, and
 memory. Never re-derive it from the default.
@@ -96,7 +96,7 @@ and let the next run on the corrected instructions be the real one.
 
 ## 5. Delivery boundary: full matrix only when something changed; one-line steady-state otherwise
 
-This was set the morning after, and it applies to every Warp Speed cron.
+This was set the morning after, and it applies to every Milo cron.
 
 **(a) What the assistant did wrong.** Early crons delivered the full validated
 matrix into chat on every run, including no-change runs — noisy at 30-minute
@@ -112,7 +112,7 @@ something changed since the previous run: a repair action, check transitions
 (fail/pass), new or departed PRs, new/resolved blockers, or review activity.
 On no-change runs he gets a one-line steady-state status instead (e.g.
 "Steady state: 10/10 open PRs healthy, all checks green, no new review
-activity, nothing repaired, queue full at cap."). Encoded into all Warp Speed cron
+activity, nothing repaired, queue full at cap."). Encoded into all Milo cron
 job bodies, not just SkillSpector's. Upstream base movement alone is not a
 change.
 

@@ -1,6 +1,6 @@
 # Superset queue policy
 
-Queue target: **5 authored open PRs** (Warp Speed default for this project).
+Queue target: **5 authored open PRs** (Milo default for this project).
 There is no user-confirmed override; the SkillSpector target-10 override is
 project-specific and does not apply here.
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Define the code of conduct followed and enforced for Warp Speed
+Define the code of conduct followed and enforced for Milo
 
 ### Intended audience
 

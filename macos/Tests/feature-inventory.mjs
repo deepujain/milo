@@ -34,7 +34,7 @@ const sections = [
   ))].sort()]
 ];
 
-console.log('# Warp Speed Mac feature inventory\n');
+console.log('# Milo Mac feature inventory\n');
 console.log('Generated from the same control registries and templates served to Workspace and the browser.');
 console.log('The index lists supported controls. See macos/PARITY.md for fixture coverage and interactive remaining checks.\n');
 for (const [title, items] of sections) {

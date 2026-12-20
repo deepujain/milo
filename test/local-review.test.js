@@ -19,7 +19,7 @@ import {cleanDiagnostic} from '../lib/agent-runtime.js';
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const nemoclaw=readFileSync(new URL('../library/projects/nemoclaw/SKILL.md',import.meta.url),'utf8');
 
-test('a project adapter names the review-gate rules Warp Speed checks a commit against before pushing it',()=>{
+test('a project adapter names the review-gate rules Milo checks a commit against before pushing it',()=>{
   assert.equal(localReviewRules('x\nLocal review: `tools/pr-review-advisor/specialists/*.md` on the base.\n'),'tools/pr-review-advisor/specialists/*.md');
   assert.equal(localReviewRules('Draft exit: manual'),'');
   assert.equal(localReviewRules(nemoclaw),'tools/pr-review-advisor/specialists/*.md','NemoClaw reviews against the PR Review Advisor specialists');
@@ -165,17 +165,17 @@ test('the publisher binds a reported rebase in a second PR worktree to its origi
  assert.equal(calls.filter(a=>a.includes('push')).length,2,'a readback never repeats the push');
 });
 
-test('findings go back to the same conversation with the commit unpushed, and the last pass says Warp Speed pushes next',()=>{
+test('findings go back to the same conversation with the commit unpushed, and the last pass says Milo pushes next',()=>{
   const f=[{rule:'r.md',file:'a.ts',line:3,finding:'wrong',fix:'right'}];
   const first=localFindingsMessage({commit:'abcdef123',blocking:f,pass:1}),last=localFindingsMessage({commit:'abcdef123',blocking:f,pass:LOCAL_PASSES});
   assert.match(first,/commit abcdef1 .*It is not pushed/s);
   assert.match(first,/- a\.ts:3 \(r\.md\): wrong Fix: right/);
   assert.match(first,/do not push/);
   assert.match(first,/reviews the new commit once more/);
-  assert.match(last,/Warp Speed pushes the next commit/);
+  assert.match(last,/Milo pushes the next commit/);
 });
 
-test('with a local review the agent commits and leaves the push to Warp Speed, in round 1 and every resumed round',()=>{
+test('with a local review the agent commits and leaves the push to Milo, in round 1 and every resumed round',()=>{
   assert.match(LOCAL_GATE,/do not push it: report outcome local/);
   assert.match(LOCAL_GATE,/granted publication scope and current project policy/);
   assert.match(LOCAL_GATE,/unique create-only proof ref/);
@@ -186,7 +186,7 @@ test('with a local review the agent commits and leaves the push to Warp Speed, i
   assert.match(server,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:d\.message\+hints\+githubMessageGuidance\(\[pr\.repo\]\),local:!publication&&!d\.prerequisite&&Boolean\(\(rules\|\|tests\|\|checks\)&&run\.permissions\?\.publish\),prerequisite:Boolean\(d\.prerequisite\)\}\)/);
 });
 
-test('Warp Speed reviews a saved commit before pushing it, at most twice per pushed head, in the owning worker',()=>{
+test('Milo reviews a saved commit before pushing it, at most twice per pushed head, in the owning worker',()=>{
   assert.match(server,/if\(rules&&worker&&passes<LOCAL_PASSES&&needsValidation&&!receipts\.review\)\{/);
   assert.match(server,/run\.goal\.localPasses=\{\.\.\.run\.goal\.localPasses,\[passKey\]:\(run\.goal\.localPasses\?\.\[passKey\]\|\|0\)\+1\}/);
   // Every Goal on the PR counts toward the cap, so a relaunch does not review the same pushed head twice more.

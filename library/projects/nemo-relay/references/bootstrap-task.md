@@ -22,7 +22,7 @@ receipts are excluded to avoid a circular identity.
 9. Persisted narrow source-linked lessons, without assuming maintainer intent.
 10. Ran scaffold with workspace policy installation disabled, replaced all provisional
     defaults, and added one canonical adapter/registry row. No target issue selected.
-11. Verified the actual Warp Speed boundary, structural checks, links and full local profile.
+11. Verified the actual Milo boundary, structural checks, links and full local profile.
 
 ## Verified checks
 

@@ -83,7 +83,7 @@ test('every actionable PR has a durable deadline, and repeated UI reads cannot m
  assert.equal(p.execution.action,'diagnose');assert.equal(p.execution.retryAt,new Date(now).toISOString());
  reconcileExecutions({state,now:now+30000});assert.equal(p.execution.retryAt,new Date(now).toISOString());
  assert.deepEqual(dueExecutions(state.prs,now).map(p=>p.id),['p']);
- assert.equal(nextAction(p).fromExecution,true);assert.equal(nextAction(p).owner,'Warp Speed');
+ assert.equal(nextAction(p).fromExecution,true);assert.equal(nextAction(p).owner,'Milo');
  const key=p.execution.key;deferExecution(p,{key,reason:'No worker slot',now});
  reconcileExecutions({state,now:now+1});assert.equal(dueExecutions(state.prs,now+1).length,0);
  assert.equal(dueExecutions(state.prs,now+EXECUTION_POLL_MS).length,1);

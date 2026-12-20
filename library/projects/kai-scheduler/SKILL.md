@@ -7,8 +7,8 @@ description: Select unclaimed KAI-Scheduler work, trace Kubernetes scheduling an
 
 Canonical repository: https://github.com/kai-scheduler/KAI-Scheduler
 Target branch: `main`
-Warp Speed E2E selection: Check if build and test are required, Prepare E2E Buckets
-Warp Speed E2E checks: Run E2E Tests, Run NUMA suite, Run E2E Upgrade Tests, Run E2E GitOps Tests
+Milo E2E selection: Check if build and test are required, Prepare E2E Buckets
+Milo E2E checks: Run E2E Tests, Run NUMA suite, Run E2E Upgrade Tests, Run E2E GitOps Tests
 
 Follow the [command contract](../../references/commands.md), [queue policy](references/queue-policy.md)
 and [shared contribution rules](../../references/contribution-quality.md). Check the

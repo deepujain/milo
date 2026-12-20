@@ -1,6 +1,6 @@
 # Bootstrap task receipt
 
-Outcome: refresh NVIDIA/NeMo-Fabric locally in this Warp Speed checkout; no contribution work.
+Outcome: refresh NVIDIA/NeMo-Fabric locally in this Milo checkout; no contribution work.
 Snapshot: 2026-10-27, upstream main `07281a40ad9c147f35531551e5d33c162f49321c`.
 Local Git base: `1b1bce77c3552ea91277ec11909fb61e03a464e1`. No commit was created.
 Reviewed profile identity (SHA-256 of sorted path/content hashes): `ffb97b19f286362eb7cf5b72b2888e2cba7915c335f12e0c7c08320414beabe1`.

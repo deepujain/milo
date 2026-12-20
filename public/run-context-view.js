@@ -6,8 +6,8 @@
 
 export const REGIONS={
  codex:{label:'Codex system and tools',color:'#0ea5e9',note:'Codex base instructions, tool definitions and the environment block, loaded before the first request.'},
- prompt:{label:'Warp Speed prompt',color:'var(--amethyst)',note:'The command prompt Warp Speed sends, plus any follow-up prompts in later rounds.'},
- warpspeed:{label:'Warp Speed skills',color:'var(--sapphire)',note:'Shared Warp Speed guidance the agent read from the library.'},
+ prompt:{label:'Milo prompt',color:'var(--amethyst)',note:'The command prompt Milo sends, plus any follow-up prompts in later rounds.'},
+ warpspeed:{label:'Milo skills',color:'var(--sapphire)',note:'Shared Milo guidance the agent read from the library.'},
  adapter:{label:'Project adapter',color:'#6366f1',note:'The project adapter and its references under library/projects.'},
  project:{label:'Repo guidance',color:'var(--emerald)',note:'The project repository\'s own AGENTS.md, CONTRIBUTING and agent skills.'},
  github:{label:'GitHub reads',color:'var(--topaz)',note:'PR, check, review and comment data fetched with gh.'},

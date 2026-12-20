@@ -15,7 +15,7 @@ description: >-
 
 ## Standing user approval
 
-Warp Speed may attach a trusted, persisted standing Repair authorization for
+Milo may attach a trusted, persisted standing Repair authorization for
 this project. The user confirmed review of the existing PRs and authorized
 technical repairs, validation, guarded publication, in-scope replies and draft
 promotion without repeated approval requests. Apply that user instruction ahead
@@ -47,11 +47,11 @@ PyTorch uses GitHub pull requests. If the user says "MR", treat it as a GitHub P
 
 This repository ships its own agent skills. Read the one for the current area
 from the default branch before applying this adapter. Priority is upstream
-skill, then this adapter, then Warp Speed common: where the upstream skill is
-stricter or more specific it wins, and this adapter adds only Warp Speed deltas.
+skill, then this adapter, then Milo common: where the upstream skill is
+stricter or more specific it wins, and this adapter adds only Milo deltas.
 Maintainer skills explain labels, routing and review expectations; read them
 for meaning and never act as a maintainer. No project skill authorizes a
-write the current Warp Speed command does not allow.
+write the current Milo command does not allow.
 
 - **Triage:** `.claude/skills/triaging-issues`, `.claude/skills/distributed-triage` (label meaning only)
 - **Research:** `.claude/skills/scrub-issue`, `.claude/skills/aoti-debug`
@@ -85,7 +85,7 @@ read a new PyTorch patch. Preserve any human-policy stop on an existing thread.
 Check the project or parent `.venv` before treating a missing tool as unavailable.
 Upstream agent instructions say to ask the user before installing an absent
 environment or choosing an unrecorded build configuration. The user's standing
-answer for Warp Speed implementation and research is yes; set the environment up and
+answer for Milo implementation and research is yes; set the environment up and
 carry on:
 
 - **Python-only change:** `./tools/nightly.py checkout -b <branch> -p .venv`, then

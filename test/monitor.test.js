@@ -51,10 +51,10 @@ test('Shepherd receives current physical storage and cannot turn an old placemen
  assert.match(prompt,/You do not edit files, push, comment or merge/);
 });
 
-test('Shepherd is told an unverified commit is Warp Speed\'s to re-sign, not the reviewers\'',()=>{
+test('Shepherd is told an unverified commit is Milo\'s to re-sign, not the reviewers\'',()=>{
  const base=pr(),red={...base,readiness:{head:base.headRefOid,rows:[{id:'signatures',state:'failed',reason:'1 of 2 commits are not verified.'}]}};
- assert.match(monitorPrompt({pr:red,cls:{state:'stalled',reason:'Commit signatures failed'}}),/Re-signing is Warp Speed's work, not the author's or the reviewers'/);
- assert.doesNotMatch(monitorPrompt({pr:base,cls:{state:'stalled',reason:'x'}}),/Re-signing is Warp Speed's work/);
+ assert.match(monitorPrompt({pr:red,cls:{state:'stalled',reason:'Commit signatures failed'}}),/Re-signing is Milo's work, not the author's or the reviewers'/);
+ assert.doesNotMatch(monitorPrompt({pr:base,cls:{state:'stalled',reason:'x'}}),/Re-signing is Milo's work/);
 });
 
 test('a recorded dependency waits deterministically without hiding new failures or review work',()=>{
@@ -466,7 +466,7 @@ test('a wait Shepherd decides on says who holds it, so the page does not blame y
  assert.match(server,/e\.owner=d\.owner\|\|''/);assert.match(server,/e\.owner=e\.diagnosis\?\.owner\|\|''/);
 });
 
-test('a PR repair gets its worktree from Warp Speed, outside an agent sandbox that may not add one',()=>{
+test('a PR repair gets its worktree from Milo, outside an agent sandbox that may not add one',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  const fn=server.slice(server.indexOf('async function preparePRTree'),server.indexOf('// A Cursor launch'));
  assert.match(fn,/if\(!hasHead\)await git\(\['fetch','--quiet','--no-tags','--no-auto-maintenance','--no-recurse-submodules','origin',`pull\/\$\{pr\.number\}\/head`\],SLOW_GIT_MS/);
@@ -516,13 +516,13 @@ test('a draft GitHub refused to promote on its head waits instead of starting Go
 });
 
 test('a Goal blocked because this machine cannot sign the commit waits on you instead of starting another Goal',()=>{
- const g=goal({kind:'blocked',reason:'Warp Speed could not publish the saved repair. error: gpg failed to sign the data:'});
+ const g=goal({kind:'blocked',reason:'Milo could not publish the saved repair. error: gpg failed to sign the data:'});
  const c=classify({pr:pr(),runs:[g]});assert.equal(c.state,'waiting');assert.equal(c.owner,'you');assert.match(c.key,/signer$/);
  assert.equal(classify({pr:pr({headRefOid:'b'.repeat(40)}),runs:[g]}).state,'stalled','a new head is carried again');
 });
 
 test('a Goal stopped only by a missing Git author is carried again once Git names one',()=>{
- const g=goal({kind:'blocked',reason:"Warp Speed could not publish the saved repair. Author identity unknown fatal: unable to auto-detect email address (got 'u@box.(none)')"});
+ const g=goal({kind:'blocked',reason:"Milo could not publish the saved repair. Author identity unknown fatal: unable to auto-detect email address (got 'u@box.(none)')"});
  assert.equal(classify({pr:pr(),runs:[g]}).state,'waiting');
  assert.equal(classify({pr:pr(),runs:[g],author:true}).state,'stalled');
  const key=goal({kind:'blocked',reason:'Author identity unknown; error: gpg failed to sign the data'});

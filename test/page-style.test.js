@@ -161,10 +161,10 @@ test('the brand mark keeps the class its beams and rings spin around',()=>{
   assert.match(css,/\.warpspeed \*\{transform-box:view-box;transform-origin:16px 16px\}/);
 });
 
-test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws the rest',()=>{
+test('Crayon comes from orbit: Milo marks its header parts and orbit draws the rest',()=>{
   const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
   const html=read('public/index.html'),app=read('public/app.js'),css=read('public/crayon.css');
-  assert.ok(html.indexOf('/orbit/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'orbit draws first, so the pages Warp Speed styles itself win');
+  assert.ok(html.indexOf('/orbit/themes/crayon.css')<html.indexOf('href="/crayon.css"'),'orbit draws first, so the pages Milo styles itself win');
   assert.match(app,/^import \{startCrayon,PLANE_SVG,LADYBUG_SVG\} from '\.\/orbit\/src\/crayon\.js';$/m);
   assert.doesNotMatch(app,/from '\.\/crayon\.js'|CRAYON_TOGGLE|CRAYON_SKY/,'no Crayon parts of its own in the header');
   assert.match(read('public/style-menu.js'),/^import \{CRAYON_ICON\} from '\.\/orbit\/src\/crayon\.js';$/m);
@@ -173,14 +173,14 @@ test('Crayon comes from orbit: Warp Speed marks its header parts and orbit draws
   assert.match(app,/else if\(!on&&crayon\)\{crayon\.stop\(\);crayon=null;\}/,'leaving Crayon takes its parts away');
   assert.match(read('public/theme.js'),/if \(style === 'crayon' \|\| style === 'aura'\) root\.dataset\.orbit = style;\n\s*else delete root\.dataset\.orbit;/,'set before first paint');
   for(const drawn of ['.pl-wing','.lb-shell','.sn-body','.cr-sun-face','.cr-moon-face','.cr-flag','.cr-cloud','.cr-doodle','.bl-0','.nav-item.active'])assert.ok(!css.includes(drawn),`${drawn} is orbit's`);
-  assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Warp Speed accent');
+  assert.match(css,/\[data-style="crayon"\]\[data-theme="dark"\]\{[^}]*--accent:var\(--sapphire\)/,'the board keeps the Milo accent');
 });
 
 test('Aura is orbit\'s glass skin, loaded locally and set before first paint', ()=>{
   const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/aura\.css">/);
   assert.equal(STYLE_NAMES.aura,'Aura');assert.match(menuMarkup('normal'),/sm-icon is-aura/);
-  assert.match(css,/\[data-orbit="aura"\] :is\(\.panel,\.project-card,\.timeline-item/,'its glass reaches Warp Speed\'s own cards');
+  assert.match(css,/\[data-orbit="aura"\] :is\(\.panel,\.project-card,\.timeline-item/,'its glass reaches Milo\'s own cards');
 });
 
 test('a saved Sketchbook selection migrates to Normal',()=>{

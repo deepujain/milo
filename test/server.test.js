@@ -69,8 +69,8 @@ if(name==='gh') {
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
  try {
- for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await sleep(20);
- assert.match(output,/Warp Speed is ready/);
+ for(let i=0;i<500&&!output.includes('Milo is ready');i++)await sleep(20);
+ assert.match(output,/Milo is ready/);
  const history=(await request('/api/state')).data.runs.find(r=>r.id==='history-body');
  assert.equal(history.detailsFile,true);assert.ok(history.report.length<1000);
  assert.equal((await request('/api/runs/history-body/details')).data.report,savedReport);
@@ -185,7 +185,7 @@ if(name==='gh') {
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
  assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
  assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');
- assert.match(cursors[0].args.at(-1),/Warp Speed review worker/);
+ assert.match(cursors[0].args.at(-1),/Milo review worker/);
  assert.ok(cursors[0].envKeys.includes('GH_TOKEN'));assert.ok(!cursors[0].envKeys.includes('CALL_LOG'),'Cursor child gets only the allowlisted environment');
  assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);
 

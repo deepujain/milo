@@ -90,7 +90,7 @@ test('a paused contribution project can remain visible on the dashboard',async()
 
 test('resuming or pausing contributions rewrites only that project\'s row, and a paused row stays on the dashboard',async()=>{
  const {setContributionCap}=await import('../lib/projects.js');
- const reg=['| Project | Repository | Warp Speed target/cap | Live | Evidence |','| A | o/a | untracked | Unknown | Dashboard visible: re-added 2026-10-27; No contribution queue or publication authorized. Only approved developers open PRs. |','| B | o/b | 5 | Unknown | No cap |'].join('\n');
+ const reg=['| Project | Repository | Milo target/cap | Live | Evidence |','| A | o/a | untracked | Unknown | Dashboard visible: re-added 2026-10-27; No contribution queue or publication authorized. Only approved developers open PRs. |','| B | o/b | 5 | Unknown | No cap |'].join('\n');
  const on=setContributionCap(reg,'O/A',3,'2026-10-28'),rowA=on.split('\n')[1];
  assert.match(rowA,/^\| A \| o\/a \| 3 \| Unknown \| Contributions resumed by the user 2026-10-28\. Only approved developers open PRs\. \|$/);
  assert.equal(on.split('\n')[2],reg.split('\n')[2],'other rows are untouched');

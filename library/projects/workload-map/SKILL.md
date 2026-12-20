@@ -7,7 +7,7 @@ description: Screen Workload Map issues, trace Karta definitions through SDK con
 
 Canonical repository: https://github.com/dsx-ai-factory/workload-map
 Target branch: `main`
-Warp Speed E2E checks: Exporter E2E, Operator E2E
+Milo E2E checks: Exporter E2E, Operator E2E
 
 Use the [command contract](../../references/commands.md), [queue policy](references/queue-policy.md)
 and [contribution protocol](../../references/contribution-quality.md). Bootstrap

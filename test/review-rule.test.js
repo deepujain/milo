@@ -139,7 +139,7 @@ test('saved reviewers persist in settings and Request review ticks them only whe
  assert.match(app,/ruled=rec\.length\?\[\]:projectReviewers\(pr\)/,'Request review ticks the saved reviewers only when nothing is recommended');
 });
 
-test('a PR Warp Speed reads as ready for a first review is asked for even when no Repair round said so', ()=>{
+test('a PR Milo reads as ready for a first review is asked for even when no Repair round said so', ()=>{
  const head='abc1234';
  const ready={id:'r',number:41,repo:'o/r',state:'OPEN',isDraft:false,headRefOid:head,readiness:{head,state:'handoff'}};
  const again={...ready,id:'a',number:42,readiness:{head,state:'handoff',rereview:['x']}};

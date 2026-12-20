@@ -21,7 +21,7 @@ test('batch report keeps this PR column of a readiness matrix',()=>{
 });
 test('a project run covers the open PRs of its repository while running and the PRs it refreshed after',()=>{
  const open={...pr,repo:'Org/Repo',state:'OPEN'},other={...open,id:'z',number:9,repo:'org/else'};
- const running={action:'repair',command:'Warp Speed repair Repo',scope:['org/repo'],prIds:[],status:'running',output:'PR #12: CI passed'};
+ const running={action:'repair',command:'Milo repair Repo',scope:['org/repo'],prIds:[],status:'running',output:'PR #12: CI passed'};
  assert.ok(prRunActivity(running,open));assert.equal(prRunActivity(running,other),null);
  assert.equal(prRunActivity(running,{...open,state:'MERGED'}),null);
  const done={...running,status:'completed',prResults:[{prId:'a',status:'refreshed'}],report:'| Category | [#12](https://github.com/org/repo/pull/12) | [#13](https://github.com/org/repo/pull/13) |\n| --- | --- | --- |\n| RFR | ✅ | ❌ |'};

@@ -8,13 +8,13 @@ import {parseShortlist,liveShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec as parseCommand} from '../lib/commands.js';
 import {worktreePlan} from '../lib/checkouts.js';
 
-const adapter='Canonical repository: https://github.com/o/math\nWarp Speed work catalogue: https://cat.example/api/problems?kind=known&unsolved=1\nWarp Speed catalogue item: https://cat.example/p/{id}\n';
+const adapter='Canonical repository: https://github.com/o/math\nMilo work catalogue: https://cat.example/api/problems?kind=known&unsolved=1\nMilo catalogue item: https://cat.example/p/{id}\n';
 const cat=workCatalogue(adapter);
 
 test('an adapter names its work catalogue and the page of one item',()=>{
  assert.deepEqual(cat,{list:'https://cat.example/api/problems?kind=known&unsolved=1',item:'https://cat.example/p/{id}'});
- assert.equal(workCatalogue('Warp Speed work catalogue: https://cat.example/api'),undefined,'both lines are needed');
- assert.equal(workCatalogue('Warp Speed work catalogue: https://cat.example/api\nWarp Speed catalogue item: https://cat.example/p/{id}').item,'https://cat.example/p/{id}','an adapter written under an earlier name still reads');
+ assert.equal(workCatalogue('Milo work catalogue: https://cat.example/api'),undefined,'both lines are needed');
+ assert.equal(workCatalogue('Milo work catalogue: https://cat.example/api\nMilo catalogue item: https://cat.example/p/{id}').item,'https://cat.example/p/{id}','an adapter written under an earlier name still reads');
 });
 
 test('an item page names exactly one catalogue id',()=>{

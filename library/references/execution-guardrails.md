@@ -46,7 +46,7 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
 - **One checkout per PR.** Reuse the PR's main checkout for every round. Never
   create base, before, deps, proof, `-N` or round copies of it on the internal
   drive. When a baseline is truly needed, add a `git worktree` under
-  `/Volumes/TimeMachine/Warp Speed` and remove it in the same run. When a PR is
+  `/Volumes/TimeMachine/Milo` and remove it in the same run. When a PR is
   merged or closed, delete its checkouts, worktrees and images.
 - **Keep 50 GB free on the internal drive.** Check `df -g /` before starting a
   run. Below 50 GB free, start nothing new: clean up finished runs first, and
@@ -62,8 +62,8 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
   Preserve the candidate and continue with a distinct focused check or
   authorized CI where project rules permit. If a mandatory gate still lacks
   evidence, report the exact blocker and keep the candidate unpublished.
-- **Warp Speed enforces these during a run.** Each run has a manifest of what
-  it created (`$WARPSPEED_MANIFEST`), and Warp Speed closes it on every exit
+- **Milo enforces these during a run.** Each run has a manifest of what
+  it created (`$WARPSPEED_MANIFEST`), and Milo closes it on every exit
   path: pass, fail, timeout or cancel. After a crash, the next startup sweep
   closes it. The `docker`, `git` and heavy tool commands on the run's PATH are
   wrappers:
@@ -75,7 +75,7 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
     that hits it (exit 124) stops only that command. The agent can continue.
 
   When a wrapper refuses something, report it; do not work around it. Below
-  20 GB free, Warp Speed stops heavy steps in flight. An hourly low-priority
+  20 GB free, Milo stops heavy steps in flight. An hourly low-priority
   sweep removes leftovers of dead runs, checkouts and images of merged or closed
   PRs, orphaned worktrees, scratch older than 7 days and logs older than 14
   days. It never touches links into the external drive, open PRs' checkouts,

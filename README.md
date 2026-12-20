@@ -1,7 +1,7 @@
-# ![Warp Speed Software Factory](docs/screenshots/warpspeed.png)
+# Milo
 
-Warp Speed uses AI agents to turn open-source issues into pull requests
-ready for review. The agents triage issues, write code and test each change.
+Milo is an autonomous software factory. Its AI agents triage open-source issues,
+write and test code, and carry pull requests through CI to review.
 
 **Shepherd** monitors open PRs across projects. When CI fails or a reviewer
 requests changes, Shepherd starts **Repair**. If CI needs maintainer approval,
@@ -16,7 +16,7 @@ assignment can declare **Issue assignment** with the line `Issue assignment: req
 in their project skill.
 
 Workers keep separate worktrees and reuse package caches under the project's
-`.ws-cache` directory on its configured disk. After an interruption, Warp Speed
+`.ws-cache` directory on its configured disk. After an interruption, Milo
 checks the saved repository, branch and commit before resuming from a checkpoint.
 Required tests and publication checks still apply.
 
@@ -29,12 +29,12 @@ with your coding agent. All three share the same skill library.
 | Best for | Browsing projects, watching PRs, reading skills | Onboarding, reviewing, repairing and creating contributions |
 | Account | Your GitHub CLI and Codex or Cursor sign-ins | Your agent's own account and model |
 
-Warp Speed has no model subscription of its own. Work runs on the agent and
+Milo has no model subscription of its own. Work runs on the agent and
 account you already use, and counts against that allowance.
 
 ## Mac app
 
-The Mac app connects to the same local Warp Speed engine and opens the full
+The Mac app connects to the same local Milo engine and opens the full
 interface. Inside Workspace's **Journey** tab, **Native view** opens a live
 track, station details and an open-work chart based on the same PR state.
 
@@ -42,7 +42,7 @@ With the engine running, build and open the app from this checkout:
 
 ```sh
 ./macos/build-app.sh
-open 'macos/dist/Warp Speed.app'
+open 'macos/dist/Milo.app'
 ```
 
 See [Mac app architecture and verification](macos/README.md) for the code layout,
@@ -109,14 +109,14 @@ column with the stations as rows.
 
 ### PR reviews
 
-The Review tab lists PRs that request your review. Warp Speed reviews them and
+The Review tab lists PRs that request your review. Milo reviews them and
 drafts the comment; you decide what gets posted.
 
 ![Workspace Review tab](docs/screenshots/workspace-review.png)
 
 - **Mode:** **Autopilot** posts its decision, **Copilot** drafts it for you, **Off** only notifies.
 - **Journey:** Requested, Checkout, PR gates, Code review, Reproduce & verify, Agent Decision, Human in Loop and Outcome.
-- **Posting:** Comment, Request changes or Approve. Warp Speed rereads the PR first and refuses if the head changed.
+- **Posting:** Comment, Request changes or Approve. Milo rereads the PR first and refuses if the head changed.
 
 It never approves or merges your own PRs.
 
@@ -141,14 +141,14 @@ step and a readiness table under the same stations as Live.
 
 Activity shows live runs and the last seven days of finished runs. The project
 list shows open PRs and active agents. Expand a run to read its report and log.
-Warp Speed cleans up old logs and reports automatically. It preserves work
+Milo cleans up old logs and reports automatically. It preserves work
 needed for recovery, PR evidence and usage accounting.
 
 ![Activity page](docs/screenshots/activity.png)
 
 ### Skills, Guide and Settings
 
-- **Skills:** browse Warp Speed's guidance and each project's adapter and skills.
+- **Skills:** browse Milo's guidance and each project's adapter and skills.
 - **Guide:** previews of each workflow and copyable chat commands.
 - **Settings:** Projects and storage, Agents and allowance, and Personal sections.
 
@@ -163,14 +163,14 @@ Busy projects wait, and reconnecting the drive resumes pending moves. Moves veri
 file checksums and Git worktrees before freeing the original copy, preserve saved
 paths, and recover from interruption. Drive identity is checked before work starts;
 disconnected projects wait without cloning another copy internally. Existing backups
-remain outside Warp Speed's dedicated folder. Home projects stay internal.
+remain outside Milo's dedicated folder. Home projects stay internal.
 
 In **Resources → Storage**, Project storage shows an Orbit usage bar and Breakdown
 maps the folders. **Free up space** checks and removes safe unused files in one click.
 It clears ignored rebuildable dependencies from inactive managed checkouts and PR
 folders, including projects with open PRs. Clean projects without open PRs can release
 their working files while keeping Git objects, branches, unpublished commits, hooks
-and reflogs. Warp Speed restores missing source files when the checkout is used again.
+and reflogs. Milo restores missing source files when the checkout is used again.
 Active work, local source changes, unknown personal files and user checkouts stay.
 Discarding local source changes still requires explicit confirmation. Merges trigger
 cleanup promptly, failed or busy cleanup retries, and reports and pictures stay in history.
@@ -197,7 +197,7 @@ and expire automatically, while explicit project pauses remain in place.
 - **Music:** a short loop for the style, off by default.
 - **Celebrations:** a confirmed merge or approval sprays candies, pumpkins or crayons.
 - **Record** a narrated walkthrough of **This page** or the **Whole product**.
-  Share the Warp Speed tab in Chrome or Edge. The recorder prepares each line
+  Share the Milo tab in Chrome or Edge. The recorder prepares each line
   locally and includes both captions and speech in the video. No microphone
   or tab audio is needed. Press Escape to stop early.
   - The recorder prefers Kokoro's Heart voice. On macOS, Samantha narrates
@@ -229,15 +229,15 @@ npm start
 ```
 
 Open [localhost:4317](http://localhost:4317). No build or package installation is
-needed. Warp Speed loads its themes, charts and recorded tours directly from
+needed. Milo loads its themes, charts and recorded tours directly from
 [public/orbit](public/orbit).
 
-A fresh install opens **Set up Warp Speed**: tools, agent, git identity, checkout
+A fresh install opens **Set up Milo**: tools, agent, git identity, checkout
 folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`
 to skip it.
 
 To add a project, choose **Add project** on Projects and enter its GitHub URL.
-New repositories start with contributions and repairs enabled. Warp Speed checks
+New repositories start with contributions and repairs enabled. Milo checks
 GitHub and starts triage when automation allows. The default cap is 10 open PRs
 or the repository's lower per-author limit. Branches share the repository's
 settings. Adding an existing project again preserves its settings.
@@ -250,31 +250,31 @@ settings. Adding an existing project again preserves its settings.
 - **Settings → Agents → Worker pool** controls concurrent work. Runs waiting on hosted CI release their workers.
 - Each Repair or Build runs its own checks, including pre-push checks. Managed commands run at low priority with disk and time limits. Nested tools share the outer command’s time limit.
 - Automatic before-and-after tests, explanations and evidence updates use spare workers after repairs and builds. Required project checks stay with the agent doing the work.
-- Warp Speed keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.warpspeed/testing-images.json`. The images remain public in Git history. Warp Speed checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
+- Milo keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.warpspeed/testing-images.json`. The images remain public in Git history. Milo checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
 - With an external drive configured, new Active and Quiet projects start there. Use **Settings → Projects** to choose a disk and confirm a move. The repository and its branch worktrees move together once idle. Core projects stay internal.
-- Warp Speed never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
+- Milo never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 
 ## Chat commands
 
-Load [the Warp Speed skill](SKILL.md) into your coding agent. The agent needs the
-Warp Speed library, the target checkout and GitHub tools.
+Load [the Milo skill](SKILL.md) into your coding agent. The agent needs the
+Milo library, the target checkout and GitHub tools.
 
 | Command | What it does |
 | --- | --- |
-| `Warp Speed autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
-| `Warp Speed loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
-| `Warp Speed chain <parent PR> <child PR>` | Works dependent PRs in order. |
-| `Warp Speed bootstrap <project> <repo URL>` | Writes the project adapter. |
-| `Warp Speed repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
-| `Warp Speed launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
-| `Warp Speed learn <project>` | Studies PR outcomes and improves project guidance. |
-| `Warp Speed status <project>` | Reads live PR, CI and review state. Changes nothing. |
-| `Warp Speed train <project>` | One Repair, Learn and Launch cycle. |
+| `Milo autopilot <project or PR>` | Review, repair, re-review and checks. Lands only with explicit merge authority. |
+| `Milo loop <project or PR>` | Reviews and repairs until clear or blocked. Never merges. |
+| `Milo chain <parent PR> <child PR>` | Works dependent PRs in order. |
+| `Milo bootstrap <project> <repo URL>` | Writes the project adapter. |
+| `Milo repair <project or all>` | Fixes review, CI and conflict issues on your open PRs. |
+| `Milo launch <project> [next]` | Repairs first, then picks issues and opens PRs within the project's cap. |
+| `Milo learn <project>` | Studies PR outcomes and improves project guidance. |
+| `Milo status <project>` | Reads live PR, CI and review state. Changes nothing. |
+| `Milo train <project>` | One Repair, Learn and Launch cycle. |
 
 ```text
-Warp Speed bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
-Warp Speed launch airflow next
-Warp Speed loop https://github.com/owner/repo/pull/123
+Milo bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api
+Milo launch airflow next
+Milo loop https://github.com/owner/repo/pull/123
 ```
 
 For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SKILL.md).
@@ -314,7 +314,7 @@ and current-calendar-month token activity without starting a model turn.
 Unavailable or stale readings cannot trigger low-allowance protection. Actual quota
 failures and the Settings priority-only switch still protect the selected projects
 until the next calendar month. Provider account spend is distinct from estimated
-Warp Speed run costs.
+Milo run costs.
 
 See [PR recovery and project verification](docs/pr-execution.md) for durable ownership, automatic retries and executable before/after checks.
 

@@ -109,8 +109,8 @@ esac
   let output = '';
   server.stdout.on('data', chunk => { output += chunk; });
   server.stderr.on('data', chunk => { output += chunk; });
-  for (let i = 0; i < 100 && !output.includes('Warp Speed is ready') && server.exitCode === null; i++) await delay(50);
-  if (!output.includes('Warp Speed is ready')) throw Error(output || 'Fixture engine did not listen.');
+  for (let i = 0; i < 100 && !output.includes('Milo is ready') && server.exitCode === null; i++) await delay(50);
+  if (!output.includes('Milo is ready')) throw Error(output || 'Fixture engine did not listen.');
   app = spawn(process.argv[2], [String(port), String(offline), temp, ...(performance ? ['--performance'] : [])], { stdio: 'inherit' });
   const timer = setTimeout(() => app.kill(), 65000);
   try {

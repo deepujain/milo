@@ -109,8 +109,8 @@ else console.log(JSON.stringify({login:'me'}));
   output='';
   child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,HOME:data,CALL_LOG:calls,WARPSPEED_CODEX_BIN:join(data,'codex'),PATH:data+':'+process.env.PATH}});
   child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
-  for(let i=0;i<150&&!output.includes('Warp Speed is ready');i++)await sleep(25);
-  assert.match(output,/Warp Speed is ready/);
+  for(let i=0;i<150&&!output.includes('Milo is ready');i++)await sleep(25);
+  assert.match(output,/Milo is ready/);
  }
  async function call(path,body){
   const response=await fetch('http://127.0.0.1:'+port+'/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});

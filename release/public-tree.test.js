@@ -23,7 +23,7 @@ test('the canonical repository and Mac bundle follow the public repository',()=>
 });
 
 test('the public registry keeps each project name and upstream cap, starts it paused, and drops internal projects',()=>{
- const mine=['| Project | Repository | Warp Speed target/cap | Live upstream per-author cap | Evidence |','| --- | --- | ---: | --- | --- |',
+ const mine=['| Project | Repository | Milo target/cap | Live upstream per-author cap | Evidence |','| --- | --- | ---: | --- | --- |',
   '| Gateway API | kubernetes-sigs/gateway-api | 5 | Unknown; recommends one change at a time | Contributions resumed by the user 2026-12-02. |',
   '| NemoClaw | NVIDIA/NemoClaw | 10; repair only | 10 | Repair only, set by the user. |',
   '| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | Hidden by user decision |'].join('\n');

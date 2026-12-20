@@ -111,7 +111,7 @@ test('a test the turn time limit cut off carries on once in its conversation', (
   assert.match(server,/setInterval\(\(\) => \{ adoptCutTests\(\); void resumeTests\(\); \}, GOAL_POLL_MS\)/);
 });
 
-test('while Cursor cannot write, only runs that run the product go to Codex; Cursor repairs are told Warp Speed pushes', async()=>{
+test('while Cursor cannot write, only runs that run the product go to Codex; Cursor repairs are told Milo pushes', async()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked&&projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'\);/);
   assert.match(server,/const worker=runAgent\(hostRun\(spec\)\?'codex':data\.agent,/);
@@ -119,11 +119,11 @@ test('while Cursor cannot write, only runs that run the product go to Codex; Cur
   const {commandSpec,commandPrompt}=await import('../lib/commands.js');
   const projects=[{id:'a',name:'A',repo:'owner/a'}],pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
   const spec=commandSpec({command:'goal',target:'a',prIds:['x'],publish:true},projects,'',[pr]);
-  assert.match(commandPrompt(spec,'/root',{hostPush:true}),/WARP SPEED PUSHES FOR THIS SANDBOX: you cannot push[\s\S]*report outcome local[\s\S]*\.commit\.txt/);
-  assert.doesNotMatch(commandPrompt(spec,'/root'),/WARP SPEED PUSHES FOR THIS SANDBOX/);
+  assert.match(commandPrompt(spec,'/root',{hostPush:true}),/MILO PUSHES FOR THIS SANDBOX: you cannot push[\s\S]*report outcome local[\s\S]*\.commit\.txt/);
+  assert.doesNotMatch(commandPrompt(spec,'/root'),/MILO PUSHES FOR THIS SANDBOX/);
 });
 
-test('while Cursor cannot write, Warp Speed validates and pushes a saved commit itself, even from a detached worktree or a moved base', ()=>{
+test('while Cursor cannot write, Milo validates and pushes a saved commit itself, even from a detached worktree or a moved base', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/const hostPush=!isolated&&run\.agent==='cursor'&&Boolean\(store\.state\.settings\.cursorWriteBlocked\);/);
   assert.match(server,/if\(candidate&&!hostPush\)\{/);
@@ -133,7 +133,7 @@ test('while Cursor cannot write, Warp Speed validates and pushes a saved commit 
   assert.match(server,/if\(finalBase!==verifiedBase&&!hostPush\)return verify\(d,head\);/);
 });
 
-test('before pushing, Warp Speed lists the base\'s review-gate rule files itself and skips the review when there are none', ()=>{
+test('before pushing, Milo lists the base\'s review-gate rule files itself and skips the review when there are none', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
   assert.ok(server.includes(`/[*?]/.test(rules)?await git(work,['ls-tree','-r','--name-only',verifiedBase||`));
   assert.match(server,/if\(rules&&needsValidation&&Array\.isArray\(ruleFiles\)&&!ruleFiles\.length&&!receipts\.review\)\{\s*pack\.review=receipts\.review=\{ran:false,noRules:true/);

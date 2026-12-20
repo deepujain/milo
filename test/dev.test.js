@@ -76,7 +76,7 @@ test('only a user-started file copy holds a reload; cleanup scans never do',()=>
  assert.match(source,/const storageBusy=Boolean\(storageMoving\);/);
 });
 
-test('Warp Speed never moves a project on its own, and finishing a started move does not wait for the reload',()=>{
+test('Milo never moves a project on its own, and finishing a started move does not wait for the reload',()=>{
  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.doesNotMatch(source,/autoStorageTick/,'agents run from whichever disk holds the checkout');
  assert.match(source,/externalStorage=\{\.\.\.await configureExternal\(data\.volume\),autoCold:false\}/);
@@ -263,8 +263,8 @@ async function startServer(env){
   if(child.exitCode===null&&child.signalCode===null)await new Promise(r=>{child.once('close',r);child.kill('SIGTERM');});
   await rm(temp,{recursive:true,force:true});
  };
- await until(()=>output.includes('Warp Speed is ready')||child.exitCode!==null||child.signalCode!==null,15000);
- if(!output.includes('Warp Speed is ready')){
+ await until(()=>output.includes('Milo is ready')||child.exitCode!==null||child.signalCode!==null,15000);
+ if(!output.includes('Milo is ready')){
   await stop();
   assert.fail('Temporary server did not start. '+output);
  }

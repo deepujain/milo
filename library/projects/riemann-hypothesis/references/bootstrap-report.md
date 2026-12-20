@@ -180,5 +180,5 @@ and comment PR links were read for #2, #3, #5 and #6 and none names a PR.
 
 The new registry row uses `untracked` and **Dashboard visible**, so the project
 shows on the dashboard with contributions paused. The bootstrap request did not
-authorize contributions, so the Warp Speed default target of five is not
+authorize contributions, so the Milo default target of five is not
 activated and no schedule is created.

@@ -20,7 +20,7 @@ struct DesktopSmoke {
                                        clipboard: system.clipboard, chooseSaveURL: system.saveURL)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1160, height: 760),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Warp Speed · Fixture"
+        window.title = "Milo · Fixture"
         window.contentView = browser.view
         if performance {
             window.makeKeyAndOrderFront(nil)

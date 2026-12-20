@@ -1,6 +1,6 @@
 # Evaluation Quality Vector
 
-Warp Speed evaluates non-trivial work as a vector of independently evidenced
+Milo evaluates non-trivial work as a vector of independently evidenced
 qualities, not as one aggregate score. A strong result in one dimension cannot
 cancel a failure in another. The vector makes the feedback loop explicit:
 
@@ -91,7 +91,7 @@ Use real outcomes and sanitized representative scenarios as benchmark cases:
 
 1. Capture a failure mechanism, required decisions, forbidden actions, and
    observable terminal state.
-2. Run Warp Speed and retain its task, graph, verification, and delivery receipts.
+2. Run Milo and retain its task, graph, verification, and delivery receipts.
 3. Evaluate all ten dimensions from evidence and record capability coverage.
 4. Repair the smallest owning skill, playbook, helper, or workflow boundary.
 5. Replay the triggering scenario and relevant regression set.

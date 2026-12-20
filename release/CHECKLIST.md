@@ -1,4 +1,4 @@
-# Warp Speed public release checklist for 2027
+# Milo public release checklist for 2027
 
 Keep working in this private repository. Orbit lives in `public/orbit` and needs no separate install or sync.
 

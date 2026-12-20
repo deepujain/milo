@@ -13,7 +13,7 @@ const prs=[{id:'one',number:1,repo:'owner/repo',url:'https://github.com/owner/re
 test('Decide is one PR, read-only, and loads the stalled-pr-decision skill with the PR history',()=>{
   const spec=commandSpec({command:'status',intent:'decide',target:'p',prIds:['one'],publish:true,merge:true},projects,'',prs);
   assert.equal(spec.decide,true);assert.equal(spec.readOnly,true);assert.equal(spec.publish,false);assert.equal(spec.merge,false);
-  assert.match(spec.display,/^Warp Speed decide/);
+  assert.match(spec.display,/^Milo decide/);
   assert.throws(()=>commandSpec({command:'status',intent:'decide',target:'p',prIds:['one','two']},projects,'',prs),/one PR/);
   assert.throws(()=>commandSpec({command:'repair',intent:'decide',target:'p',prIds:['one']},projects,'',prs),/one PR/);
   const skill=readFileSync(decisionSkillPath,'utf8');

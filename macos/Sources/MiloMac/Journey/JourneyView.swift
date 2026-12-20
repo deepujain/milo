@@ -50,7 +50,7 @@ struct JourneyView: View {
                 try Task.checkCancellation()
                 if let update {
                     if model.snapshot != update { model.snapshot = update }
-                    model.report(update.connected ? nil : "Reconnecting to Warp Speed. Showing the last received state.")
+                    model.report(update.connected ? nil : "Reconnecting to Milo. Showing the last received state.")
                 } else {
                     model.report("This engine serves the full Workspace. Update it to use the native Journey.")
                 }

@@ -14,7 +14,7 @@ test('a watched PR reports its checks exactly, with running and failing names',(
  assert.deepEqual(w.failing,[{name:'unit',url:'https://x/unit'}]);
  assert.deepEqual(w.running.map(c=>c.name),['e2e']);
  assert.match(w.detail,/Failing: unit\. Running: e2e\./);
- assert.equal(w.action,null,'Warp Speed never proposes an action on a watched PR');
+ assert.equal(w.action,null,'Milo never proposes an action on a watched PR');
  assert.equal(watchReport(pr([{name:'lint',conclusion:'SUCCESS'},{name:'e2e',status:'QUEUED'}])).label,'1/2 passed · 1 running');
  assert.equal(watchReport(pr([{name:'lint',conclusion:'SUCCESS'},{name:'docs',conclusion:'SKIPPED'}])).label,'All 1 checks passed');
  assert.equal(watchReport(pr([])).label,'No checks reported yet');
@@ -35,7 +35,7 @@ test('watched PRs get their own group, never Needs you',()=>{
  assert.equal(groups.find(g=>g.id==='watching').rows.length,1);
 });
 
-test('the server refuses Warp Speed writes on watched PRs and keeps project-wide agents off them',async()=>{
+test('the server refuses Milo writes on watched PRs and keeps project-wide agents off them',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/const watchedPRs=spec\.readOnly\?\[\]:store\.state\.prs\.filter\(p=>p\.watch&&specPRIds\.includes\(p\.id\)&&!\(spec\.testing&&testsHere\(p\)\)\)/,'only the before and after test of a PR driven elsewhere runs here');
  assert.match(server,/\(\?:ready\|request-review\|rerun-gate\|comment\)\$\/\.exec\(url\.pathname\);\n\s*if\(handsOff&&/);

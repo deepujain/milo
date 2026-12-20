@@ -24,7 +24,7 @@ test('each running agent counts every process in its group, as a share of the wh
  assert.deepEqual(r.byMemory[0],{name:'Google Chrome Helper (Renderer)',warpspeed:false,cpu:10,rss:2*2097152*1024,procs:2});
 });
 
-test('Warp Speed marks its server, its agents, and tools that left their agent\'s group, and nothing else',()=>{
+test('Milo marks its server, its agents, and tools that left their agent\'s group, and nothing else',()=>{
  const procs=parsePs(ps);
  assert.deepEqual([...warpspeedPids(procs,new Set([100,200]))].sort(),[100,200,201,202]);
  const r=resourceReport({procs,groups:[{runId:'run-a',pgid:200}],self:100,cores:10,cpu:0,load:[0,0,0],memory:{}});

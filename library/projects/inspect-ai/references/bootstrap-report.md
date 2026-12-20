@@ -27,7 +27,7 @@ Canonical repository: https://github.com/UKGovernmentBEIS/inspect_ai
   core editable install plus requirements-dev.txt minus that package). The
   mypy lane has not been run here; prove it during the first real
   contribution.
-- Queue target: 5 open authored PRs (Warp Speed default; no user-confirmed project
+- Queue target: 5 open authored PRs (Milo default; no user-confirmed project
   override exists for inspect_ai as of 2026-09-20). Upstream removed the former
   per-author cap in `cf70b2404`; the accepted-issue / qualified-contributor
   gate (`.github/qualified.yml`) remains. {{you.github}} (id 406777) is not listed
@@ -120,10 +120,10 @@ Canonical repository: https://github.com/UKGovernmentBEIS/inspect_ai
 
 ## Queue policy and refresh triggers
 
-- Queue target: 5 open authored PRs (Warp Speed default; no user-confirmed project
+- Queue target: 5 open authored PRs (Milo default; no user-confirmed project
   override exists for inspect_ai as of 2026-09-20); see
   [queue-policy.md](queue-policy.md). The 2026-09-03 entry that set the target
   to 4 was a local inference, not a user-confirmed override, so this run
-  follows the Warp Speed default of 5.
+  follows the Milo default of 5.
 - Refresh this report before choosing an issue, creating a PR, or relying on
   contributor tier, open-PR count, labels, CI, review state, or policy details.

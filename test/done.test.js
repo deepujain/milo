@@ -27,7 +27,7 @@ test('the grader prompt lists every criterion at the exact head and forbids writ
  assert.match(p,/the evidence cannot show is not met/);assert.match(p,/```warpspeed-grade/);
 });
 
-test('Warp Speed fetches the evidence so a read-only grader needs no shell',async()=>{
+test('Milo fetches the evidence so a read-only grader needs no shell',async()=>{
  const calls=[];
  const gh=async args=>{calls.push(args.slice(0,2).join(' '));if(args[1]==='view')return JSON.stringify({title:'Fix x',body:'Why: y',headRefOid:head,isDraft:false,reviewDecision:'APPROVED',
   statusCheckRollup:[{name:'unit',status:'COMPLETED',conclusion:'SUCCESS'},{context:'lint',state:'FAILURE'}],files:[{path:'a.js',additions:3,deletions:1}]});return 'diff --git a/a.js b/a.js';};

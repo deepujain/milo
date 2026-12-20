@@ -974,7 +974,7 @@ div.timeline-head:hover{background:none}
 .flow-step h3{font-size:16px;margin-bottom:6px}
 .flow-step p{color:var(--muted)}
 .flow-num{position:absolute;top:16px;right:18px;font-size:40px;font-weight:800;line-height:1;color:var(--surface-3)}
-/* Live journey: a constellation of gem stations; the PR is a Warp Speed orb */
+/* Live journey: a constellation of gem stations; the PR is a Milo orb */
 .jl{margin-bottom:22px;overflow:hidden}
 .jl-intro{padding:24px 26px 16px}
 .jl-intro small{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--amethyst-ink)}
@@ -1827,7 +1827,7 @@ body:has(.action-dock) #toast{bottom:96px}
 
 /* ── Receipt machine ─────────────────────────────────────
    The machine and its paper live in receipt.css, next to receipt-ui.js.
-   These rules only fit it into Warp Speed: the tab badge, the tab row on phones, and printing without the app. */
+   These rules only fit it into Milo: the tab badge, the tab row on phones, and printing without the app. */
 .tabs .receipt-ws-tab .count{background:var(--emerald-soft);color:var(--emerald-ink)}
 @media (max-width:1100px){.tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs [role="tab"]{flex:none;white-space:nowrap;padding:0 12px;gap:6px}.tabs [role="tab"][aria-selected="true"]::after{bottom:0}}
 /* Keep project tools reachable in a narrow Workspace, including small Mac windows. */
@@ -2646,7 +2646,7 @@ dialog.wide.self-improve{width:min(1280px,calc(100vw - 48px))}
 .jl-tl-loop .button{flex:none}
 
 /* The cat itself, its toys and its trick panel are orbit's Whiskers (whiskers.css, linked before this file);
-   its colours come from the --kc-* variables set below. What follows is Warp Speed's own: the dark speech bubble, the
+   its colours come from the --kc-* variables set below. What follows is Milo's own: the dark speech bubble, the
    cat's menu under the Play game button, and the Game style. */
 :root{--kc-font:var(--font,Inter,system-ui,sans-serif);--kc-ink:var(--ink);--kc-ink-2:var(--ink-2);--kc-muted:var(--muted);--kc-line:var(--line);--kc-surface:var(--surface);--kc-surface-2:var(--surface-2);--kc-surface-3:var(--surface-3);--kc-panel:var(--surface);
  --kc-amethyst:var(--amethyst);--kc-amethyst-soft:var(--amethyst-soft);--kc-amethyst-ink:var(--amethyst-ink);--kc-radius:var(--radius);--kc-ease:var(--ease);--kc-shadow:var(--shadow)}
@@ -3208,7 +3208,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 .fx-settings dd{margin:0;color:var(--ink);line-height:1.5}
 .fx-settings small{color:var(--muted)}
 @media (max-width:640px){.fx-settings{grid-template-columns:1fr;gap:2px}.fx-settings dd{margin-bottom:8px}}
-/* orbit Record, in Warp Speed's colours. */
+/* orbit Record, in Milo's colours. */
 :root{--orbit-record-accent:var(--accent);--orbit-record-surface:var(--surface);--orbit-record-ink:var(--ink);--orbit-record-line:var(--line)}
 
 .pick-search{position:sticky;top:-5px;z-index:1;display:flex;align-items:center;gap:8px;margin:-5px -5px 4px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);color:var(--muted)}
@@ -3564,7 +3564,7 @@ dialog.commit-dialog .modal-body{padding:0;max-height:none;overflow:hidden}
 
 /* ── Aura (orbit's glass skin) ──────────────────────────
    orbit/themes/aura.css paints the page glow, the top bar, the menu pills and the title wash; these lines carry its
-   glass, glows and pills onto Warp Speed's own tokens, panels, cards and buttons. */
+   glass, glows and pills onto Milo's own tokens, panels, cards and buttons. */
 [data-orbit="aura"]{--bg:hsl(240 9% 96%);--surface:#fff;--surface-2:hsl(240 6% 97%);--surface-3:hsl(240 5% 94%);--line:hsl(240 6% 90%);--line-strong:hsl(240 6% 84%);--ink:hsl(240 10% 8%);--muted:hsl(240 4% 46%);--accent:var(--aura-violet);--radius:16px;--radius-lg:22px;--shadow:var(--aura-shadow)}
 [data-orbit="aura"][data-theme="dark"]{--bg:hsl(240 6% 7%);--surface:hsl(240 5% 10%);--surface-2:hsl(240 4% 13%);--surface-3:hsl(240 4% 15%);--line:hsl(240 4% 18%);--line-strong:hsl(240 4% 24%);--ink:hsl(240 5% 96%);--muted:hsl(240 5% 66%)}
 [data-orbit="aura"] :is(.panel,.project-card,.timeline-item,.hero,.ws-header,.activity-spaces){--aura-tint:var(--aura-mint);border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:22px;background-color:color-mix(in srgb,var(--surface) 82%,transparent);background-image:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--aura-tint) calc(var(--aura-glow) * 100%),transparent),transparent 52%);box-shadow:var(--aura-shadow);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2)}

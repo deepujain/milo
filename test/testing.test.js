@@ -15,7 +15,7 @@ test('a failed test waits for a new head or a manual start; only a test a restar
  const run={id:'failed',intent:'testing',prIds:['pr'],head,status:'failed',error:'Your access token could not be refreshed',startedAt:new Date(now-3600000).toISOString(),finishedAt:new Date(now-3500000).toISOString()};
  assert.equal(retryAutoTest(pr,[run]),false,'a failed test is not retried on the same head, however long ago it failed');
  for(const status of ['completed','running','queued','stopped'])assert.equal(retryAutoTest(pr,[{...run,status}]),false,status);
- const cut={...run,status:'interrupted',error:'Warp Speed restarted. Start a new run to continue.',finishedAt:new Date(now-60000).toISOString()};
+ const cut={...run,status:'interrupted',error:'Milo restarted. Start a new run to continue.',finishedAt:new Date(now-60000).toISOString()};
  assert.equal(retryAutoTest(pr,[cut]),true,'a test a restart cut short starts again at once');
  assert.equal(retryAutoTest(pr,[{...cut,resumeTest:true}]),false,'a test paused for quota resumes itself');
  assert.equal(retryAutoTest(pr,[{...cut,prIds:['another']}]),false,'another PR cannot authorize a retry');

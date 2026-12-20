@@ -23,7 +23,7 @@ Read [AGENTS.md](https://github.com/apache/iceberg/blob/main/AGENTS.md) and the
 first. Never open an issue-generated PR without a human in the loop. The human
 author must personally review the change, understand it end to end, verify the
 tests and explain assumptions. Never draft or send AI-generated replies to
-review comments. Keep findings in Warp Speed for a human response.
+review comments. Keep findings in Milo for a human response.
 AI-generated review comments need an accuracy review before posting.
 No communication is implicit.
 

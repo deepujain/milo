@@ -9,7 +9,7 @@ import {checkFactory} from '../lib/factory.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const now=Date.parse('2026-11-14T15:00:00Z'),since=Date.parse('2026-11-14T00:00:00Z'),ago=ms=>new Date(now-ms).toISOString();
-const project={id:'ws',name:'Warp Speed',repo:'me/warpspeed'};
+const project={id:'ws',name:'Milo',repo:'me/warpspeed'};
 const cfg={...LANE_DEFAULT.own,auto:true};
 const triage=(issues,at=ago(36e5))=>({id:'t',scope:['me/warpspeed'],issueTask:'discover',status:'completed',startedAt:at,finishedAt:at,issueShortlist:{issues}});
 const base={project,cfg,prs:[],now,since,free:1};

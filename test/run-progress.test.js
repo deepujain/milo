@@ -48,7 +48,7 @@ test('indexed run coverage preserves the full matching contract and server order
  const runs=[
   {id:'same-number-elsewhere',scope:['Other/one'],issueTask:'implement',openedPRs:[7],startedAt:'2026-11-19T00:00:00Z'},
   {id:'project-active',scope:['org/ONE'],status:'running'},
-  {id:'named-url',command:'Warp Speed goal '+pr.url},
+  {id:'named-url',command:'Milo goal '+pr.url},
   {id:'explicit',prIds:[pr.id]},
   {id:'completed-project',prResults:[{prId:pr.id}],status:'completed'},
   {id:'launch-after-older-pr',issueTask:'implement',openedPRs:[7],scope:['ORG/one'],startedAt:'2026-11-21T00:00:00Z'},

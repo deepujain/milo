@@ -26,7 +26,7 @@ test('repeated hand-backs on one head with no push between are a stalemate, and 
  assert.deepEqual(f.stalemates.map(s=>[s.head,s.runs]),[['aaaaaaa',['d/goal-1','d/goal-2','d/goal-3']]],'goal-4 pushed bbbbbbb, so it starts no stalemate with the runs before');
  assert.deepEqual(f.gaps.map(g=>[g.cause,g.mins]),[['hand-back',110],['hand-back',57],['hand-back',58],['hand-back',20]]);
  assert.equal(f.ledger.idleAfterHandbackMins,245);assert.equal(f.ledger.agentMins,85);assert.equal(f.ledger.handbacks,4);assert.equal(f.ledger.stalemateRuns,3);
- assert.equal(f.ledger.warpspeedClearAt,'2026-10-19T15:30:00Z');assert.equal(f.ledger.humanWaitMins,120,'the reviewer wait starts when Warp Speed was clear');
+ assert.equal(f.ledger.warpspeedClearAt,'2026-10-19T15:30:00Z');assert.equal(f.ledger.humanWaitMins,120,'the reviewer wait starts when Milo was clear');
  assert.equal(f.ledger.totalMins,520);
 });
 

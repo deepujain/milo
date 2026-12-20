@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
    const req=route.request(),path=new URL(req.url()).pathname;
    if(req.method()==='POST'&&path==='/api/commands'){
     const data=req.postDataJSON();writes.push(data);
-    if(reloading)return route.fulfill({status:503,json:{error:'Warp Speed is waiting for active runs to finish before reloading. Try again after it reloads.'}});
+    if(reloading)return route.fulfill({status:503,json:{error:'Milo is waiting for active runs to finish before reloading. Try again after it reloads.'}});
     if(blocker)return route.fulfill({status:507,json:{diskHold:true,error:'Not enough disk space to resume.'}});
     const next={...saved,id:'resumed',status:'running',finishedAt:undefined,error:undefined,resumeRunId:saved.id,resumeRequestId:data.resumeRequestId,startedAt:at(0)};
     state.runs.unshift(next);return route.fulfill({status:202,json:next});

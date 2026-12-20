@@ -24,7 +24,7 @@ eval "$(integrations/cursor/scripts/sweep-runtime.sh init <run-id> <project>)"
 Checkpoint Maintain, Learn, and Replenish, then call `finish`.
 
 - Use the emitted workspace-local `TMPDIR` and project log.
-- Do not create Warp Speed state in system `/tmp`.
+- Do not create Milo state in system `/tmp`.
 - Do not append the global summary from a project owner.
 - Do not ask for routine fork Git, GitHub, runtime artifact, lock, tracker,
   generated-output, or owned-worktree cleanup permission.

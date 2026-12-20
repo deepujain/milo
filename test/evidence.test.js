@@ -22,7 +22,7 @@ test('the agent evidence block is read with its reproduction and screenshots',()
  assert.equal(parseEvidence('no block'),null);
 });
 
-test('evidence is kept per commit, an agent prefix finds Warp Speed\'s full commit, and the run keeps the newest few',()=>{
+test('evidence is kept per commit, an agent prefix finds Milo\'s full commit, and the run keeps the newest few',()=>{
  const run={},full='abcdef1234567890abcdef1234567890abcdef12';
  evidenceFor(run,full).preflight={passed:['validate'],failed:[],skipped:[]};
  assert.equal(attachEvidence(run,{commit:'abcdef1',repro:{command:'t',before:'b',after:'a'}}),true);
@@ -59,7 +59,7 @@ test('a screenshot is served only when it is a real image inside a scratch folde
  assert.equal(await keepShots(run,keep),0,'a kept screenshot is not copied again');
 });
 
-test('Warp Speed records preflight, tests, review and the push for each commit, asks agents for theirs, and shows it',()=>{
+test('Milo records preflight, tests, review and the push for each commit, asks agents for theirs, and shows it',()=>{
  assert.match(server,/pack\.preflight=receipts\.preflight=preflightEvidence\(plan,failed,skipped\)/);
  assert.match(server,/pack\.tests=receipts\.tests=\{command,files:files\.length,result:/);
  assert.match(server,/pack\.review=receipts\.review=\{ran:Boolean\(found\)/);

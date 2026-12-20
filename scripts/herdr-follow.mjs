@@ -5,7 +5,7 @@
 // prompts collapsed. It reports the run's status to Herdr (OSC 7501) and exits once the run is done, leaving a shell.
 import {existsSync,openSync,readSync,closeSync,statSync,readFileSync} from 'node:fs';
 
-const [log,done,title='Warp Speed run']=process.argv.slice(2);
+const [log,done,title='Milo run']=process.argv.slice(2);
 const HEAD=/^\[(\d{4}-\d\d-\d\dT[\d:.]+Z)\] (\w+)$/;
 const C={dim:s=>`\x1b[2m${s}\x1b[0m`,bold:s=>`\x1b[1m${s}\x1b[0m`,cyan:s=>`\x1b[36m${s}\x1b[0m`,red:s=>`\x1b[31m${s}\x1b[0m`,green:s=>`\x1b[32m${s}\x1b[0m`};
 const b64=s=>Buffer.from(String(s).replace(/\s+/g,' ').trim().slice(0,120)).toString('base64');

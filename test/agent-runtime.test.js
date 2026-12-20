@@ -134,7 +134,7 @@ test('agents run one per PR, up to three at once; runs without PRs hold the repo
  assert.match(server,/const clash=store\.state\.runs\.find\(r=>processes\.has\(r\.id\)&&!r\.readOnly&&\(r\.scope\|\|\[\]\)\.some\(s=>want\.has\(s\.toLowerCase\(\)\)\)&&runHolds\(r,prIds,issueUrls,issueTask\)\);/,'only running write runs hold work, by the shared rule');
  assert.match(app,/return runHolds\(r,prIds\|\|\[\],issueUrls\|\|\[\],issueTask\|\|''\);/,'the UI uses the same rule');
  assert.match(server,/assertAgentSlot\(\[pr\.repo\],\[pr\.id\]\);\n  const worker=runAgent\(/,'local PR runs recheck after the GitHub fetch');
- assert.match(server,/Parallel agents: other Warp Speed agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
+ assert.match(server,/Parallel agents: other Milo agents may be working on other PRs/,'parallel PR agents are told to stay in their own worktrees');
  assert.doesNotMatch(server,/if \(processes\.size\) throw/,'no global one-agent lock remains');
 });
 test('full access drops the sandbox only for write runs the user opted into',async()=>{
@@ -266,10 +266,10 @@ test('inference keys come from the Keychain only for a testing run and never lea
  assert.match(server,/const keys=run\.intent==='testing'\?await testSecrets\(exec,\{source:testKeySource\(store\.state\.settings\)\}\):\{\}/);
  assert.match(server,/let secrets=keys,keysNote='';[\s\S]{0,1200}const r=await agentRuntime\(agent,exec,secrets,\{localOnly:automaticFix\}\)/);
  const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');
- assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Warp Speed has one');
+ assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'other runs get no key even when Milo has one');
 });
 
-test('where there is no Keychain, or Settings says so, testing keys come from the environment Warp Speed started with',async()=>{
+test('where there is no Keychain, or Settings says so, testing keys come from the environment Milo started with',async()=>{
  const {testSecrets,testKeySource}=await import('../lib/agent-runtime.js');
  assert.equal(testKeySource({},'darwin'),'keychain');assert.equal(testKeySource({},'linux'),'environment');
  assert.equal(testKeySource({testKeys:'environment'},'darwin'),'environment');assert.equal(testKeySource({testKeys:'bogus'},'linux'),'environment');
@@ -309,7 +309,7 @@ test('the GitHub check retries a dropped connection with backoff and gives up at
  const r=await githubAgentRuntime({env:{}},flaky,{sleep:async ms=>{waits.push(ms);}});
  assert.equal(r.env.GH_TOKEN,'tok');assert.deepEqual(waits,[3000]);
  waits.length=0;calls=0;
- await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;throw Object.assign(Error('x'),{stderr:'connect ETIMEDOUT'});},{sleep:async ms=>{waits.push(ms);}}),/after 3 tries \(timed out\)\. Warp Speed retries the run on its own\./);
+ await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;throw Object.assign(Error('x'),{stderr:'connect ETIMEDOUT'});},{sleep:async ms=>{waits.push(ms);}}),/after 3 tries \(timed out\)\. Milo retries the run on its own\./);
  assert.deepEqual(waits,[3000,10000]);assert.equal(calls,3);
  calls=0;
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{calls++;return {stdout:''};},{sleep:async()=>{throw Error('no wait when signed out');}}),/gh is not signed in/);

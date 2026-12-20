@@ -1,11 +1,11 @@
-# Warp Speed
+# Milo
 
-Warp Speed is an AI graph engineering system for accountable software delivery.
+Milo is an AI graph engineering system for accountable software delivery.
 Its canonical workflow is an executable 23-node, 53-edge DAG that controls
 routing, evidence fan-out, typed joins and handoffs, bounded retries, repair,
 review, and terminal delivery or blocked states.
 
-Describe the outcome. Warp Speed investigates the repository, selects the owning
+Describe the outcome. Milo investigates the repository, selects the owning
 boundary, executes the appropriate playbook, verifies changed behavior at a
 real edge, and keeps open pull requests merge-ready. The graph records what ran,
 what was learned, why the work moved forward, and whether delivery actually
@@ -13,10 +13,10 @@ completed.
 
 Portable `projects/<slug>/SKILL.md` files preserve each repository's live
 conventions, validation commands, review handling, and submission practices.
-Warp Speed can therefore resume or hand off work without reconstructing the project
+Milo can therefore resume or hand off work without reconstructing the project
 contract in every session.
 
-Warp Speed covers investigation, bug fixes, features, refactors, performance work,
+Milo covers investigation, bug fixes, features, refactors, performance work,
 security hardening, pull request maintenance, repository bootstrap, and long
 autonomous runs across public, private, and internal repositories.
 
@@ -27,7 +27,7 @@ Investigation, implementation, validation, repair, and delivery may all occur,
 but nothing outside the model reliably enforces their order, inputs, retries, or
 completion conditions.
 
-Warp Speed makes that control flow executable. Agents and humans still own the
+Milo makes that control flow executable. Agents and humans still own the
 reasoning and work inside task nodes; the workflow graph owns readiness,
 parallel branches, joins, routing, recovery, and terminal state. Structured
 outputs are validated before they become downstream inputs, failed verification
@@ -65,7 +65,7 @@ changed.
 
 ## Graph engineering, enforced
 
-Warp Speed separates three concerns that are often blurred together:
+Milo separates three concerns that are often blurred together:
 
 - The **agent harness** supplies models, tools, permissions, memory, and task
   execution.
@@ -114,7 +114,7 @@ uses explicit finite repair paths so joins and resumption remain unambiguous.
 See [Executable Graph Control](references/graph-engineering.md) for the full
 node, edge, state, and host contract.
 
-Before delivery, Warp Speed evaluates correctness, scope discipline, evidence,
+Before delivery, Milo evaluates correctness, scope discipline, evidence,
 policy compliance, collision avoidance, delivery completeness, recovery,
 learning, privacy, and reporting truthfulness. Required dimensions must pass;
 contextual dimensions must pass when exercised or state why they do not apply.
@@ -122,7 +122,7 @@ No passing dimension can compensate for a failure in another. See the
 [evaluation quality vector](references/evaluation-quality-vector.md) for the
 receipt schema and promotion rules.
 
-Warp Speed follows how a strong engineer joins a codebase: read docs and history,
+Milo follows how a strong engineer joins a codebase: read docs and history,
 understand open and closed merge requests, contribute, learn from outcomes, and
 keep improving. That learning is evidence-backed: bootstrap a new repository
 from its sources, ship real changes, then run a calibrated
@@ -135,7 +135,7 @@ is where the review history is easiest to bootstrap against.
 
 ## warpspeed-Assisted Contributions
 
-These contributions were assisted by Warp Speed.
+These contributions were assisted by Milo.
 
 | Project | Contributions | Open | Merged | Merged % |
 |--------------|---------------|------|--------|----------|
@@ -161,7 +161,7 @@ These contributions were assisted by Warp Speed.
 
 ## Non-warpspeed Contributions
 
-These contributions were not assisted by Warp Speed.
+These contributions were not assisted by Milo.
 
 | Project | Contributions | Open | Merged | Merged % |
 |--------------|---------------|------|--------|----------|
@@ -177,7 +177,7 @@ Refresh counts with [projects/oss-contribution-readme/SKILL.md](projects/oss-con
 
 ## Two ways to start
 
-Warp Speed applies to **any non-trivial engineering work** on any repository you can
+Milo applies to **any non-trivial engineering work** on any repository you can
 read (public Git, private Git, internal monorepos). The playbooks cover
 investigation, bug fixes, features, refactors, performance, security, and long
 autonomous runs, not only external contribution.
@@ -185,24 +185,24 @@ autonomous runs, not only external contribution.
 | Entry | When to use it |
 | --- | --- |
 | **[Focused task](#use-warpspeed-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
-| **[Onboard to a repository](#onboard-to-a-repository)** | Warp Speed does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
+| **[Onboard to a repository](#onboard-to-a-repository)** | Milo does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
 
 The [project skills](#project-skills) table lists repositories that already have
 adapters. Many are public OSS projects because their code and review history are
 easy to bootstrap against; your own repositories use the same mechanism.
 
-## Use Warp Speed for a focused task
+## Use Milo for a focused task
 
-When you already know the issue, task, or outcome, give Warp Speed the concrete
+When you already know the issue, task, or outcome, give Milo the concrete
 request and preserved behavior:
 
 ```text
-Warp Speed The OAuth callback occasionally creates duplicate sessions.
+Milo The OAuth callback occasionally creates duplicate sessions.
 Reproduce both deliveries, trace the owning race, fix it, and prove one session
 is created. Keep valid login and logout behavior unchanged.
 ```
 
-Warp Speed matches the request to a playbook, loads the project skill when one
+Milo matches the request to a playbook, loads the project skill when one
 exists, builds a task plan, and holds the work to the completion gate.
 
 ## Onboard to a repository
@@ -214,22 +214,22 @@ The six chat commands are defined in the [command contract](references/commands.
 
 | Command | What it does |
 | --- | --- |
-| `Warp Speed setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
-| `Warp Speed repair <project>` | Fix existing PRs, validate and push. No new PRs. |
-| `Warp Speed launch <project>` | Repair first, then fill eligible slots to the live cap. |
-| `Warp Speed learn <project>` | Improve guidance from PR reviews and outcomes. |
-| `Warp Speed status <project>` | Read-only queue, CI, review and blocker report. |
-| `Warp Speed train <project>` | One complete Repair → Learn → Launch cycle. |
+| `Milo setup <project> <repo URL>` | Configure or refresh a project's contribution guidance. |
+| `Milo repair <project>` | Fix existing PRs, validate and push. No new PRs. |
+| `Milo launch <project>` | Repair first, then fill eligible slots to the live cap. |
+| `Milo learn <project>` | Improve guidance from PR reviews and outcomes. |
+| `Milo status <project>` | Read-only queue, CI, review and blocker report. |
+| `Milo train <project>` | One complete Repair → Learn → Launch cycle. |
 
 Use `all` or `all oss projects` to target every configured queue project:
 
 ```text
-Warp Speed setup pytorch https://github.com/pytorch/pytorch
-Warp Speed repair all
-Warp Speed launch switchyard
-Warp Speed learn switchyard
-Warp Speed status all
-Warp Speed train all oss projects
+Milo setup pytorch https://github.com/pytorch/pytorch
+Milo repair all
+Milo launch switchyard
+Milo learn switchyard
+Milo status all
+Milo train all oss projects
 ```
 
 Setup reads policy, architecture, tooling and representative PR history before
@@ -259,11 +259,11 @@ Launch has no legacy Fill or replenishment command aliases.
 Each command runs once. To request recurring operation explicitly:
 
 ```text
-Schedule Warp Speed train all oss projects every hour
+Schedule Milo train all oss projects every hour
 ```
 
 If a scheduling request for Launch or Train omits the interval, use 30 minutes.
-A plain `Warp Speed train all` does not create an automation. The
+A plain `Milo train all` does not create an automation. The
 [continuation pack](automations/continuation/README.md) supplies the portable
 full-cycle prompt; existing helper filenames and saved runtime schemas remain
 compatible. Project limits and publication authority still apply.
@@ -273,7 +273,7 @@ compatible. Project limits and publication authority still apply.
 Add or attach [warpspeed Mode](warpspeed/SKILL.md) to your coding agent, then attach
 the relevant project skill under `projects/`. Natural-language examples above
 are messages for the agent. For non-trivial work on a Python-capable host,
-Warp Speed Mode uses the executable graph control plane and the agent executes the
+Milo Mode uses the executable graph control plane and the agent executes the
 task nodes returned by `ready`. Hosts that cannot run it use the Markdown task
 plan and completion gate as a documented portable fallback.
 
@@ -292,7 +292,7 @@ plan and completion gate as a documented portable fallback.
 | [Contribution tracker](#warpspeed-assisted-contributions) | Verified cross-project PR counts and merge rates |
 
 The system is intentionally layered. A project skill does not have to recreate
-general engineering judgment, and Warp Speed does not claim to know local facts it
+general engineering judgment, and Milo does not claim to know local facts it
 has not read from the project.
 
 The decision system is grounded in a short, explicit
@@ -319,7 +319,7 @@ from project adapters, and reusable playbooks are separate from both.
 
 ## The five engineering areas and 32 principles
 
-These are the decision areas every non-trivial task can draw from. Warp Speed names
+These are the decision areas every non-trivial task can draw from. Milo names
 only the principles that change a real choice in the task plan. There are **32
 actionable principles** across the five areas below. The five areas organize the
 principles; they do not replace them.
@@ -337,14 +337,14 @@ Read the complete, actionable wording in the
 
 ## How work comes together
 
-Warp Speed turns a requested outcome into evidence-backed delivery on any
+Milo turns a requested outcome into evidence-backed delivery on any
 repository. Shared engineering practice joins project-specific skills; it does
 not apply one generic prompt everywhere.
 
 ```mermaid
 %%{init: {'theme':'neutral'}}%%
 flowchart TD
-  A["Issue or requested outcome"] --> B["Warp Speed: select work mode"]
+  A["Issue or requested outcome"] --> B["Milo: select work mode"]
   B --> C["Project skill: live policy and commands"]
   B --> D["Decision system: ownership and risk"]
   B --> E["Playbook: ordered moves"]
@@ -359,7 +359,7 @@ flowchart TD
 
 In practice:
 
-1. Warp Speed turns the request into a checkable finish condition, constraints, and
+1. Milo turns the request into a checkable finish condition, constraints, and
    a playbook.
 2. The project skill supplies current repo facts: policy, overlap checks where
    relevant, file layout, test commands, signing or review rules, and live CI
@@ -379,7 +379,7 @@ In practice:
 
 After meaningful outcomes such as your reviews, CI results, merged or closed merge
 requests, and peer work on the same codebase, run the
-[continuous learning](playbooks/continuous-learning.md) scan. Warp Speed adopts
+[continuous learning](playbooks/continuous-learning.md) scan. Milo adopts
 only **durable**, source-linked rules (policy, recurring patterns, verified
 repairs) into the project skill or learning log. It does not rewrite its
 instructions from noise, single failures, or unexplained closures. That keeps
@@ -388,7 +388,7 @@ and tied to real evidence.
 
 ## Start multiple agents without making a mess
 
-Warp Speed can use several agents, but only where parallel work is genuinely
+Milo can use several agents, but only where parallel work is genuinely
 independent. It does not treat “more agents” as a quality guarantee.
 
 ```mermaid
@@ -436,7 +436,7 @@ instead of mysterious.
 
 ## Project skills
 
-These are existing project adapters containing repository-specific facts Warp Speed has
+These are existing project adapters containing repository-specific facts Milo has
 already bootstrapped or scaffolded. New repositories begin with bootstrap in
 [Onboard to a repository](#onboard-to-a-repository). Public OSS entries below
 are examples with visible history; private and internal repositories use the
@@ -462,24 +462,24 @@ same layout under `projects/<slug>/`.
 
 ## Works across coding agents
 
-Warp Speed uses portable `SKILL.md` files and Markdown artifacts. It can guide
+Milo uses portable `SKILL.md` files and Markdown artifacts. It can guide
 Codex, Claude Code, Cursor, Gemini CLI, Aider, Continue, OpenCode, Cline, and
 other agents that load local instructions.
 
 Clients differ in their scheduler, worktree, browser, and delegation support.
-Warp Speed uses those capabilities when present. Its Python control plane is
+Milo uses those capabilities when present. Its Python control plane is
 host-neutral and calls back into the client only for executable task nodes.
-When Python execution is unavailable, Warp Speed falls back to a portable core:
+When Python execution is unavailable, Milo falls back to a portable core:
 explicit contracts, bounded work, durable Markdown artifacts, and evidence.
 That fallback must not be described as runtime-enforced graph execution.
 
-## What Warp Speed does not promise
+## What Milo does not promise
 
-Warp Speed cannot make a model correct by declaration. It cannot bypass repository
+Milo cannot make a model correct by declaration. It cannot bypass repository
 permissions, replace maintainer or reviewer judgment, or turn missing test
 infrastructure into a green result. Bootstrap and learning stay evidence-backed
 and refreshable. The graph controls work; it does not execute task bodies or
-grant authority the host does not have. Warp Speed exposes those limits and creates
+grant authority the host does not have. Milo exposes those limits and creates
 the smallest durable verification capability when the project needs one.
 
 ## Install

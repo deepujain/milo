@@ -35,7 +35,7 @@ test('Tokenomics compares the trial arms by runs that reached ready for review a
 
 test('the run start applies the route and trial on Cursor only, and Shepherd restarts no longer inherit the last agent',()=>{
  assert.match(server,/if\(!waited&&!resumed&&worker\.agent==='cursor'\)\{[\s\S]*?const trouble=pr\?\.mergeable==='CONFLICTING'\?'conflict':pr&&failedChecks\(pr\)\.length\?'ci':'';/);
- assert.doesNotMatch(server,/next:true,agent:last\?\.agent,direction:`Warp Speed's Shepherd/);
+ assert.doesNotMatch(server,/next:true,agent:last\?\.agent,direction:`Milo's Shepherd/);
  assert.doesNotMatch(server,/runAgent\(last\?\.agent\)/,'Shepherd\'s diagnosis is a fresh read on the settings agent too');
  assert.match(server,/trial:trialSummary\(\{runs:store\.state\.runs/);
 });

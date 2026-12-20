@@ -44,8 +44,8 @@ process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({ty
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const sleep=()=>new Promise(ok=>setTimeout(ok,50));
  try{
-  for(let i=0;i<200&&!log.includes('Warp Speed is ready');i++)await sleep();
-  assert.match(log,/Warp Speed is ready/);
+  for(let i=0;i<200&&!log.includes('Milo is ready');i++)await sleep();
+  assert.match(log,/Milo is ready/);
   const get=async path=>{const r=await fetch(`http://127.0.0.1:${port}${path}`);assert.equal(r.status,200);return r.json();};
   const post=async(path,data)=>fetch(`http://127.0.0.1:${port}/api/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const change=async patch=>{const response=await post('factory/improve/settings',patch);assert.equal(response.status,200);return response.json();};

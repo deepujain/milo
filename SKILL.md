@@ -1,15 +1,15 @@
 ---
 name: warpspeed
-description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use Warp Speed's project guidance and shared playbooks; use web features only where implemented.
+description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use Milo's project guidance and shared playbooks; use web features only where implemented.
 ---
 
-# Warp Speed
+# Milo
 
-Primary chat commands: `Warp Speed autopilot <project or PR>`,
-`Warp Speed loop <project or PR>`, and `Warp Speed chain <ordered PRs>`.
-Also support `Warp Speed bootstrap <project> <repository URL>`,
-`Warp Speed repair <project>`, `Warp Speed repair all`, and
-`Warp Speed launch <project>` (or `Warp Speed launch <project> next` for one new issue).
+Primary chat commands: `Milo autopilot <project or PR>`,
+`Milo loop <project or PR>`, and `Milo chain <ordered PRs>`.
+Also support `Milo bootstrap <project> <repository URL>`,
+`Milo repair <project>`, `Milo repair all`, and
+`Milo launch <project>` (or `Milo launch <project> next` for one new issue).
 Accept `auto pilot` as `autopilot`. Read the
 [command contract](library/references/commands.md) and
 [delivery execution](library/references/delivery-commands.md), then execute with

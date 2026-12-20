@@ -19,7 +19,7 @@ test('a Cursor launch branch follows the fix/<issue>-<slug> names earlier launch
  assert.equal(prNumberFromUrl('https://github.com/NVIDIA/NemoClaw/pull/14400\n'),14400);
 });
 
-test('the agent commits in the prepared worktree and leaves the push and the PR to Warp Speed',()=>{
+test('the agent commits in the prepared worktree and leaves the push and the PR to Milo',()=>{
  const h={number:7,path:'/w/issue-7',branch:'fix/7-x',base:'main',prFile:'/w/issue-7.pr.md'};
  const p=handoffPrompt([h],true);
  assert.match(p,/worktree \/w\/issue-7 on branch fix\/7-x, from origin\/main/);
@@ -27,7 +27,7 @@ test('the agent commits in the prepared worktree and leaves the push and the PR 
  assert.match(p,/never --no-verify/);
  assert.match(p,/write its PR text to \/w\/issue-7\.pr\.md: the PR title on the first line/);
  assert.match(p,/Keep temporary files, including any HOME or cache you point tools at, in \/w\/issue-7\.tmp, never inside a worktree/);
- assert.doesNotMatch(handoffPrompt([h],false),/PR text/,'a local-only launch is not told Warp Speed publishes');
+ assert.doesNotMatch(handoffPrompt([h],false),/PR text/,'a local-only launch is not told Milo publishes');
  assert.equal(handoffPrompt([],true),'');
  assert.deepEqual(parsePRText('# fix(onboard): require 64K context\n\n## Summary\nBody\n'),{title:'fix(onboard): require 64K context',body:'## Summary\nBody'});
 });
@@ -59,7 +59,7 @@ test('a launch worktree gets the checkout\'s installed packages, and a push miss
 test('a failed publish goes back to the agent, up to twice, and PR text that names the user is refused',()=>{
  assert.equal(HANDOFF_BACKS,2);
  const back=handoffBackPrompt('body lines must not be longer than 100 characters');
- assert.match(back,/^Warp Speed could not publish your branch: body lines/);assert.match(back,/Do not push or open the PR\./);
+ assert.match(back,/^Milo could not publish your branch: body lines/);assert.match(back,/Do not push or open the PR\./);
  const who={login:'monalisa',name:'Octo Cat',home:'/home/mona'};
  assert.deepEqual(prTextProblems('Fixes #1.\n\nSigned-off-by: Octo Cat <d@x>',who),[],'the sign-off may carry the name');
  assert.equal(prTextProblems('Scope choice for @monalisa \u2014 see /home/mona/x. Octo Cat decided.',who).length,4);
@@ -69,13 +69,13 @@ test('a failed publish goes back to the agent, up to twice, and PR text that nam
  assert.doesNotMatch(/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0],/no PR text from the agent[^\n]*fail\(/,'a launch the agent stopped on purpose is not handed back');
 });
 
-test('a launch whose commit hooks cannot run in the sandbox hands Warp Speed a staged change and its message to commit', async ()=>{
+test('a launch whose commit hooks cannot run in the sandbox hands Milo a staged change and its message to commit', async ()=>{
   const {handoffPrompt,commitFileFor}=await import('../lib/launch-handoff.js');
   assert.equal(commitFileFor('/w/issue-1'),'/w/issue-1.commit.txt');
   const text=handoffPrompt([{number:1,path:'/w/issue-1',branch:'fix/1',base:'main',prFile:'/w/issue-1.pr.md'}],true);
   assert.match(text,/commit hooks cannot run in this sandbox[\s\S]*do not skip them and do not stop: stage the whole change[\s\S]*\/w\/issue-1\.commit\.txt/);
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/await git\(h\.path,\['commit','-S','-F',msgFile\],30\*60000\);/,'Warp Speed commits signed, hooks running');
+  assert.match(server,/await git\(h\.path,\['commit','-S','-F',msgFile\],30\*60000\);/,'Milo commits signed, hooks running');
   assert.doesNotMatch(server,/'commit','-S','-F',msgFile,'--no-verify'/);
   assert.match(server,/fail\(`The commit hooks rejected the commit for #\$\{h\.number\}/,'a hook rejection goes back to the agent');
   assert.match(server,/fail\(`#\$\{h\.number\} has a staged change but no commit\. Do not commit it in the sandbox/,'a staged change left without a commit goes back to the agent');
@@ -129,7 +129,7 @@ test('a published launch PR that no Goal covers is owned by the launch, retried 
   const closed=launch({id:'l2'});await reconcileLaunchHandoffs({runs:[closed],resolve:async()=>[{...pr,state:'MERGED'}],now});
   assert.equal(closed.launchHandoff.state,'done','a PR that closed needs no Goal');
   const watched=launch({id:'l5'});await reconcileLaunchHandoffs({runs:[watched],resolve:async()=>[{...pr,watch:true}],now});
-  assert.equal(watched.launchHandoff.state,'done','a PR Warp Speed only watches is not started');
+  assert.equal(watched.launchHandoff.state,'done','a PR Milo only watches is not started');
 
   // A bounded number of launches is read per tick, and one that was read waits for its recheck, so later launches get their turn.
   const many=Array.from({length:8},(_,i)=>launch({id:`m${i}`})),seen=[];
@@ -154,7 +154,7 @@ test('a launch that cannot attach its PR records why and is reconciled at startu
   assert.match(s,/setTimeout\(\(\) => \{ void launchHandoffTick\(\)[\s\S]*?\}, 12000\)\.unref\(\);\nsetInterval\(\(\) => \{ void launchHandoffTick\(\)[\s\S]*?\}, 120000\)\.unref\(\);/,'after a restart and every two minutes');
 });
 
-test('a Warp Speed restart does not use up a launch\'s automatic resumes',()=>{
+test('a Milo restart does not use up a launch\'s automatic resumes',()=>{
  assert.equal(launchResumes({autoResumes:2,error:'Local service stopped.'}),2);
  assert.equal(launchResumes({autoResumes:1,error:'Run timed out after 4h.'}),2);
  assert.equal(launchResumes({}),1);

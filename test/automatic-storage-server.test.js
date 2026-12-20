@@ -58,8 +58,8 @@ exec "$FIXTURE_REAL_RSYNC" "$@"
  const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,FIXTURE_DRIVE:external,FIXTURE_REAL_RSYNC:realRsync,FIXTURE_STORAGE_STARTED:started,FIXTURE_STORAGE_RELEASE:release,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  try{
-  for(let i=0;i<200&&!output.includes('Warp Speed is ready');i++)await sleep(50);
-  assert.match(output,/Warp Speed is ready/);
+  for(let i=0;i<200&&!output.includes('Milo is ready');i++)await sleep(50);
+  assert.match(output,/Milo is ready/);
   let state=await fetch(`http://127.0.0.1:${port}/api/state`).then(r=>r.json());
   assert.equal((await lstat(join(base,'fixture/slow'))).isSymbolicLink(),false,'slow original stays until verified');
   for(let i=0;i<100&&!await lstat(started).then(()=>true,()=>false);i++)await sleep(50);

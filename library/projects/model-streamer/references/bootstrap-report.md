@@ -189,4 +189,4 @@ Recheck rules, workflows, review feedback, active claims and the contributor
 limit before future work. Refresh after branch, API, packaging or toolchain
 changes. The native Linux build, storage services, GPU path, fork permissions
 and PR gates remain to be exercised on the first authorized contribution.
-Keep focused local results in the Warp Speed run receipt.
+Keep focused local results in the Milo run receipt.

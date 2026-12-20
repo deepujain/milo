@@ -147,7 +147,7 @@ test('a project with no open PR loses all its code and its next clone lands on t
  assert.equal(asked.includes('bare/j'),false,'an already empty project folder on the drive is not deleted again');
 });
 
-test('Warp Speed source is never pruned',async t=>{
+test('Milo source is never pruned',async t=>{
  const root=await realpath(await mkdtemp(join(tmpdir(),'ws-prune-self-')));t.after(()=>rm(root,{recursive:true,force:true}));
  const base=join(root,'worktrees');await mkdir(join(base,'o','sf','src'),{recursive:true});
  const r=await pruneIdleProjects({base,exec:(c,a,o={})=>promisify(execFile)(c,a,o),self:join(base,'o','sf','src'),projects:[{repo:'o/sf',repairOnly:true}],openOnGitHub:async()=>0});

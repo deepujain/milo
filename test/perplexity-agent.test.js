@@ -36,7 +36,7 @@ test('Perplexity runs pass their folders and access as flags, and resume the sam
  assert.deepEqual(agentResumeCommand({agent:'perplexity',threadId:'job-1',cwd:'/w',prompt:'p'}).args.slice(-2),['--resume','job-1']);
 });
 
-test('a job filed by the Perplexity agent streams the worker events and result back to Warp Speed',async()=>{
+test('a job filed by the Perplexity agent streams the worker events and result back to Milo',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir,WARPSPEED_PERPLEXITY_POLL_MS:'20'};
  try{
   const child=spawn(process.execPath,[script,'-p','--model','claude-opus-5-5','--cwd','/w'],{env});let out='';child.stdout.on('data',c=>out+=c);child.stdin.end('fix it');
@@ -108,11 +108,11 @@ test('an unclaimed Perplexity job reports itself queued while a worker beats, so
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
-test('a worker cannot finish as done a job Warp Speed already stopped',async()=>{
+test('a worker cannot finish as done a job Milo already stopped',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
  try{
   const job=await fileJob({prompt:'p',readOnly:true},env);await claimJob(job.id,'worker',env);
-  await finishJob(job.id,{ok:false,text:'Warp Speed stopped this run.'},env);
-  await assert.rejects(finishJob(job.id,{text:'late report'},env),/stopped by Warp Speed: Warp Speed stopped this run/);
+  await finishJob(job.id,{ok:false,text:'Milo stopped this run.'},env);
+  await assert.rejects(finishJob(job.id,{text:'late report'},env),/stopped by Milo: Milo stopped this run/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });

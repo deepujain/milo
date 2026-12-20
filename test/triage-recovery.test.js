@@ -49,7 +49,7 @@ let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
  const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:resolve('.'),env:{...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_CODEX_BIN:join(bin,'codex'),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',PORT:String(port)},stdio:['ignore','pipe','pipe']});let log='';child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d);
  const api=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}`+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await r.json();assert.ok(r.ok,JSON.stringify(json));return json;};
  try{
-  for(let i=0;i<300&&!log.includes('Warp Speed is ready');i++)await sleep(30);assert.match(log,/Warp Speed is ready/);
+  for(let i=0;i<300&&!log.includes('Milo is ready');i++)await sleep(30);assert.match(log,/Milo is ready/);
   for(const [mode,status,count] of [['recover','completed',2],['live','completed',2],['repeat','failed',2],['auth','failed',1],['research','completed',1]]){
    await writeFile(join(bin,'mode'),mode);await writeFile(join(bin,'counter'),'0');await writeFile(join(bin,'turns'),'');
    const start=await api('/api/commands',{command:'status',target:'fixture',issueTask:mode==='research'?'assess':'discover',issueUrls:mode==='research'?['https://github.com/owner/fixture/issues/1']:[]});let run;

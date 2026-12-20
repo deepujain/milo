@@ -63,12 +63,12 @@ fi
 
 if ! python3 -B "$root/scripts/warpspeed-graph.py" validate \
   "$root/workflows/warpspeed-delivery.json" >/dev/null; then
-  echo "invalid canonical Warp Speed workflow" >&2
+  echo "invalid canonical Milo workflow" >&2
   errors=1
 fi
 
 if ! python3 -B -m unittest discover -s "$root/tests" >/dev/null 2>&1; then
-  echo "Warp Speed graph runtime tests failed" >&2
+  echo "Milo graph runtime tests failed" >&2
   errors=1
 fi
 
@@ -116,4 +116,4 @@ if ((errors)); then
   exit 1
 fi
 
-echo "Warp Speed skill layout verified."
+echo "Milo skill layout verified."

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Warp Speed includes or installs the following third-party open-source software. Each component
+Milo includes or installs the following third-party open-source software. Each component
 keeps its own license.
 
 ## humanizer
@@ -12,11 +12,11 @@ keeps its own license.
 
 ## orbit
 
-Warp Speed includes Orbit 0.2.0 in [public/orbit](public/orbit). The bundled
+Milo includes Orbit 0.2.0 in [public/orbit](public/orbit). The bundled
 package retains the upstream code and assets from commit
 `2b3347fbbde1ea3433352c1956cb47d488e1a539`. The [original MIT copyright and
 permission notice](public/orbit/LICENSE) applies to that material. The
-Warp Speed distribution is licensed under [Apache 2.0](LICENSE).
+Milo distribution is licensed under [Apache 2.0](LICENSE).
 
 ## Inter
 

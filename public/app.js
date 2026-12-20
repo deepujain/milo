@@ -173,7 +173,7 @@ syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{
 // Crayon flies its own plane round the wordmark, so the warpspeed stays docked there. Loaded softly: a server started
 // before the module existed cannot serve it, and the page still renders.
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
-// The cat is orbit's Whiskers with Warp Speed's pages, jokes and game; the game is imported softly, so a server
+// The cat is orbit's Whiskers with Milo's pages, jokes and game; the game is imported softly, so a server
 // started before cat-game.js existed still brings the cat out.
 Promise.all([import('./orbit/src/whiskers/index.js'),import('./cat-game.js').catch(()=>null)]).then(([m,game])=>m.startWhiskers({...CAT_OPTIONS,game,reducedMotion,show:()=>pageStyle()==='game',music,
  // The game's Goon King: the newest repair round that had findings, named after what found most of them.
@@ -221,7 +221,7 @@ function apiPumpkin(f,pause){
 function apiBudget(){
  const pause=state.syncStatus?.kind==='rate-limit'&&Date.parse(state.syncStatus.retryAt)>Date.now()?state.syncStatus:null;
  const buckets=(state.rateLimit?.buckets||[]).filter(b=>b.id!=='search'),gql=buckets.find(b=>b.id==='graphql'),rest=buckets.find(b=>b.id==='core');
- const k=state.rateLimit?.warpspeed,most=(label,n,top)=>n&&top?.length?`Warp Speed's ${label} calls in the last hour: ${n.toLocaleString()}. Most: ${top.slice(0,4).map(t=>`${t.shape} ${t.count}`).join(', ')}`:'';
+ const k=state.rateLimit?.warpspeed,most=(label,n,top)=>n&&top?.length?`Milo's ${label} calls in the last hour: ${n.toLocaleString()}. Most: ${top.slice(0,4).map(t=>`${t.shape} ${t.count}`).join(', ')}`:'';
  const tip=[...buckets.map(b=>`${b.name}: ${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} left${b.resetAt?`, resets ${clock(b.resetAt)}`:''}`),most('GraphQL',k?.graphql,k?.graphqlTop),most('REST',k?.rest,k?.top),pause?.message||'',state.rateLimit?.at?`Read ${relative(state.rateLimit.at)}.`:''].filter(Boolean).join('\n');
  if(!buckets.length&&!pause)return '';
  const low=[...buckets].sort((a,b)=>a.remaining/a.limit-b.remaining/b.limit)[0];
@@ -264,7 +264,7 @@ const ACTIONS={
  decide:{label:'Decide',icon:'compass',desc:'For a PR that has stopped making progress: read its whole history, name what holds it, and choose one next move with the findings a reviewer needs. Read-only.',readOnly:true},
  nudge:{label:'Shepherd',icon:'shield',desc:'Read a stalled PR\u2019s checks, job logs and reviews, and start a Repair agent with a grounded direction.',readOnly:true},
  explain:{label:'Explain',icon:'message',desc:'A plain-language summary of what each PR changes and why it matters.',readOnly:true},
- testing:{label:'Before and after',icon:'camera',desc:'Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane. Warp Speed posts the comment on the PR once the test of its head finishes. The PR’s code is not changed.'},
+ testing:{label:'Before and after',icon:'camera',desc:'Run the scenario the PR changes on its base and on its head, and save the pictures and a comment in its Testing lane. Milo posts the comment on the PR once the test of its head finishes. The PR’s code is not changed.'},
  lean:{label:'Lean review',icon:'gauge',desc:'Rank the PR Lean, Fit or Bloated: is the fix efficient and performant, against the minimal fix for its issue? A Bloated PR goes back to Repair with the trims. Read-only.',readOnly:true},
  evidence:{label:'Gather evidence',icon:'scan',desc:'Run the live checks a reviewer or review gate asked for on this machine, start the repository’s own workflows for other platforms, and post the results on the PR. The PR’s code is not changed.'},
  topup:{label:'Top up',icon:'plus',desc:'Triage each project, then launch one agent per available issue until its free slots are used.'},
@@ -435,9 +435,9 @@ function askResources(){resourcesTimer=0;api('/api/resources').then(r=>{ui.resou
 function resourcesPage(){
  const tab=ui.resourcesTab==='storage'?'storage':'usage';
  const tabs=`<nav class="settings-tabs" aria-label="Resources sections">${[['usage','CPU and Memory'],['storage','Storage']].map(([id,label])=>`<button type="button" data-do="resourcesTab" data-value="${id}" aria-pressed="${tab===id}">${label}</button>`).join('')}</nav>`;
- if(tab==='storage')return `${pageHeader('Resources','Disk space on this Mac and its drives, and the folders Warp Speed keeps for each project.')}${tabs}<div class="settings-stack">${storagePanels()}</div>`;
+ if(tab==='storage')return `${pageHeader('Resources','Disk space on this Mac and its drives, and the folders Milo keeps for each project.')}${tabs}<div class="settings-stack">${storagePanels()}</div>`;
  if(!resourcesTimer)resourcesTimer=setTimeout(()=>{if(ui.page==='resources'&&ui.resourcesTab!=='storage')askResources();else resourcesTimer=0;},ui.resources?5000:0);
- const head=pageHeader('Resources','CPU and memory on this Mac, and how much of it Warp Speed\'s agents use. Refreshes every five seconds while open.')+tabs;
+ const head=pageHeader('Resources','CPU and memory on this Mac, and how much of it Milo\'s agents use. Refreshes every five seconds while open.')+tabs;
  const r=ui.resources;if(!r)return head+loadingBlock('Reading this Mac…');
  if(r.error)return head+`<p class="hint">Resources could not be read: ${esc(r.error)}</p>`;
  const pct=v=>`${Math.round(v)}%`,tone=v=>v>=85?'hot':v>=60?'warm':'';
@@ -451,18 +451,18 @@ function resourcesPage(){
  const cards=`<div class="res-cards">
   ${card('CPU',pct(r.cpu),`Load ${r.load.join(' · ')} on ${r.cores} cores`,bar(r.cpu,'CPU busy'))}
   ${card('Memory',`${sizeText(mem.used)} <span>of ${sizeText(mem.total)}</span>`,`${pressure?`Pressure ${esc(pressure)}. `:''}${mem.swap?.used?`Swap ${sizeText(mem.swap.used)} in use.`:'No swap in use.'}`,bar(memPct,'Memory used'))}
-  ${card('Warp Speed agents',`${working.length} <span>working</span>`,`${here.length?`${plural(here.length,'agent')} on this Mac using ${pct(r.agents.cpu)} CPU and ${sizeText(r.agents.rss)} memory (${pct(agentMem)} of it)`:'No agent process on this Mac'}${away.length?`, ${away.length} elsewhere`:''}${waiting.length?`. ${waiting.length} waiting between turns, using nothing here`:''}. The Warp Speed server uses ${pct(r.warpspeed.cpu)} CPU and ${sizeText(r.warpspeed.rss)}.`,bar(r.agents.cpu,'Agents CPU'))}
+  ${card('Milo agents',`${working.length} <span>working</span>`,`${here.length?`${plural(here.length,'agent')} on this Mac using ${pct(r.agents.cpu)} CPU and ${sizeText(r.agents.rss)} memory (${pct(agentMem)} of it)`:'No agent process on this Mac'}${away.length?`, ${away.length} elsewhere`:''}${waiting.length?`. ${waiting.length} waiting between turns, using nothing here`:''}. The Milo server uses ${pct(r.warpspeed.cpu)} CPU and ${sizeText(r.warpspeed.rss)}.`,bar(r.agents.cpu,'Agents CPU'))}
  </div>`;
  const runRow=(run,x)=>{const p=state.projects.find(q=>(run.projectIds||[]).includes(q.id)),prs=(run.prIds||[]).map(id=>state.prs.find(q=>q.id===id)).filter(Boolean),busy=agentExecuting(run);
   const use=x?`<td>${pct(x.cpu)}</td><td>${sizeText(x.rss)}</td><td>${x.procs}</td><td><span class="res-busiest">${runMark(run)}${esc(x.top)}</span></td>`
    :`<td colspan="3" class="res-none">${esc(busy?'Working, not on this Mac':run.phase||'Waiting between turns')}</td><td><span class="res-busiest">${runMark(run)}</span></td>`;
   return `<tr class="${busy?'':'res-waiting'}"><td><strong>${esc(runTitle(run))}</strong><small>${esc([p?.name,prs.map(q=>'#'+q.number).join(', '),runAgentLabel(run),busy?'':'waiting'].filter(Boolean).join(' · '))}</small></td>${use}<td><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button></td></tr>`;};
- const sf=r.warpspeed,self=`<tr class="res-self"><td><strong>Warp Speed</strong><small>The server behind this page: Shepherd, the queue and every save. Agents are listed below it.</small></td><td>${pct(sf.cpu)}</td><td>${sizeText(sf.rss)}</td><td>${sf.procs}</td><td><span class="res-busiest">${esc(sf.top||'')}</span></td><td></td></tr>`;
+ const sf=r.warpspeed,self=`<tr class="res-self"><td><strong>Milo</strong><small>The server behind this page: Shepherd, the queue and every save. Agents are listed below it.</small></td><td>${pct(sf.cpu)}</td><td>${sizeText(sf.rss)}</td><td>${sf.procs}</td><td><span class="res-busiest">${esc(sf.top||'')}</span></td><td></td></tr>`;
  const rows=[...working,...activeRuns().filter(x=>!agentExecuting(x)&&byRun.has(x.id)),...waiting.filter(x=>!byRun.has(x.id))].map(x=>runRow(x,byRun.get(x.id))).join('');
  const runs=`<table class="res-table"><thead><tr><th>Process</th><th>CPU</th><th>Memory</th><th>Processes</th><th>Busiest</th><th></th></tr></thead><tbody>${self}${rows}</tbody></table>`;
- const appRows=list=>list.map(a=>`<tr><td><span class="res-busiest">${esc(a.name)}${a.warpspeed?'<span class="tag tone-amethyst" title="Warp Speed or a process it started">Warp Speed</span>':''}</span>${a.procs>1?`<small>${a.procs} processes</small>`:''}</td><td>${pct(a.cpu)}</td><td>${sizeText(a.rss)}</td></tr>`).join('');
+ const appRows=list=>list.map(a=>`<tr><td><span class="res-busiest">${esc(a.name)}${a.warpspeed?'<span class="tag tone-amethyst" title="Milo or a process it started">Milo</span>':''}</span>${a.procs>1?`<small>${a.procs} processes</small>`:''}</td><td>${pct(a.cpu)}</td><td>${sizeText(a.rss)}</td></tr>`).join('');
  const apps=`<div class="res-split"><section><h2>Most CPU</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byCpu)}</tbody></table></section><section><h2>Most memory</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byMemory)}</tbody></table></section></div>`;
- return `${head}${cards}<section class="res-section"><h2>Warp Speed and its agents</h2>${runs}</section>${apps}<p class="hint">Read ${relative(r.at)}. CPU is the share of the whole Mac; an agent counts every tool it started.</p>`;
+ return `${head}${cards}<section class="res-section"><h2>Milo and its agents</h2>${runs}</section>${apps}<p class="hint">Read ${relative(r.at)}. CPU is the share of the whole Mac; an agent counts every tool it started.</p>`;
 }
 function askDiskHealth(){diskHealthAsked=Date.now();api('/api/disk-health').then(r=>{ui.diskHealth=r;renderSoon();},e=>{ui.diskHealth={error:e.message};renderSoon();});}
 function diskHealthCard(){
@@ -473,7 +473,7 @@ function diskHealthCard(){
  const level=h.freeBytes<h.stopBytes?`Below ${sizeText(h.stopBytes)}: heavy steps in flight are stopped and nothing new starts.`:h.freeBytes<h.floorBytes?`Below the ${sizeText(h.floorBytes)} floor: nothing new starts until the sweep or you free space.`:`Above the ${sizeText(h.floorBytes)} floor.`;
  const runRow=r=>{const pr=state.prs.find(p=>(r.prIds||[]).includes(p.id));const name=pr?`${pr.repo.split('/').pop()} #${pr.number}`:(r.scope||[]).join(', ')||'Run';
   return `<li class="disk-idle-row${r.cleanup.icon==='🔴'?' has-leftovers':''}"><span class="disk-cleanup-info"><strong>${esc(name)} <span>· ${esc(ACTIONS[r.action]?.label||r.action||'')}</span></strong><small class="${r.cleanup.icon==='🔴'?'has-changes':''}">${esc(r.cleanup.line.replace(/^Cleanup:\s*/,''))}</small></span><b>${r.cleanup.bytes?esc(sizeText(r.cleanup.bytes)):''}</b></li>`;};
- const sweep=h.sweep?`Last sweep ${relative(h.sweep.at)}${h.sweep.did?.length?`: ${h.sweep.did.join('; ')}`:': nothing to remove'}.${h.sweep.errors?.length?` ${plural(h.sweep.errors.length,'item was','items were')} left: ${h.sweep.errors.slice(0,2).join('; ')}.`:''}`:'No sweep yet since Warp Speed started.';
+ const sweep=h.sweep?`Last sweep ${relative(h.sweep.at)}${h.sweep.did?.length?`: ${h.sweep.did.join('; ')}`:': nothing to remove'}.${h.sweep.errors?.length?` ${plural(h.sweep.errors.length,'item was','items were')} left: ${h.sweep.errors.slice(0,2).join('; ')}.`:''}`:'No sweep yet since Milo started.';
  return fxCard({title:'Disk health',cls:'is-wide',
   head:`<span class="tone-${tone}">${fxNum(h.freeBytes/2**30,{dp:1,suf:' GB'})}</span>`,
   caption:`free on this Mac of ${esc(sizeText(h.totalBytes))} · ${esc(level)}`,
@@ -584,7 +584,7 @@ function agentBlocker(repos=viewRepos(),prIds){
  if(!r)return '';
  const nums=[...new Set(runPRIds(r).map(id=>state.prs.find(p=>p.id===id)?.number).filter(Boolean))],issues=r.issueTask==='implement'?(r.issueUrls||[]).map(u=>'#'+String(u).split('/').pop()):[];
  const label=`${ACTIONS[runAction(r)]?.label||'An agent'}${nums.length?` on ${nums.map(n=>'#'+n).join(', ')}`:issues.length?` for ${issues.join(', ')}`:''} is running`;
- if(prIds?.length&&nums.length)return `${label}. Warp Speed runs one agent per PR, so actions on ${nums.length>1?'those PRs':'that PR'} unlock when it finishes. Other PRs can run now.`;
+ if(prIds?.length&&nums.length)return `${label}. Milo runs one agent per PR, so actions on ${nums.length>1?'those PRs':'that PR'} unlock when it finishes. Other PRs can run now.`;
  const where=want?'':` in ${runRepos(r).map(projectNameByRepo).join(', ')}`;
  return `${label}${where}. ${nums.length||issues.length?'This action needs the whole repository':'It holds the whole repository'}, so it unlocks when that run finishes. Other projects can run now.`;
 }
@@ -634,7 +634,7 @@ function runProjects(run){
 const runInProject=(run,p)=>runProjects(run).some(x=>x.id===p.id);
 function runScopeName(run){
  if(run.prId){const pr=state.prs.find(p=>p.id===run.prId);return pr?`${projectOf(pr)?.name||projectNameByRepo(pr.repo)} #${pr.number}`:'Pull request';}
- if(run.action==='bootstrap')return String(run.repository||run.command||'').replace(/^Warp Speed bootstrap /,'').replace('https://github.com/','').replace(/\/$/,'')+(run.branch?` ${run.branch}`:'');
+ if(run.action==='bootstrap')return String(run.repository||run.command||'').replace(/^Milo bootstrap /,'').replace('https://github.com/','').replace(/\/$/,'')+(run.branch?` ${run.branch}`:'');
  const names=run.projectIds?.length?run.projectIds.map(id=>state.projects.find(p=>p.id===id)?.name||id):(run.scope||[]).map(projectNameByRepo);
  const nums=(run.prIds||[]).map(id=>state.prs.find(x=>x.id===id)?.number).filter(Boolean);
  const prs=!run.prIds?.length?'':nums.length===run.prIds.length&&nums.length<=3?` ${nums.map(n=>'#'+n).join(', ')}`:` · ${plural(run.prIds.length,'PR')}`;
@@ -646,7 +646,7 @@ const runTitle=run=>`${ACTIONS[runAction(run)]?.label||run.action} · ${runScope
 
 async function api(path,data,{signal}={}){
  if(path==='/api/commands'&&data?.resumeRunId&&!state.capabilities?.issueRecovery)throw Object.assign(new Error('Server update pending.'),{data:{reloading:true}});
- if(path==='/api/commands'&&((data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)||(data?.intent==='testing'&&!state.capabilities?.beforeAfter)))throw new Error('Server update pending. Wait for the active run to finish before restarting Warp Speed.');
+ if(path==='/api/commands'&&((data?.intent==='explain'&&!state.capabilities?.explainPR)||(data?.intent==='decide'&&!state.capabilities?.decidePR)||(data?.intent==='testing'&&!state.capabilities?.beforeAfter)))throw new Error('Server update pending. Wait for the active run to finish before restarting Milo.');
  const r=await fetch(path,data===undefined?{signal}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let json={};try{json=await r.json();}catch{}
  if(!r.ok)throw Object.assign(new Error(json.error||'Something went wrong.'),{data:json,status:r.status});
@@ -708,9 +708,9 @@ function notifyPRTransitions(next){
  for(const pr of list){
   const prev=seenPRState.get(pr.id),rfr=prReady(pr),lean=pr.lean?.rank?`${pr.lean.head}:${pr.lean.rank}`:'';
   if(prev){
-   if(rfr&&!prev.rfr)console.info('[Warp Speed] PR reached RFR:',`${pr.repo}#${pr.number}`,pr.title||'');
-   if(pr.state==='MERGED'&&prev.state==='OPEN')console.info('[Warp Speed] PR merged:',`${pr.repo}#${pr.number}`,pr.title||'');
-   if(lean&&lean!==prev.lean)console.info('[Warp Speed] PR lean rank:',`${pr.repo}#${pr.number}`,pr.lean.rank,(pr.lean.head||'').slice(0,7));
+   if(rfr&&!prev.rfr)console.info('[Milo] PR reached RFR:',`${pr.repo}#${pr.number}`,pr.title||'');
+   if(pr.state==='MERGED'&&prev.state==='OPEN')console.info('[Milo] PR merged:',`${pr.repo}#${pr.number}`,pr.title||'');
+   if(lean&&lean!==prev.lean)console.info('[Milo] PR lean rank:',`${pr.repo}#${pr.number}`,pr.lean.rank,(pr.lean.head||'').slice(0,7));
   }
   seenPRState.set(pr.id,{rfr,state:pr.state,lean});
  }
@@ -736,8 +736,8 @@ let homeStale=false,homeRefreshing=null,actedAt=0;
 async function load(background=false,paint=render){
  let next;homeStale=false;
  try{next=await fetchState();}
- catch{if(!background)toast('The local Warp Speed service is unavailable. Reconnect to resume.','error');return;}
- // A page that fails to draw is a Warp Speed bug, not a lost service, and says so.
+ catch{if(!background)toast('The local Milo service is unavailable. Reconnect to resume.','error');return;}
+ // A page that fails to draw is a Milo bug, not a lost service, and says so.
  try{
   if(!next){if(!background)await paint();return;}
   next.batches||=[];
@@ -751,7 +751,7 @@ async function load(background=false,paint=render){
   celebrateNew();notifyReviewRequests();
   const p=ui.page==='workspace'&&project();
   if(p&&!closedLoaded(p)&&!closedTried.has(p.id)){closedTried.add(p.id);loadClosedWeeks();}
- }catch(e){console.error(e);if(!background)toast(`Warp Speed could not draw this page: ${e.message}`,'error');}
+ }catch(e){console.error(e);if(!background)toast(`Milo could not draw this page: ${e.message}`,'error');}
 }
 let deferred=false;
 document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT','TEXTAREA'].includes(document.activeElement?.tagName)){deferred=false;render();}},0));
@@ -925,7 +925,7 @@ function shell(){
  const login=connections.github?.login;
  const banners=storageBanner()+(state.settings?.automation?.monitorOnly?'':quotaBanner()+agentFailureBanner()),page=pageBody();
  return {header:`<header class="topbar" data-topbar><div class="topbar-inner">
-  <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Warp Speed home, Software Factory">${brandMarkup(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Warp Speed'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Software Factory</small></span></a>
+  <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Milo home, Software Factory">${brandMarkup(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Milo'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Software Factory</small></span></a>
   <div class="top-actions">
    ${state.settings?.automation?.monitorOnly?'<button type="button" class="button ghost small watch-mode" data-do="nav" data-page="settings" data-settings-tab="projects" aria-label="Monitor Only. Open global settings">'+icon('eye')+'<span>Monitor Only</span></button>':''}
    <button class="icon-button ${ui.page==='skills'?'active':''}" data-do="nav" data-page="skills" aria-label="Skills" title="Skills">${icon('book')}</button>
@@ -941,7 +941,7 @@ function shell(){
   nav:`<nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:${NAV.length}">${navItems('bottom-item')}</nav>`};
 }
 function storageBanner(){
- if(state.storageWarning)return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Warp Speed cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
+ if(state.storageWarning)return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Milo cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
  if(!state.diskPressure?.blocked)return '';
  return `<div class="callout topaz" role="status">${icon('alert')}<div><strong>${state.diskPressure.deferred?.length?'Work deferred for disk space':'Limited disk capacity for additional work'}</strong><p>${esc(state.diskPressure.message)}</p><button class="button small" data-do="openStorage">Manage storage</button></div></div>`;
 }
@@ -1001,7 +1001,7 @@ function closeProjectMenu(focus=false){
  const id=ui.projectMenu;if(!id)return false;
  ui.projectMenu=null;render();if(focus)document.getElementById(id)?.focus();return true;
 }
-/* Warp Speed's own dropdown in place of the browser's: a button showing the choice and a themed list. The value lives in a
+/* Milo's own dropdown in place of the browser's: a button showing the choice and a themed list. The value lives in a
    hidden input, so forms read it and data-change handlers run as they did for a select. It works the same inside dialogs,
    which are not re-rendered, and on pages, which are: the open menu is remembered by id across renders. */
 let pickOpen=null;
@@ -1052,7 +1052,7 @@ document.addEventListener('keydown',e=>{
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(menu.hidden){tpickSet(box,true);return;}const k=opts.indexOf(document.activeElement);opts[(k+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length]?.focus();}
  if(e.key==='Tab'&&!menu.hidden)tpickSet(box,false);
 },true);
-/* A project's own settings: whether Warp Speed opens new PRs there and how many it keeps open, up to the most the
+/* A project's own settings: whether Milo opens new PRs there and how many it keeps open, up to the most the
    project itself allows one author. They live in the shared project list, so every agent reads the same values. */
 const projectMode=p=>p.contributionPaused?'paused':p.repairOnly?'repair':'contribute';
 /* Reviewing other people's PRs is a maintainer's job, so the Review tab is on by default only where you review. A branch
@@ -1101,7 +1101,7 @@ const settingsOwner=p=>p?.branchOf?state.projects.find(x=>x.id===p.branchOf)||p:
 function projectSettings(line){
  const p=settingsOwner(line);
  const mode=projectMode(p),max=p.upstreamCap||20,cap=Math.min(max,p.contributionLimit||5);
- const why={contribute:'Warp Speed repairs open PRs and opens new ones until the slots are full.',repair:'Warp Speed repairs open PRs and opens no new ones.',paused:'Warp Speed starts no new work here. Triage still reads issues.'}[mode];
+ const why={contribute:'Milo repairs open PRs and opens new ones until the slots are full.',repair:'Milo repairs open PRs and opens no new ones.',paused:'Milo starts no new work here. Triage still reads issues.'}[mode];
  return `<section class="panel project-settings">
   ${placeRows(line)}
   <div class="ps-row"><div><strong>Mode</strong><small>${esc(why)}</small></div>${segmented('projectMode',[['contribute','Contribute'],['repair','Repair only'],['paused','Paused']],mode)}</div>
@@ -1444,7 +1444,7 @@ function discoverDialog(){
 async function loadDiscover(refresh){
  discoverState={...discoverState,loading:true,error:''};refreshModal();
  try{discoverState={loading:false,error:'',data:await api('/api/discover'+(refresh?'?refresh=1':''))};}
- catch(e){discoverState={...discoverState,loading:false,error:/not found/i.test(e.message)?'Restart Warp Speed to turn on Discover.':e.message};}
+ catch(e){discoverState={...discoverState,loading:false,error:/not found/i.test(e.message)?'Restart Milo to turn on Discover.':e.message};}
  refreshModal();
 }
 const SETUP_STEPS=['Tools','Agent','Git identity','Checkouts','Projects'];
@@ -1460,7 +1460,7 @@ async function loadSetup(){
   setupState.data=data;setupState.conn=conn;
   setupState.answers={agent:a.agent??data.agent,model:a.model??data.model,name:a.name??data.profile.name,email:a.email??data.profile.email,checkouts:a.checkouts??data.profile.checkouts,searchRoots:a.searchRoots??(data.profile.searchRoots||[]).join('\n'),projects:a.projects??data.projects.filter(p=>p.picked).map(p=>p.id)};
   setupState.error='';
- }catch(e){setupState.error=/not found/i.test(e.message)?'Restart Warp Speed to turn on setup.':e.message;}
+ }catch(e){setupState.error=/not found/i.test(e.message)?'Restart Milo to turn on setup.':e.message;}
  refreshModal();
 }
 function setupCapture(){
@@ -1480,39 +1480,39 @@ function setupDialog(){
  if(!data)body=error?`<p class="error-text" role="alert">${esc(error)}</p>`:loadingBlock('Checking your tools…');
  else if(step===0){
   const cx=conn?.codex,cu=conn?.cursor,cl=conn?.claude,anyAgent=cx?.connected||cu?.connected||cl?.connected;
-  body=`<p class="hint">Warp Speed runs on your machine with your own sign-ins. Nothing here is sent anywhere.</p><ul class="setup-list">
-   ${setupRow(data.node.ok,`Node.js ${data.node.version}`,data.node.ok?'Version 22 or later.':'Warp Speed needs Node.js 22 or later.','brew install node')}
+  body=`<p class="hint">Milo runs on your machine with your own sign-ins. Nothing here is sent anywhere.</p><ul class="setup-list">
+   ${setupRow(data.node.ok,`Node.js ${data.node.version}`,data.node.ok?'Version 22 or later.':'Milo needs Node.js 22 or later.','brew install node')}
    ${setupRow(data.git.installed,'Git',data.git.installed?data.git.version:'Not found.','xcode-select --install')}
    ${setupRow(data.gh.installed&&!!data.gh.login,'GitHub CLI',!data.gh.installed?'Not found.':data.gh.login?`Signed in as ${data.gh.login}.`:'Not signed in.',!data.gh.installed?'brew install gh && gh auth login':'gh auth login')}
    ${setupRow(anyAgent,'Coding agent',[cx?.connected&&'Codex is ready',cl?.connected&&'Claude Code is ready',cu?.connected&&'Grok Build is ready'].filter(Boolean).join(' · ')||'No coding agent is signed in.','npm install -g @openai/codex && codex login')}
   </ul><p class="hint">Fix anything marked, then press Check again. You can continue and fix it later.</p>`;
  }else if(step===1){
   const card=(id,label,c)=>`<label class="setup-choice"><input type="radio" name="agent" value="${id}" ${a.agent===id?'checked':''}><span><strong>${label}</strong><small>${c?.connected?'Connected':esc(c?.message||'Not set up')}</small></span></label>`;
-  body=`<p class="hint">The agent Warp Speed starts for reviews, fixes and commands. You can switch any time in Settings.</p>
+  body=`<p class="hint">The agent Milo starts for reviews, fixes and commands. You can switch any time in Settings.</p>
    <div class="setup-choices">${card('codex','Codex',conn?.codex)}${card('claude','Claude Code',conn?.claude)}${card('cursor','Grok Build',conn?.cursor)}</div>
    <label class="field-label" for="setup-model">Grok Build model <small>optional · leave empty for Grok Build's default</small></label>
    <input class="field" id="setup-model" name="model" value="${esc(a.model||'')}" placeholder="for example claude-opus-5-5">`;
  }else if(step===2){
   const signed=data.profile.signingKey?`Commits are signed with ${data.profile.signingFormat==='ssh'?'the SSH key':'the key'} ${data.profile.signingKey}.`:'Commit signing is not set up. Some projects require signed commits.';
-  body=`<p class="hint">Agents commit and sign off as this person. It comes from your git config; change it here if Warp Speed should use something else. Your git config is not changed.</p>
+  body=`<p class="hint">Agents commit and sign off as this person. It comes from your git config; change it here if Milo should use something else. Your git config is not changed.</p>
    <label class="field-label" for="setup-name">Name</label><input class="field" id="setup-name" name="name" value="${esc(a.name||'')}" placeholder="Your Name" required>
    <label class="field-label" for="setup-email">Email</label><input class="field" id="setup-email" name="email" type="email" value="${esc(a.email||'')}" placeholder="you@example.com" required>
    <p class="hint">${icon(data.profile.signingKey?'shield':'alert')}${esc(signed)}${data.profile.signingKey?'':' <code>git config --global gpg.format ssh</code> <code>git config --global user.signingkey ~/.ssh/id_ed25519.pub</code> <code>git config --global commit.gpgsign true</code>'}</p>
    <p class="hint">${icon('github')}GitHub: ${esc(data.gh.login||'not signed in')}. Forks and author filters use this login.</p>`;
  }else if(step===3){
-  body=`<p class="hint">The folder that holds your clones. Warp Speed looks here for an existing checkout of each project, and otherwise clones one into its own data folder.</p>
+  body=`<p class="hint">The folder that holds your clones. Milo looks here for an existing checkout of each project, and otherwise clones one into its own data folder.</p>
    <label class="field-label" for="setup-checkouts">Checkout folder</label><input class="field" id="setup-checkouts" name="checkouts" value="${esc(a.checkouts||'')}" placeholder="/Users/you/code">
    <p class="hint">${data.profile.checkoutsExists||a.checkouts!==data.profile.checkouts?'':`${icon('alert')}This folder does not exist yet. Create it, or enter another.`}</p>
    <label class="field-label" for="setup-search-roots">Also look in <small>optional · one full path per line</small></label>
    <textarea class="field" id="setup-search-roots" name="searchRoots" rows="3" placeholder="/Users/you/src">${esc(a.searchRoots||'')}</textarea>
-   <p class="hint">Other folders with clones Warp Speed should reuse. Folders that do not exist are skipped.</p>`;
+   <p class="hint">Other folders with clones Milo should reuse. Folders that do not exist are skipped.</p>`;
  }else{
   const picked=new Set(a.projects||[]);
   body=`<p class="hint">Projects with ready-made guidance. Pick any to start with; you can add more later with Discover or Add project.</p>
    ${data.projects.length?`<ul class="bulk-list setup-projects">${data.projects.map(p=>`<li><label><input type="checkbox" name="project" value="${esc(p.id)}" ${picked.has(p.id)?'checked':''}> <strong>${esc(p.name)}</strong> <small>${esc(p.repo)}</small></label></li>`).join('')}</ul>`:'<p class="hint">No ready-made projects. Use Discover or Add project after setup.</p>'}`;
  }
  const last=step===SETUP_STEPS.length-1;
- return `<form id="setup-form" class="dialog-form setup-form" onsubmit="return false"><header class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Set up Warp Speed</h2><p>Five quick steps so Warp Speed works as you.</p></div></header>
+ return `<form id="setup-form" class="dialog-form setup-form" onsubmit="return false"><header class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Set up Milo</h2><p>Five quick steps so Milo works as you.</p></div></header>
   ${stepper}<section class="dialog-section">${body}</section>
   ${data&&error?`<p class="error-text" role="alert">${esc(error)}</p>`:''}
   <footer class="dialog-actions">${step===0?`<button type="button" class="button ghost" data-do="setupCheck">${icon('refresh')}Check again</button>`:`<button type="button" class="button ghost" data-do="setupBack">Back</button>`}
@@ -1537,7 +1537,7 @@ const OB_STATIONS=[['prepare','folder','Checkout','Finds or clones the repositor
 function onboardingStations(run){
  const seen=new Set((run.progress||[]).map(p=>p.stage)),idx=OB_STATIONS.map(s=>s[0]);
  const live=run.status==='running',failed=['failed','stopped','interrupted'].includes(run.status),done=run.status==='completed';
- // Warp Speed files its failure and cleanup under the result station, so a failed add stops where the agent last was.
+ // Milo files its failure and cleanup under the result station, so a failed add stops where the agent last was.
  const cur=Math.max(0,...(run.progress||[]).filter(p=>!failed||p.stage!=='result').map(p=>idx.indexOf(p.stage)));
  const said=stage=>{const p=(run.progress||[]).filter(p=>p.stage===stage&&p.kind!=='command').at(-1);return p?stripStage(String(p.text||'')).replace(/\s+/g,' ').trim().slice(0,120):'';};
  const stations=OB_STATIONS.map(([key,ic,label,what],i)=>{
@@ -1630,7 +1630,7 @@ function workspaceTabs(prCount,p=null){
  const apart=p?(reviewsOn(p)?'review':'receipt'):'receipt';
  return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count,work])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:work?`title="An agent is ${work}" aria-label="${label}, ${work} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${key==='settings'?'':label}${work?'<i class="jl-live-dot tab-orb" aria-hidden="true"></i>':count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
-/* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Warp Speed already
+/* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Milo already
    tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
 const assigned=new Map();
 function loadAssigned(scope,fresh=false){
@@ -1895,7 +1895,7 @@ function mapWorkspace(p){
   const tr=testsFor(map,ix,view);
   side=`${mapAsk('What could this PR break?',!view.changed?'Nothing on the map: it changes no source file here':radius?(view.reached?`${(view.reached-tr.tests.length).toLocaleString()} ${grain} of code and ${tr.tests.length.toLocaleString()} ${tr.tests.length===1?'test':'tests'} depend on its changes`:'Nothing imports the files it changes'):`${view.changed} ${view.changed===1?grain.slice(0,-1):grain} changed`,[[CHANGED,`changed by the PR <em>${view.changed}</em>`],...(radius?[[REACHED,`code that imports a change <em>${(view.reached-tr.tests.length).toLocaleString()}</em>`],[REACH_TEST,`unit or integration test <em>${(tr.tests.length-tr.e2e).toLocaleString()}</em>`],...(tr.e2e?[[REACH_E2E,`end-to-end test <em>${tr.e2e.toLocaleString()}</em>`]]:[])]:[])])}<h4><a href="${esc(pr.url)}" target="_blank" rel="noreferrer">#${pr.number}</a> ${esc(pr.title)}</h4>
   <p class="muted">${map.branch&&pr.base&&pr.base!==map.branch?`${landed?`Landed on <code>${esc(pr.base)}</code> ${relative(pr.landedAt||pr.mergedAt)}`:`Targets <code>${esc(pr.base)}</code>`}. This map reads <code>${esc(map.branch)}</code>, so its files are listed but not placed.`:landed?`Landed ${relative(pr.landedAt||pr.mergedAt)}. Drawn on today's ${esc(map.branch||'main')}, which may have moved since it merged.`:`${pr.state==='CLOSED'?'Closed without merging':pr.isDraft?'Draft':'Open'} at <code>${esc(String(pr.head||'').slice(0,10))}</code>, drawn on today's ${esc(map.branch||'main')}.`}</p>
-  <p class="codemap-count">${listed!=null?`GitHub lists <b>${listed}</b> changed ${listed===1?'file':'files'}; Warp Speed read <b>${read}</b>.${listed!==read?` <span class="codemap-warn">${icon('alert')}The counts differ, so this view may be missing files.</span>`:''}`:`Warp Speed read <b>${read}</b> changed files from GitHub.`}${pr.error?` <span class="codemap-warn">${esc(pr.error)}</span>`:''}</p>
+  <p class="codemap-count">${listed!=null?`GitHub lists <b>${listed}</b> changed ${listed===1?'file':'files'}; Milo read <b>${read}</b>.${listed!==read?` <span class="codemap-warn">${icon('alert')}The counts differ, so this view may be missing files.</span>`:''}`:`Milo read <b>${read}</b> changed files from GitHub.`}${pr.error?` <span class="codemap-warn">${esc(pr.error)}</span>`:''}</p>
   <div class="codemap-key"><span><i style="background:${CHANGED}"></i><b>${view.changed}</b> changed ${view.changed===1?grain.slice(0,-1):grain} on the map</span></div>
   ${tr.sourceSeeds.length?(tr.untested.length?`<p class="codemap-warn">${icon('alert')}No test imports ${tr.untested.length===tr.sourceSeeds.length?(tr.untested.length===1?'the changed file':`any of the ${tr.untested.length} changed files`):`${tr.untested.length} of the ${tr.sourceSeeds.length} changed files`}, directly or through other files.</p>${mapRows(`untested:${pr.id}`,tr.untested,i=>mapNode(map.nodes[i].id,mapBadge('!',UNTESTED)),4)}`:`<p class="codemap-ok">${icon('check')}Tests import every changed source file, directly or through other files.</p>`):''}
   ${mapFiles(map,pr,view.kinds,`pr:${pr.id}`)}
@@ -2082,7 +2082,7 @@ function workspaceRow(pr,{cols=null,bulk=false,quiet=false}={}){
   <label class="row-check"${tick?` title="${esc(tick)}"`:''}><input type="checkbox" data-change="${bulk?'bulkPR':'selectPR'}" value="${esc(pr.id)}" ${chosen?'checked':''} ${bulk&&!step?'disabled':''} aria-label="Select PR #${pr.number}"></label>
   <div class="pr-main">
    <a class="pr-title" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.title)}</a>
-   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${queued?`<span class="tag tone-sapphire">${icon('cycle')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${epicTag(pr.epic)}${cols?'':`<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>`}${pr.state!=='OPEN'?`<span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span>`:cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Warp Speed shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}</div>
+   <div class="pr-meta">${home?`<span class="pr-home">${projectLogo(home,'sm')}${esc(home.name)}</span>`:''}<span>#${pr.number}</span>${pr.isDraft?'<span class="tag tone-muted">Draft</span>':''}${queued?`<span class="tag tone-sapphire">${icon('cycle')}Queued: ${esc(BULK_WHAT[queued.command]||ACTIONS[queued.command]?.label||queued.command)}</span>`:''}${epicTag(pr.epic)}${cols?'':`<span>updated ${relative(pr.updatedAt||pr.observedAt)}</span>`}${pr.state!=='OPEN'?`<span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span>`:cols?readinessLink(pr):readinessChip(pr)}${pr.watch&&pr.state==='OPEN'?`<span class="tag tone-sapphire" title="Another agent owns this PR. Milo shows its checks and never acts on it.">${icon('eye')}Watching</span>`:''}${!pr.watch&&prStall(pr)?`<span class="tag tone-amber" title="${esc(prStall(pr)+' Open it and choose Decide for me.')}">Queued</span>`:''}</div>
    ${pr.state==='OPEN'?prPulse(pr):''}
   </div>
   ${round||`<div class="pr-signals">${pr.state==='OPEN'&&CI_STATUS.has(st.label)?'':badge(st.label,st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}</div>
@@ -2095,7 +2095,7 @@ const SHOT_BUTTON=`<button type="button" class="button ghost small" data-do="tab
 function readinessChip(pr){
  const open=ui.readyOpen.has(pr.id),r=pr.readiness?.head===pr.headRefOid?pr.readiness:null;
  const asked=r?.state==='handoff'?requestedReviewers(pr):[];
- const label=asked.length?'Review requested':r?.label,detail=asked.length?`Every gate Warp Speed read passed on this head. Waiting on ${asked.join(', ')}.`:r?.detail;
+ const label=asked.length?'Review requested':r?.label,detail=asked.length?`Every gate Milo read passed on this head. Waiting on ${asked.join(', ')}.`:r?.detail;
  return `<button type="button" class="tag tone-${r?.tone||READY_TONE[r?.state]||'muted'} ready-chip" data-do="toggleReadiness" data-id="${esc(pr.id)}" aria-expanded="${open}" title="${esc(detail||'Show the readiness table for this head')}">${icon(open?'down':'right')}${esc(label||'Readiness')}</button>`;
 }
 // Beside a round box the round is the status, so the readiness matrix is only linked, not judged again.
@@ -2133,10 +2133,10 @@ function actionAvailability(action,selected,p){
  if(['repair','goal','autopilot','chain'].includes(action)&&closed)return `${ACTIONS[action].label} works on open PRs only.`;
  if(action==='testing'){if(closed)return 'Test works on open PRs only.';const left=open.filter(pr=>!evidenceRun(pr)),free=maxAgents()-reservedWorkers();
   if(!left.length)return open.length>1?'These PRs are already being tested.':'This PR is already being tested.';
-  if(left.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once. Select ${free===1?'one PR':`up to ${free} PRs`} to test.`:`All ${maxAgents()} agents are busy.`;}
+  if(left.length>free)return free>0?`Milo runs ${maxAgents()} agents at once. Select ${free===1?'one PR':`up to ${free} PRs`} to test.`:`All ${maxAgents()} agents are busy.`;}
  if(['autopilot','evidence'].includes(action)&&selected.length!==1)return 'Select exactly one PR.';
  if(action==='evidence'&&closed)return 'Gather evidence works on open PRs only.';
- if(action==='repair'){const free=maxAgents()-reservedWorkers();if(selected.length>free)return free>0?`Warp Speed runs ${maxAgents()} agents at once, one Repair per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
+ if(action==='repair'){const free=maxAgents()-reservedWorkers();if(selected.length>free)return free>0?`Milo runs ${maxAgents()} agents at once, one Repair per PR. Select ${free===1?'one PR':`up to ${free} PRs`}.`:'';}
  if(action==='chain'&&selected.length<2)return 'Select at least two dependent PRs.';
  return '';
 }
@@ -2257,7 +2257,7 @@ function actionDialog(action,prefs={}){
    ${switchRow('fullAccess',prefs.fullAccess,'Run with full access','For tests that need other processes, ports or files outside the checkout.')}
    ${prefs.sandboxNote?`<p class="hint">${icon('shield')}${esc(prefs.sandboxNote)}</p>`:''}
   </section>
-  <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Warp Speed finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
+  <details class="advanced" ${prefs.workspace?'open':''}><summary>Advanced</summary><label class="field-label" for="action-workspace">Local checkout override</label><input class="field" id="action-workspace" name="workspace" value="${esc(prefs.workspace||'')}" placeholder="Automatic: Milo finds or prepares a checkout"></details>`:`<p class="safe-note">${icon('shield')}Read-only. Nothing in the repository or on GitHub changes.</p>`}
   </div></div>
   ${agentLine([p],{repair:'repair',goal:'repair',autopilot:'repair',chain:'repair',review:'review',testing:'testing',evidence:'testing',learn:'learn'}[action]||'default')}
   <p class="error-text" role="alert" data-form-error>${esc(why)}</p>
@@ -2275,10 +2275,10 @@ function agentLine(projects=[],stage='repair',pick=true){
 }
 const runAgentPick=()=>document.getElementById('run-agent')?.value||'';
 // One choice for a launch: stop with a brief to read, or carry the issue through to a PR that is ready for review.
-const KEEP_GOING='Warp Speed implements the issue, pushes it and opens the PR, then carries it through CI and reviews and pauses when it is ready for review.';
+const KEEP_GOING='Milo implements the issue, pushes it and opens the PR, then carries it through CI and reviews and pauses when it is ready for review.';
 function pauseRow(research,{fixed=''}={}){
  const card=(value,title,detail,on,off)=>`<label class="setup-choice ${off?'is-disabled':''}"><input type="radio" name="pause" value="${value}" ${on?'checked':''} ${off?'disabled':''}><span><strong>${title}</strong><small>${detail}</small></span></label>`;
- return `<fieldset class="pause-choices"><legend class="field-label">When should Warp Speed pause?</legend>${card('research','After research','The agent explains the issue and writes a checklist without changing anything, then waits for you to move forward.',research||fixed,false)}${card('rfr','At ready for review',fixed||KEEP_GOING,!research&&!fixed,Boolean(fixed))}</fieldset>`;
+ return `<fieldset class="pause-choices"><legend class="field-label">When should Milo pause?</legend>${card('research','After research','The agent explains the issue and writes a checklist without changing anything, then waits for you to move forward.',research||fixed,false)}${card('rfr','At ready for review',fixed||KEEP_GOING,!research&&!fixed,Boolean(fixed))}</fieldset>`;
 }
 const keepGoing=()=>`<p class="hint">${KEEP_GOING}</p>`;
 const pausesAfterResearch=form=>form.elements.pause?.value==='research';
@@ -2414,7 +2414,7 @@ function journeyStrip(run,{logs:withLogs=true}={}){
  <div class="journey-logs"><div class="row-between"><strong>Log</strong>${journeySelection.has(run.id)?`<button class="link-button" data-do="journeyFollow" data-run="${esc(run.id)}">Follow live progress</button>`:'<small class="muted">Following live progress</small>'}</div>${logs.length?logs.slice(-8).map(log=>`<div class="log-entry"><time datetime="${esc(log.at||'')}" title="${esc(exactTime(log.at))}">${esc(clockTime(log.at))}</time><pre>${esc(tightLog(log.text))}</pre></div>`).join(''):'<p class="hint">No activity recorded for this stage yet.</p>'}</div>`:''}`;
 }
 /* One agent's whole log as a terminal; picking a stage in the diagram narrows it to that stage. */
-/* The coding agent a run used, at the top of its log. Runs from before Warp Speed recorded it show what they saved. */
+/* The coding agent a run used, at the top of its log. Runs from before Milo recorded it show what they saved. */
 function agentHeader(run){
  const i=run.agentInfo||(run.agent?{name:AGENT_NAMES[run.agent]||run.agent,model:run.model}:null);if(!i)return '';
  const model=run.agentModel||(i.model&&modelLabel(i.model))||(i.agent==='cursor'?'Grok Build\'s default':'');
@@ -2467,11 +2467,11 @@ function spendGauge(run){
  return `<div class="spend-gauge${run.spendStop?' is-stopped':''}" aria-label="Spent ${usdText(m.usd)}, ${of}">${dial}<span class="spend-read"><strong>${usdText(m.usd)}</strong><small>${esc(of)}${run.spendStop?' · stopped here':''}</small><small>${tokText(m.tokens)} tokens · ${plural(m.turns,'turn')}</small></span>${bars}${day}</div>`;
 }
 /* The agent's latest status as two notes, what it finished and what happens next, under the run's own step row. Rounds
-   left are Warp Speed's count for the Goal, not the agent's estimate. */
+   left are Milo's count for the Goal, not the agent's estimate. */
 function statusPin(run,{compact=false}={}){
  const s=run.agentStatus;if(!s)return '';
  const briefNote=t=>{const x=String(t||'').split(/(?<=[.;:])\s|,\s(?=and |so |but |because )/)[0].replace(/[.;:]$/,'');return x.length>72?`${x.slice(0,70).trimEnd()}…`:x;};
- // A paused agent's last note ages while Warp Speed polls GitHub; the wait it polls is the current word.
+ // A paused agent's last note ages while Milo polls GitHub; the wait it polls is the current word.
  if(compact&&run.goal?.state==='waiting'&&run.goal.waitingFor)return `<span class="metro-mini" title="${esc([s.done&&`Agent's last note: ${s.done}`,s.blocked&&`Blocked then: ${s.blocked}`].filter(Boolean).join('\n'))}"><small>${esc(/^Waiting\b/i.test(run.goal.waitingFor)?run.goal.waitingFor:`Waiting: ${run.goal.waitingFor}`)}</small></span>`;
  // A hand-off to a maintainer is a wait, not a block; the row carries one short clause and the detail panel the rest.
  const waiting=run.goal?.end?.owner==='maintainer'||Object.values(run.prNext||{}).some(e=>e?.owner==='maintainer'),stuck=s.blocked&&!waiting;
@@ -2502,7 +2502,7 @@ function doneCard(run,{compact=false}={}){
   <div class="dod-body"><header><strong>Definition of done</strong><span>${esc(word)}</span><small>${when}</small><span class="dod-tries" title="${plural(misses,'miss','misses')} of ${tries} allowed">${dots}<small>${misses?`${misses} of ${tries} tries used`:`${tries} tries`}</small></span></header>
   <ul class="dod-chips">${rubric.map(chip).join('')}</ul>${last&&!last.met&&last.fix&&!checking?`<p class="dod-next"><b>Next</b>${esc(last.fix)}</p>`:''}</div></section>`;
 }
-/* What proves the newest commit: Warp Speed's preflight, test rerun and local review, then the agent's reproduction
+/* What proves the newest commit: Milo's preflight, test rerun and local review, then the agent's reproduction
    and screenshots. Older commits of the run sit behind a picker. */
 function evidenceCard(run){
  const all=Object.entries(run.evidence||{}).sort((a,b)=>Date.parse(b[1].at)-Date.parse(a[1].at));if(!all.length)return '';
@@ -2591,7 +2591,7 @@ function eligibleIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set()
 function researchableIssues(p){if(issueLaunchBlock(p))return [];const seen=new Set(),later=laterVerdicts(p);return verdictRuns(p).flatMap(r=>triageVerdicts(r,p)).filter(i=>i.status==='needs-assessment'&&!later.has(i.url)&&!handedOff(p,i.url)&&!droppedIssue(i.url)&&!seen.has(i.url)&&seen.add(i.url));}
 function pickableIssues(p){return [...eligibleIssues(p),...researchableIssues(p)];}
 function policyChips(p,list=p.policy){
- const scope=[p.contributionPaused&&{label:'Project paused',meaning:'New contributions and repairs are paused. Resume repairs to maintain existing PRs only.'},p.repairOnly&&{label:'Repair only',meaning:'Warp Speed only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
+ const scope=[p.contributionPaused&&{label:'Project paused',meaning:'New contributions and repairs are paused. Resume repairs to maintain existing PRs only.'},p.repairOnly&&{label:'Repair only',meaning:'Milo only maintains your open PRs in this project. Triage and Launch are off.'}].filter(Boolean);
  const all=[...scope,...(list||[])];if(!all.length)return '';
  return `<ul class="policy-chips" aria-label="Project policy">${all.map(l=>`<li><button type="button" class="policy-chip ${l.ai?'ai':''}" data-do="policyInfo" data-label="${esc(l.label)}" data-meaning="${esc(l.meaning||'')}" data-evidence="${esc(l.evidence||'')}" data-ai="${l.ai?'1':''}">${esc(l.label)}</button></li>`).join('')}</ul>`;
 }
@@ -2676,7 +2676,7 @@ function triageWorkspace(p){
  const rows=[...good.map(i=>row(i,'launch')),...waiting.map(i=>row(i,'checking')),...research.map(i=>row(i,'research'))],count=good.length+waiting.length+research.length;
  const {button:find,error}=triageControl(p,triage,more,count,busy);
  const picked=good.filter(i=>ticks.has(i.url)),bulk=picked.length?`<button class="button primary small" data-do="launchGood" data-urls="${esc(picked.map(i=>i.url).join(' '))}" ${off}>${icon('rocket')}Launch ${plural(picked.length,'selected issue')}</button><button class="link-button" data-do="clearLaunchTicks">Clear</button>`:good.length>1?`<button class="button ghost small" data-do="launchGood" ${off}>${icon('rocket')}Launch all ${good.length}</button>`:'';
- const line=!triage.length?`Warp Speed scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`:count?`Each one is still open, unclaimed and without a PR on GitHub. Launch one, or tick several.`:'No candidates left from the last triage.';
+ const line=!triage.length?`Milo scans all open issues and discards those claimed by others, covered by another PR or with no details, then screens the rest in depth for ownership, overlap and readiness until ${TRIAGE_READY} are ready. Read-only.`:count?`Each one is still open, unclaimed and without a PR on GitHub. Launch one, or tick several.`:'No candidates left from the last triage.';
  // While a triage runs, its journey and results table below say everything; the candidates come back when it finishes.
  return `${lastTriage?.status==='running'?'':`<section class="panel triage-cands"><header class="panel-head"><h3>Candidates</h3>${count?`<span class="count">${count}</span>`:''}<span class="toolbar-spacer"></span>${bulk}${find}</header>
   ${error||`<p class="hint cand-line">${esc(line)}</p>`}
@@ -2780,7 +2780,7 @@ function issueJourney(runs,p){
   const pr=last[0]===IJ_PR&&last[5]&&state.prs.find(x=>x.url===last[5]);
   const act=pr?{kind:'live',pr:pr.id,label:`PR #${pr.number}`}:last[3]==='your turn'&&res?{kind:'go',plan:res.id}:['blocked','claim it'].includes(last[3])&&launch&&res&&String(launch.startedAt)>String(res.startedAt)?{kind:'retry',plan:res.id,why:(launch.issueShortlist?.issues||[]).find(i=>i.url===url)?.reason||launch.error||'',claim:last[1]==='Waiting for your claim'}:last[3]==='in Live'&&launch?.savedWork?{kind:'live',pr:`issue:${url}`,label:`#${url.split('/').pop()}`,saved:true}:null;
   return {id:`issue:${url}`,url,act,num:Number(url.split('/').pop()),at:latest?.startedAt,title:title(url),chip:last[3],tone:last[4]||'amethyst',running:Boolean(latest&&latest.status==='running'),frames,checks:[],
-   foot:[AGENT_NAMES[latest?.agent]||latest?.agent,latest?.agentModel].filter(Boolean).join(' · '),source:latest?`Warp Speed ${latest.issueTask==='implement'?'launch':'research'} · ${exactTime(latest.startedAt)}`:''};});
+   foot:[AGENT_NAMES[latest?.agent]||latest?.agent,latest?.agentModel].filter(Boolean).join(' · '),source:latest?`Milo ${latest.issueTask==='implement'?'launch':'research'} · ${exactTime(latest.startedAt)}`:''};});
  return rjMarkup(`issue-${p.id}`,[...entries,...handed],{title:'Issue journey',text:'',level:`${p.repo} · real stages`,cfg:IJ_CFG});
 }
 // The journey landing on a step that is yours raises its action bar, the way a review does at Decision.
@@ -2814,7 +2814,7 @@ function liveAct(entry){
  if(entry.halted&&entry.frame.retrying)return null;
  if(entry.halted)return {kind:'resumeLaunch',run:entry.run.id,resume:canResumeLaunch(entry.run),why:f.caption,head:'stopped before opening a PR'};
  if(entry.issue)return null;
- // Another agent owns a watched PR, so Warp Speed offers only the read-only explanation.
+ // Another agent owns a watched PR, so Milo offers only the read-only explanation.
  if(testedHere(pr))return prReady(pr)&&state.capabilities?.beforeAfter&&!testingSettled(pr)?{kind:'testing',why:f.caption,head:'is ready for review'}:null;
  if(pr.watch)return liveFailing(entry)&&!f.round?{kind:'explain',why:f.caption,head:'is failing'}:null;
  // A launch or Repair still on the PR can push again, so nothing is yours until it finishes.
@@ -2861,24 +2861,24 @@ function ijDockAt(key,e,step){
  issueDockId=e.id;document.querySelector('.issue-dock')?.remove();
  document.getElementById('workspace-panel')?.insertAdjacentHTML('beforeend',issueDock(p));
 }
-/* An issue the user names directly. Warp Speed shows the live GitHub state; Launch still rechecks ownership, overlap and
+/* An issue the user names directly. Milo shows the live GitHub state; Launch still rechecks ownership, overlap and
    every project gate before coding, so picking is a choice, not a waiver. */
 const issuePicks=new Map();
 // Kubernetes-org repositories assign through Prow, so the claim starts with /assign there.
 const prowRepo=repo=>/^kubernetes(-sigs|-csi|-client)?\//i.test(repo||'');
 function claimSection(p,issue){
- return `${switchRow('assign',false,'Assign the issue to me','On: Warp Speed assigns #'+esc(issue.number)+' to you on GitHub once its PR lands, never before. Off: the assignees stay as they are.')}${claimComment(p,issue)}`;
+ return `${switchRow('assign',false,'Assign the issue to me','On: Milo assigns #'+esc(issue.number)+' to you on GitHub once its PR lands, never before. Off: the assignees stay as they are.')}${claimComment(p,issue)}`;
 }
 function claimComment(p,issue){
- if(authorshipHeld(p.policy,state.settings,'ai-no-replies'))return `${switchRow('claim',false,'Post a claim comment first','On: Warp Speed posts the comment you write below on #'+esc(issue.number)+' as you before work starts. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000" placeholder="${prowRepo(p.repo)?'/assign':''}"></textarea><small class="muted">This project does not allow AI-written community comments, so write this one yourself.${prowRepo(p.repo)?' /assign on its own line assigns the issue to you.':''}</small></label>`;
+ if(authorshipHeld(p.policy,state.settings,'ai-no-replies'))return `${switchRow('claim',false,'Post a claim comment first','On: Milo posts the comment you write below on #'+esc(issue.number)+' as you before work starts. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000" placeholder="${prowRepo(p.repo)?'/assign':''}"></textarea><small class="muted">This project does not allow AI-written community comments, so write this one yourself.${prowRepo(p.repo)?' /assign on its own line assigns the issue to you.':''}</small></label>`;
  const text=`${prowRepo(p.repo)?'/assign\n\n':''}I'd like to work on this. I'll open a PR with a test that covers the fix and link it here.`;
- return `${switchRow('claim',false,'Post a claim comment first','On: Warp Speed posts the comment below on #'+esc(issue.number)+' as you before work starts, so others can see it is taken. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000">${esc(text)}</textarea></label>`;
+ return `${switchRow('claim',false,'Post a claim comment first','On: Milo posts the comment below on #'+esc(issue.number)+' as you before work starts, so others can see it is taken. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000">${esc(text)}</textarea></label>`;
 }
 const issuePickOpen=p=>{const pick=issuePicks.get(p.id);if(pick?.query||pick?.issue)return true;try{return localStorage.getItem('warpspeed-issue-pick')==='open';}catch{return false;}};
 function pickedIssueBlock(i,block){
  if(block)return block;
  if(i.state!=='open')return `#${i.number} is closed.`;
- if(i.assignees.length&&!i.mine)return `Assigned to ${i.assignees.join(', ')}. Warp Speed does not take over someone else's issue.`;
+ if(i.assignees.length&&!i.mine)return `Assigned to ${i.assignees.join(', ')}. Milo does not take over someone else's issue.`;
  if(i.gates.length)return `Labelled ${i.gates.join(', ')}. A maintainer must clear ${i.gates.length>1?'these labels':'this label'} or approve the direction before work starts.`;
  return '';
 }
@@ -2936,7 +2936,7 @@ function issueLine(run,u,p){
  if(run.issueTask==='assess')return i?.brief&&i.status==='ready'?{label:'Brief ready',tone:'green',note:i.brief.explain,cat:'you'}:i?.status==='blocked'?{label:'Blocked',tone:'amber',note:why,cat:'blocked'}:run.status==='failed'?{label:'Failed',tone:'red',note:run.error,cat:'blocked'}:{label:i?'No brief':'Not checked',tone:'muted',cat:'blocked'};
  const done=commitRunFor(run,u),pr=launchPRFor(run,u,p)||(done&&launchPRFor(done,u,p));
  if(pr)return {label:`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,tone:'green',href:pr.url,cat:'done'};
- if(commitHandover(run,u)){const busy=state.runs.find(x=>x.resumeRunId===run.id&&x.userCommitMessage&&x.status==='running'),off=busy?`disabled title="${esc(`Warp Speed is committing ${busy.commitIssueUrl?'#'+busy.commitIssueUrl.split('/').pop():'another issue'}. Wait for it to finish.`)}"`:isBusy()?'disabled':'';
+ if(commitHandover(run,u)){const busy=state.runs.find(x=>x.resumeRunId===run.id&&x.userCommitMessage&&x.status==='running'),off=busy?`disabled title="${esc(`Milo is committing ${busy.commitIssueUrl?'#'+busy.commitIssueUrl.split('/').pop():'another issue'}. Wait for it to finish.`)}"`:isBusy()?'disabled':'';
   const last=lastTry(run,u);
   return {label:last?'Not committed':'Your turn',tone:last?'amber':'blue',note:busy?'Waits until the other commit finishes.':last?`Not committed: ${last.why} Your message is kept.`:'Built and checked. Write the commit message in your own words.',cat:'you',act:{kind:'commit',retry:Boolean(last),off}};}
  if(done)return done.status==='running'?{label:'Committing',running:true,cat:'running'}:{label:'Committed',tone:'green',note:'Committed with your message. Publish it from its own row.',cat:'done'};
@@ -2974,7 +2974,7 @@ function commitBundle(c){
  return [`# Commit message facts for #${c.number}`,
   part('Issue',[`#${c.number} ${c.title||''}`.trim(),c.url,c.summary&&`\n${c.summary}`]),
   part('Branch and worktree',[`Branch: ${c.branch||'unknown'}`,c.path&&`Worktree: ${c.path}`]),
-  part('What Warp Speed changed',[c.told.map(([from,text])=>`${from}:\n${text}`),c.checklist?.length&&['Checklist:',...c.checklist.map((x,i)=>`${i+1}. ${x}`)].join('\n'),c.prior?.length&&['Earlier PRs:',...c.prior.map(x=>`- #${x.number} ${x.state}: ${x.fixed||''}`.trimEnd())].join('\n')],'\n\n'),
+  part('What Milo changed',[c.told.map(([from,text])=>`${from}:\n${text}`),c.checklist?.length&&['Checklist:',...c.checklist.map((x,i)=>`${i+1}. ${x}`)].join('\n'),c.prior?.length&&['Earlier PRs:',...c.prior.map(x=>`- #${x.number} ${x.state}: ${x.fixed||''}`.trimEnd())].join('\n')],'\n\n'),
   part('Checks and tests',[c.gates?.length&&['Checks:',...c.gates.map(g=>`- ${g}`)].join('\n'),c.notes.length&&`What the agent recorded while it built and tested${c.shared?' (these notes cover every issue in this launch)':''}:\n\n${c.notes.join('\n\n')}`],'\n\n'),
   part('Changed files',c.diff?files.map(f=>`- ${f.name} +${f.add} -${f.del}${[f.status,f.kind].filter(Boolean).map(k=>` [${k}]`).join('')}`):[c.diffError?`The diff could not be read: ${c.diffError}`:'No diff to show.']),
   part('Diff',c.diff?[c.diff.truncated?'The diff is longer than 400 KB, so it stops here. Open the worktree to read the rest.':'',`${fence}diff\n${String(c.diff.diff).replace(/\n$/,'')}\n${fence}`]:[]),
@@ -3187,7 +3187,7 @@ function issueRunDetails(run,p,{ruled=false}={}){
  const report=running||!run.issueShortlist?`<details class="report issue-fold" data-key="irep-${esc(run.id)}" ${isOpen('irep-'+run.id)?'open':''}><summary>Agent report${lastSaid?` <span class="muted clamp-1">· ${esc(lastSaid.slice(0,120))}</span>`:''}</summary><section class="issue-report">${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section></details>`:'';
  const nothingStarted=run.issueShortlist?.issues?.length&&run.issueShortlist.issues.every(i=>i.status==='blocked')&&!run.savedWork;
  // Only a launch that ended without publishing can be resumed; once its PR is open, Live and Repair take it from there.
- const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'&&!nothingStarted&&!launchPRs(run,p).length?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Launched to Live':'Continue this contribution'}</strong><p>${run.savedWork?'Built and checked locally. Publishing continues in Live.':'Warp Speed can resume this work and publish a PR once the required checks pass.'}</p>${run.savedWork?`<button class="button ghost small" data-do="followLive" data-id="${esc(`issue:${run.issueUrls?.[0]||''}`)}">${icon('activity')}Follow in Live</button>`:`<button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Publish PR</button>`}</div></div>`:'';
+ const resume=run.issueTask==='implement'&&!run.abandonedAt&&run.status!=='running'&&!nothingStarted&&!launchPRs(run,p).length?`<div class="callout sapphire">${icon('rocket')}<div><strong>${run.savedWork?'Launched to Live':'Continue this contribution'}</strong><p>${run.savedWork?'Built and checked locally. Publishing continues in Live.':'Milo can resume this work and publish a PR once the required checks pass.'}</p>${run.savedWork?`<button class="button ghost small" data-do="followLive" data-id="${esc(`issue:${run.issueUrls?.[0]||''}`)}">${icon('activity')}Follow in Live</button>`:`<button class="button primary small" data-do="issuePublish" data-id="${esc(run.id)}" ${issueLaunchBlock(p)||isBusy()?'disabled':''}>Publish PR</button>`}</div></div>`:'';
  return `${run.abandonedAt?'<p class="issue-result-summary">Contribution dropped. Saved local work is kept; no PR will be published.</p>':''}${resume}${run.error&&run.error!==run.issueShortlist?.summary?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${report}${run.diagnostics?`<details class="report" data-key="idiag-${esc(run.id)}" ${isOpen('idiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
 }
 
@@ -3414,7 +3414,7 @@ function rjFrames(r,requester,github=null,loading=false){
   const clash=contradictions(x).filter(c=>c.blocks.length).map(c=>c.text).join(' ');
   // The decision's colour carries on to your turn: green for an approval, amber for a comment, red for changes.
   const dTone=approved?'emerald':x.recommendation==='request-changes'?'ruby':'topaz';
-  f.push([RJ_DECISION,x.outsideArea?`${verdictWord(x)}, outside your area`:verdictWord(x),[area,x.maintainer&&`Would a maintainer merge it: ${x.maintainer.merge}${x.maintainer.reason?`. ${x.maintainer.reason}`:''}`,x.held&&`The agent recommended approval, but Warp Speed held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
+  f.push([RJ_DECISION,x.outsideArea?`${verdictWord(x)}, outside your area`:verdictWord(x),[area,x.maintainer&&`Would a maintainer merge it: ${x.maintainer.merge}${x.maintainer.reason?`. ${x.maintainer.reason}`:''}`,x.held&&`The agent recommended approval, but Milo held it. ${x.held.replace(/^Not approved:\s*/,'')}`,clash&&`Check: ${clash}`,findings,mergeText,said,x.summary].filter(Boolean).join(' '),code,dTone]);
   // Autopilot posts on its own; every other review waits for you to read the draft and post it.
   const auto=posted&&Boolean(run.permissions?.postReviews);
   if(auto)f.push([RJ_YOU,'No human step','Autopilot posts once every approval gate passes on this exact head','autopilot',tone]);
@@ -3630,7 +3630,7 @@ function reviewJourneyEntries(rows,titleOf,requesterOf){
   const skills=[...new Set([...runSkills(r.run),...(r.result?.skills||[])])].map(name=>({name,state:'pass',status:'read',detail:'Loaded before the review.'}));
   const code=rjCodeReview(r.run,r.result,{files:peerGates.get(r.url)?.pr?.files}),checks=rjChecks(r.run,r.result);
   return {id:`${r.run.id}:${r.number}`,num:r.number,url:r.url,at:r.run.startedAt,title:titleOf(r.url),chip,harness:reviewHarness(r),skills,subs:{[RJ_DECISION]:rjCoverage(r.result).map(c=>({name:`${c.station}: ${c.name}`,state:c.covered?'pass':'warn',status:c.covered?'in comment':'not in comment',detail:c.detail})),[RJ_CODE]:rjCodeRows(code)},tone:decided?(approved?'emerald':reviewRec(r.result)==='request-changes'?'ruby':'topaz'):rjEntryTone(frames),running:r.run.status==='running',frames,checks,islands:{[RJ_GATES]:github?github.lanes.map(unconfirmedLane):loading?[]:said,[RJ_CODE]:[...filesLane(code),...rjAreas(r.result)],[RJ_CHECKS]:[...rjProofSteps(r.result),...checks],[RJ_DECISION]:rjDecisionLanes(r,github,said)},
-   foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Warp Speed review · ${exactTime(r.run.startedAt)}`};});
+   foot:[requester&&`@${requester}`,agent,r.run.agentModel].filter(Boolean).join(' · '),source:`Milo review · ${exactTime(r.run.startedAt)}`};});
 }
 function reviewDemoJourney(){
  const entries=Object.entries(RJ_DEMO).map(([k,d])=>({id:k,num:d.num,title:d.title,chip:d.label,kicker:d.kicker,tone:k==='autopilot'?'emerald':'sapphire',running:false,frames:d.frames,checks:d.checks,islands:{[RJ_GATES]:d.gates,[RJ_CHECKS]:d.checks},foot:d.kicker,source:'Example review'}));
@@ -3653,13 +3653,13 @@ function rjMatrixDrawer(key){
  };
  openModal(draw(),{kind:'drawer',label:'dialog-title',render:draw});
 }
-// Where a skill comes from for a project: the repository (inherited), Warp Speed's adapter (added, or Warp Speed's own copy of a
+// Where a skill comes from for a project: the repository (inherited), Milo's adapter (added, or Milo's own copy of a
 // repository skill), or the user's own skill folders. Null until the project's harness has loaded.
 const SKILL_ORIGIN_ORDER={project:0,warpspeed:1,personal:2};
 function skillOrigin(d,name){
  if(!d)return null;
  const a=d.added?.find(s=>s.name===name),i=d.inherited?.skills.find(s=>s.name===name),me=d.personal?.find(s=>s.name===name);
- if(a)return {kind:'warpspeed',label:a.copyOfProject?'Warp Speed copy':'Warp Speed',tip:a.copyOfProject?`Warp Speed's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by warpspeed\'s project adapter'};
+ if(a)return {kind:'warpspeed',label:a.copyOfProject?'Milo copy':'Milo',tip:a.copyOfProject?`Milo's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by warpspeed\'s project adapter'};
  if(i)return {kind:'project',label:'Project',tip:`Inherited from ${d.inherited.repo}`};
  if(me)return {kind:'personal',label:'Yours',tip:`Your own skill, ${me.path}`};
  return null;
@@ -3667,7 +3667,7 @@ function skillOrigin(d,name){
 const skillSrc=o=>o?`<i class="skill-src src-${o.kind}">${esc(o.label)}</i>`:'';
 const PEER_REVIEW_GUIDE={'nvidia/nemoclaw':'projects/nemoclaw/references/peer-review.md'};
 function reviewHarness(r){return runHarness(r.run,r.run.scope?.[0]||r.url?.split('/').slice(3,5).join('/'),r.result?.skills);}
-// Agent, model and the skills a run read, each tagged by origin: the project's own, Warp Speed's adapter, or the user's.
+// Agent, model and the skills a run read, each tagged by origin: the project's own, Milo's adapter, or the user's.
 function runHarness(run,repo,reported=[]){
  const agent=AGENT_NAMES[run.agent]||run.agent||'',model=run.agentModel||(run.model&&modelLabel(run.model))||'';
  const p=harnessProject({repo}),h=p?harnessLoad(p.id):null;
@@ -3677,11 +3677,11 @@ function runHarness(run,repo,reported=[]){
  const reads=runReads(run)||'',opened=id=>reads.includes(`library/${id}`);
  const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
  const own=[standing&&`<button type="button" class="tag tone-muted skill-tag" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'warpspeed',label:'Standing'})}<b>${esc(standing.label)}</b></button>`,
-  ...[d?.warpspeed&&[d.warpspeed.id,'Warp Speed','Warp Speed skill','Warp Speed\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Warp Speed's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Warp Speed's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
+  ...[d?.warpspeed&&[d.warpspeed.id,'Milo','Milo skill','Milo\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Milo's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Milo's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
   .map(([id,label,name,tip])=>`<button type="button" class="tag tone-muted skill-tag" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(id)}" title="${esc(`${tip}. Show it`)}">${skillSrc({kind:'warpspeed',label})}<b>${esc(name)}</b></button>`)].filter(Boolean).join('');
  const ownN=own.split('class="tag tone-muted skill-tag"').length-1;
- const counts=!d?[['Docs and skills',ownN+skills.length]]:[['Warp Speed',ownN],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
- const more=counts.length?`<button type="button" class="tag tone-muted harness-more" data-do="harnessMore" aria-expanded="false" title="Show every Warp Speed doc and skill this run read">${counts.map(([l,n])=>`${esc(l)} ${n}`).join(' · ')}<i>Show all</i><i>Hide</i></button>`:'';
+ const counts=!d?[['Docs and skills',ownN+skills.length]]:[['Milo',ownN],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
+ const more=counts.length?`<button type="button" class="tag tone-muted harness-more" data-do="harnessMore" aria-expanded="false" title="Show every Milo doc and skill this run read">${counts.map(([l,n])=>`${esc(l)} ${n}`).join(' · ')}<i>Show all</i><i>Hide</i></button>`:'';
  return `<span class="review-agent">${esc(agent||'Agent')}</span><small class="review-model">${model?esc(model):'Model not recorded'}</small>${more}<span class="harness-all">${own}${skills.length?`<span class="review-skills" ${p&&!h?.data?`data-harness-wait="${esc(p.id)}"`:''}>${skills.map(({s,o})=>`<button type="button" class="tag tone-muted skill-tag" data-do="showSkill" data-name="${esc(s)}" title="${esc(o?`${o.tip}. Show skill details`:'Show skill details')}">${skillSrc(o)}${esc(s)}</button>`).join('')}</span>`:'<small class="review-model">No skills recorded</small>'}</span>`;
 }
 function reviewRunHistory(runs,p){
@@ -3751,7 +3751,7 @@ function rjDockAt(e,step){
 const POLICY_TONE={passed:'green',failed:'red',pending:'purple','not-applicable':'muted'};
 function reviewPolicy(x){
  if(!x.policy?.gates?.length)return '';
- return `<div class="review-policy"><p class="review-policy-head">Decided by ${esc(x.policy.source||"the project's approval rule")}. Other stations are advice and never block approval.</p><ul>${x.policy.gates.map(g=>`<li>${badge(g.state==='not-applicable'?'not applicable':g.state,POLICY_TONE[g.state])}<strong>${esc(g.name)}</strong>${g.detail?` <span class="muted">${esc(g.detail)}</span>`:''}${g.note?` <em class="muted">Warp Speed: ${esc(g.note)}</em>`:''}</li>`).join('')}</ul></div>`;
+ return `<div class="review-policy"><p class="review-policy-head">Decided by ${esc(x.policy.source||"the project's approval rule")}. Other stations are advice and never block approval.</p><ul>${x.policy.gates.map(g=>`<li>${badge(g.state==='not-applicable'?'not applicable':g.state,POLICY_TONE[g.state])}<strong>${esc(g.name)}</strong>${g.detail?` <span class="muted">${esc(g.detail)}</span>`:''}${g.note?` <em class="muted">Milo: ${esc(g.note)}</em>`:''}</li>`).join('')}</ul></div>`;
 }
 const ASK_TONE={addressed:'green',passed:'green',open:'red',failed:'red',stale:'purple',pending:'purple','not-run':'purple','env-blocked':'purple','none-recommended':'muted','not-applicable':'muted'};
 const readyBadge=s=>badge(s.replace(/-/g,' '),ASK_TONE[s]);
@@ -3882,7 +3882,7 @@ const PROJECT_COUNTS=[
  ['merged','Merged','emerald','PRs merged'],
 ];
 const COUNT_GROUP={building:'repairing',testing:'repairing'};
-// No sort keeps the project order Warp Speed works in; ties keep it too.
+// No sort keeps the project order Milo works in; ties keep it too.
 function sortProjects(list,{key,dir}={}){
  if(!key)return list;
  const val=p=>key==='name'?String(p.name||'').toLowerCase():key==='open'?openPRCount(p):projectCounts(p)[key]||0;
@@ -3901,7 +3901,7 @@ function batchRow(p,batch,d){
  const [label,tone]=item?runStatus(item.status):['',''];
  const action=item?`<span class="batch-status" title="${esc(item.reason||(item.status==='running'?run?.phase||'Preparing…':item.status==='queued'?'Waiting to start':''))}">${badge(`${ACTIONS[batch.command]?.label||''} ${label}`.trim(),tone)}${['running','queued'].includes(item.status)?`<button class="button amber compact" data-do="stopBatch" data-id="${esc(batch.id)}" data-project="${esc(p.id)}">Stop</button>`:''}${item.runId||item.reason?`<button class="link-button" data-do="toggleBatchRow" data-id="${esc(key)}" aria-expanded="${expanded}">${expanded?'Hide':'Details'}</button>`:''}</span>`:'';
  return `<tr class="${included?'selected':''}"><td class="col-check"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${included?'checked':''} aria-label="Include ${esc(p.name)}"></td>
-  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${runsThere(p)?`<span class="tag tone-sapphire" title="Warp Speed there runs its agents; this one only shows its status">${icon('eye')}Runs on ${esc(placeText(runsThere(p)))}</span>`:''}${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}${action}</td>
+  <td><button class="project-link" data-do="openProject" data-id="${esc(p.id)}">${projectLogo(p,'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.repo)}</small></span></button>${runsThere(p)?`<span class="tag tone-sapphire" title="Milo there runs its agents; this one only shows its status">${icon('eye')}Runs on ${esc(placeText(runsThere(p)))}</span>`:''}${reviewRequestsFor(p).length?`<span class="tag tone-topaz" title="Open PRs asking for your review">${icon('eye')}${plural(reviewRequestsFor(p).length,'review request')}</span>`:''}${skip?`<span class="tag tone-muted" title="Skipped for ${esc(ACTIONS[d.command].label)}">${esc(skip)} · skipped</span>`:''}${action}</td>
   <td>${p.observedAt?open.length:'-'}${p.contributionLimit?` / ${p.contributionLimit}`:''}${p.contributionLimit&&slotsUsed(p)>=p.contributionLimit?' <span class="tag tone-topaz">Full</span>':''}</td>
   ${PROJECT_COUNTS.map(([k,label,tone])=>`<td class="col-count">${counts[k]?`<span class="count-pill tone-${tone}" title="${esc(`${plural(counts[k],'PR')} · ${label}`)}">${counts[k]}</span>`:'<span class="muted">0</span>'}</td>`).join('')}</tr>
   ${expanded?`<tr class="expanded-row"><td colspan="${3+PROJECT_COUNTS.length}">${run?runBody(run):`<p class="hint">${esc(item?.reason||'No project activity recorded yet.')}</p>`}</td></tr>`:''}`;
@@ -3952,7 +3952,7 @@ function prsPage(){
  ${ui.prState==='open'?prQueueStrip():''}
  <section class="panel">${quietView?quietBar(shown):ui.prState==='open'?bulkBar(shown):''}${shown.length?`${prHead(ui.prsSort,'prsSort',PRS_COLS)}<div class="pr-list" role="list">${shown.map(pr=>workspaceRow(pr,{cols:cells.get(pr.id),bulk:pr.state==='OPEN',quiet:quietView})).join('')}</div>`:empty}
  ${sorted.length>ui.prLimit?`<button class="load-more" data-do="morePRs">Show more · ${ui.prLimit} of ${sorted.length}</button>`:''}</section>
- <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review. Cost is Warp Speed's own agent spend on the PR, priced in Settings.</p>`;
+ <p class="footnote">GitHub observations of PRs authored by ${esc(connections.github?.login||'you')}. A status is not a complete review. Cost is Milo's own agent spend on the PR, priced in Settings.</p>`;
 }
 /* Across projects, ticked PRs get the step their next action calls for: Repair or Goal for a fix that is yours, a close
    for one the last run said to close, or the suggested comment asking for review. PRs with none of these cannot be
@@ -3999,12 +3999,12 @@ function closeQuietDialog(){
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('x')}Close ${plural(chosen.length,'PR')}</button></footer></form>`,{label:'dialog-title'});
 }
 // A PR the queue could not start says why in plain words, with the one action that fixes it.
-const NOT_PROJECT=/^(.+?) (?:is|are) not a Warp Speed project yet\./;
+const NOT_PROJECT=/^(.+?) (?:is|are) not a Milo project yet\./;
 function missedRow(i){
  const missing=NOT_PROJECT.exec(i.reason||'')?.[1],what=ACTIONS[i.command]?.label||i.command||'Run';
  const action=missing?`<button class="button ghost small" data-do="discoverAdd" data-url="https://github.com/${esc(missing.split(', ')[0])}">${icon('plus')}Add ${esc(missing.split(', ')[0])}</button>`
   :`<button class="button ghost small" data-do="queueRetry" data-pr="${esc(i.prId)}" data-command="${esc(i.command||'')}" data-publish="${i.publish?'1':''}" data-full="${i.fullAccess?'1':''}">${icon('refresh')}Run ${esc(what)} again</button>`;
- const why=/^Bootstrap each PR repository first\.?$/.test(i.reason||'')?'Warp Speed did not match this PR to its project. Fixed; run it again.':i.reason||'It did not start.';
+ const why=/^Bootstrap each PR repository first\.?$/.test(i.reason||'')?'Milo did not match this PR to its project. Fixed; run it again.':i.reason||'It did not start.';
  return `<li><strong>${esc(projectNameByRepo(i.repo)||i.repo||'')} #${i.number}</strong> <span>${esc(what)}: ${esc(why)}</span> ${action}</li>`;
 }
 // The batch's combined report once every PR in it has ended: one line for all, then each outcome with why.
@@ -4083,7 +4083,7 @@ function prDetail(id){
   const p=projectOf(pr),st=workflowOf(pr),next=prNext(pr),runs=state.runs.filter(r=>r.prId===pr.id).map(detailedRun),reviews=reviewActivity(pr),checks=projectChecks(pr),live=(r=>r?.status==='running'?r:null)(prRun(pr));
   const e=evidenceCache.get(id);
   return `<header class="drawer-head">${p?projectLogo(p,'md'):''}<div><small>${esc(p?.name||pr.repo)} · #${pr.number}</small><h2 id="dialog-title">${esc(pr.title)}</h2><div class="drawer-meta">${badge(pr.acceptance?'Credited upstream':st.label,pr.acceptance?'green':st.tone)}${pr.state==='OPEN'?ciBadge(pr):''}<code>${esc(pr.headRefOid?.slice(0,7)||'')}</code><span class="diffstat"><b class="add">+${pr.additions||0}</b> <b class="del">−${pr.deletions||0}</b></span><a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">GitHub ${icon('external')}</a></div></div></header>
-  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'&&!pr.watch?.runsOn?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Warp Speed suggest and run work on this PR again':'Another agent owns this PR: Warp Speed shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>  ${live?runInstruments(live):''}
+  <div class="next-step ${next.owner==='You'?'mine':''}"><small>${nextLabel(next)}</small><strong>${esc(next.label)}</strong><p>${esc(next.detail)}</p>${pr.state==='OPEN'&&p?`<button class="button ${next.action?'primary':'ghost'} small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('workspace')}Open in workspace</button>`:''}${pr.state==='OPEN'&&!pr.watch?.runsOn?`<button class="button ghost small" data-do="watchPR" data-id="${esc(pr.id)}" data-value="${pr.watch?'off':'on'}" title="${pr.watch?'Let Milo suggest and run work on this PR again':'Another agent owns this PR: Milo shows its checks and never runs, comments or pushes on it'}">${icon('eye')}${pr.watch?'Stop watching':'Watch only'}</button>`:''}</div>  ${live?runInstruments(live):''}
 
   ${pr.acceptance?`<div class="callout emerald">${icon('check')}<div><strong>Merged upstream · contribution credited</strong><p>${esc(pr.acceptance.reason)} The original PR is closed on GitHub.</p><a href="${esc(pr.acceptance.url)}" target="_blank" rel="noopener noreferrer">View evidence ${icon('external')}</a></div></div>`:''}
   ${pr.error&&!/rate limit|secondary limit|abuse detection/i.test(pr.error)?`<div class="callout topaz">${icon('alert')}<div><p>${esc(pr.error)}</p></div></div>`:''}
@@ -4109,8 +4109,8 @@ function loadReadiness(id){
   .catch(e=>{const limited=/rate limit|secondary limit|abuse detection/i.test(e.message||'');readinessCache.set(id,limited?{limited:true}:{failed:e.message});render();refreshModal();
    if(limited)setTimeout(()=>{if(readinessCache.get(id)?.limited)loadReadiness(id);},60000);});
 }
-const READY_STATE={passed:['Passed','green'],failed:['Failed','red'],running:['Running','purple'],pending:['Pending','muted'],skipped:['Skipped','muted'],stale:['Stale','amber'],missing:['Missing','red'],blocked:['Blocked','red'],'needs-assessment':['Needs assessment','amber'],'n/a':['Not applicable','muted'],'not-run':['Not run','muted'],'no-evidence':['No Warp Speed evidence','muted'],attention:['Needs a look','amber']};
-/* Rows only the journey had: local checks and hooks from Warp Speed's own runs, and reviewer follow-up. They are advisory,
+const READY_STATE={passed:['Passed','green'],failed:['Failed','red'],running:['Running','purple'],pending:['Pending','muted'],skipped:['Skipped','muted'],stale:['Stale','amber'],missing:['Missing','red'],blocked:['Blocked','red'],'needs-assessment':['Needs assessment','amber'],'n/a':['Not applicable','muted'],'not-run':['Not run','muted'],'no-evidence':['No Milo evidence','muted'],attention:['Needs a look','amber']};
+/* Rows only the journey had: local checks and hooks from Milo's own runs, and reviewer follow-up. They are advisory,
    because they come from this machine or from conversation, not from a gate GitHub enforces. */
 const LANE_READY={pass:'passed',fail:'failed',run:'running',warn:'attention',skip:'not-run'};
 function journeyRows(pr){
@@ -4158,7 +4158,7 @@ const prRunning=pr=>runsForPR(pr).find(r=>['running','queued'].includes(r.status
 function readinessPanel(pr,x){
  const head=`<header class="row-between"><h3>Readiness</h3><a class="link-button" href="${esc(pr.url)}/checks" target="_blank" rel="noopener noreferrer">All checks on GitHub ${icon('external')}</a></header>`;
  if(!x)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('refresh','spin')}Reading checks, reviews and branch rules for ${esc(pr.headRefOid?.slice(0,7)||'this commit')}…</p></section>`;
- if(x.limited)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('clock')}GitHub is busy, so Warp Speed reads this again in a minute.</p></section>`;
+ if(x.limited)return `<section class="drawer-section readiness">${head}<p class="hint">${icon('clock')}GitHub is busy, so Milo reads this again in a minute.</p></section>`;
  if(x.failed)return `<section class="drawer-section readiness">${head}<p class="error-text">${esc(x.failed)}</p><button class="button ghost small" data-do="reloadReadiness" data-id="${esc(pr.id)}">${icon('refresh')}Retry</button></section>`;
  const s=x.summary,gates=x.rows.filter(r=>r.applicability!=='n/a'),na=x.rows.filter(r=>r.applicability==='n/a'),all=[...gates,...journeyRows(pr)];
  const working=repairInProgress(pr);
@@ -4199,7 +4199,7 @@ function handoffComment(pr,x,{focus=''}={}){
  if(open.length)lines.push('','Not passed yet:',...open.map(r=>`- ${r.name}: ${String(r.reason||READY_STATE[r.state]?.[0]||r.state).trim().replace(/\.?$/,'.')}`));
  return lines.join('\n');
 }
-// A PR is stalled when Warp Speed's work on it stopped changing anything: repeated runs without a push, or many runs
+// A PR is stalled when Milo's work on it stopped changing anything: repeated runs without a push, or many runs
 // overall, or nothing at all has happened on GitHub for two weeks. Project-wide runs count through their per-PR
 // results. Returns the reason, or null.
 const PUSHING=['repair','goal','autopilot','chain'],QUIET_DAYS=14;
@@ -4213,8 +4213,8 @@ function prStall(pr){
  if(still>=3)return `No progress across the last ${still} Reload and Repair runs: same commit, nothing pushed.`;
  const runs=state.runs.filter(r=>((r.prIds||[]).includes(pr.id)||r.prResults?.some(x=>x.prId===pr.id))&&PUSHING.includes(r.action)&&r.status!=='running'&&!r.intent);
  const idle=[];for(const r of runs){if(r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0))break;idle.push(r);}
- if(idle.length>=2)return `The last ${idle.length} Warp Speed runs on it pushed nothing.`;
- if(runs.length>=4)return `${runs.length} Warp Speed runs so far and it is still not merge-ready.`;
+ if(idle.length>=2)return `The last ${idle.length} Milo runs on it pushed nothing.`;
+ if(runs.length>=4)return `${runs.length} Milo runs so far and it is still not merge-ready.`;
  const quiet=Math.floor((Date.now()-Date.parse(pr.updatedAt||''))/864e5);
  if(quiet>=QUIET_DAYS)return `Nothing has happened on GitHub for ${quiet} days: no commits, reviews or comments.`;
  return null;
@@ -4245,7 +4245,7 @@ function decisionPanel(pr,p){
  const decideBtn=(label,tone='primary')=>`<button class="button ${tone} small" data-do="decidePR" data-id="${esc(pr.id)}" ${busy||!p?'disabled':''} title="Read-only. Reads the PR's whole history and proposes one next move; nothing is posted until you confirm.">${icon('compass')}${label}</button>`;
  if(run?.status==='running')return `<section class="drawer-section decision"><h3>Decision</h3><p class="hint">${icon('refresh','spin')}Reading the PR's history, checks, reviews and dependencies…</p></section>`;
  const d=run?.status==='completed'?run.decision:null;
- if(!d)return stall||run?`<section class="drawer-section decision"><div class="callout topaz">${icon('alert')}<div><strong>${stall?'Queued':'No decision returned'}</strong><p>${esc(stall||run?.error||'The last Decide run returned no decision.')} Warp Speed can read its whole history and decide the next move for you.</p>${decideBtn('Decide for me')}</div></div></section>`:'';
+ if(!d)return stall||run?`<section class="drawer-section decision"><div class="callout topaz">${icon('alert')}<div><strong>${stall?'Queued':'No decision returned'}</strong><p>${esc(stall||run?.error||'The last Decide run returned no decision.')} Milo can read its whole history and decide the next move for you.</p>${decideBtn('Decide for me')}</div></div></section>`:'';
  const stale=run.decisionHead&&run.decisionHead!==pr.headRefOid;
  const list=(title,xs)=>xs?.length?`<h4>${title}</h4><ul class="decision-list">${xs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
  const actions=d.actions?.length?`<h4>Next steps</h4><ol class="decision-list">${d.actions.map(a=>`<li><b>${esc(a.kind.replace(/-/g,' '))}</b> ${/\n|^gh |--|-f /.test(a.detail)?`<pre class="log">${esc(a.detail)}</pre>`:esc(a.detail)}</li>`).join('')}</ol>`:'';
@@ -4254,7 +4254,7 @@ function decisionPanel(pr,p){
  const go=(d.decision==='handoff-review'||d.actions?.some(a=>a.kind==='request-review'))&&asked.length?`<span class="hint">${icon('eye')}Review requested from ${esc(nameList(asked))}.</span>`
   :d.decision==='handoff-review'||d.actions?.some(a=>a.kind==='request-review')?`<button class="button primary small" data-do="decisionHandoff" data-id="${esc(pr.id)}" ${busy?'disabled':''}>${icon('eye')}Request review with these findings</button>`
   :d.decision==='repair'?`<button class="button primary small" data-do="workOnPR" data-id="${esc(pr.id)}">${icon('wrench')}Repair in workspace</button>`
-  :d.decision==='close'&&d.comment?`<button class="button primary small" data-do="copy" data-text="${esc(d.comment)}" title="Warp Speed never posts it. Copy it, edit it if you like, and post it on the PR yourself.">${icon('copy')}Copy closing comment</button>`:'';
+  :d.decision==='close'&&d.comment?`<button class="button primary small" data-do="copy" data-text="${esc(d.comment)}" title="Milo never posts it. Copy it, edit it if you like, and post it on the PR yourself.">${icon('copy')}Copy closing comment</button>`:'';
  return `<section class="drawer-section decision"><header class="row-between"><h3>Decision</h3><small>${esc(relative(run.finishedAt||run.startedAt))}${run.decisionHead?` · on <code>${esc(run.decisionHead.slice(0,7))}</code>`:''}</small></header>
   <div class="decision-card tone-${stale?'muted':d.decision==='repair'?'topaz':d.decision==='close'?'muted':'sapphire'}${stale?' decision-stale':''}"><small>${esc(CONSTRAINT_LABEL[d.constraint]||'Decision')}${stale?' · superseded':''}</small><strong>${esc(DECISION_LABEL[d.decision])}</strong><p>${esc(d.summary)}</p>
   ${stale?`<p class="hint">${icon('alert')}${esc(staleNote(pr))}</p>`:''}
@@ -4279,7 +4279,7 @@ function requestReviewDialog(id,prefill=null){
  const suggested=[...new Set([...pool,...(prefill?.reviewers||[]).map(r=>r.login).filter(Boolean)])];
  const notReady=reviewGate({...pr,readiness:{...x.summary,head:x.head}});
  openModal(`<form id="request-review-form" class="dialog-form">
-  <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Warp Speed requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
+  <header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Request review on #${esc(pr.number)}</h2><p>Milo requests the reviewers you choose on GitHub, then posts your handoff comment as you. Nothing is approved or merged.</p></div></header>
   <section class="dialog-section"><h3>Reviewers</h3>
    ${suggested.length?`<div class="rr-reviewers">${suggested.map((l,i)=>`<label class="rr-reviewer"><input type="checkbox" name="reviewer" value="${esc(l)}" ${picked.includes(l)?'checked':''} ${asked.has(l)?'disabled':''}><span>${esc(l)}</span>${asked.has(l)?'<small>already requested</small>':''}</label>`).join('')}</div><p class="hint">${rec.length?'Recommended for this PR: GitHub\'s suggestions first, then the most active approvers on PRs merged in the last 7 days.':'Nothing is recommended for this PR, so these are the reviewers saved for the project.'}</p>`:'<p class="hint">No recent approvers found. Add logins below.</p>'}
    <label class="field-label" for="rr-extra">Other reviewers</label><input class="field" id="rr-extra" name="extra" placeholder="GitHub logins, separated by spaces">
@@ -4296,9 +4296,9 @@ function requestReviewDialog(id,prefill=null){
 }
 function markReadyDialog(id){
  const pr=state.prs.find(p=>p.id===id),x=readinessCache.get(id);if(!pr||!x?.canMarkReady)return;
- openModal(`<div class="dialog-head"><span class="dialog-icon">${icon('check')}</span><div><h2 id="dialog-title">Mark #${esc(pr.number)} ready for review?</h2><p>Warp Speed rechecks every draft-exit gate on GitHub first, then changes only the draft state. It does not request reviewers.</p></div></div>
+ openModal(`<div class="dialog-head"><span class="dialog-icon">${icon('check')}</span><div><h2 id="dialog-title">Mark #${esc(pr.number)} ready for review?</h2><p>Milo rechecks every draft-exit gate on GitHub first, then changes only the draft state. It does not request reviewers.</p></div></div>
   <section class="dialog-section"><h3>Passed on <code>${esc(x.head.slice(0,7))}</code></h3><ul class="ready-list">${x.passed.map(n=>`<li>${gemDot('green')}${esc(n)}</li>`).join('')}</ul></section>
-  ${x.deferred.length?`<section class="dialog-section"><h3>Runs after promotion</h3><ul class="ready-list">${x.deferred.map(n=>`<li>${gemDot('muted')}${esc(n)}</li>`).join('')}</ul><p class="hint">Warp Speed tracks these on the PR until they finish. The PR is not handed to reviewers until they pass.</p></section>`:''}
+  ${x.deferred.length?`<section class="dialog-section"><h3>Runs after promotion</h3><ul class="ready-list">${x.deferred.map(n=>`<li>${gemDot('muted')}${esc(n)}</li>`).join('')}</ul><p class="hint">Milo tracks these on the PR until they finish. The PR is not handed to reviewers until they pass.</p></section>`:''}
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="prDetail" data-id="${esc(id)}">Cancel</button><button type="button" class="button primary" data-do="confirmMarkReady" data-id="${esc(id)}">${icon('check')}Mark ready for review</button></footer>`,{label:'dialog-title'});
 }
@@ -4418,7 +4418,7 @@ function improvePage(){
  return `${head}<div class="improve-page">${improvementProgress(live)}${improveTrends(days)}${findings}</div>`;
 }
 /* ───────────────────────── Factory ───────────────────────── */
-/* The Tokenomics page: how Warp Speed is doing across PRs, read from its own run records: time and repair rounds to ready
+/* The Tokenomics page: how Milo is doing across PRs, read from its own run records: time and repair rounds to ready
    for review, how often someone had to start a PR again, reverts and spend, plus the settings from the factory file. */
 const factoryCache=new Map();
 function factoryData(path,revision){
@@ -4589,8 +4589,8 @@ function improveNotice(message){
  // An older server may still report the shared pool while it drains.
  const capacity=/^Worker pool full \((\d+)\/(\d+)\)\. Wait for a free slot\.$/.exec(message);
  const pool=capacity||message==='Waiting for a free worker';
- const detail=capacity?`${capacity[1]} of ${capacity[2]} workers in use. Warp Speed will retry automatically.`:
-  pool?'Warp Speed will retry when a worker is available.':message;
+ const detail=capacity?`${capacity[1]} of ${capacity[2]} workers in use. Milo will retry automatically.`:
+  pool?'Milo will retry when a worker is available.':message;
  return `<div class="rsi-notice" role="status">${icon('clock')}<div><strong>${pool?'RSI queued':'RSI waiting'}</strong><p>${esc(detail)}</p></div></div>`;
 }
 function improveHourly(h,controls){
@@ -4796,13 +4796,13 @@ function factoryPage(){
  const link=x=>`<a href="${esc(x.url)}" target="_blank" rel="noreferrer">#${x.number}</a>`;
  const readyCard=fxCard({title:'Ready for review',d:0,
   head:`${fxNum(rate==null?null:Math.round(100*rate),{suf:'%'})}${fxDelta(rate==null?null:100*rate,prevRate==null?null:100*prevRate,{points:true})}`,
-  caption:`${t.ready} of ${plural(t.prs,'PR')} Warp Speed worked on reached ready for review`,
+  caption:`${t.ready} of ${plural(t.prs,'PR')} Milo worked on reached ready for review`,
   chart:`${fxGauge(rate)}<div class="fx-gauge-foot"><span><b>${t.merged}</b> merged</span><span><b>${t.reverted}</b> reverted</span><span><b>${t.prs-t.ready}</b> not ready yet</span></div>`,
   insight:t.merged?(t.reverted?`${t.reverted} of ${t.merged} merged PRs were reverted; read them before trusting the rest.`:`None of the ${plural(t.merged,'merged PR')} has been reverted.`):''});
  const ready=prs.filter(x=>x.hoursToRfr!=null).sort((a,b)=>a.hoursToRfr-b.hoursToRfr);
  const timeCard=fxCard({title:'Time to ready',d:80,
   head:`${t.medianHoursToRfr==null?'–':t.medianHoursToRfr<48?fxNum(t.medianHoursToRfr,{dp:1,suf:'h'}):fxNum(Math.round(t.medianHoursToRfr/24),{suf:'d'})}${fxDelta(t.medianHoursToRfr,prev?.medianHoursToRfr,{invert:true})}`,
-  caption:`Median from Warp Speed's first run to ready for review · ${t.medianRoundsToRfr??'–'} repair rounds`,
+  caption:`Median from Milo's first run to ready for review · ${t.medianRoundsToRfr??'–'} repair rounds`,
   chart:fxLolli(weeks.map(w=>({label:new Date(w.week+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}),value:w.medianHoursToRfr})),hours),
   insight:ready.length>1?`Fastest ${link(ready[0])} in ${hours(ready[0].hoursToRfr)}; slowest ${link(ready.at(-1))} in ${hours(ready.at(-1).hoursToRfr)}.`:''});
  const kinds=t.kinds||{},kindRows=Object.keys(FX_KIND).map(k=>({name:FX_KIND[k][0],color:FX_KIND[k][1],value:kinds[k]||0,hint:plural(kinds[k]||0,'round')}));
@@ -4847,7 +4847,7 @@ function factoryPage(){
  const perPR=x=>x?.prs?x.agentRounds/x.prs:null;
  const weeksCard=fxCard({title:'Where rounds went',cls:'is-wide',d:320,
   head:`${fxNum(perPR(t),{dp:1})}<span class="fx-unit">repair rounds per PR</span>${fxDelta(perPR(t),perPR(prev),{invert:true})}`,
-  caption:'Repair rounds per week by what started them · a PR counts in the week Warp Speed first worked on it',
+  caption:'Repair rounds per week by what started them · a PR counts in the week Milo first worked on it',
   chart:weeks.length?fxStack(weeks):'<p class="hint">No PRs in this window.</p>',
   insight:weeks.length>1?(()=>{const a=weeks.at(-2),b=weeks.at(-1),per=w=>w.prs?w.rounds/w.prs:0;return `${per(b)<per(a)?'Fewer':'More'} rounds per PR this week than last: ${per(b).toFixed(1)} against ${per(a).toFixed(1)}.`;})():''});
  const qStat=(label,v,{suf='',dp=0,was,invert=false,points=false,hint=''})=>`<div class="fx-stat" title="${esc(hint)}"><small>${label}</small><strong>${fxNum(v,{suf,dp})}</strong>${fxDelta(v,was,{invert,points})}</div>`;
@@ -4942,7 +4942,7 @@ function skillGroupOf(doc){
  return 'core';
 }
 function skillGroupName(key){
- if(key==='runs')return 'Run notes';if(key==='references')return 'References';if(key==='playbooks')return 'Playbooks';if(key==='integrations')return 'Integrations & automations';if(key==='core')return 'Warp Speed core';
+ if(key==='runs')return 'Run notes';if(key==='references')return 'References';if(key==='playbooks')return 'Playbooks';if(key==='integrations')return 'Integrations & automations';if(key==='core')return 'Milo core';
  const id=key.slice(8),p=state.projects.find(x=>x.id===id);return p?.name||id.split('-').map(w=>w[0]?.toUpperCase()+w.slice(1)).join(' ');
 }
 async function loadSkills(){
@@ -5009,8 +5009,8 @@ const journeyScenes={
 };
 function guidePage(){
  const card=(key,pushes)=>`<article class="guide-card"><span class="guide-icon">${icon(ACTIONS[key].icon)}</span><div><h3>${ACTIONS[key].label}</h3><p>${esc(ACTIONS[key].desc)}</p><small>${pushes}</small></div></article>`;
- const commands=[['Warp Speed status gateway-api','Read live PR, CI and review state'],['Warp Speed repair airflow','Repair your open PRs in one project'],['Warp Speed repair all','Repair across every eligible project'],['Warp Speed goal https://github.com/owner/repo/pull/123','Review ↔ repair one PR until clear'],['Warp Speed auto pilot airflow','Own delivery for a project’s PRs'],['Warp Speed chain <parent PR> <child PR>','Dependent PRs, in order'],['Warp Speed launch airflow next','Repair first, then one new contribution'],['Warp Speed learn airflow','Improve project guidance'],['Warp Speed train airflow','Repair → Learn → Launch, once'],['Warp Speed bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api','Add a project']];
- return `${pageHeader('Guide','How Warp Speed moves your work from pull request to main.')}
+ const commands=[['Milo status gateway-api','Read live PR, CI and review state'],['Milo repair airflow','Repair your open PRs in one project'],['Milo repair all','Repair across every eligible project'],['Milo goal https://github.com/owner/repo/pull/123','Review ↔ repair one PR until clear'],['Milo auto pilot airflow','Own delivery for a project’s PRs'],['Milo chain <parent PR> <child PR>','Dependent PRs, in order'],['Milo launch airflow next','Repair first, then one new contribution'],['Milo learn airflow','Improve project guidance'],['Milo train airflow','Repair → Learn → Launch, once'],['Milo bootstrap gateway-api https://github.com/kubernetes-sigs/gateway-api','Add a project']];
+ return `${pageHeader('Guide','How Milo moves your work from pull request to main.')}
  ${journeyLive()}
  <section class="guide-flow">
   <div class="flow-step"><span class="flow-num">1</span>${icon('grid')}<h3>Pick a project</h3><p><strong>Projects</strong> shows every repository you contribute to, how full its PR queue is, and what needs you.</p></div>
@@ -5019,20 +5019,20 @@ function guidePage(){
  </section>
  <div class="callout sapphire">${icon('shield')}<div><strong>You stay in control.</strong> <span>Nothing is pushed unless you switch on push for that run. Landing needs a separate, explicit switch and still obeys branch rules and required reviews. One agent runs at a time, runs stop after 60 minutes, and you can stop any run.</span></div></div>
  <h2 class="section-title">Fix existing pull requests</h2>
- <div class="guide-grid">${card('status','Read-only')}${card('explain','Read-only')}${card('repair','Pushes only if you allow')}${card('autopilot','One PR · may land only with explicit permission')}${card('chain','Two or more PRs · may land only with explicit permission')}${card('learn','Updates Warp Speed’s project guidance only')}</div>
+ <div class="guide-grid">${card('status','Read-only')}${card('explain','Read-only')}${card('repair','Pushes only if you allow')}${card('autopilot','One PR · may land only with explicit permission')}${card('chain','Two or more PRs · may land only with explicit permission')}${card('learn','Updates Milo’s project guidance only')}</div>
  <h2 class="section-title">Review pull requests</h2>
- <p class="hint">When someone asks you to review, the PR shows up in the project's Review tab with a notification. Pick how much Warp Speed does for each project.</p>
+ <p class="hint">When someone asks you to review, the PR shows up in the project's Review tab with a notification. Pick how much Milo does for each project.</p>
  ${reviewDemoJourney()}
  <p class="hint rj-off">${icon('inbox')}<strong>Off</strong> only notifies you and lists the request. Nothing starts until you hit Review, and then you get a draft to read.</p>
  <h2 class="section-title">Start new work</h2>
  <div class="guide-grid">${card('discover','Read-only')}${card('launch','Publishes only if you allow')}${card('train','Publishes only if you allow')}${card('bootstrap','Updates the local skill library')}</div>
  <h2 class="section-title">Prefer chat? Use the same commands with your coding agent</h2>
- <p class="hint">Load <code>SKILL.md</code> from your Warp Speed checkout into Cursor, Codex or ChatGPT with coding tools, then type a command. Your agent uses its own model and account.</p>
+ <p class="hint">Load <code>SKILL.md</code> from your Milo checkout into Cursor, Codex or ChatGPT with coding tools, then type a command. Your agent uses its own model and account.</p>
  <div class="panel command-list">${commands.map(([c,d])=>`<div class="command-row"><code>${esc(c)}</code><span>${esc(d)}</span><button class="icon-button small" data-do="copy" data-text="${esc(c)}" aria-label="Copy ${esc(c)}" title="Copy">${icon('copy')}</button></div>`).join('')}</div>`;
 }
 /* Journey: demo frames are [station, status, caption, detail, findings, commits, landed layers]. */
 const JOURNEY_MODES={
- autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Draft first, then ready for review','Warp Speed repairs and lands it'],arcs:[[1,6]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
+ autopilot:{kicker:'Full orbit',label:'Autopilot',facts:['Draft first, then ready for review','Milo repairs and lands it'],arcs:[[1,6]],titles:['Retry webhook delivery on 5xx','Resilient streaming for long replies','Cache parsed DAGs between runs','Wait for sandbox readiness']},
  goal:{kicker:'Tight orbit',label:'Repair',facts:['Opens ready for review','Repairs until review is clear'],arcs:[[1,6]],titles:['Fix the flaky heartbeat test','Handle empty tool results','Guard against stale PID files']},
  chain:{kicker:'Constellation',label:'Chain',facts:['Five dependent PRs','Each layer lands in order'],arcs:[[1,4],[1,6]],titles:['Streaming gateway, layer by layer','Split the config loader into stages']}
 };
@@ -5133,7 +5133,7 @@ const laneCaption=cats=>{if(cats.length&&rabbitOnly(cats)){const n=cats.filter(c
  const gone=cats.filter(c=>c.state==='fail');if(gone.length===1&&gone[0].gate&&gone[0].word&&!cats.some(c=>c.state==='run'))return gone[0].word;
  // A station whose only check is a warning says what it found, since "0/1 passed" reads as a failure; the issue station names its issue.
  const counted=cats.filter(c=>!c.info);if(counted.length===1&&counted[0].gate&&(counted[0].state==='warn'||counted[0].id==='issue')&&counted[0].word)return counted[0].word;
- if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Warp Speed evidence':words[0]):'not run';}
+ if(!total){const words=[...new Set(cats.map(c=>c.word||'skipped'))];return words.length===1?(words[0]==='no record'?'no Milo evidence':words[0]):'not run';}
  // A failure is final while the rest still run, so it shows before the count finishes.
  const failed=laneCount(cats,'fail','failed'),running=laneCount(cats,'run','running'),waiting=cats.filter(c=>c.state==='run'&&c.waiting).length;
  if(failed)return total?`${failed} of ${total} failed`:`${failed} failed`;
@@ -5453,7 +5453,7 @@ const JL_PICKS=10;
 const jl={agentTone:new Map(),mode:'autopilot',userMode:false,step:0,prev:0,playing:null,timer:0,cycle:0,landed:0,livePr:'',liveSeen:new Map(),picks:JL_PICKS};
 const liveLocal={items:[],observedAt:null,at:0,loading:false,github:null};
 
-/* In motion: a running or recent Warp Speed run, or a local worktree on the PR branch with recent git activity. With all, every
+/* In motion: a running or recent Milo run, or a local worktree on the PR branch with recent git activity. With all, every
    other open PR in scope follows as idle, placed at its real stage (the Workspace Live tab). */
 function prRun(pr){return runsForPR(pr).find(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask&&(r.status==='running'||Date.now()-Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt)<LIVE_RUN_RECENT));}
 // PRs merged in the last week follow the open ones in Live, the same window as Recently closed starts with.
@@ -5563,7 +5563,7 @@ function livePRFrame(pr){
 }
 const ownWordsRepo=repo=>authorshipHeld(projectByRepo(repo)?.policy,state.settings,'ai-own-description');
 // What a running launch is doing, one plain line per stage. The agent's own narration stays in the run log: it repeats
-// repository wording (such as GitHub's triage labels) that reads as Warp Speed's state.
+// repository wording (such as GitHub's triage labels) that reads as Milo's state.
 const ISSUE_SAY={prepare:n=>`Preparing the checkout for #${n}`,review:n=>`Rechecking #${n} before coding`,repair:n=>`Implementing #${n}`,checks:n=>`Testing #${n} locally`,delivery:n=>`Opening the PR for #${n}`,result:n=>`Wrapping up #${n}`};
 const ISSUE_STAGE={prepare:[JS.issue,'preparing'],review:[JS.issue,'reading the issue'],repair:[JS.change,'implementing'],checks:[JS.local,'testing locally'],delivery:[JS.push,'opening the PR'],result:[JS.push,'wrapping up']};
 // A launch that stopped before it saved or published anything, such as one cut off by the 60-minute limit.
@@ -5578,7 +5578,7 @@ function issueLiveEntry(run,url,repo,saved,halted){
  const why=run.validationTimeout||run.boundStop?.kind==='timeout'?'Validation timed out':run.timedOut==='max'?'Stopped after 4 hours':run.timedOut||/timed out|was silent for/i.test(run.error||'')?'Stopped after an hour of silence':run.status==='stopped'?'Stopped':'Stopped on an error';
  const retrying=Boolean(halted&&run.launchRetry?.until>Date.now());
  const setupFailed=halted&&/^GitHub connection failed/.test(run.error||'');
- const caption=retrying?`${run.launchRetry.reason.replace(/[.]+$/,'')}. Warp Speed retries #${number} automatically.`:setupFailed?`GitHub access failed while preparing #${number}. ${run.carryError||'Check the GitHub connection in Settings.'}`:saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
+ const caption=retrying?`${run.launchRetry.reason.replace(/[.]+$/,'')}. Milo retries #${number} automatically.`:setupFailed?`GitHub access failed while preparing #${number}. ${run.carryError||'Check the GitHub connection in Settings.'}`:saved?(ownWordsRepo(repo)?'Saved locally. Needs your PR description.':'Saved locally. Ready to publish.'):halted?`${why} while ${verb} #${number}. Resume picks up where it stopped.`:(ISSUE_SAY[stage]||ISSUE_SAY.review)(number);
  const before=`Started from the research brief for #${number}. Triage, the brief and your go-ahead are in the Research tab.`;
  const frame={num:`#${number}`,epic:null,title,marks:[],note:saved?'saved locally':'',layers:0,at:run.finishedAt||run.lastActivityAt||run.startedAt,diff:null,sizes:null,
   subs:{[JS.issue]:`#${number} brief`,...(saved&&{[JS.local]:'saved'})},subTones:{},stationTitles:{[JS.issue]:before},islands:null,draft:false,station,loop:null,status:retrying?'Retry queued':halted?`stopped · ${verb}`:verb,tone:saved||retrying?'topaz':halted?'ruby':'amethyst',retrying,
@@ -5609,7 +5609,7 @@ function idleFrame(pr,local){
  // Shepherd reading the PR again after the run and finding it waits on someone else also decides the step.
  const ready=currentReadiness(pr),superseded=ready&&nextAction(pr).fromReadiness&&Date.parse(ready.at)>ended||nudged?.state==='waiting'&&Date.parse(nudged.checkedAt||nudged.seenAt||0)>ended;
  const block=runBlock(last),shownBlock=block&&(block.access||!superseded)?block:null;
- if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Warp Speed'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
+ if(shownBlock){const saved=local?.ahead>0?` · ${plural(local.ahead,'commit')} saved locally, not pushed`:'';return {...f,station:local?.ahead>0?JS.change:f.station,loop:local?.ahead>0?f.station:f.loop,at:since,idle:true,idleFor:span,fresh:false,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`}${saved}.`,captionHtml:null,detail:`Last ${ACTIONS[runAction(last)]?.label||'Milo'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(last,pr)}`,marks:['bad'],note:block.access?'access':'blocked'};}
  // Waiting on another PR is not idling: its frame keeps its own headline and detail.
  if(f.waiting)return {...f,at:since,idle:false,idleFor:'',fresh:false};
  return {...f,at:since,idle:!hostedRunning(pr),idleFor:span,fresh:false,caption:span?`Idle for ${span}. ${f.caption}`:f.caption,captionHtml:f.captionHtml&&span?`Idle for ${span}. ${f.captionHtml}`:f.captionHtml,detail:''};
@@ -6059,7 +6059,7 @@ function leanLanes(pr){
  if(lean?.rank==='bloated'){
   if(slimRunning){fixState='run';fixWord='slimming';fixReason='A slim-down Repair round is trimming this head.';}
   else if(pr.leanSlims){fixState='fail';fixWord=`not fixed (${pr.leanSlims} ${pr.leanSlims===1?'round':'rounds'})`;fixReason=`Ran ${plural(pr.leanSlims,'slim-down round')} on ${pr.headRefOid.slice(0,7)}, and this head is still Bloated.`;}
-  else if(lean.slimAttempts){fixState='warn';fixWord=`retrying (${lean.slimAttempts} ${lean.slimAttempts===1?'try':'tries'})`;fixReason=`${plural(lean.slimAttempts,'slim-down attempt')} ended without pushing a new commit; Warp Speed will retry.`;}
+  else if(lean.slimAttempts){fixState='warn';fixWord=`retrying (${lean.slimAttempts} ${lean.slimAttempts===1?'try':'tries'})`;fixReason=`${plural(lean.slimAttempts,'slim-down attempt')} ended without pushing a new commit; Milo will retry.`;}
   else{fixState='warn';fixWord='waiting';fixReason='Waiting for a slim-down Repair round to start.';}
  }else if(lean&&!lean.failed&&(wasBloated||slimRuns.length)){
   fixState='pass';fixWord='fixed';fixReason='Slim-down trims landed and this head passed the fitness check.';
@@ -6101,7 +6101,7 @@ function commitLanes(pr){
 }
 /* The repository's own git hooks, by the stage git runs them at, from its pre-commit config. Pre-commit and commit-msg
    hooks run inside git commit before the commit exists, post-commit hooks after it, pre-push hooks before the push.
-   Whether they ran comes from Warp Speed's record of git commit and git push; without a config the git lane stays as is. */
+   Whether they ran comes from Milo's record of git commit and git push; without a config the git lane stays as is. */
 const HOOK_STAGES=[['pre-commit','Pre-commit hooks','l-commit',JS.commit],['commit-msg','Commit message hooks','l-commit',JS.commit],['post-commit','Post-commit hooks','l-commit',JS.commit],['pre-push','Pre-push hooks','l-push',JS.push]];
 function hookLanes(locals,pr,station){
  const cfg=pr.readiness?.hooks;
@@ -6115,17 +6115,17 @@ ${cfg.file} declares ${plural(list.length,'hook')} at ${stage}: ${list.slice(0,1
  });
 }
 /* One lane per local check group, from every check command the newest run with any recorded for this PR, at any stage.
-   A command run again counts by its latest exit. A group with no command is "not run": Warp Speed has no local record of
+   A command run again counts by its latest exit. A group with no command is "not run": Milo has no local record of
    it, which is not the same as passing. */
 function localLanes(run,pr){
- const rec=localRecord(pr),live=rec?.run.status==='running',seen=new Map(),when=rec?` (Warp Speed run ${relative(rec.run.startedAt)})`:'';
+ const rec=localRecord(pr),live=rec?.run.status==='running',seen=new Map(),when=rec?` (Milo run ${relative(rec.run.startedAt)})`:'';
  for(const c of rec?.cmds||[])if(c.exit!=null||live){const k=sameCheck(c.cmd);seen.delete(k);seen.set(k,[c.cmd,c.exit]);}
  const runs=[...seen.values()];
  return LOCAL_CHECKS.map(([id,name,ic])=>{
   const hook=HOOK_LANES.has(id),verb=id==='l-push'?'push':'commit';
   // A git commit or push run again replaces the attempt before it, whatever its message file or flags: its hooks ran last.
   const all=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id)),mine=hook?all.slice(-1):all;
-  if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Warp Speed run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Warp Speed run on this PR ran a local check command. Checks run outside Warp Speed, by another agent or in a terminal, are not visible here.':'No Warp Speed run has worked on this PR, so there is no local record. Checks run outside Warp Speed, by another agent or in a terminal, are not visible here.');
+  if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Milo run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Milo run on this PR ran a local check command. Checks run outside Milo, by another agent or in a terminal, are not visible here.':'No Milo run has worked on this PR, so there is no local record. Checks run outside Milo, by another agent or in a terminal, are not visible here.');
   // Exit 124 is the agent's own time limit stopping the command: it never reported a result, so it is not a failure.
   const timed=mine.filter(([,e])=>e===TIMED_OUT_EXIT),bad=mine.filter(([,e])=>e!=null&&e!=='0'&&e!==TIMED_OUT_EXIT),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length-timed.length;
   const bypassed=hook&&!bad.length&&!busy.length&&mine.every(([cmd])=>skippedHooks(cmd));
@@ -6157,7 +6157,7 @@ function queueLanes(pr){
  return out;
 }
 /* The check before a person is asked to review: every station is green on this head, nothing is still running or
-   stale, Warp Speed is not still working on the PR, its latest round did not end failed, and the commits, threads and
+   stale, Milo is not still working on the PR, its latest round did not end failed, and the commits, threads and
    base are clean. A PR this lane does not pass is not handed to a human. */
 const HANDOFF_STATIONS=[JS.ci,JS.images,JS.review,JS.rabbit,JS.e2e];
 function handoffLane(pr,islands,own){
@@ -6185,13 +6185,13 @@ function handoffLane(pr,islands,own){
  if(pr.mergeable==='CONFLICTING'||pr.mergeStateStatus==='DIRTY')add('fail','Conflicts with the base branch.');
  else if(pr.mergeable==='MERGEABLE')add('pass',`No conflicts with ${pr.baseRefName||'the base branch'}.`);
  const busy=state.runs.find(r=>r.status==='running'&&!sideRun(r)&&r.prIds?.includes(pr.id));
- if(busy)add('run',`Warp Speed is still working on it: ${busy.phase||'a run is in progress'}.`);
+ if(busy)add('run',`Milo is still working on it: ${busy.phase||'a run is in progress'}.`);
  const end=tlHeads.get(pr.id);
  if(end?.kind==='fail'&&!end.outside)add('fail',`The latest round, R${end.no}, ended failed: ${end.text}.`);
  if(ready?.summary?.state==='blocked')add('fail',`Readiness: ${ready.summary.detail}`);
  const n=s=>out.filter(x=>x.state===s).length,st=n('fail')?'fail':n('run')?'run':n('warn')?'warn':'pass';
  const word={fail:`${n('fail')} not green`,run:'checking',warn:'not verified',pass:'safe to ask'}[st];
- const lead={fail:'Not safe to ask for a review yet.',run:'Not safe to ask yet: something is still running.',warn:'Not verified: Warp Speed could not confirm every station.',pass:'Every station is green on this head. It is safe to ask a person to review.'}[st];
+ const lead={fail:'Not safe to ask for a review yet.',run:'Not safe to ask yet: something is still running.',warn:'Not verified: Milo could not confirm every station.',pass:'Every station is green on this head. It is safe to ask a person to review.'}[st];
  const mark={pass:'\u2713',fail:'\u2717',run:'\u2026',warn:'?'};
  return {...plainLane('q-handoff','Safe to ask for review','shield',st,word,`${lead}\n${out.map(x=>`${mark[x.state]} ${x.text}`).join('\n')}`),checks:out};
 }
@@ -6262,7 +6262,7 @@ function testingLane(pr){
  if(err)return [{...plainLane('q-testing','Testing','camera',err.failed?'fail':'wait',err.failed?'failed':'not started',err.text),info:true,act:'openTesting',prId:pr.id}];
  if(t?.comparisonHead)return [{...plainLane('q-testing','Testing','camera','wait','saved comparison',`Open the before and after evidence for ${t.comparisonHead.slice(0,7)}.`),info:true,act:'openTesting',prId:pr.id}];
  const g=gpuProposal(pr,t);
- if(g)return [{...plainLane('q-testing','Testing','camera','wait','needs a GPU box',`This machine cannot run the scenario${g.why?`: ${g.why}`:''}. Warp Speed tests #${pr.number} on ${gpuText(g)} and deletes it when the test ends; click if it has not started.`),info:true,act:'approveGpu',prId:pr.id}];
+ if(g)return [{...plainLane('q-testing','Testing','camera','wait','needs a GPU box',`This machine cannot run the scenario${g.why?`: ${g.why}`:''}. Milo tests #${pr.number} on ${gpuText(g)} and deletes it when the test ends; click if it has not started.`),info:true,act:'approveGpu',prId:pr.id}];
  // The lane only reports; the test starts from Start testing in the ready-for-review action bar.
  const cov=!n&&!t?.comment&&testingCovered(pr),why=pr.testingWhy?.head===pr.headRefOid?pr.testingWhy:null;
  if(!n&&!t?.comment&&e2eCovered(pr)&&why?.covers===false)return [{...plainLane('q-testing','Testing','camera','warn','E2E misses the fix',`The E2E on ${String(pr.headRefOid).slice(0,7)} passed but none of its scenarios reaches what this PR fixes: ${why.summary}`),info:true,act:'openTesting',prId:pr.id}];
@@ -6299,7 +6299,7 @@ function testingDialog(pr){
   const posted=d?.posted;
   if(d?.explaining&&!c.poll){c.poll=setTimeout(()=>{testingCache.delete(pr.id);refreshModal();},15000);}
   const comment=d?`<section class="testing-comment">${d.explaining?`<p class="testing-posted">${icon('sparkles')}Writing why these scenarios test the fix…</p>`:''}${posted?`<p class="testing-posted">${icon('check')}Posted ${esc(relative(posted.at))} · <a href="${esc(posted.url)}" target="_blank" rel="noopener noreferrer">view on GitHub</a></p>`:''}<textarea id="testing-draft" spellcheck="true" aria-label="Testing comment">${esc(d.body)}</textarea></section>`
-   :err?'':`<p class="hint">${t.quiet?'This project takes no AI-written comments, so Warp Speed drafts none. Write your own on the PR.':`Nothing has tested ${esc(String(pr.headRefOid||'').slice(0,7))} yet, so there is no testing comment to post.`}</p>`;
+   :err?'':`<p class="hint">${t.quiet?'This project takes no AI-written comments, so Milo drafts none. Write your own on the PR.':`Nothing has tested ${esc(String(pr.headRefOid||'').slice(0,7))} yet, so there is no testing comment to post.`}</p>`;
   const groups=cov?e2eScenarios(cov.names):[],n=groups.reduce((k,g)=>k+g.items.length,0);
   const covered=`<section class="testing-problem testing-covered"><h3>Covered by E2E</h3><p>The E2E dispatched for <code>${esc(String(pr.headRefOid).slice(0,7))}</code> ran ${plural(n,'scenario')} in a real runtime and all passed, so a separate before and after test would only repeat it. <a href="${esc(cov?.url||'')}" target="_blank" rel="noopener noreferrer">View the run</a></p>
    ${groups.map(g=>`<div class="cov-group"><h4>${esc(g.area)}</h4><ul>${g.items.map(i=>`<li><span>${esc(i.what)}</span>${i.tags.map(x=>`<em>${esc(x)}</em>`).join('')}${i.when.length?`<small>${esc(i.when.join(', '))}</small>`:''}</li>`).join('')}</ul></div>`).join('')}</section>`;
@@ -6380,7 +6380,7 @@ function readinessStations(pr,subs){
  else if(lean){subs[JS.lean]=lean.rank==='bloated'&&lean.slimRunId?'Bloated, slimming':{lean:'Lean',fit:'Fit',bloated:'Bloated'}[lean.rank];tones[JS.lean]=lean.rank==='bloated'?'fail':'pass';if(lean.reason)titles[JS.lean]=lean.reason;}
  return {tones,titles};
 }
-// The issue whose Warp Speed launch opened this PR, the point where the Research tab's issue journey handed it to Live.
+// The issue whose Milo launch opened this PR, the point where the Research tab's issue journey handed it to Live.
 function launchedFrom(pr){
  const urls=linkedIssues(pr).map(c=>c.url||`https://github.com/${pr.repo}/issues/${c.number}`);
  // A later PR on the same issue, such as one a Goal split off, was not opened by that issue's launch.
@@ -6400,7 +6400,7 @@ function imagesTrouble(pr,at,states=['failed','blocked']){
 function liveFrame(pr,run,local,worktree=local){
  const s=pr.summary||{},checks=prSignals(pr).ci,folder=local?.path?.split('/').pop();
  const pushed=pushedTag(pr),last=run||runsForPR(pr).find(r=>r.kind==='command'&&!sideRun(r)&&!r.issueTask)||runsForPR(pr).find(r=>r.issueTask==='implement'&&r.agentStartedAt);
- // A run speaks for the head it started on or pushed. A head pushed after it, outside Warp Speed, has none of its trouble or checks.
+ // A run speaks for the head it started on or pushed. A head pushed after it, outside Milo, has none of its trouble or checks.
  const onHead=r=>{const heads=[r?.prHeads?.[pr.id],r?.prResults?.find(x=>x.prId===pr.id)?.headAfter].filter(Boolean);return !r||r.status==='running'||!heads.length||heads.includes(pr.headRefOid);};
  const named=(onHead(last)&&last?.prTrouble?.[pr.id])||journeyTrouble(pr);
  const applicable=stationApplies(pr,STATION_NAME[named]||named,{project:projectOf(pr),rows:readyRows(pr)})?named:journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[applicable]||applicable]);
@@ -6416,7 +6416,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(before)for(let i=0;i<before;i++)stationTitles[i]=`Before its PR, #${from.number} was researched and launched in the Research tab. Repair and Commit light up here if the PR needs a repair.`;
  // The replay shows the PR before the repair up to where it looped back, then what the repair changed, then the PR total now.
  const sized=last?.prSize?.[pr.id],wt=worktree?.diff,saved=last?.prResults?.find(x=>x.prId===pr.id)?.repairDiff,repairDiff=(saved?.additions||saved?.deletions?saved:null)||(run?.status==='running'&&(wt?.additions||wt?.deletions)?wt:null);
- // Checks and hooks Warp Speed has no record of ran outside it, by another agent or in a terminal, so Live leaves them out.
+ // Checks and hooks Milo has no record of ran outside it, by another agent or in a terminal, so Live leaves them out.
  const locals=onHead(localRecord(pr)?.run)?localLanes(last,pr).filter(l=>l.word!=='no record'):[];
  const sizes=sized&&(repairDiff||saved?.mergedBase)?{before:{...sized,label:'before repair'},repair:repairDiff?{additions:repairDiff.additions,deletions:repairDiff.deletions,label:'this repair'}:null}:null;
  const base={num:`#${pr.number}`,epic:pr.epic||null,title:pr.title,marks:[],note:'',layers:0,at:local?.lastActivityAt||pr.updatedAt,diff:prTotalDiff(pr),sizes,subs,subTones,stationTitles,islands:{...prIslands(pr),[JS.issue]:[...issueLanes(pr),...relatedLane(pr)],[JS.local]:[...proofLanes(onHead(last)?last:null,pr),...locals.filter(l=>!HOOK_LANES.has(l.id)),...hookLanes(locals,pr,JS.local)],[JS.commit]:[...gateLanes(pr,JS.commit),...commitLanes(pr),...hookLanes(locals,pr,JS.commit)],[JS.push]:[...gateLanes(pr,JS.push),...hookLanes(locals,pr,JS.push),...prLanes(pr)],[JS.queue]:[...gateLanes(pr,JS.queue),...queueLanes(pr),...testingLane(pr)]},draft:Boolean(pr.isDraft),before};
@@ -6469,7 +6469,7 @@ function liveFrame(pr,run,local,worktree=local){
    const outside=/outside this PR/i.test(w),on=outside&&(/#(\d+)/.exec(w)?.[0]||/Waiting for E2E on (\S+) to pass/.exec(w)?.[1]||'main');
    if(outside)return {...base,...busy,diff,station:at,loop:null,status:`waiting on ${on}`,tone:'topaz',upstream:true,caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
    return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
-  /* Warp Speed reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
+  /* Milo reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
      orb is at Commit, the same place the timeline draws it, not at the hosted gate whose finding the round repairs. */
   const last=run.progress?.at(-1),preLean=!sent&&WARPSPEED_PRELEAN.test(String(last?.text||''))?last:null,pre=!sent&&!preLean&&WARPSPEED_PREPUSH.test(String(last?.text||''))?last:null;
   if(preLean){const ahead=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=JS.lean));
@@ -6481,7 +6481,7 @@ function liveFrame(pr,run,local,worktree=local){
    return {...base,subs:keep(runSubs),subTones:keep(base.subTones),stationTitles:keep(base.stationTitles),islands:keep(base.islands),draftEvent:'',diff,station:JS.lean,loop:null,round:pr.headRefOid,status:'slimming down',tone:'amethyst',caption:caption||'Slimming down this Bloated PR before pushing a leaner head.',detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   // A new round has not run past the orb yet: what the stations ahead showed was the last round's, which the timeline keeps.
   const ahead=station<trouble,keep=o=>ahead?Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=station)):o;
-  return {...base,subs:keep(runSubs),subTones:keep(base.subTones),stationTitles:keep(base.stationTitles),islands:keep(base.islands),draftEvent:ahead?'':base.draftEvent,diff,station,loop:ahead?null:loop,...(ahead&&{round:pr.headRefOid}),status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Warp Speed'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
+  return {...base,subs:keep(runSubs),subTones:keep(base.subTones),stationTitles:keep(base.stationTitles),islands:keep(base.islands),draftEvent:ahead?'':base.draftEvent,diff,station,loop:ahead?null:loop,...(ahead&&{round:pr.headRefOid}),status:verbs[stage]||stage,tone:station===trouble&&trouble!==JS.change?'ruby':'amethyst',caption:stage==='checks'&&lc.current?`${caption||'Running local checks'} · ${lc.failed?`${lc.failed} of ${plural(lc.total,'local check')} failing`:`${lc.total} of ${plural(lc.total,'local check')} passed`}`:caption||STAGE_SENTENCE[stage]||`${ACTIONS[runAction(run)]?.label||'Milo'} run · ${stage} stage`,detail:`Started ${relative(run.startedAt)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};
  }
  const since=local?`No local changes in ${folder} for ${duration(local.lastActivityAt)}.`:`Observed on GitHub ${relative(pr.observedAt)}.`;
  const finished=run&&!pushed?` ${lastRunLine(run,pr)}`:'';
@@ -6495,7 +6495,7 @@ function liveFrame(pr,run,local,worktree=local){
   const ahead=worktree?.ahead>0?` · ${plural(worktree.ahead,'commit')} saved locally`:'';
   // The chip names what holds the saved fix back, the same words as the PR row's next step.
   const held=currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?nextAction(pr):null;
-  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:held?held.label.toLowerCase():'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Warp Speed'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
+  return {...base,station:JS.local,loop:trouble>JS.local?trouble:null,status:held?held.label.toLowerCase():'fixed locally, not pushed',tone:'ruby',caption:`Fixed locally, not pushed${ahead}.${currentAgentNext(pr)&&currentAgentNext(pr).next!=='retry-repair'?` Next: ${nextAction(pr).label}.`:''}`,detail:`Last ${ACTIONS[runAction(last)]?.label||'Milo'} run ${relative(last.finishedAt||last.lastActivityAt)} stopped before pushing.${runReason(last,pr)||' Retry Repair to push.'}`,marks:['bad'],note:'not pushed',fresh};
  }
  // Uncommitted edits left after a run are not a step of the PR: with nothing running and nothing unpushed, the orb
  // follows GitHub. A local commit not yet pushed, or a run still changing files, keeps it at Repair.
@@ -6503,7 +6503,7 @@ function liveFrame(pr,run,local,worktree=local){
   const parts=[local.ahead>0&&plural(local.ahead,'unpushed commit'),local.dirty>0&&plural(local.dirty,'changed file')].filter(Boolean).join(' and ');
   const block=runBlock(run),judged=!fresh&&currentAgentNext(pr)&&nextAction(pr);
   if(judged)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:judged.label.toLowerCase(),tone:judged.owner==='You'?'ruby':'amethyst',caption:`${judged.label} · ${parts} saved locally, not pushed.`,detail:judged.detail,marks:['bad'],note:parts,fresh};
-  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Warp Speed'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(run,pr)}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
+  if(block)return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:block.access?'blocked · GitHub access':'blocked',tone:'ruby',caption:`${block.access?'Blocked on GitHub access':`Blocked · next: ${nextAction(pr).label}`} · ${parts} saved locally, not pushed.`,detail:`Last ${ACTIONS[runAction(run)]?.label||'Milo'} run ${relative(run.finishedAt||run.lastActivityAt)} stopped before pushing. ${block.access?'Fix GitHub access, then Retry Repair.':'Nothing was pushed.'}${runReason(run,pr)}`,marks:['bad'],note:block.access?'access':'blocked',fresh};
   return {...base,diff:liveDiff(pr,local,{repairing:true}),station:JS.change,loop:trouble,status:fresh?'changing locally':'saved locally',tone:'amethyst',caption:`${fresh?'Local changes':'Saved locally, not pushed'}: ${parts}.`,detail:`Latest commit "${local.subject}" ${relative(local.committedAt)} in ${folder}.${finished}`,marks:Array(Math.min(6,local.ahead||1)).fill('work'),note:parts,fresh};
  }
  const approvals=headNow(pr);
@@ -6539,7 +6539,7 @@ function liveFrame(pr,run,local,worktree=local){
  if(gate?.state==='failed')return {...base,...lap,station:JS.review,status:`${JOURNEY_STATIONS[JS.review][1]} failed`,tone:'ruby',caption:failLine(JOURNEY_STATIONS[JS.review][1],subs[JS.review]||'blocking findings'),detail:since,marks:['bad'],note:checkNote,fresh};
  if(pr.isDraft){
   const noCi=!checks.total;
-  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:pr.draftExitAuto&&!noCi?'draft · Warp Speed takes it out':'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':pr.draftExitAuto?'All green. Warp Speed takes it out of draft within a few minutes.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
+  return {...base,...lap,subs:{...subs,[JS.review]:gate?.tally?.e2e>0?subs[JS.review]:'mark ready first'},station:noCi?JS.push:JS.ci,status:pr.draftExitAuto&&!noCi?'draft · Milo takes it out':'draft · mark ready',tone:'amethyst',caption:noCi?'Draft PR with no CI yet. Mark it ready for review when the work is done; some projects start CI only then.':pr.draftExitAuto?'All green. Milo takes it out of draft within a few minutes.':'All green. Mark it ready for review.',detail:since+finished,marks:['good'],note:noCi?'':checkNote,fresh};
  }
  // A failed E2E on this head is not qualified, so the PR stays at E2E however its review stands.
  const e2eRow=readyRows(pr).find(r=>r.id==='dispatch');
@@ -6566,7 +6566,7 @@ function shepherdNext(pr,n){
  const e=state.monitor?.on!==false&&pr.state==='OPEN'&&!pr.watch&&state.monitor?.prs?.[pr.id];
  if(!e||e.done)return n;
  if(needsYou(pr))return {...n,owner:'You',label:n.owner==='You'?n.label:'Needs your action',detail:e.reason||n.detail};
- if(e.retryAt)return {...n,owner:'Warp Speed',label:'Repair waiting for retry',detail:`${e.reason||n.detail} ${e.hold||''} Eligible again: ${new Date(e.retryAt).toLocaleString()}.`,action:null};
+ if(e.retryAt)return {...n,owner:'Milo',label:'Repair waiting for retry',detail:`${e.reason||n.detail} ${e.hold||''} Eligible again: ${new Date(e.retryAt).toLocaleString()}.`,action:null};
  if(n.owner!=='You'&&n.action!=='request-review')return n;
  const who=shepherdOwner(pr),wait=e.state==='waiting',name={maintainer:'Maintainer',reviewers:'Reviewers'}[who]||'Others';
  return {...n,action:null,shepherd:true,owner:wait?name:'warpspeed',label:wait?`Shepherd waits on ${name.toLowerCase()}`:'Shepherd carries it',detail:e.reason||n.detail};
@@ -6720,9 +6720,9 @@ function frTrend(rs){
  const n=done.slice(-3).map(r=>r.findings.length);
  return n.length>=2&&n.every((v,i)=>!i||v<=n[i-1])&&n.at(-1)<n[0]?'Failures are shrinking round by round.':'';
 }
-// The repair round a push belongs to, numbered as the timeline numbers them: 0 for a push before Warp Speed's first round.
+// The repair round a push belongs to, numbered as the timeline numbers them: 0 for a push before Milo's first round.
 const frRound=(pr,r)=>roundCount(prStarts(pr,null).filter(x=>x.a<=Date.parse(r.at)));
-const frName=(pr,r)=>{const n=frRound(pr,r);return n?`Round ${n}`:'Outside Warp Speed';};
+const frName=(pr,r)=>{const n=frRound(pr,r);return n?`Round ${n}`:'Outside Milo';};
 function frDetail(pr,r){
  const state={passed:'nothing failed',failed:plural(r.findings.length,'failure'),incomplete:'a PR Advisor reviewer crashed',running:'checks still running',unreviewed:'CodeRabbit has not reviewed it'}[r.state]||r.state;
  return `<header><strong>${frName(pr,r)} · ${esc(r.oid.slice(0,7))}</strong><small>pushed ${tlClock(Date.parse(r.at))}${r.late?' (GitHub delivered it late)':''} · ${state}</small>${r.advisor?.url?`<a href="${esc(r.advisor.url)}" target="_blank" rel="noopener noreferrer">PR Advisor run${r.advisor.attempt>1?` (attempt ${r.advisor.attempt})`:''} ${icon('external')}</a>`:''}</header>
@@ -6796,15 +6796,15 @@ function tlUnion(list){const out=[];for(const [a,b] of [...list].sort((x,y)=>x[0
 // What a turn that changed no code did, from its messages: it dispatched E2E, reran failed jobs, or only read the checks.
 function noCodeWork(ps){const t=ps.map(p=>String(p.text||''));
  return t.some(x=>/^Dispatched \[?E2E/.test(x))?{label:'dispatch E2E',station:JS.e2e,noCode:true,icon:'play'}:t.some(x=>/\bRer[au]n (?:the )?failed jobs\b/i.test(x))?{label:'rerun E2E',station:JS.e2e,noCode:true,icon:'refresh'}:{label:'read checks',station:JS.ci,noCode:true,icon:'search'};}
-// A Goal's agent works, then pauses while Warp Speed waits on GitHub at no model cost, then resumes for the next round.
+// A Goal's agent works, then pauses while Milo waits on GitHub at no model cost, then resumes for the next round.
 function tlAgent(pr,now){
  return runsForPR(pr).filter(r=>r.kind==='command'&&r.startedAt).flatMap(r=>{
   if(r.issueTask==='implement')return tlStages(r,now);
   const end=r.status==='running'?now:Date.parse(r.finishedAt||r.lastActivityAt)||now,out=[];let from=Date.parse(r.startedAt);
   for(const p of r.progress||[]){const t=Date.parse(p.at),text=String(p.text||'');if(!Number.isFinite(t))continue;
    // A Goal that starts by waiting for running checks has no agent work before its wait.
-   // Warp Speed's own steps after a turn (rerunning failed jobs, leaving draft) are waits too, not agent work.
-   if(from!=null&&/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Warp Speed took the PR out of draft/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
+   // Milo's own steps after a turn (rerunning failed jobs, leaving draft) are waits too, not agent work.
+   if(from!=null&&/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Milo took the PR out of draft/.test(text)){if(t>from)out.push({a:from,b:t,wait:false,r});out.push({a:t,b:null,wait:true,r});from=null;}
    else if(from==null&&/^Round \d+ of \d+: (?:resumed|started)|^The checks finished, so the agent starts now/.test(text)){out.at(-1).b=t;from=t;}}
   if(from!=null)out.push({a:from,b:end,wait:false,r});else if(out.at(-1)?.b==null)out.at(-1).b=end;
   // A turn whose stage markers never reached repair changed no code, so it is named for what it did.
@@ -6915,25 +6915,25 @@ function goalEndBox(end){
 const STOP_OWNER={you:'Next: you',maintainer:'Next: someone else',reviewer:'Next: a reviewer'};
 const jlTimelineLoading=()=>`<section class="jl-tl loading" aria-busy="true" aria-label="Agent timeline"><header class="jl-tl-head"><strong>${icon('clock')}Agent Timeline</strong><small>Loading timeline…</small></header>
  <div class="jl-tl-skel">${[0,1,2].map(i=>`<i style="--i:${i}"></i>`).join('')}</div></section>`;
-// Self-improve and its apply runs study a landed PR and change Warp Speed, not the PR, so they are not its rounds.
+// Self-improve and its apply runs study a landed PR and change Milo, not the PR, so they are not its rounds.
 const prWork=r=>!sideRun(r)&&!['self-improve','self-apply'].includes(r.intent);
 // Every round an agent started or resumed on a PR, oldest first: the timeline's rows and the caption's round number.
 /* A round is a repair attempt. A turn that has not reached repair and pushed nothing (dispatching E2E, asking for a
    review, reading checks) stays in the round it serves, whether it still runs or ended, so a round number never opens
    and then disappears: it appears once the agent starts repairing. */
-const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Warp Speed took the PR out of draft/;
+const TURN_PAUSE=/The agent is paused|so the agent starts once they finish|Waiting for the rerun\.|so Milo took the PR out of draft/;
 function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=Date.parse(p.at);return t>=a&&t<b;});
  const pushed=laps.some(l=>{const t=Date.parse(l.at);return t>=a&&t<b;});
- // Warp Speed's own push note counts too: GitHub's push history is read only for the last hours.
- return !pushed&&!ps.some(p=>p.stage==='repair'||/^Warp Speed pushed [0-9a-f]{7,40} to /.test(String(p.text||'')));}
+ // Milo's own push note counts too: GitHub's push history is read only for the last hours.
+ return !pushed&&!ps.some(p=>p.stage==='repair'||/^Milo pushed [0-9a-f]{7,40} to /.test(String(p.text||'')));}
 // Hooks that are running now, not ones a message recalls from an earlier push.
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
-// Warp Speed's own checks on the agent's commit before it pushes: its local review or its rerun of the tests CI failed.
-const WARPSPEED_PRELEAN=/^Warp Speed is running the Lean fitness check on /;
-const WARPSPEED_PREPUSH=/^Warp Speed is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
+// Milo's own checks on the agent's commit before it pushes: its local review or its rerun of the tests CI failed.
+const WARPSPEED_PRELEAN=/^Milo is running the Lean fitness check on /;
+const WARPSPEED_PREPUSH=/^Milo is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
 // The stretch of a turn spent in commit and push hooks: from the first message that says they are running to the push
-// they let through, or to the message that says they failed. Warp Speed's checks before its push are drawn after them.
+// they let through, or to the message that says they failed. Milo's checks before its push are drawn after them.
 function tlHooks(run,a,b,pushTimes){
  const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=a&&t<b;}),start=ps.find(p=>HOOKS_RUN.test(String(p.text||'')));
  if(!start)return null;const h=Date.parse(start.at),push=pushTimes.filter(t=>t>h&&t<=b+6e4).sort((x,y)=>x-y)[0];
@@ -7035,13 +7035,13 @@ function jlTimeline(pr,run=null){
     are events in the round that made them, with the checks they started; work before the first round gets its own row. */
  const agent=pr.issue?tlStages(run,now):tlAgent(pr,now);
  const starts=prStarts(pr,run);
- // Start to finish: from the PR opening, or the Warp Speed run that opened it, to its landing. A landed PR shows all of it.
+ // Start to finish: from the PR opening, or the Milo run that opened it, to its landing. A landed PR shows all of it.
  const began=Math.min(Date.parse(pr.createdAt)||Infinity,starts[0]?.a??Infinity);
  const since=Math.min(Date.parse(d.since||0)||0,done&&Number.isFinite(began)?began:Infinity);
  const rounds=starts.map((s,i)=>({...s,no:Math.max(1,roundCount(starts.slice(0,i+1))),to:starts[i+1]?.a??now})).filter(s=>s.to>=since);
  const first=Math.min(...laps.map(l=>Date.parse(l.at)).filter(Number.isFinite),rounds[0]?.a??now);
  const rows=[...(!rounds.length||first<rounds[0].a?[{from:Math.max(first,since),to:rounds[0]?.a??now,round:null}]:[]),...rounds.map(s=>({from:s.a,to:s.to,round:s}))];
- // A push made after the round's run had ended came from outside Warp Speed: it and its checks start a row of their own.
+ // A push made after the round's run had ended came from outside Milo: it and its checks start a row of their own.
  if(!pr.issue)for(const t of laps.map(l=>Date.parse(l.at)).filter(Number.isFinite).sort((a,b)=>a-b)){
   const i=rows.findIndex(r=>t>=r.from&&t<r.to),r=rows[i],run=r?.round?.run;
   if(run&&run.status!=='running'&&Date.parse(run.finishedAt)<t){rows.splice(i+1,0,{from:t,to:r.to,round:null,outside:true});r.to=t;}}
@@ -7128,10 +7128,10 @@ function jlTimeline(pr,run=null){
   // A failure the round got past (a rerun went green and its Goal ended ready afterwards) no longer names the round.
   const stops=liveStops(r),past=r.ended&&run?.goal?.end&&PASSED_END.has(run.goal.end.kind)&&(Date.parse(run.finishedAt)||0)>(stops.at(-1)?.at??Infinity);
   if(stops.length&&!past)return {kind:'fail',text:stops.at(-1).label};
-  // A push made outside Warp Speed has no agent to end it: its own commit's checks say how it stands.
+  // A push made outside Milo has no agent to end it: its own commit's checks say how it stands.
   if(!run&&r.outside){const p=r.pushes.filter(p=>p.l.oid).at(-1),t=p?ciTone(p.l):'none',open=Object.entries(r.cells).some(([k,c])=>!['agent','ready'].includes(k)&&c.some(s=>s.open&&!s.point));
    return open||t==='run'?{kind:'run',text:'Running'}:t==='fail'?{kind:'fail',text:'Failed'}:t==='pass'?{kind:'pass',text:'Passed'}:null;}
-  if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Warp Speed restarting.'};
+  if(!run)return null;if(r.ended){if(run.status==='stopped')return {kind:'interrupt',text:'Interrupted',why:'Stopped before it finished: the Stop button, or Milo restarting.'};
    if(run.goal?.end){const [kind,text]=goalEndBox(run.goal.end);return {kind,text,why:run.goal.end.reason};}
    return run.status==='failed'?r.hookFail?{kind:'fail',text:'Push failed',why:r.hookFail.why}:{kind:'fail',text:'Failed',why:run.error||''}:{kind:'done',text:'Finished',why:run.prNext?.[pr.number]?.reason||''};}
   return run.status==='running'&&head(r)?{kind:'run',text:'Running'}:{kind:'done',text:'Resumed'};};
@@ -7139,10 +7139,10 @@ function jlTimeline(pr,run=null){
  const rowVars=(r,n)=>`--lanes:${n}${r.round?`;--tl-hue:${hue(r)};--tl-k:${Math.min(3,shade(r))}`:''}`;
  const ciTone=l=>({SUCCESS:'pass',FAILURE:'fail',ERROR:'fail',PENDING:'run',EXPECTED:'run'})[l.ci]||'none',head=r=>r===rows.at(-1);
  if(!pr.issue&&rows.at(-1)?.round)tlHeads.set(pr.id,{key:lapsCache.get(pr.id)?.head,no:rows.at(-1).round.no,...(e=>({kind:e?.kind||'done',text:e?.text||''}))(endOf(rows.at(-1)))});
- // A push made outside Warp Speed after the latest round holds the head: the box says how its own checks stand, not the round.
+ // A push made outside Milo after the latest round holds the head: the box says how its own checks stand, not the round.
  else if(!pr.issue&&rows.at(-1)?.outside)tlHeads.set(pr.id,{key:lapsCache.get(pr.id)?.head,no:roundCount(starts)||1,outside:true,...(e=>({kind:e?.kind||'wait',text:e?.text||'Pushed'}))(endOf(rows.at(-1)))});
  const rowTone=r=>liveStops(r).length?'fail':r.pushes.length?ciTone(r.pushes.at(-1).l):'none';
- const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}${r.round.cont?', continued':''}`:'Outside Warp Speed',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
+ const roundName=(r,i)=>r.self?(r.self.intent==='self-apply'?'Apply fixes':'Self-improve'):r.round?`Round ${r.round.no}${r.round.cont?', continued':''}`:'Outside Milo',roundRun=r=>r.round?`${ACTIONS[runAction(r.round.run)]?.label||'Milo'}${r.round.n>1?` round ${r.round.n}`:''}`:'';
  // Newest round first: the latest few show, earlier ones fold until asked for. Folding a single round saves nothing on an
  // open PR; a landed one opens on its last two rounds.
  const keep=done?TL_LANDED:TL_SHOWN,newest=[...rows].reverse(),foldable=newest.length>keep+(done?0:1),unfolded=!foldable||tlAllRounds.has(pr.id),shown=unfolded?newest:newest.slice(0,keep);
@@ -7251,7 +7251,7 @@ function jlTimeline(pr,run=null){
   // Each round's header says what its agent is doing, or did, and how its checks went.
   const plain=t=>String(t||'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[`*]/g,'').replace(/\s+/g,' ').trim();
   const roundWork=r=>{const run=r.round?.run;if(!run)return '';
-   const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=r.from&&t<r.to&&!/^(?:\/|Round \d+ of \d+:|The agent is paused)|\(restored from the agent log\)/.test(String(p.text||''));}),own=ps.filter(p=>!/^(?:Waiting for|Warp Speed |Checkout ready)/.test(String(p.text||''))),p=(own.length?own:ps).at(-1),said=p?plain(p.text).split(/(?<=\.)\s+/)[0].replace(/\b(?=[0-9]*[a-f])([0-9a-f]{7})[0-9a-f]{3,33}\b/g,'$1'):'';
+   const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=r.from&&t<r.to&&!/^(?:\/|Round \d+ of \d+:|The agent is paused)|\(restored from the agent log\)/.test(String(p.text||''));}),own=ps.filter(p=>!/^(?:Waiting for|Milo |Checkout ready)/.test(String(p.text||''))),p=(own.length?own:ps).at(-1),said=p?plain(p.text).split(/(?<=\.)\s+/)[0].replace(/\b(?=[0-9]*[a-f])([0-9a-f]{7})[0-9a-f]{3,33}\b/g,'$1'):'';
    if(run.status==='running'&&head(r)&&said)return said;
    const s=r.cells.agent.filter(s=>s.run&&s.tone!=='wait').at(-1);
    const did=s&&!s.open&&run.report&&rows.filter(x=>x.round?.run===run).at(-1)===r?plain(String(run.report).split(/\n\s*\n/).find(t=>!/^\s*(?:#|\||[-*] |```|Queue:|Observed:)/.test(t)&&plain(t).length>20)||'').replace(/^Selected scope: [^.]*\.\s*/,'').replace(/^Pushed \S+ to PR #\d+\.\s*/,'').split(/(?<=\.)\s+/)[0].replace(/\b(?=[0-9]*[a-f])([0-9a-f]{7})[0-9a-f]{3,33}\b/g,'$1'):'';
@@ -7286,7 +7286,7 @@ function jlTimeline(pr,run=null){
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
     const what=[pushed.length?`pushed ${pushed.join(', ')}`:pr.issue?'not pushed yet':'no push',stop&&stop.label].filter(Boolean).join(' · ');
-    const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'Warp Speed'}`:'';
+    const end=endOf(r),agent=r.round?`Agent ${agentNo(r.round.run)} · ${ACTIONS[runAction(r.round.run)]?.label||'Milo'}`:'';
     return `<div class="jl-tl-commit ${rowCls(r)}" data-at="${x(r.from)}" style="${rowVars(r,n)}" title="${esc(`${roundName(r,i)}${agent?` · ${agent}${r.round.n>1?`, its round ${r.round.n}`:''}`:''}: ${tlClock(r.from)} to ${r.to>=now-6e4?'now':tlClock(r.to)}\n${what}${end?`\nEnded: ${end.text}${end.why?`. ${end.why}`:''}`:''}${r.round?`\n${r.round.run.command||''}`:''}`)}"><i class="jl-tl-gem"></i><span><strong>${esc(roundName(r,i))}</strong>${agent?` <b>${esc(agent)}</b>`:''}<small>${tlClock(r.from)} · ${tlDur(r.to-r.from)}${(st=>st?` · <em class="end-${st[0]}">${esc(st[1])}</em>`:end?` · <em class="end-${end.kind}">${esc(end.text)}</em>`:'')(r.round||r.outside?roundStatus(r,end):null)}</small></span></div>`;}).join('')}${more}<span class="jl-tl-axis-pad"></span></div>
    <div class="jl-tl-view ${z>1?'zoomed':''}" data-tl="${esc(pr.id)}" tabindex="0" aria-label="Timeline. Scroll to zoom, drag or use the arrow keys to move, double-click to fit the day."><div class="jl-tl-plot" style="width:${z*100}%">
     ${shown.map(r=>{const {items,count}=lanes(r),ready=r.cells.ready.filter(s=>s.point);
@@ -7343,8 +7343,8 @@ function pushedTag(pr){
  return n?`pushed ${plural(n,'commit')}`:'';
 }
 function lastRunLine(run,pr){
- const label=ACTIONS[runAction(run)]?.label||'Warp Speed',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
- return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Warp Speed ${label} run ${runState(run)[0].toLowerCase()} ${at}.`;
+ const label=ACTIONS[runAction(run)]?.label||'Milo',at=relative(run.finishedAt||run.lastActivityAt),outcome=runOutcome(run,pr);
+ return outcome?`Last ${label} ${at}: ${outcome}.`:`Last Milo ${label} run ${runState(run)[0].toLowerCase()} ${at}.`;
 }
 // The agent's own reason for where it stopped, while it still describes the PR's current head.
 function runReason(run,pr){
@@ -7406,7 +7406,7 @@ function jlTrack({key,arcs,at,chain=false,extra=''}){
   </div></div>`;
 }
 /* Self-improve follows landing: a merged or closed PR's archived runs, reviews and CI history become findings the user
-   picks fixes from; a self-apply run makes the picked fixes in Warp Speed. Both are learn runs scoped to that PR. */
+   picks fixes from; a self-apply run makes the picked fixes in Milo. Both are learn runs scoped to that PR. */
 const selfRuns=pr=>runsForPR(pr).filter(r=>r.intent==='self-improve');
 const applyRuns=pr=>runsForPR(pr).filter(r=>r.intent==='self-apply');
 /* What an apply run did with each fix, in the order it was given: its warpspeed-apply block, or the numbered
@@ -7451,17 +7451,17 @@ function selfFixTable(run,pr){
  </tbody></table></div></section>`;
 }
 const selfBlock=run=>{const m=/```warpspeed-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
-const FIX_WORD={check:'Project check',library:'Warp Speed library',project:'Project',engine:'Warp Speed engine',none:'Legitimate'};
-/* Where the PR's time went, measured by Warp Speed before the agent started, and what the agent found costing it. */
+const FIX_WORD={check:'Project check',library:'Milo library',project:'Project',engine:'Milo engine',none:'Legitimate'};
+/* Where the PR's time went, measured by Milo before the agent started, and what the agent found costing it. */
 const kTok=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n||0);
 /* Context is measured in tokens, not minutes: what guidance took and what output limits cut, across the PR's runs. */
 const selfContext=c=>c?.runs?`<div class="self-context"><span class="self-context-title">Context</span>${[[`${kTok(c.guidanceTokens)} tokens`,`guidance over ${plural(c.runs,'run')}`],[`${kTok(c.cutTokens)} tokens`,'cut by output limits'],[`${c.maxPeakPct??'?'}%`,'peak context window'],[String(c.compactions||0),plural(c.compactions||0,'compaction').replace(/^\d+ /,'')]].map(([v,k])=>`<span><strong>${esc(v)}</strong>${esc(k)}</span>`).join('')}</div>`:'';
 function selfLedger(run){
- const l=run?.selfTimeline?.ledger;if(!l)return run?.selfTimeline?.error?`<p class="hint">${icon('alert')}Warp Speed could not build the timeline: ${esc(run.selfTimeline.error)}</p>`:'';
+ const l=run?.selfTimeline?.ledger;if(!l)return run?.selfTimeline?.error?`<p class="hint">${icon('alert')}Milo could not build the timeline: ${esc(run.selfTimeline.error)}</p>`:'';
  const m=n=>n==null?'not recorded':tlDur(n*6e4),total=l.totalMins||0;
  const parts=[['agent','Agent working',l.agentMins],['wait','Reviewer wait',l.humanWaitMins],['idle','Idle after hand-backs',l.idleAfterHandbackMins]].filter(([, ,v])=>v>0);
  const rest=Math.max(0,total-parts.reduce((n,[, ,v])=>n+v,0));if(rest)parts.push(['rest','Checks and queues',rest]);
- const stats=[['Opened to landed',m(l.totalMins),''],['Opened to Warp Speed clear',m(l.toClearMins),''],['Agent working',m(l.agentMins),plural(l.runs,'run')],['Reviewer wait',m(l.humanWaitMins),''],['Idle after hand-backs',m(l.idleAfterHandbackMins),'']];
+ const stats=[['Opened to landed',m(l.totalMins),''],['Opened to Milo clear',m(l.toClearMins),''],['Agent working',m(l.agentMins),plural(l.runs,'run')],['Reviewer wait',m(l.humanWaitMins),''],['Idle after hand-backs',m(l.idleAfterHandbackMins),'']];
  const flags=[l.stalemateRuns&&`${plural(l.stalemateRuns,'run')} in stalemates`,l.busyHandbacks&&`${plural(l.busyHandbacks,'hand-back')} while checks still ran`,l.carriedPushes&&`${plural(l.carriedPushes,'push','pushes')} carried a failure`,l.earlyPushes&&`${plural(l.earlyPushes,'push','pushes')} before results were in`].filter(Boolean);
  return `<section class="self-ledger"><h4>Where the time went</h4>
   <div class="self-stats">${stats.map(([k,v,sub],i)=>`<div class="self-stat${i?'':' lead'}"><span>${esc(k)}</span><strong>${esc(v)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</div>`).join('')}</div>
@@ -7492,7 +7492,7 @@ function laneDetailDialog(c){
  const why=lines.length>1&&lines.every(l=>/^.+?:\s*\S/.test(l))?`<ul class="lane-why-list">${lines.map(item).join('')}</ul>`:`<p class="lane-why">${esc(lines.join(' ')||'The review gave no reason.')}</p>`;
  const others=d.lanes.filter(l=>l.id!==c.id).map(l=>`<li><button type="button" class="link-button" data-do="laneDetail" data-key="${esc(`${l.id}:${d.num}`)}">${icon(l.icon)}<span>${esc(l.name)}</span></button>${badge(l.word,LANE_TONE[l.state])}</li>`).join('');
  for(const l of d.lanes)laneDetails.set(`${l.id}:${d.num}`,l);
- return `<div class="dialog-head"><span class="dialog-icon lane-icon is-${c.state}">${icon(c.icon)}</span><div><h2 id="dialog-title">${esc(c.name)}${maint?'?':''}</h2><p>#${esc(d.num)}${d.head?` · commit <code>${esc(d.head.slice(0,7))}</code>`:''} · Warp Speed review ${esc(exactTime(d.at))}</p></div></div>
+ return `<div class="dialog-head"><span class="dialog-icon lane-icon is-${c.state}">${icon(c.icon)}</span><div><h2 id="dialog-title">${esc(c.name)}${maint?'?':''}</h2><p>#${esc(d.num)}${d.head?` · commit <code>${esc(d.head.slice(0,7))}</code>`:''} · Milo review ${esc(exactTime(d.at))}</p></div></div>
  <div class="lane-detail">
   <div class="lane-answer is-${c.state}"><small>${maint?'Answer':'Result'}</small><strong>${esc(maint?c.word.replace(/^./,ch=>ch.toUpperCase()):c.word)}</strong></div>
   <section><h3>Why</h3>${why}</section>
@@ -7503,7 +7503,7 @@ function laneDetailDialog(c){
 }
 function selfImproveDialog(pr){
  const s=selfState(pr),ended=pr.state!=='OPEN',busy=s.run?.status==='running';
- const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and recommends a fix for each. It changes nothing: tick the fixes you want and Apply makes them in Warp Speed's library or code, tests them and commits locally. It never changes the PR, its repository or GitHub.</p></div></div>
+ const draw=()=>`<div class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Self-improve from #${esc(pr.number)}</h2><p>${ended?`This PR ${landed(pr)?'merged':'closed'}. `:'This PR has not landed yet. '}Self-improve measures where the PR's time went from its archived runs and GitHub, finds stalemates, needless hand-backs, unbatched repairs and other waste, and recommends a fix for each. It changes nothing: tick the fixes you want and Apply makes them in Milo's library or code, tests them and commits locally. It never changes the PR, its repository or GitHub.</p></div></div>
  ${s.run?selfLedger(s.run)+selfFixTable(s.run,pr):''}
  ${(a=>a?`<section class="self-applied"><h4>${a.status==='running'?`Applying ${plural(a.fixes?.length||0,'fix','fixes')}`:'Last apply'}</h4>${runResult(a)}</section>`:'')(applyRuns(pr)[0])}
  ${s.run?runResult(s.run):''}
@@ -7514,8 +7514,8 @@ const jlRateNote=()=>liveLocal.github?.backoff?`<span class="jl-slow" role="stat
 // One PR chip as Live draws it; the Map tab draws the same chips.
 // From CI to E2E a chip names the orb's station and its state, the same as the stage shows; elsewhere the frame's status.
 // Hosted stations run side by side, so once one fails the chip names every failed station, then every one still running.
-// A PR Warp Speed has run rounds on says what its timeline's latest round box says: R10 Running, R10 CI failed, or
-// Outside Running once a push made outside Warp Speed holds the head.
+// A PR Milo has run rounds on says what its timeline's latest round box says: R10 Running, R10 CI failed, or
+// Outside Running once a push made outside Milo holds the head.
 const boxLabel=b=>b.outside?`Outside ${b.text}`:`R${b.no} ${b.text}`;
 function chipStatus(f){
  return f.roundBox?boxLabel(f.roundBox):stationStatus(f);
@@ -7528,7 +7528,7 @@ function failedStations(f){
 // What the orb's station is doing, without the round: CI running, PR Advisor failed.
 function stationStatus(f){
  if(f.upstream||!(f.station>=JS.ci&&f.station<=JS.e2e))return f.status;
- // Exit draft is a step Warp Speed takes once the rest is green, not a check that runs or fails.
+ // Exit draft is a step Milo takes once the rest is green, not a check that runs or fails.
  const hosted=Array.from({length:JS.e2e-JS.ci+1},(_,k)=>JS.ci+k).filter(i=>i!==JS.ready&&!f.unused?.includes(i)&&JOURNEY_STATIONS[i]?.[1]),name=i=>JOURNEY_STATIONS[i][1];
  // The chip reports this head's round; a failure only on an earlier head stays in the station's history.
  const old=i=>Boolean(e2eFailedEarlier(f.islands?.[i]))&&!f.islands[i].some(c=>!c.stale&&c.state==='fail');
@@ -7549,7 +7549,7 @@ function roundBox(pr){
  const drawn=tlHeads.get(pr.id);if(drawn?.no===no&&drawn.text&&drawn.key===lapsKey(pr))return drawn;
  const run=starts.at(-1).run;
  if(run.status==='running')return {no,kind:'run',text:'Running'};
- // Without the drawn timeline, the same rules: a push after the run ended is outside Warp Speed, and an open head reads
+ // Without the drawn timeline, the same rules: a push after the run ended is outside Milo, and an open head reads
  // as its stations do.
  const pushed=Date.parse((lapsCache.get(pr.id)?.data?.laps||[]).find(l=>l.oid===pr.headRefOid)?.at),outside=Number.isFinite(pushed)&&pushed>=starts.at(-1).a&&Date.parse(run.finishedAt)<pushed;
  const hs=headNow(pr);if(hs)return {no,...(outside&&{outside:true}),kind:hs.verdict.kind,text:hs.verdict.text};
@@ -7564,7 +7564,7 @@ function roundChip(pr){
 }
 const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').map(k=>`${HEAD_NAMES[k]} failed`),...hs.blockers.map(b=>b.text)].join('. ')||hs.verdict.text;
 // Who acts next, one value per group the PRs fall into.
-const PR_NEXT_COL={you:'You',motion:'Warp Speed',watching:'Other agent',waiting:'Others'};
+const PR_NEXT_COL={you:'You',motion:'Milo',watching:'Other agent',waiting:'Others'};
 // Status sorts by how far the PR has come, so descending puts ready for review first, then maintainer approval.
 const STATUS_RANK={closed:-1,paused:0,queued:1,building:2,repairing:3,testing:4,checks:5,approval:6,ready:7,merged:8};
 // The local viewer and the GitHub comment are independent, especially for cloud projects.
@@ -7637,7 +7637,7 @@ function prColumns(pr,gid,order){
  const hookDetail=hook==='git-refspec'?'The saved repair needs the corrected publication command.':hook==='git-transport-guidance'?'The saved repair needs publication under corrected Git transport guidance.':hook==='validation-setup'?'The isolated runner failed lint on main and needs the SDK and build outputs.':hook==='cache-write'?'The pre-push hook could not write its validation cache.':hook?'The isolated pre-push hook needs a complete validation cache.':'';
  const workflow=workflowOf(pr);
  const next=working?esc(clipText(activeDetail,140)):wait?deps?`Waiting for ${deps} to land`:esc(clipText(wait.reason.split(/\.\s/)[0],140)):deps?`Waiting for ${deps} to land`:gate?`<a href="${esc(gate.url)}" target="_blank" rel="noopener noreferrer">Advisor run ${icon('external')}</a> · ${esc(clipText(gate.summary,130))}`:hookDetail||esc(clipText(['approval','ready','checks','paused'].includes(workflow.key)?workflow.detail:why||workflow.detail,saved||localBlock?140:70));
- const nextOwner=!working&&gate?(gate.incomplete?'GitHub':'Maintainer'):!working&&saved?'Warp Speed':!working&&deps?'Upstream':workflow.owner==='GitHub'?'GitHub':workflow.owner||PR_NEXT_COL[gid]||'–';
+ const nextOwner=!working&&gate?(gate.incomplete?'GitHub':'Maintainer'):!working&&saved?'Milo':!working&&deps?'Upstream':workflow.owner==='GitHub'?'GitHub':workflow.owner||PR_NEXT_COL[gid]||'–';
  // The station is the one the status is about: the first that failed, else where the journey stands.
  const st=f?failedStations(f)[0]??(f.unused?.includes(f.station)?JS.ci:f.station):-1,at=f&&JOURNEY_STATIONS[st];
  const status=workflow.label;
@@ -7711,7 +7711,7 @@ const loopBanner=pr=>{const l=prLoop(pr);if(!l)return '';
  return `<div class="jl-tl-loop" role="status"><span class="jl-tl-loop-icon">${icon('cycle')}</span><p><b>Looping</b>${esc(loopText(l))}. More rounds of the same repair are unlikely to clear it.</p>${l.run?`<button type="button" class="button small danger" data-do="stopRun" data-id="${esc(l.run.id)}" title="Stop the running Repair on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop the loop</button>`:'<small>No Repair is running on it now.</small>'}</div>`;};
 // An outside push's chip takes its status's color, as its timeline header does, not the journey's verdict on the head.
 const BOX_TONE={run:'amethyst',fail:'ruby',pass:'emerald',wait:'topaz'};
-function livePick(e,on,attrs){const s=isReadyNow(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<span class="jl-pick-wrap"><button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Warp Speed does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}${pickTest(e.pr)}</button>${pickMenu(e.pr)}</span>`;}
+function livePick(e,on,attrs){const s=isReadyNow(e.pr)&&!e.frame.roundBox?'Passed':chipStatus(e.frame),watched=e.pr.watch&&e.pr.state==='OPEN',tone=e.frame.roundBox?.outside&&BOX_TONE[e.frame.roundBox.kind]||e.frame.tone;return `<span class="jl-pick-wrap"><button class="jl-pick tone-${tone} ${e.frame.idle?'idle':''} ${on?'on':''}" ${attrs} aria-pressed="${on}">${gemDot(tone,e.frame.fresh?'pulse':'')}<b>#${e.pr.number}</b><span>${esc(s)}</span>${(()=>{const l=prLoop(e.pr);return l?`<small class="jl-loop-tag" title="${esc(`Looping: ${loopText(l)}.`)}">${icon('cycle')}looping</small>`:'';})()}${watched?`<small class="jl-watch" title="Watch only: another agent owns this PR, so Milo does not act on it.">${icon('eye')}watching</small>`:''}${!watched&&e.frame.idle?`<small class="jl-idle">idle${e.frame.idleFor?` ${e.frame.idleFor}`:''}</small>`:''}${pickTest(e.pr)}</button>${pickMenu(e.pr)}</span>`;}
 // The chip's testing mark: running, pictures saved, or a test that saved no pictures.
 function pickTest(pr){
  if(pr.issue)return '';
@@ -7730,7 +7730,7 @@ function pickMenu(pr){
 }
 // A project whose PRs have no gate at PR Advisor (no Advisor workflow on its branch) leaves that station off its journey.
 /* Stations a project's PRs never reach leave its journey: PR Advisor when no PR has a review gate, and CodeRabbit when
-   none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Warp Speed could not assess
+   none shows CodeRabbit at all (no config on the branch, no check, review or thread). A gate Milo could not assess
    keeps its station, and the station returns once a PR shows the activity. */
 function stationsUnused(p){
  const out=new Set();if(!p)return out;
@@ -7791,7 +7791,7 @@ function harnessLoad(id){
  });
  return next;
 }
-// The run's agent, then the three skill layers it reads: Warp Speed, the project adapter, and the repository's own guidance.
+// The run's agent, then the three skill layers it reads: Milo, the project adapter, and the repository's own guidance.
 function prHarness(pr){
  if(pr.watch&&pr.state==='OPEN')return '';
  const p=harnessProject(pr);if(!p)return '';
@@ -7802,12 +7802,12 @@ function prHarness(pr){
   <span class="jl-h-kicker">${icon('layers')}Harness</span>
   <div class="jl-h-step agent"><small>Agent</small><div class="jl-h-doc static"><b>${esc(agent)}</b><small>${esc(agentNote)}</small></div></div>`;
  if(!run)return `${head}<i class="jl-h-arrow" aria-hidden="true"></i><div class="jl-h-step inherited"><small>Used</small><div class="jl-h-chips"><span class="muted">Shows what the run reads once it starts.</span></div></div></div>`;
- // Only what this run read: Warp Speed's docs and skills, its standing instructions, and the repository's own guidance.
+ // Only what this run read: Milo's docs and skills, its standing instructions, and the repository's own guidance.
  const reads=runReads(run)||'',used=runSkills(run),opened=id=>reads.includes(`library/${id}`);
  const doc=(x,kind)=>`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}</small></button>`;
  const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
  const standingChip=standing?`<button type="button" class="jl-h-chip" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'warpspeed',label:'Standing'})}${esc(standing.label)}</button>`:'';
- const docs=[d?.warpspeed&&opened(d.warpspeed.id)&&doc(d.warpspeed,'Warp Speed skill'),d?.adapter&&opened(d.adapter.id)&&doc(d.adapter,'Project adapter')].filter(Boolean).join('');
+ const docs=[d?.warpspeed&&opened(d.warpspeed.id)&&doc(d.warpspeed,'Milo skill'),d?.adapter&&opened(d.adapter.id)&&doc(d.adapter,'Project adapter')].filter(Boolean).join('');
  const added=(d?.added||[]).filter(s=>used.has(s.name)||opened(s.id)).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(s.id)}" title="${esc(`${skillOrigin(d,s.name).tip}\n\n${s.description||s.id}`)}">${skillSrc(skillOrigin(d,s.name))}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('');
  const inh=d?.inherited,addedNames=new Set((d?.added||[]).map(s=>s.name));
  const repoChips=!inh?'':`${inh.agents&&/(^|[\s/'"])AGENTS\.md\b/.test(reads)?`<button type="button" class="jl-h-chip agents" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="AGENTS.md" title="Repository-wide agent instructions">AGENTS.md</button>`:''}${inh.skills.filter(s=>used.has(s.name)&&!addedNames.has(s.name)).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(`Inherited from ${p.repo}\n\n${s.description||s.path}`)}">${skillSrc({kind:'project',label:'Project'})}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('')}`;
@@ -7815,7 +7815,7 @@ function prHarness(pr){
  const none=run.status==='running'?'Nothing read yet.':'Nothing recorded.';
  return `${head}
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Warp Speed</small>${!d?'<span class="muted">…</span>':warpspeedPart||`<span class="muted">${none}</span>`}</div>
+  <div class="jl-h-step"><small>Milo</small>${!d?'<span class="muted">…</span>':warpspeedPart||`<span class="muted">${none}</span>`}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
   <div class="jl-h-step inherited"><small>From ${esc(p.repo)}</small><div class="jl-h-chips">${!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`:repoChips||`<span class="muted">${none}</span>`}</div></div>
  </div>`;
@@ -7828,7 +7828,7 @@ const runEndAt=r=>Date.parse(r.finishedAt||r.lastActivityAt||r.startedAt);
 // No agent is working on an open PR that is not all green: the last one ended, so a new Goal is the user's step.
 function agentStopped(e){
  const pr=e.pr;if(e.issue||!pr||pr.state&&pr.state!=='OPEN'||pr.watch)return null;
- // A PR waiting on another open PR or issue has no step for anyone here; Warp Speed carries the Goal on when that closes.
+ // A PR waiting on another open PR or issue has no step for anyone here; Milo carries the Goal on when that closes.
  if(pr.dependsOn?.head===pr.headRefOid&&!pr.dependsOn.carried&&pr.dependsOn.numbers?.length)return null;
  const mine=runsForPR(pr).filter(r=>r.kind==='command'&&r.startedAt);if(mine.some(r=>r.status==='running'))return null;
  const f=e.frame||{},run=mine.sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];if(!run)return null;
@@ -7864,7 +7864,7 @@ function explainView(pr,x){
  if(x.error)return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p class="error-text">${esc(x.error)}</p></div></div>`;
  const v=x.verdict,base=esc(x.base.ref),a=x.agent;
  const peerNote=c=>c.main==='not-run'&&c.peers&&c.peers.passed+c.peers.failed?` · ${c.peers.failed?`fails on ${c.peers.failed} of ${c.peers.passed+c.peers.failed}`:`passes on all ${c.peers.passed}`} other PRs`:'';
- const last=pr.watch?'Watched: another agent owns this PR, so Warp Speed does not repair it.':!a?'No Repair has judged this PR yet.':a.sameHead?`The last Repair worked on this exact commit ${relative(a.at)} and judged it ${EXPLAIN_AGENT[a.next]||esc(a.next)}. ${esc(a.reason||'')}`:'The last Repair judged an earlier commit, so its verdict does not cover this one.';
+ const last=pr.watch?'Watched: another agent owns this PR, so Milo does not repair it.':!a?'No Repair has judged this PR yet.':a.sameHead?`The last Repair worked on this exact commit ${relative(a.at)} and judged it ${EXPLAIN_AGENT[a.next]||esc(a.next)}. ${esc(a.reason||'')}`:'The last Repair judged an earlier commit, so its verdict does not cover this one.';
  return `<div class="dialog-head"><span class="dialog-icon">${icon('alert')}</span><div><h2 id="dialog-title">${esc(explainTitle(pr))}</h2><p>Head <code>${esc(x.head.slice(0,7))}</code> compared with ${base} at <code>${esc(x.base.sha.slice(0,7))}</code>, committed ${relative(x.base.at)}.</p></div></div>
  ${repairRoundOf(pr)?`<p class="explain-round">${icon('wrench')}A repair is running locally from this commit. Nothing is pushed yet, so these results are from before it.</p>`:''}
  <section class="explain-verdict worth-${v.worth}"><strong>${esc(v.title)}</strong><p>${esc(v.text)}</p></section>
@@ -8001,7 +8001,7 @@ function jlShow(root,f,{prevStation,animate,back,isLive,frames=[],landingNew,rep
   const say=t=>{rp.statusText=t;R().querySelector('.jl-status').textContent=t;};
   rp.paint=()=>{R().querySelector('.jl-stage').classList.add('replaying');unpar(R());stations().forEach((el,i)=>{el.classList.toggle('done',rp.done.has(i));el.classList.toggle('ahead-fail',rp.fail.has(i));el.classList.remove('active');caption(el,rp.caps.get(i)||'',i);});R().dataset.litMin=rp.lit;if(rp.arc)R().querySelectorAll(`[data-arc="${rp.arc}"]`).forEach(el=>el.classList.add('live'));if(!jlAdopt(R()))jlFly(R(),rp.at,rp.at,false);say(rp.statusText);tone(rp.tone);R().querySelector('.jl-stage').classList.toggle('diff-on',Boolean(rp.diffOn));if(rp.diff)jlDiff(R(),rp.diff,`${f.num}:replay`);if(rp.sha!=null)R().querySelectorAll('.jl-commit .jl-sha').forEach((el,k)=>el.classList.toggle('playing',k===rp.sha));};
   // Words for local checks and E2E come from what was read for them; with no record the replay says so.
-  const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|^no Warp Speed evidence|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
+  const said=(i,pass,fail,run,none)=>{const t=f.subTones?.[i],c=f.subs?.[i]||'';return !c||/^no (local )?record|^no Milo evidence|none dispatched/.test(c)?none:t==='fail'?fail:t==='pass'?pass:run;};
   const LOCAL=said(JS.local,'changed and checked locally','local checks failed','local checks running','changed locally'),E2E=said(JS.e2e,'through E2E','E2E failed','E2E running','no E2E found');
   const IMAGES=said(JS.images,'images built','images failed','images building','no image checks'),LEAN=said(JS.lean,'efficient & performant','bloated','ranking','lean checked');
   const FIRST={[JS.issue]:'issue researched',[JS.change]:LOCAL,[JS.lean]:LEAN,[JS.commit]:'committed',[JS.push]:'PR opened',[JS.ci]:'through CI',[JS.images]:IMAGES,[JS.rabbit]:'reviewed',[JS.review]:'reviewed',[JS.e2e]:E2E,[JS.queue]:'with reviewers',[JS.main]:'landed'};
@@ -8341,8 +8341,8 @@ function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
  const copyRow=cmd=>`<div class="command-row"><code>${esc(cmd)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cmd)}" aria-label="Copy command">${icon('copy')}</button></div>`;
  if(id==='claude'){const cmd=c.state==='missing'?c.installCommand:c.loginCommand;return `<ol class="steps-list"><li>${c.state==='missing'?'Install Claude Code in Terminal':'Sign in to Claude Code with your work account in Terminal'}:${cmd?copyRow(cmd):''}</li><li>Choose <strong>Check again</strong>.</li></ol>`;}
- if(id==='perplexity')return `<ol class="steps-list"><li>Open the Warp Speed task in Perplexity Computer and ask it to watch for Warp Speed runs.</li><li>Choose <strong>Check again</strong>.</li></ol>`;
- if(id==='codex')return `<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${c.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:${copyRow(c.loginCommand)}</li>`:'<li>Install or reopen the Codex app so Warp Speed can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`;
+ if(id==='perplexity')return `<ol class="steps-list"><li>Open the Milo task in Perplexity Computer and ask it to watch for Milo runs.</li><li>Choose <strong>Check again</strong>.</li></ol>`;
+ if(id==='codex')return `<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${c.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:${copyRow(c.loginCommand)}</li>`:'<li>Install or reopen the Codex app so Milo can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`;
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
  return `<ol class="steps-list">${c.state==='missing'?`<li>Install the Grok Build CLI in Terminal:${row}</li><li>Sign in with <code>cursor-agent login</code>.</li>`:`<li>Sign in to Grok Build in Terminal and finish the browser sign-in:${row}</li>`}<li>Choose <strong>Check again</strong>.</li></ol>`;
 }
@@ -8400,10 +8400,10 @@ function confirmInput(t,save){
  return confirmSetting(`Change ${subject}?`,`New runs will use ${value}.`,'Save change',apply);
 }
 
-async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Warp Speed now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Warp Speed now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':data.perplexityModels?'Perplexity stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Milo now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Milo now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':data.perplexityModels?'Perplexity stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
 /* The agent, its default model, and the model each stage starts on, every stage chosen the same way. Testing runs the
-   product, so it goes to Codex while Grok Build cannot have full access; repairs stay on Grok Build and Warp Speed pushes them.
+   product, so it goes to Codex while Grok Build cannot have full access; repairs stay on Grok Build and Milo pushes them.
    Codex keeps its own stage choices, separate from Grok Build's. */
 function agentRows(){
  const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
@@ -8411,7 +8411,7 @@ function agentRows(){
  const row=(t,h,c)=>`<div class="setting-row"><span><strong>${t}</strong><small>${h}</small></span>${c}</div>`;
  const choice=([id,name,agent])=>`<button type="button" data-do="providerChoice" data-value="${id}" aria-pressed="${selectedAgent()===agent}" title="${esc(`${name} runs through ${AGENT_NAMES[agent]}`)}">${name}</button>`;
  const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'],agent=selectedAgent();
- const head=[row('Provider','OpenAI runs Codex, Anthropic runs Claude Code, Grok runs Grok Build with Google\'s Gemini models, and Perplexity runs Claude, GPT, Gemini and Grok models through a Perplexity Computer session. Choosing one puts every stage on its recommended model, Build and Repair at extra high. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Provider Warp Speed runs">${PROVIDERS.map(choice).join('')}</div>`),
+ const head=[row('Provider','OpenAI runs Codex, Anthropic runs Claude Code, Grok runs Grok Build with Google\'s Gemini models, and Perplexity runs Claude, GPT, Gemini and Grok models through a Perplexity Computer session. Choosing one puts every stage on its recommended model, Build and Repair at extra high. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Provider Milo runs">${PROVIDERS.map(choice).join('')}</div>`),
   agent==='claude'||agent==='perplexity'?'':cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
    :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
  if(agent==='claude')return claudeAgentRows(head);
@@ -8424,8 +8424,8 @@ function agentRows(){
   return themedPick({id:`stage-model-${stage}`,change:routed.includes(stage)?'stageModel':'cursorStageModel',label:`${stage} model`,value:v,options:opts});};
  const codexModels=connections.codex?.models||[],codexPick=stage=>themedPick({id:`codex-model-${stage}`,change:'codexStageModel',label:`Codex ${stage} model`,value:codexSelectedModel(stage),options:codexModels.map(m=>({value:m.id,label:`Codex · ${m.label}`}))});
  const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',pick('research')],
-  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair',`Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.${blocked?' Warp Speed pushes its commits, since Grok Build\'s sandbox cannot.':''}`,pick('repair')],
-  ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',pick('shepherd')],['Learn and Memory','Improves Warp Speed\'s guidance from finished runs.',pick('learn')],
+  ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair',`Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.${blocked?' Milo pushes its commits, since Grok Build\'s sandbox cannot.':''}`,pick('repair')],
+  ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',pick('shepherd')],['Learn and Memory','Improves Milo\'s guidance from finished runs.',pick('learn')],
   ['Testing',blocked?'Runs the product on this machine for before-and-after pictures and evidence. Full access is off for Grok Build on your team, so testing runs on Codex.':'Runs the product on this machine for before-and-after pictures and evidence.',blocked?codexPick('testing'):pick('testing')]];
  return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
 }
@@ -8513,7 +8513,7 @@ function changeProjectDisk(t){
  if(!p)return;
  const target=location==='internal'?'internal disk':'external drive',repo=p.repo.toLowerCase();
  const existing=state.settings.workspaces?.[repo]||ui.projectStorage?.placements?.[repo];
- const detail=existing?'All branches and PR worktrees move together when idle. Warp Speed verifies the files before freeing the original space.':'The first checkout and all PR worktrees will use this disk.';
+ const detail=existing?'All branches and PR worktrees move together when idle. Milo verifies the files before freeing the original space.':'The first checkout and all PR worktrees will use this disk.';
  confirmSetting(`Use the ${target} for ${p.name}?`,detail,existing?'Move when idle':'Use this disk',async()=>{
   const result=await api('/api/storage/move',{projectId,location});
   storageAsked=false;render();
@@ -8626,7 +8626,7 @@ function settingsPage(){
    ${connections[selectedAgent()]&&!connections[selectedAgent()].connected?`<p class="error-text agent-warning">${AGENT_NAMES[selectedAgent()]} is not ready. Runs will fail until it is connected.</p>`:''}
    ${row('Agents at once','Up to 50. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
    ${herdrRow()}
-   ${row('Keys for testing runs','Where Warp Speed reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Warp Speed\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
+   ${row('Keys for testing runs','Where Milo reads NVIDIA_INFERENCE_API_KEY and NVIDIA_API_KEY for testing runs. A testing run gets placeholders, and Milo\'s proxy adds the real key only on requests to NVIDIA\'s inference hosts, unless the project\'s factory file sets secrets.real. Other runs get neither.',themedPick({id:'test-keys',change:'testKeys',label:'Where testing keys come from',value:testKeys(),options:[{value:'keychain',label:'macOS Keychain'},{value:'environment',label:'Environment'}]}))}
   </section>
   ${workerPoolPanel()}
   ${capacityPlannerPanel()}
@@ -8763,8 +8763,8 @@ async function shoot(t,el,what,name){
 const serverLog=(level,tag,message)=>{try{fetch('/api/client-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level,tag,message}),keepalive:true}).catch(()=>{});}catch{}};
 function toast(message,tone='default',{fromServer=false}={}){
  if(tone==='error'&&/^Worker pool full \(\d+\/\d+\)\. Wait for a free slot\.$/.test(message))tone='default';
- if(tone==='error'){console.error('[Warp Speed]',message);if(!fromServer)serverLog('error','ui',message);}
- else console.info('[Warp Speed]',message);
+ if(tone==='error'){console.error('[Milo]',message);if(!fromServer)serverLog('error','ui',message);}
+ else console.info('[Milo]',message);
  const el=document.querySelector('#toast');
  if(tone!=='error'&&el.classList.contains('error-toast')&&el.classList.contains('visible'))return;
  clearTimeout(toastTimer);
@@ -8800,11 +8800,11 @@ const reviewMode=p=>['copilot','autopilot'].includes(p?.reviewMode)?p.reviewMode
 const REVIEW_MODE_TEXT={
  autopilot:'Autopilot: each new request, and each re-request after a review, is reviewed and the agent posts its decision on GitHub. It approves only when every approval gate passes, otherwise it comments or requests changes.',
  copilot:'Copilot: each new request, and each re-request after a review, is reviewed and the agent drafts the review here. You read it, then approve or comment.',
- off:'Off: Warp Speed only notifies you. Hit Review on a PR to get a draft.'};
+ off:'Off: Milo only notifies you. Hit Review on a PR to get a draft.'};
 async function setReviewMode(p,mode){
- if(!state.capabilities?.reviewMode)return toast('Server update pending. Warp Speed reloads after the running agent finishes; then choose the mode again.','error');
+ if(!state.capabilities?.reviewMode)return toast('Server update pending. Milo reloads after the running agent finishes; then choose the mode again.','error');
  try{await api(`/api/projects/${encodeURIComponent(p.id)}/review-mode`,{mode});p.reviewMode=mode;render();
-  toast(mode==='off'?'Review Autopilot and Copilot are off. Warp Speed only notifies you.':`${mode==='autopilot'?'Autopilot':'Copilot'} is on for ${p.name}. Waiting requests are picked up within a minute.`);}
+  toast(mode==='off'?'Review Autopilot and Copilot are off. Milo only notifies you.':`${mode==='autopilot'?'Autopilot':'Copilot'} is on for ${p.name}. Waiting requests are picked up within a minute.`);}
  catch(e){toast(e.message,'error');}
 }
 const reviewRequestsFor=p=>(state.reviewRequests?.items||[]).filter(i=>!p||i.projectId===p.id);
@@ -8844,7 +8844,7 @@ function paintRefreshProgress(){
  }
 }
 function refreshLog(message,failed=false){
- console.info('[Warp Speed] [refresh]',message);
+ console.info('[Milo] [refresh]',message);
  serverLog(failed?'error':'info','refresh',message);
 }
 async function refreshDashboard(){
@@ -9007,7 +9007,7 @@ const actions={
  },
  setupFinish:async()=>{
   setupCapture();const a=setupState.answers;setupState.saving=true;setupState.error='';refreshModal();
-  try{await api('/api/setup',{name:a.name,email:a.email,checkouts:a.checkouts,searchRoots:a.searchRoots||'',agent:a.agent,...(a.agent==='cursor'?{model:a.model||''}:{}),projects:a.projects||[]});modal.close();toast('Warp Speed is set up.');await load();}
+  try{await api('/api/setup',{name:a.name,email:a.email,checkouts:a.checkouts,searchRoots:a.searchRoots||'',agent:a.agent,...(a.agent==='cursor'?{model:a.model||''}:{}),projects:a.projects||[]});modal.close();toast('Milo is set up.');await load();}
   catch(e){setupState.error=e.message;}
   setupState.saving=false;refreshModal();
  },
@@ -9098,7 +9098,7 @@ const actions={
  retryResearch:async t=>{
   const p=project(),ids=String(t.dataset.ids||'').split(' ').filter(Boolean),urls=t.dataset.urls?t.dataset.urls.split(' ').filter(Boolean):[...new Set(state.runs.filter(r=>ids.includes(r.id)).flatMap(r=>r.issueUrls||[]))];if(!p||!urls.length)return;
   t.disabled=true;
-  try{const run=await startCommand({command:'status',target:p.id,issueTask:'assess',issueUrls:urls},`Researching ${plural(urls.length,'issue')} again. Warp Speed pauses with a fresh brief for you.`);retryPicks.clear();expandedIssueRuns.add(run.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
+  try{const run=await startCommand({command:'status',target:p.id,issueTask:'assess',issueUrls:urls},`Researching ${plural(urls.length,'issue')} again. Milo pauses with a fresh brief for you.`);retryPicks.clear();expandedIssueRuns.add(run.id);render();}catch(e){t.disabled=false;toast(e.message,'error');}
  },
  startSelfImprove:async t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id),project=pr&&state.projects.find(q=>q.repo?.toLowerCase()===pr.repo.toLowerCase());if(!project)return;
@@ -9112,7 +9112,7 @@ const actions={
   const i=journeyScenes[jl.mode].findIndex(q=>q[0]===s);if(i<0)return;
   jl.playing=true;journeyGo(i);
  },
- watchPR:async t=>{const on=t.dataset.value==='on';try{await api(`/api/prs/${t.dataset.id}/watch`,{watch:on});await load();toast(on?'Watching only. Warp Speed shows this PR’s checks and will not act on it.':'Stopped watching. Warp Speed can suggest and run work on this PR again.');}catch(e){toast(e.message,'error');}},
+ watchPR:async t=>{const on=t.dataset.value==='on';try{await api(`/api/prs/${t.dataset.id}/watch`,{watch:on});await load();toast(on?'Watching only. Milo shows this PR’s checks and will not act on it.':'Stopped watching. Milo can suggest and run work on this PR again.');}catch(e){toast(e.message,'error');}},
  toggleReadiness:t=>{const id=t.dataset.id,pr=state.prs.find(p=>p.id===id);if(ui.readyOpen.has(id))ui.readyOpen.delete(id);else{ui.readyOpen.add(id);if(readinessCache.get(id)?.head!==pr?.headRefOid)loadReadiness(id);}render();},
  markReady:t=>markReadyDialog(t.dataset.id),
  liveMarkReady:t=>{const id=t.dataset.id;t.disabled=true;Promise.resolve(loadReadiness(id)).then(()=>{const x=readinessCache.get(id);if(x?.canMarkReady)markReadyDialog(id);else{toast(x?.failed||x?.summary?.detail||'This PR is not ready to mark yet.');t.disabled=false;}});},
@@ -9134,7 +9134,7 @@ const actions={
  localRun:async t=>{t.disabled=true;try{await api(`/api/prs/${t.dataset.id}/run`,{action:t.dataset.kind});toast(`${ACTIONS[t.dataset.kind].label} started. The report streams below.`);await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  deleteTriage:t=>{const ids=t.dataset.ids.split(' ').filter(Boolean),n=ids.length,runs=state.runs.filter(r=>ids.includes(r.id)),triage=runs.length&&runs.every(r=>r.issueTask==='discover');
   const kind=triage?'triage run':runs.every(r=>r.issueTask==='assess')?'research run':runs.every(r=>r.issueTask==='implement')?'launch':'run';
-  const what=triage?`${n>1?'Their results and shortlists':'Its results and shortlist'} leave Warp Speed, and the next triage screens every open issue again. Research and Launch runs stay.`:`${n>1?'Their briefs, reports and logs':'Its brief, report and log'} leave Warp Speed. The issues stay in Triage, so you can research or launch them again.`;
+  const what=triage?`${n>1?'Their results and shortlists':'Its results and shortlist'} leave Milo, and the next triage screens every open issue again. Research and Launch runs stay.`:`${n>1?'Their briefs, reports and logs':'Its brief, report and log'} leave Milo. The issues stay in Triage, so you can research or launch them again.`;
   openModal(`<form id="triage-delete-form" class="dialog-form" data-ids="${esc(ids.join(' '))}"><header class="dialog-head"><span class="dialog-icon">${icon('trash')}</span><div><h2 id="dialog-title">${n>1?`Delete ${plural(n,kind,kind==='launch'?'launches':undefined)}?`:`Delete this ${kind}?`}</h2><p>${what} Nothing on GitHub changes.</p></div></header><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button danger" type="submit">${icon('trash')}Delete</button></footer></form>`,{label:'Delete triage runs'});},
  stopScreening:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/enough`,{});toast('Stopping screening. The issues checked so far are kept.');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
  stopRun:async t=>{t.disabled=true;try{await api(`/api/runs/${t.dataset.id}/stop`,{});toast('Stopping the run…');await load();}catch(e){toast(e.message,'error');t.disabled=false;}},
@@ -9149,12 +9149,12 @@ const actions={
   try{pick.issue=await api('/api/issues/assign',{project:p.id,number:Number(t.dataset.number)});pick.error='';toast(`#${pick.issue.number} is assigned to you once its PR lands.`);}catch(e){pick.error=e.message;}
   pick.assigning=false;render();},
  launchIssues:t=>{const p=project(),plan=t?.dataset?.plan?state.runs.find(r=>r.id===t.dataset.plan):null,planned=plan&&(plan.issueShortlist?.issues||[]).find(i=>i.url===t.dataset.url),picked=!plan&&t?.dataset?.url&&issuePicks.get(p.id)?.issue,one=planned||picked,urls=one?[one.url]:issueSelections.get(p.id)||[],ready=one?[one]:pickableIssues(p),mustResearch=!one&&urls.some(u=>researchableIssues(p).some(i=>i.url===u));
-  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?esc(issueRef(one)):plural(urls.length,p.catalogue?'item':'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Warp Speed rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">${esc(i?issueRef(i):'')}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?keepGoing():mustResearch?pauseRow(true,{fixed:'Triage could not confirm every selected issue is ready, so Research rechecks them on current main first.'}):pauseRow(true)}${plan&&one?claimSection(p,one):''}</section>${agentLine([p],mustResearch?'research':'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||reservedWorkers()>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="issue-launch-form" class="dialog-form" ${one?`data-url="${esc(one.url)}" data-number="${esc(one.number)}"`:''} ${plan?`data-plan="${esc(plan.id)}"`:''}><header class="dialog-head"><span class="dialog-icon">${icon(mustResearch?'search':'rocket')}</span><div><h2 id="dialog-title">${plan?'Move forward with':mustResearch?'Research':'Launch'} ${one?esc(issueRef(one)):plural(urls.length,p.catalogue?'item':'issue')}</h2><p>${plan?'The agent follows the research checklist you approved, rechecking each fact and gate first.':mustResearch?'Read-only. The agent rechecks each issue on current main, then pauses with a brief and checklist. Issues it confirms ready can move forward from there.':'Milo rechecks readiness, then implements the eligible issues within the project’s limits.'}</p></div></header><section class="dialog-section"><ol class="picked-list">${urls.map(u=>{const i=ready.find(x=>x.url===u);return `<li><span class="num">${esc(i?issueRef(i):'')}</span><span class="title" title="${esc(i?.title||u)}">${esc(i?.title||u)}</span></li>`;}).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${plan?keepGoing():mustResearch?pauseRow(true,{fixed:'Triage could not confirm every selected issue is ready, so Research rechecks them on current main first.'}):pauseRow(true)}${plan&&one?claimSection(p,one):''}</section>${agentLine([p],mustResearch?'research':'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${(mustResearch?batchHolds([p.repo])||reservedWorkers()>=maxAgents():urls.some(u=>issueBlocker(p.repo,u)))?'disabled':''}>${mustResearch?`${icon('search')}Run Research`:`${icon('rocket')}${plan?'Move forward':'Run Launch'}`}</button></footer></form>`,{label:'dialog-title'});},
  issuePublish:t=>{
   const run=state.runs.find(r=>r.id===t.dataset.id),p=(run&&runProjects(run)[0])||project();
   const own=authorshipHeld(p?.policy,state.settings,'ai-own-description'),w=run?.savedWork;
   const diff=w?`git -C "${w.path}" show ${w.commit.slice(0,12)}`:'';
-  openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}" data-own="${own}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">${own?'Your PR description':'Publish PR'}</h2><p>${own?`Your publish permission from the launch still stands. ${esc(p?.name||'This project')} does not allow AI-written PR text, so the one thing missing is a short description in your own words. Warp Speed then pushes and opens the PR.`:'Warp Speed rechecks your saved work, pushes it and opens the PR. The PR stays open for maintainer review.'}</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Warp Speed can restart.</p>':''}
+  openModal(`<form id="issue-publish-form" class="dialog-form" data-run="${esc(t.dataset.id)}" data-own="${own}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">${own?'Your PR description':'Publish PR'}</h2><p>${own?`Your publish permission from the launch still stands. ${esc(p?.name||'This project')} does not allow AI-written PR text, so the one thing missing is a short description in your own words. Milo then pushes and opens the PR.`:'Milo rechecks your saved work, pushes it and opens the PR. The PR stays open for maintainer review.'}</p></div></header>${!state.capabilities?.issueRecovery?'<p class="hint" role="status">Server update pending. The active run must finish before Milo can restart.</p>':''}
    ${w?`<div class="publish-saved"><small>Saved work</small><p><code>${esc(w.commit.slice(0,7))}</code>${w.branch?` on <code>${esc(w.branch)}</code>`:''}</p><p class="hint">${esc(w.path)}</p><div class="publish-diff"><code>${esc(diff)}</code><button type="button" class="button ghost small" data-do="copy" data-text="${esc(diff)}">${icon('copy')}Copy</button><a class="button ghost small" href="${cursorFileURL(w.path)}">${icon('external')}Open in Cursor</a></div></div>`:''}
    ${own?`<label class="field-label" for="publish-body">PR description, in your own words</label><textarea id="publish-body" name="prBody" class="field" rows="7" maxlength="8000" required placeholder="What the change does and why, in your words. Rough notes are fine."></textarea><div class="tidy-row"><button type="button" class="button ghost small" data-do="tidyDraft">${icon('sparkles')}Tidy my draft</button><button type="button" class="link-button" data-do="undoTidy" hidden>Undo</button><span class="hint" data-tidy-note role="status"></span></div>`:''}
    <p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${!state.capabilities?.issueRecovery||isBusy()?'disabled':''}>${own?'Publish with my description':'Publish PR'}</button></footer></form>`,{label:'dialog-title'});
@@ -9174,9 +9174,9 @@ const actions={
    <div class="commit-context" tabindex="-1">
     <header class="commit-title"><p class="commit-eyebrow">${esc(p?.name||'This project')} · Commit message by you</p><h2 id="dialog-title"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">#${esc(number)}</a> ${esc(issue?.title||'')}</h2><p class="commit-summary" data-issue-summary>${icon('book')}<span class="muted">Reading the issue…</span></p></header>
     <dl class="commit-facts"><div><dt>Branch</dt><dd><code>${esc(h.branch||'unknown')}</code></dd></div><div><dt>Change</dt><dd data-diff-total>${counted.length?`${plural(stat.length,'file')} <span class="diff-count"><span class="add">+${sum('add')}</span><span class="del">-${sum('del')}</span></span>`:plural(stat.length,'file')}</dd></div>${h.path?`<div class="commit-where"><dt>Worktree</dt><dd><code title="${esc(h.path)}">${esc(h.path)}</code><span class="commit-where-do"><button type="button" class="button ghost small" data-do="copy" data-text="${esc(diff)}">${icon('copy')}Copy diff command</button><a class="button ghost small" href="${cursorFileURL(h.path)}">${icon('external')}Open in Cursor</a></span></dd></div>`:''}</dl>
-    <section class="commit-block commit-rules-block"><h3>Rules for your message</h3><p class="hint">${esc(p?.name||'This project')} does not allow AI-written commit messages. Warp Speed commits your words exactly as you write them.</p><ul class="commit-rules" data-rules aria-live="polite"></ul></section>
-    <details class="commit-more"><summary>${icon('right')}<span>Show details</span><span class="muted">What Warp Speed changed, checks and the diff. The copy button already includes all of it.</span></summary>
-    ${told.length||issue?.prior?.length?`<section class="commit-block"><h3>What Warp Speed changed</h3>${told.map(([from,text])=>`<p><span class="commit-from">${from}</span>${esc(text)}</p>`).join('')}${brief?.checklist?.length?`<ol class="commit-list">${brief.checklist.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`:''}${issue?.prior?.length?`<p><span class="commit-from">Earlier PRs</span>${issue.prior.map(x=>`#${esc(x.number)} ${esc(x.state)}: ${esc(x.fixed||'')}`).join(' · ')}</p>`:''}</section>`:''}
+    <section class="commit-block commit-rules-block"><h3>Rules for your message</h3><p class="hint">${esc(p?.name||'This project')} does not allow AI-written commit messages. Milo commits your words exactly as you write them.</p><ul class="commit-rules" data-rules aria-live="polite"></ul></section>
+    <details class="commit-more"><summary>${icon('right')}<span>Show details</span><span class="muted">What Milo changed, checks and the diff. The copy button already includes all of it.</span></summary>
+    ${told.length||issue?.prior?.length?`<section class="commit-block"><h3>What Milo changed</h3>${told.map(([from,text])=>`<p><span class="commit-from">${from}</span>${esc(text)}</p>`).join('')}${brief?.checklist?.length?`<ol class="commit-list">${brief.checklist.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`:''}${issue?.prior?.length?`<p><span class="commit-from">Earlier PRs</span>${issue.prior.map(x=>`#${esc(x.number)} ${esc(x.state)}: ${esc(x.fixed||'')}`).join(' · ')}</p>`:''}</section>`:''}
     ${issue?.gates||notes.length?`<section class="commit-block"><h3>Checks and tests</h3>${issue?.gates?gateChecks(issue,p?.repo||''):''}${notes.length?`<details class="commit-notes"><summary>What the agent recorded while it built and tested · ${notes.length}</summary>${shared?'<p class="hint">These notes cover every issue in this launch.</p>':''}${notes.map(n=>`<p>${esc(n)}</p>`).join('')}</details>`:''}</section>`:''}
     <section class="commit-block"><h3>Diff</h3><div data-diff>${h.path?'<p class="diff-loading"><span class="spinner tiny" aria-hidden="true"></span> Reading the diff…</p>':'<p class="hint">The launch did not say where the work is, so there is no diff to show.</p>'}</div></section>
     </details>
@@ -9199,7 +9199,7 @@ const actions={
    b.disabled=true;if(!loaded){label.textContent='Reading the diff…';await load.catch(()=>{});}
    const d=loaded.error?null:loaded.diff!=null?loaded:null,gates=[...form.querySelectorAll('.gate-list li')].map(li=>li.textContent.replace(/\s+/g,' ').trim());
    const bundle=commitBundle({number,title:issue?.title,url,summary:d?.summary,branch:d?.branch||h.branch,path:h.path,told,checklist:brief?.checklist,prior:issue?.prior,gates,notes,shared,diff:d,diffError:loaded.error,policy:`${p?.name||'This project'} does not allow AI-written commit messages.`,rules:commitMessageChecks('').map(c=>c.label)});
-   try{await copyWorkspaceText(bundle);label.textContent='Copied';toast('Copied everything for the commit message.');}catch{label.textContent=idle;toast('Warp Speed could not reach the clipboard. Try again.');}
+   try{await copyWorkspaceText(bundle);label.textContent='Copied';toast('Copied everything for the commit message.');}catch{label.textContent=idle;toast('Milo could not reach the clipboard. Try again.');}
    b.disabled=false;setTimeout(()=>{if(b.isConnected)label.textContent=idle;},1800);});
   if(load)load.then(d=>{if(!form.isConnected)return;form.querySelector('[data-diff]').innerHTML=diffView(d);
    const s=form.querySelector('[data-issue-summary]');if(d.summary)s.innerHTML=`${icon('book')}<span>${esc(d.summary)}</span>`;else s.remove();})
@@ -9222,9 +9222,9 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  unhideProjects:()=>{const ids=[...ui.batch.ids].filter(id=>ui.hiddenProjects.has(id));ids.forEach(id=>ui.hiddenProjects.delete(id));saveHidden();ui.batch.ids=new Set();if(ui.projectSort==='hidden'&&!state.projects.some(dashboardHidden))ui.projectSort='merged';render();toast(`${plural(ids.length,'project')} back on the dashboard.`);},
  toggleCost:()=>{ui.showCost=!costShown();render();},
  resumeContributions:t=>{const p=state.projects.find(x=>x.id===t.dataset.id);if(!p)return;
-  openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Warp Speed can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
+  openModal(`<form id="resume-contributions" class="dialog-form" data-id="${esc(p.id)}"><header class="dialog-head"><span class="dialog-icon">${icon('play')}</span><div><h2 id="dialog-title">Resume contributions for ${esc(p.name)}?</h2><p>Milo can then triage, launch and fill slots here, up to the limit you set. Nothing starts until you run it.</p></div></header>
    <label class="field-label" for="resume-cap">Most open PRs at once</label><input id="resume-cap" class="field cap-field" name="cap" type="number" min="1" max="20" value="${p.contributionLimit||5}" required>
-   <p class="hint">${icon('shield')}The repository’s own rules still apply: Warp Speed rechecks its contribution policy before every PR, and a lower live limit wins.</p>
+   <p class="hint">${icon('shield')}The repository’s own rules still apply: Milo rechecks its contribution policy before every PR, and a lower live limit wins.</p>
    <p class="error-text" role="alert" data-form-error></p>
    <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="submit" class="button primary">${icon('play')}Resume contributions</button></footer></form>`,{label:'dialog-title'});},
  batchAction:t=>batchDialog(t.dataset.action),
@@ -9247,7 +9247,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  bulkClear:()=>{ui.bulkPRs=[];render();},
  bulkStart:()=>bulkDialog(),
  bulkStopQueue:async()=>{try{const {stopped}=await api('/api/pr-queue/stop',{});toast(stopped?`${plural(stopped,'waiting PR')} will not start.`:'Nothing was waiting.');await load();}catch(e){toast(e.message,'error');}},
- trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Warp Speed reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
+ trackPR:()=>openModal(`<form id="import-form" class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('pr')}</span><div><h2 id="dialog-title">Track a pull request</h2><p>Paste any GitHub PR. Milo reads its checks and reviews with your GitHub sign-in. Read-only.</p></div></header><label class="field-label" for="pr-url">Pull request URL</label><input class="field" type="url" id="pr-url" name="url" required placeholder="https://github.com/owner/repo/pull/123" autofocus><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit">${icon('plus')}Track PR</button></footer></form>`,{label:'dialog-title'}),
  focusRun:t=>{ui.activityAgent=t.dataset.id;render();},
  factoryDays:t=>{ui.factoryDays=Number(t.dataset.value)||28;render();},
  moreScored:()=>{ui.factoryScored=(ui.factoryScored||12)+24;render();},
@@ -9308,7 +9308,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
   const pr=state.prs.find(p=>p.id===t.dataset.id),ask=pr&&maintainerAsk(pr);
   if(!ask){toast('Nothing to ask on this PR right now.');return;}
   const link=`<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">${esc(pr.repo)} #${pr.number}</a>`;
-  openModal(`<form id="ask-form" class="dialog-form" data-id="${esc(pr.id)}" data-key="${esc(ask.key)}" data-close="${ask.close?'1':''}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">${esc(ask.title)}</h2><p>${ask.close?`Warp Speed posts this comment on ${link} as you, then closes the PR. ${esc(nextAction(pr).detail)}`:`Warp Speed posts this comment on ${link} as you.`} Edit it before posting if you like.</p></div></header><label class="field-label" for="ask-body">Comment</label><textarea class="field ask-body" id="ask-body" name="body" rows="5" maxlength="4000" required>${esc(ask.text)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ask.close?'amber':'primary'}" type="submit">${icon('message')}${ask.close?'Comment and close':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
+  openModal(`<form id="ask-form" class="dialog-form" data-id="${esc(pr.id)}" data-key="${esc(ask.key)}" data-close="${ask.close?'1':''}"><header class="dialog-head"><span class="dialog-icon">${icon('message')}</span><div><h2 id="dialog-title">${esc(ask.title)}</h2><p>${ask.close?`Milo posts this comment on ${link} as you, then closes the PR. ${esc(nextAction(pr).detail)}`:`Milo posts this comment on ${link} as you.`} Edit it before posting if you like.</p></div></header><label class="field-label" for="ask-body">Comment</label><textarea class="field ask-body" id="ask-body" name="body" rows="5" maxlength="4000" required>${esc(ask.text)}</textarea><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ask.close?'amber':'primary'}" type="submit">${icon('message')}${ask.close?'Comment and close':'Post comment'}</button></footer></form>`,{label:'dialog-title'});
  },
  frPlay:t=>frPlay(t.dataset.id),
  frPick:t=>{clearTimeout(frPlay.t);frShow(t.dataset.id,Number(t.dataset.i));},
@@ -9377,7 +9377,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  editReview:t=>{const id=t.dataset.id,at=id.lastIndexOf(':'),run=id.slice(0,at),number=id.slice(at+1),key=`rc-${run}-${number}`;expandedIssueRuns.delete(t.dataset.id);expandedIssueRuns.add(t.dataset.id);detailsState.set(key,true);render();
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
  tlRounds:t=>{const id=t.dataset.id;if(tlAllRounds.has(id))tlAllRounds.delete(id);else tlAllRounds.add(id);journeyRerender();},
- tlGame:()=>{if(!gameOn()&&!window.warpspeedCat?.playable){toast('The game is not loaded yet. Stop the Warp Speed server and start it again, then reload.','error');return;}tlGame=!gameOn();try{localStorage.setItem('warpspeed.cat.game',tlGame?'1':'');}catch{}markGame();journeyRerender();},
+ tlGame:()=>{if(!gameOn()&&!window.warpspeedCat?.playable){toast('The game is not loaded yet. Stop the Milo server and start it again, then reload.','error');return;}tlGame=!gameOn();try{localStorage.setItem('warpspeed.cat.game',tlGame?'1':'');}catch{}markGame();journeyRerender();},
  catMenu:()=>{catMenu=!catMenu;journeyRerender();},
  catNap:()=>{window.warpspeedCat?.menuDo?.('nap');journeyRerender();},
  catMenuDo:t=>{window.warpspeedCat?.menuDo?.(t.dataset.catDo);catMenu=false;journeyRerender();},
@@ -9390,7 +9390,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  ijStart:t=>{const p=project();if(!p)return;issueSelections.set(p.id,[t.dataset.url]);actions.launchIssues(t.dataset.url?{dataset:{}}:t);},
  launchGood:t=>{const p=project();if(!p)return;const want=t?.dataset?.urls||'',good=launchPick(goodToLaunch(p).good,want);if(!good.length)return;
   const fresh=good.filter(i=>!i.plan).length;
-  openModal(`<form id="launch-good-form" class="dialog-form" data-urls="${esc(want)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?esc(issueRef(good[0])):plural(good.length,p.catalogue?'item':'issue')}</h2><p>Warp Speed reads each ${p.catalogue?'item in the catalogue':'issue on GitHub'} once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">${esc(issueRef(i))}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${fresh?pauseRow(false):keepGoing()}${fresh&&fresh<good.length?`<p class="hint">The ${plural(good.length-fresh,'issue')} already researched keep going either way.</p>`:''}</section>${agentLine([p],'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
+  openModal(`<form id="launch-good-form" class="dialog-form" data-urls="${esc(want)}"><header class="dialog-head"><span class="dialog-icon">${icon('rocket')}</span><div><h2 id="dialog-title">Launch ${good.length===1?esc(issueRef(good[0])):plural(good.length,p.catalogue?'item':'issue')}</h2><p>Milo reads each ${p.catalogue?'item in the catalogue':'issue on GitHub'} once more, then implements and validates it within the project’s limits.</p></div></header><section class="dialog-section"><ol class="picked-list">${good.map(i=>`<li><span class="num">${esc(issueRef(i))}</span><span class="title" title="${esc(i.title||i.url)}">${esc(i.title||i.url)}</span></li>`).join('')}</ol></section><section class="dialog-section"><h3>Options</h3>${fresh?pauseRow(false):keepGoing()}${fresh&&fresh<good.length?`<p class="hint">The ${plural(good.length-fresh,'issue')} already researched keep going either way.</p>`:''}</section>${agentLine([p],'build')}<p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button primary" type="submit" ${good.some(i=>issueBlocker(p.repo,i.url))?'disabled':''}>${icon('rocket')}Run Launch</button></footer></form>`,{label:'dialog-title'});},
  ijShowBrief:t=>{const run=state.runs.find(r=>r.id===t.dataset.run),i=(run?.issueShortlist?.issues||[]).find(x=>String(x.number)===String(t.dataset.num));if(!run||!i)return;
   const bare=x=>String(x).replace(/^\s*(?:\d+[.)]|[-*•])\s+/,''),b=i.brief||{},blocked=i.status==='blocked',why=t.dataset.why||'',stop=launchStop(why,i.number);
   openModal(`<div class="dialog-form brief-dialog"><header class="dialog-head"><span class="dialog-icon">${icon('book')}</span><div><h2 id="dialog-title"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">#${esc(i.number)}</a> ${esc(i.title)}</h2><p>Research brief · ${esc(exactTime(run.finishedAt||run.startedAt))}</p></div></header>
@@ -9414,7 +9414,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
   let body=reviewEdits.get(key);
   if(body==null&&anyway){t.disabled=true;let live={};try{const {pr}=await api(`/api/reviews/gates?url=${encodeURIComponent(x.url)}`);if(pr?.headRefOid&&x.head&&pr.headRefOid.startsWith(x.head.slice(0,7)))live=watchReport({...pr,url:x.url});}catch{}t.disabled=false;body=approveAnywayText(x,live);}
   body??=reviewDraft(x);
-  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}${anyway?' anyway':''}</h2><p>Warp Speed ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${anyway?', past the gate the review held approval on. The text names what must still be green before merge':E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewInlineFields(x)}${reviewMissed(x,reviewAllText(body,x))}<div data-clash>${reviewClash(x,ev,reviewAllText(body,x))}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
+  openModal(`<form id="review-form" class="dialog-form" data-run="${esc(run.id)}" data-url="${esc(x.url)}" data-event="${esc(ev)}" data-key="${esc(key)}"><header class="dialog-head"><span class="dialog-icon">${icon(E.icon)}</span><div><h2 id="dialog-title">${E.title} #${x.number}${anyway?' anyway':''}</h2><p>Milo ${E.does} <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">#${x.number}</a> as you${anyway?', past the gate the review held approval on. The text names what must still be green before merge':E.after||''}. It first rereads the PR and refuses if the head changed since the review, then confirms what GitHub recorded.</p></div></header><label class="field-label" for="review-body">Comment</label><textarea class="field ask-body" id="review-body" name="body" rows="8" maxlength="8000" required>${esc(body)}</textarea>${reviewInlineFields(x)}${reviewMissed(x,reviewAllText(body,x))}<div data-clash>${reviewClash(x,ev,reviewAllText(body,x))}</div><p class="error-text" role="alert" data-form-error></p><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button class="button ${ev==='APPROVE'?'green':ev==='REQUEST_CHANGES'?'amber':'primary'}" type="submit">${icon(E.icon)}${E.button}</button></footer></form>`,{label:'dialog-title'});
   const ta=modal.querySelector('#review-body'),form=modal.querySelector('#review-form');
   form?.addEventListener('input',e=>{if(e.target.name==='acknowledged')return;const all=reviewAllText(ta.value,x,inlineEdits(form,x)),old=modal.querySelector('.review-missed:not(.review-clash)'),html=reviewMissed(x,all);if(old)old.outerHTML=html||'<div class="review-missed" hidden></div>';else if(html)(modal.querySelector('.review-inline-edit')||ta).insertAdjacentHTML('afterend',html);
    const box=modal.querySelector('[data-clash]'),was=box?.querySelector('input')?.checked;if(box){box.innerHTML=reviewClash(x,ev,all);const c=box.querySelector('input');if(c&&was)c.checked=true;}});
@@ -9439,7 +9439,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  requestReview:t=>requestReviewDialog(t.dataset.id),
  rerunGate:t=>{const pr=state.prs.find(p=>p.id===t.dataset.id);if(!pr)return;const n=nextAction(pr);
   openModal(`<div class="dialog-head"><span class="dialog-icon">${icon('refresh')}</span><div><h2 id="dialog-title">${esc(n.label)} on #${esc(pr.number)}?</h2><p>${esc(n.detail)}</p></div></div>
-  <p class="hint">Warp Speed rechecks the gate on GitHub first and reruns only the failed jobs of a run that crashed on this head. Nothing is pushed, posted or approved.</p>
+  <p class="hint">Milo rechecks the gate on GitHub first and reruns only the failed jobs of a run that crashed on this head. Nothing is pushed, posted or approved.</p>
   <p class="error-text" role="alert" data-form-error></p>
   <footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRerunGate" data-id="${esc(pr.id)}">${icon('refresh')}Rerun failed jobs</button></footer>`,{label:'dialog-title'});},
  confirmRerunGate:async t=>{const id=t.dataset.id,err=document.querySelector('[data-form-error]');t.disabled=true;
@@ -9448,7 +9448,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  openRequestReview:t=>{const id=t.dataset.id,pr=state.prs.find(p=>p.id===id);if(readinessCache.get(id)?.rows&&readinessCache.get(id).head===pr?.headRefOid){requestReviewDialog(id);return;}
   t.disabled=true;Promise.resolve(loadReadiness(id)).then(()=>{t.disabled=false;if(readinessCache.get(id)?.rows)requestReviewDialog(id);else toast(readinessCache.get(id)?.failed||'Could not read reviewers for this PR.');});},
  decidePR:async t=>{const pr=state.prs.find(x=>x.id===t.dataset.id),p=pr&&projectOf(pr);if(!p)return;t.disabled=true;
-  try{await startCommand({command:'status',intent:'decide',target:p.id,prIds:[pr.id]},'Deciding. Warp Speed reads the PR\'s history and proposes one next move; nothing is posted.');refreshModal();}catch(e){toast(e.message,'error');t.disabled=false;}},
+  try{await startCommand({command:'status',intent:'decide',target:p.id,prIds:[pr.id]},'Deciding. Milo reads the PR\'s history and proposes one next move; nothing is posted.');refreshModal();}catch(e){toast(e.message,'error');t.disabled=false;}},
  decisionHandoff:async t=>{const id=t.dataset.id,pr=state.prs.find(x=>x.id===id),d=pr&&latestDecision(pr)?.decision;if(!d)return;
   if(!readinessCache.get(id)?.rows){t.disabled=true;await loadReadiness(id).catch(()=>{});}
   if(!readinessCache.get(id)?.rows){toast('Readiness could not be read, so the review request cannot be prepared.','error');return;}
@@ -9552,7 +9552,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  storageRefresh:()=>{storageAsked=false;render();},
  storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
- checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Warp Speed. Check that the local server is running.','error');}finally{t.disabled=false;}},
+ checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Milo. Check that the local server is running.','error');}finally{t.disabled=false;}},
  openConnections:()=>{ui.settingsTab='agents';go('settings');requestAnimationFrame(()=>document.getElementById('settings-connections')?.scrollIntoView({behavior:'smooth',block:'start'}));},
  poolMode:t=>{
   const mode=t.dataset.value,p=workerPool(),label=t.textContent.trim();
@@ -9586,7 +9586,7 @@ document.addEventListener('click',async e=>{
  if(ui.projectMenu&&!e.target.closest('.project-pick'))closeProjectMenu();
  for(const m of document.querySelectorAll('details.row-menu[open]'))if(!m.contains(e.target)||e.target.closest('[role="menuitem"]')){m.open=false;detailsState.set(m.dataset.key,false);}
  const t=e.target.closest('[data-do]');
- if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();const meta=[t.dataset.act,t.dataset.action,t.dataset.value,t.dataset.id].filter(Boolean);console.info('[Warp Speed] action:',t.dataset.do,...meta);if(['groupAct','batchAction','batchClear','shepherdPause','monitorRestart','monitorRelease','stopRun','stopRuns','stopBatch','liveMarkReady','watchPR','hideProjects','unhideProjects'].includes(t.dataset.do))serverLog('info','ui',[t.dataset.do,...meta].join(' '));await actions[t.dataset.do](t,e);return;}
+ if(t&&!t.disabled&&actions[t.dataset.do]){if(t.tagName==='A')e.preventDefault();const meta=[t.dataset.act,t.dataset.action,t.dataset.value,t.dataset.id].filter(Boolean);console.info('[Milo] action:',t.dataset.do,...meta);if(['groupAct','batchAction','batchClear','shepherdPause','monitorRestart','monitorRelease','stopRun','stopRuns','stopBatch','liveMarkReady','watchPR','hideProjects','unhideProjects'].includes(t.dataset.do))serverLog('info','ui',[t.dataset.do,...meta].join(' '));await actions[t.dataset.do](t,e);return;}
  // A PR table row opens its details; the links, buttons and tick box inside it keep their own clicks.
  const row=!t&&e.target.closest('[data-row-detail]');
  if(row&&!e.target.closest('a,button,input,label,summary,details,[data-tpick]')&&!String(getSelection?.()||'')){prDetail(row.dataset.rowDetail);return;}
@@ -9636,7 +9636,7 @@ const changes={
  quotaConserve:t=>saveQuotaProtection({conserve:t.checked}),
  repairFocus:async t=>{try{state.settings=await api('/api/settings',{priorityRepairOnly:t.value!=='off',priorityRepairScope:t.value==='all'?'all':t.value==='hot'?'hot':'home'});render();toast(t.value==='off'?'All eligible work can run.':`${repairFocusLabel(state.settings)} enabled.`);}catch(e){toast(e.message,'error');render();}},
  quotaProject:t=>{const ids=new Set(quotaSettings(state.settings).priorityProjects);t.checked?ids.add(t.value):ids.delete(t.value);return saveQuotaProtection({priorityProjects:[...ids]});},
- maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Warp Speed can now admit up to ${maxAgents()} runs at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
+ maxAgents:async t=>{try{state.settings=await api('/api/settings',{maxAgents:Number(t.value)});render();toast(`Milo can now admit up to ${maxAgents()} runs at once.`);}catch(e){toast(e.message,'error');t.value=maxAgents();}},
  poolSchedule:async t=>{try{state.settings=await api('/api/settings',{workerPool:{schedule:t.checked}});render();toast(t.checked?`Day / Night schedule on (${workerPool().dayAgents} day / ${workerPool().nightAgents} night).`:`Day / Night schedule off (using ${maxAgents()} agents at once).`);}catch(e){toast(e.message,'error');render();}},
  poolDayAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{dayAgents:Number(t.value)}});render();toast(`Day cap set to ${workerPool().dayAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
  poolNightAgents:async t=>{try{state.settings=await api('/api/settings',{workerPool:{nightAgents:Number(t.value)}});render();toast(`Night cap set to ${workerPool().nightAgents} agents.`);}catch(e){toast(e.message,'error');render();}},
@@ -9659,7 +9659,7 @@ const changes={
  standingPick:t=>{const s=(state.standing||[]).find(x=>x.id===t.value),box=t.closest('section')?.querySelector('.standing-preview');if(!box)return;box.hidden=!s;box.querySelector('.brief-body').textContent=s?.text||'';}
 };
 document.addEventListener('change',e=>{
- const name=e.target.dataset?.change,fn=changes[name];if(fn){const val=e.target.type==='checkbox'?e.target.checked:e.target.value;console.info('[Warp Speed] change:',name,val);if(['selectAll','bulkAll','batchAll','pickRetryAll','homeAction','batchProject','selectPR','bulkPR'].includes(name))serverLog('info','ui',`${name} ${val}`);if(confirmedInputs.has(name))confirmInput(e.target,fn);else fn(e.target);return;}
+ const name=e.target.dataset?.change,fn=changes[name];if(fn){const val=e.target.type==='checkbox'?e.target.checked:e.target.value;console.info('[Milo] change:',name,val);if(['selectAll','bulkAll','batchAll','pickRetryAll','homeAction','batchProject','selectPR','bulkPR'].includes(name))serverLog('info','ui',`${name} ${val}`);if(confirmedInputs.has(name))confirmInput(e.target,fn);else fn(e.target);return;}
  const form=e.target.closest('#action-form');
  if(form&&e.target.name==='publish')for(const dependent of [form.elements.merge,form.elements.markReady]){if(dependent){dependent.disabled=!e.target.checked;if(!e.target.checked)dependent.checked=false;dependent.closest('.switch-row').classList.toggle('is-disabled',!e.target.checked);}}
 });
@@ -9730,7 +9730,7 @@ const submits={
   if(!go.length)throw new Error(`${p.catalogue?'The catalogue':'GitHub'} shows ${gone.map(i=>`${issueRef(i)} ${issueCheck(i.url).taken}`).join('; ')}.`);
   const publish=true,research=pausesAfterResearch(form),fresh=go.filter(i=>!i.plan).map(i=>i.url),started=[];
   for(const i of go.filter(i=>i.plan))started.push(await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:[i.url],publish,planRunId:i.plan},`Launch started for ${issueRef(i)}.`));
-  if(fresh.length)started.push(await startCommand(research?{command:'status',target:p.id,issueTask:'assess',issueUrls:fresh}:{command:'launch',target:p.id,issueTask:'implement',issueUrls:fresh,publish},research?'Researching. Warp Speed pauses with a brief and checklist for you.':'Launch started. Follow it in Research.'));
+  if(fresh.length)started.push(await startCommand(research?{command:'status',target:p.id,issueTask:'assess',issueUrls:fresh}:{command:'launch',target:p.id,issueTask:'implement',issueUrls:fresh,publish},research?'Researching. Milo pauses with a brief and checklist for you.':'Launch started. Follow it in Research.'));
   started.forEach(r=>r&&expandedIssueRuns.add(r.id));modal.close();
   if(gone.length)toast(`Not launched: ${gone.map(i=>`${issueRef(i)} (${issueCheck(i.url).taken})`).join(', ')}.`,'error');
   ui.tab='issues';writeRoute(true);render();
@@ -9742,7 +9742,7 @@ const submits={
   const comment=Boolean(form.elements.claim?.checked),assign=Boolean(form.elements.assign?.checked);
   if(comment||assign){const n=Number(form.dataset.number);await api('/api/issues/claim',{project:p.id,number:n,body:form.elements.claimText?.value||'',comment,assign});
    toast(assign&&comment?`Claim comment posted on #${n}; it is assigned to you once its PR lands.`:assign?`#${n} is assigned to you once its PR lands.`:`Claim comment posted on #${n}.`);}
-  const run=research?await startCommand({command:'status',target:p.id,issueTask:'assess',issueUrls:urls},'Researching. Warp Speed pauses with a brief and checklist for you.'):await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:urls,publish:true,...(form.dataset.plan?{planRunId:form.dataset.plan}:{})},'Launch started. Follow it below or in Activity.');
+  const run=research?await startCommand({command:'status',target:p.id,issueTask:'assess',issueUrls:urls},'Researching. Milo pauses with a brief and checklist for you.'):await startCommand({command:'launch',target:p.id,issueTask:'implement',issueUrls:urls,publish:true,...(form.dataset.plan?{planRunId:form.dataset.plan}:{})},'Launch started. Follow it below or in Activity.');
   // Starting work hands the issue from Triage to Research.
   expandedIssueRuns.add(run.id);if(picked)issuePicks.delete(p.id);else issueSelections.set(p.id,[]);modal.close();
   if(ui.tab!=='issues'){ui.tab='issues';writeRoute(true);}render();
@@ -9819,7 +9819,7 @@ let backgroundTimer,backgroundLoading=false;
 const stream=new EventSource('/api/events');
 // The event stream drops whenever the server stops, so a drop that outlasts a brief blip means it is restarting.
 let rebootTimer;
-const rebootShow=()=>{if(document.getElementById('reboot-overlay'))return;document.body.insertAdjacentHTML('beforeend',`<div id="reboot-overlay" class="reboot-overlay" role="alertdialog" aria-modal="true" aria-labelledby="reboot-title"><div class="reboot-card"><span class="spinner" aria-hidden="true"></span><h2 id="reboot-title">Restarting Warp Speed</h2><p>The server is rebooting. This closes by itself when it is back.</p></div></div>`);};
+const rebootShow=()=>{if(document.getElementById('reboot-overlay'))return;document.body.insertAdjacentHTML('beforeend',`<div id="reboot-overlay" class="reboot-overlay" role="alertdialog" aria-modal="true" aria-labelledby="reboot-title"><div class="reboot-card"><span class="spinner" aria-hidden="true"></span><h2 id="reboot-title">Restarting Milo</h2><p>The server is rebooting. This closes by itself when it is back.</p></div></div>`);};
 stream.addEventListener('error',()=>{clearTimeout(rebootTimer);rebootTimer=setTimeout(()=>{if(stream.readyState!==EventSource.OPEN)rebootShow();},700);});
 stream.addEventListener('open',()=>{clearTimeout(rebootTimer);resumeQueue.wake();const o=document.getElementById('reboot-overlay');if(o){o.remove();load(true);}});
 // Dev-mode live reload. Events are queued until the lazily loaded module is ready; they are never sent outside dev mode.

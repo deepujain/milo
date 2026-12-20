@@ -1,6 +1,6 @@
 # Sweep runtime adapter contract
 
-A coding-agent integration must preserve Warp Speed's shared lifecycle while
+A coding-agent integration must preserve Milo's shared lifecycle while
 adapting execution, permissions, isolation, and monitoring to its host.
 
 ## Required operations

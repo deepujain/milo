@@ -34,10 +34,10 @@ async function info(pid){
 export async function stopSpeed(port,{owner=portOwner,inspect=info,signal=process.kill,wait=delay}={}){
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port.');
  const pid=await owner(port);
- if(!pid)return 'Warp Speed is already stopped.';
+ if(!pid)return 'Milo is already stopped.';
  const server=await inspect(pid);
  if(server.cwd!==root||!/(?:^|\/)node (?:\.\/)?server\.js$/.test(server.command))
-  throw Error('This port does not belong to Warp Speed in this checkout.');
+  throw Error('This port does not belong to Milo in this checkout.');
  const parent=await inspect(server.parent);
  const supervised=/(?:^|\/)node (?:\.\/)?scripts\/dev\.js$/.test(parent.command);
  if(supervised&&parent.cwd!==root)throw Error('The supervisor belongs to another checkout.');
@@ -45,7 +45,7 @@ export async function stopSpeed(port,{owner=portOwner,inspect=info,signal=proces
  signal(supervised?server.parent:pid,'SIGTERM');
  for(let i=0;i<24;i++){
   await wait(400);
-  if(!await owner(port))return 'Warp Speed stopped. Port '+port+' is free.';
+  if(!await owner(port))return 'Milo stopped. Port '+port+' is free.';
  }
  throw Error('Port '+port+' is still occupied. No process was force killed.');
 }

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-/* Stands in front of docker, git and heavy local tools on an agent's PATH during a Warp Speed run.
+/* Stands in front of docker, git and heavy local tools on an agent's PATH during a Milo run.
    docker: labels what it builds, runs and creates with warpspeed.run=<run>, and records images, containers,
      volumes and compose projects in the run's manifest. Builds and pulls check the disk floor first.
    git: a clone or worktree on the internal drive is refused unless it is the PR's own checkout; one on the external
@@ -22,7 +22,7 @@ import {basename,delimiter,dirname,join,resolve} from 'node:path';
 const [name,...args]=process.argv.slice(2);
 const env=process.env,shimDir=env.WARPSPEED_SHIMS||dirname(process.argv[1]);
 const manifest=env.WARPSPEED_MANIFEST,run=env.WARPSPEED_RUN||'';
-const say=text=>process.stderr.write(`Warp Speed: ${text}\n`);
+const say=text=>process.stderr.write(`Milo: ${text}\n`);
 
 // A nested tool can keep PATH but drop WARPSPEED_SHIMS. Never dispatch
 // back into a generated wrapper, even through a symlink or another checkout.
@@ -108,7 +108,7 @@ function freeGB(path){try{const s=statfsSync(path);return Number(s.bavail)*Numbe
 function floor(what){
  const min=Number(env.WARPSPEED_DISK_FLOOR_GB||0);if(!manifest||!min)return;
  const free=Math.min(freeGB('/'),freeGB(process.cwd()));
- if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Warp Speed skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
+ if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Milo skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
 }
 const depth=Number(env.WARPSPEED_SHIM_DEPTH||0);
 if(!Number.isSafeInteger(depth)||depth<0||depth>=24){say('Stopped recursive tool dispatch. Check the tool PATH.');process.exit(126);}

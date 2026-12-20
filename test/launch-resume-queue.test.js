@@ -39,7 +39,7 @@ test('Resume survives a page reload, waits for first state and server drain, the
 });
 
 test('legacy reload replies queue Resume, while quota, disk and project errors remain actionable',async()=>{
- for(const error of [reloadError(),new Error('Warp Speed is waiting for active runs to finish before reloading. Try again after it reloads.')]){
+ for(const error of [reloadError(),new Error('Milo is waiting for active runs to finish before reloading. Try again after it reloads.')]){
   const f=fixture(),failures=[];
   const q=createResumeQueue({...f,send:async()=>{throw error;},checkReload:async()=>true,onError:e=>failures.push(e)});
   await q.enqueue(resume);assert.equal(q.has('saved'),true);assert.deepEqual(failures,[]);

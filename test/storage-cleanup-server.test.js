@@ -38,8 +38,8 @@ else console.log('{}');
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,200,await (r.ok?Promise.resolve(''):r.text()));return r.json();};
  try{
-  for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await sleep(20);
-  assert.match(output,/Warp Speed is ready/);
+  for(let i=0;i<500&&!output.includes('Milo is ready');i++)await sleep(20);
+  assert.match(output,/Milo is ready/);
   const scan=await request('/api/cleanup');assert.equal(scan.offers.length,2);assert.equal(scan.offers[0].verified,true);assert.ok(scan.checkedAt);
   await writeFile(control,'open');
   const rejected=await request('/api/cleanup',{paths:[tree]});assert.match(rejected.failed[0].error,/open PR/);assert.ok(existsSync(tree));

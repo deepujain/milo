@@ -1,15 +1,15 @@
 # Project Contribution Limits
 
 This registry is the default authored-open-PR target and cap for supported
-Warp Speed projects. It was refreshed from public repository policy on 2026-09-16.
+Milo projects. It was refreshed from public repository policy on 2026-09-16.
 Always recheck the selected repository's live policy before publication; a
 repository-specific live cap overrides this registry when lower.
 
-| Project | Repository | Warp Speed target/cap | Live upstream per-author cap | Evidence |
+| Project | Repository | Milo target/cap | Live upstream per-author cap | Evidence |
 | --- | --- | ---: | --- | --- |
 | nvidiagpubeat | eBay/nvidiagpubeat | 5; repair only | Unknown | Repair only, set by the user 2026-12-02. Existing PRs #38 through #42 only, authorized 2026-11-30 after the first repair group. README legacy Beats/Glide setup and Makefile inspected; refresh upstream policy before repair. |
 | Open Math Agents | lefttosolve2/open-math-agents | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Triage uses the proof desk and prioritizes medium, known results outside the recent Erdős-heavy contribution set. CONTRIBUTING.md requires the official check-proof result and independent reviews; no self-review. |
-| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from Warp Speed by user decision 2026-09-30 |
+| AI PIM Utils | ai-cli/ai-pim-utils | untracked | Unknown | No contributions; hidden from Milo by user decision 2026-09-30 |
 | AIQ | NVIDIA-AI-Blueprints/aiq | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` has no numeric cap. |
 | Airflow | apache/airflow | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. `AGENTS.md` has no numeric cap |
 | Gateway API | kubernetes-sigs/gateway-api | 5; repair only | Unknown; recommends one change at a time | Repair only, set by the user 2026-12-08. AI-POLICY.md; local initial cap, checked 2026-09-28; human review and human-written public prose required |
@@ -24,7 +24,7 @@ repository-specific live cap overrides this registry when lower.
 | Inspect Petri | meridianlabs-ai/inspect_petri | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
 | Inspect Evals | UKGovernmentBEIS/inspect_evals | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Dashboard restored by user decision 2026-10-16. Upstream accepts PRs only from contributors listed in `APPROVED_CONTRIBUTORS.md`; check eligibility before any launch. |
 | KAI-Scheduler | kai-scheduler/KAI-Scheduler | 10 | Unknown | Settings changed by the user 2026-12-19. Local bootstrap 2026-12-19. No per-author cap found. Assigned work is taken. External PRs start as drafts and require DCO sign-off and two trusted approvals. |
-| Kubernetes | kubernetes/kubernetes | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Warp Speed default; AGENTS.md and CONTRIBUTING.md inspected 2026-10-21; delegated community policy and full Prow requirements unverified. Bootstrap only, local preparation; no publication or schedule authorized. |
+| Kubernetes | kubernetes/kubernetes | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Milo default; AGENTS.md and CONTRIBUTING.md inspected 2026-10-21; delegated community policy and full Prow requirements unverified. Bootstrap only, local preparation; no publication or schedule authorized. |
 | Leaflet | Leaflet/Leaflet | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. No lower public cap found |
 | LiteLLM | BerriAI/litellm | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Added by the user 2026-11-19. No numeric author cap found in `CONTRIBUTING.md`, `AGENTS.md` or the PR template. Needs a signed CLA, a fork, a maintainer CI approval for a first contribution and live end-to-end proof with real provider credentials; maintainers often fix fresh issues first and a bot closes the superseded PRs. Local bootstrap at 7865f473435cffc2e666168e1a3fa6a269d5fa3d. |
 | Megatron-LM | NVIDIA/Megatron-LM | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` and `AGENTS.md` have no numeric cap |
@@ -39,15 +39,15 @@ repository-specific live cap overrides this registry when lower.
 | OpenShell | ai-openshell/openshell | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. (bootstrap only, 2026-12-10 UTC at f9d5058e0cd312b6b64144b63c6caa25cbcc06f4). No numeric per-author cap found in `CONTRIBUTING.md` or `AGENTS.md` and `.github/pr-limits.json` is absent. Community PRs without write access require a `state:accepted` issue, DCO sign-off, Conventional Commits, maintainer CI approval, and a `MAINTAINERS.md` approval; desktop driver paths are frozen during migration to `ai-openshell/desktop` (#5200). |
 | PhotoCraft | storytold/photocraft | 1; repair only | Unknown | Repair only, set by the user 2026-12-15. Local bootstrap 2026-11-22 at 976919707a294f2a8d80f112988118d3485bf81a. No numeric cap found in the inspected PhotoCraft policy; recheck before publication. |
 | Pydantic AI | pydantic/pydantic-ai | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Added by the user 2026-11-19. `CONTRIBUTING.md` and `pr-guard.yml` close non-maintainer PRs unless they link an open issue assigned to the author (docs-only PRs exempt); no numeric author cap found. Local bootstrap at 4df9988f5e54fac97223c0ad989400d04ca3b766. |
-| PyTorch | pytorch/pytorch | untracked | Unknown | Dashboard visible. Contributions paused by the user 2026-12-15. Warp Speed PyTorch adapter sets 20; live contribution guide has no numeric author cap |
-| REA | morluto/rea | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. Warp Speed default; no numeric cap in inspected CONTRIBUTING.md or AGENTS.md; checked 2026-10-12. Bootstrap only, local preparation; no publication or schedule authorized. |
+| PyTorch | pytorch/pytorch | untracked | Unknown | Dashboard visible. Contributions paused by the user 2026-12-15. Milo PyTorch adapter sets 20; live contribution guide has no numeric author cap |
+| REA | morluto/rea | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. Milo default; no numeric cap in inspected CONTRIBUTING.md or AGENTS.md; checked 2026-10-12. Bootstrap only, local preparation; no publication or schedule authorized. |
 | Riemann Hypothesis | leanprover-community/riemann-hypothesis | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. Added by the user 2026-11-20 by bootstrap only; contributions not authorized. No `CONTRIBUTING.md`, license or numeric cap; repository created 2026-11-20. Byte-exact mirror of a published Lean submission: CI fails any change to `src/` (except `Challenge.lean`), `lean-toolchain`, `lake-manifest.json` or the original `lakefile.toml`, so only verification infrastructure can be contributed. The contributor account has pull-only access (forks allowed). Local bootstrap at 371a1a26d5e17f604428e3a8ce6ce341cf517434. |
 | Run:ai | dsx-ai-factory/run-ai | 10 | Unknown | Settings changed by the user 2026-12-19. Local bootstrap 2026-12-19. No numeric author cap found. Fork PRs need one open issue labeled `issue/approved`, DCO sign-off and someone with write access to trigger full CI. |
 | SkillSpector | NVIDIA/SkillSpector | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. User-configured target/cap; no lower public cap found |
 | SkillEvaluator | NVIDIA/SkillEvaluator | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. `CONTRIBUTING.md` has no numeric cap |
-| Slurm | SchedMD/slurm | untracked | Unknown | Contributions are SchedMD Bugzilla patches that need a login to list; hidden from Warp Speed by user decision 2026-09-30 |
+| Slurm | SchedMD/slurm | untracked | Unknown | Contributions are SchedMD Bugzilla patches that need a login to list; hidden from Milo by user decision 2026-09-30 |
 | Snapshot | ai-dynamo/snapshot | 10 | Unknown | Settings changed by the user 2026-12-19. Local bootstrap 2026-12-19. No numeric author cap found. Fork PRs need an open `approved` issue, DCO sign-off and verified signatures. |
-| Switchyard | NVIDIA-NeMo/Switchyard | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. Warp Speed adapter default target 5; added to the queue by user request 2026-11-18 so its PRs are synced and watched. `CONTRIBUTING.md` requires DCO and prohibits force-push unless requested. |
+| Switchyard | NVIDIA-NeMo/Switchyard | 5; repair only | Unknown | Repair only, set by the user 2026-12-15. Milo adapter default target 5; added to the queue by user request 2026-11-18 so its PRs are synced and watched. `CONTRIBUTING.md` requires DCO and prohibits force-push unless requested. |
 | ts-mono | meridianlabs-ai/ts-mono | 5; repair only | Unknown | Repair only, set by the user 2026-12-08. |
 | Workload Map | dsx-ai-factory/workload-map | 10 | Unknown | Settings changed by the user 2026-12-19. Local bootstrap 2026-12-19. No numeric per-author cap found. An open issue assigned to the PR author, DCO sign-off and verified signatures are required. |
 

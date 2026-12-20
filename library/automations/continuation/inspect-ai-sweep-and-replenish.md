@@ -1,10 +1,10 @@
 # Inspect AI sweep and replenish (scheduled)
 
-This is a `Warp Speed train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
+This is a `Milo train` full-cycle prompt. Use the [shared command contract](../../references/commands.md) for scope and legacy aliases; plain `sweep` is Repair only.
 
-Run a complete Warp Speed sweep and replenish for **inspect-ai**.
+Run a complete Milo sweep and replenish for **inspect-ai**.
 
-When this prompt runs, execute **full Warp Speed** — not a status-only report.
+When this prompt runs, execute **full Milo** — not a status-only report.
 
 Read:
 - `warpspeed/warpspeed/SKILL.md`

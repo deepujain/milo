@@ -90,10 +90,10 @@ test('the dashboard lists every issue with its own state, and its action in the 
  assert.match(list,/Not committed: \$\{last\.why\} Your message is kept\./,'a stopped commit says why and keeps the message');
  const sheet=app.slice(app.indexOf(' issueCommit:t=>{'),app.indexOf(' diffAll:t=>'));
  assert.match(sheet,/<details class="commit-more"><summary>/,'the long context starts folded');
- assert.ok(sheet.indexOf('<details class="commit-more">')<sheet.indexOf('<h3>What Warp Speed changed</h3>')&&sheet.indexOf('<h3>Diff</h3>')<sheet.indexOf('</details>\n   </div>'),'changes, checks and the diff sit inside the fold');
+ assert.ok(sheet.indexOf('<details class="commit-more">')<sheet.indexOf('<h3>What Milo changed</h3>')&&sheet.indexOf('<h3>Diff</h3>')<sheet.indexOf('</details>\n   </div>'),'changes, checks and the diff sit inside the fold');
  assert.match(sheet,/querySelectorAll\('\.gate-list li'\)/,'the copy still reads the folded checks');
  assert.match(app,/placeholder="Subject line&#10;&#10;What changed and why\.">\$\{last\?esc\(last\.run\.userCommitMessage\):''\}<\/textarea>/,'the retry starts from the message the user wrote');
- assert.match(list,/Warp Speed is committing \$\{busy\.commitIssueUrl\?'#'\+busy\.commitIssueUrl\.split\('\/'\)\.pop\(\):'another issue'\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
+ assert.match(list,/Milo is committing \$\{busy\.commitIssueUrl\?'#'\+busy\.commitIssueUrl\.split\('\/'\)\.pop\(\):'another issue'\}\. Wait for it to finish\./,'other buttons say why they are off while one commit runs');
  assert.ok(list.indexOf('if(pr)return')<list.indexOf('if(commitHandover(run,u))'),'a published issue shows its PR while the others still wait');
  assert.doesNotMatch(board,/class="button|row-menu|data-command-stop/,'rows carry no action buttons');
  assert.match(board,/const toggle=s\.running\?'':/,'a running row has nothing to click');
@@ -106,7 +106,7 @@ test('the dashboard lists every issue with its own state, and its action in the 
  const dialog=/ issueCommit:t=>\{[\s\S]*? \},\n/.exec(app)[0];
  assert.match(dialog,/h=waits\.find\(x=>x\.issueUrl===t\.dataset\.issue\)/,'the dialog opens for the clicked issue');
  assert.match(dialog,/data-issue="\$\{esc\(url\)\}"/);
- assert.match(dialog,/What Warp Speed changed/);
+ assert.match(dialog,/What Milo changed/);
  assert.match(dialog,/\['Launch report',issue\.reason\]/);
  assert.match(dialog,/api\('\/api\/handover\/diff',\{run:run\.id,issue:url\}\)/,'the dialog shows the diff of that issue');
  assert.match(dialog,/aside class="commit-composer"/);
@@ -144,7 +144,7 @@ test('one copy holds every fact the dialog shows, in order, with the diff verbat
  const diff='diff --git a/m.go b/m.go\n--- a/m.go\n+++ b/m.go\n@@ -1,2 +1,1 @@\n-x := "```"\n keep\ndiff --git a/m_test.go b/m_test.go\nnew file mode 100644\n--- /dev/null\n+++ b/m_test.go\n@@ -0,0 +1 @@\n+t\n';
  const base={number:'7',title:'Bound the metric',url:u(7),summary:'Labels are unbounded.',branch:'fix-7',path:'/w/issue-7',told:[['Launch report','Tests pass.'],['Research brief','Drop two labels.']],checklist:['Add a test'],prior:[{number:5,state:'closed',fixed:'Same idea'}],gates:['✓ Not claimed'],notes:['Ran go test ./pkg/... ok'],shared:true,policy:'Kubernetes does not allow AI-written commit messages.',rules:commitMessageChecks('').map(c=>c.label)};
  const text=bundle({...base,diff:{diff,truncated:false}});
- assert.deepEqual(text.split('\n').filter(l=>/^## /.test(l)),['## Issue','## Branch and worktree','## What Warp Speed changed','## Checks and tests','## Changed files','## Diff','## Commit rules']);
+ assert.deepEqual(text.split('\n').filter(l=>/^## /.test(l)),['## Issue','## Branch and worktree','## What Milo changed','## Checks and tests','## Changed files','## Diff','## Commit rules']);
  assert.ok(text.includes(`#7 Bound the metric\n${u(7)}\n\nLabels are unbounded.`));
  assert.ok(text.includes('Branch: fix-7\nWorktree: /w/issue-7'));
  assert.ok(text.includes('Launch report:\nTests pass.\n\nResearch brief:\nDrop two labels.\n\nChecklist:\n1. Add a test\n\nEarlier PRs:\n- #5 closed: Same idea'));
@@ -156,7 +156,7 @@ test('one copy holds every fact the dialog shows, in order, with the diff verbat
  assert.doesNotMatch(text,/write (a|the|your) commit message|suggest|draft|\u2014/i,'facts and rules only');
  const cut=bundle({...base,gates:[],notes:[],told:[],checklist:[],prior:[],diff:{diff,truncated:true}});
  assert.match(cut,/## Diff\nThe diff is longer than 400 KB/);
- assert.doesNotMatch(cut,/## What Warp Speed changed|## Checks and tests|^0$/m,'empty parts stay out');
+ assert.doesNotMatch(cut,/## What Milo changed|## Checks and tests|^0$/m,'empty parts stay out');
  assert.match(bundle({...base,diff:null,diffError:'gone'}),/## Changed files\nThe diff could not be read: gone\n\n## Commit rules/);
  const dialog=/ issueCommit:t=>\{[\s\S]*? \},\n/.exec(app)[0];
  assert.match(dialog,/data-copy-facts[^>]*>\$\{icon\('copy'\)\}<span>Copy everything for the commit message<\/span>/);
@@ -174,7 +174,7 @@ test('the server rechecks the message and hands it to git exactly as written',()
  assert.match(server,/const problems=commitMessageProblems\(commitMessage\);if\(problems\.length\)throw new Error\(problems\.join\(' '\)\);/);
  assert.match(server,/publish:commitMessage\?data\.publish===true:Boolean\(previous\.permissions\?\.publish\)/,'committing alone never publishes; Resume keeps its original publication permission');
  assert.match(server,/issueUrls:handover\?\[handover\.issueUrl\]:previous\.issueUrls/,'a commit run works on its one issue');
- assert.match(server,/if\(busy\)throw busyError\(`Warp Speed is committing/,'one commit at a time per launch');
+ assert.match(server,/if\(busy\)throw busyError\(`Milo is committing/,'one commit at a time per launch');
  assert.match(server,/resumeLaunchPrompt\(resumed,run\.issueUrls\)/);
  const brief=new Function(/function commitMessageBrief[\s\S]*?\n}\n/.exec(server)[0]+';return commitMessageBrief;')();
  const message='Skip merges\n\nWhy it matters.';
@@ -211,7 +211,7 @@ test('a real server finds one handover per waiting worktree and refuses a commit
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`,post=(path,body)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async r=>({status:r.status,data:await r.json()}));
  try{
-  for(let i=0;i<150&&!output.includes('Warp Speed is ready');i++)await new Promise(r=>setTimeout(r,20));
+  for(let i=0;i<150&&!output.includes('Milo is ready');i++)await new Promise(r=>setTimeout(r,20));
   await post('/api/projects/discover',{});
   const state=await fetch(base+'/api/state').then(r=>r.json()),target=state.projects.find(p=>p.repo==='kubernetes/kubernetes'&&!p.branchOf)?.id,find=id=>state.runs.find(r=>r.id===id);
   assert.ok(target,output);

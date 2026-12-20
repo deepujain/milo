@@ -44,5 +44,5 @@ except json.JSONDecodeError:
 project = data.get("project", "?")
 reason = data.get("reason", "scheduled")
 prompt = data.get("prompt", "")
-print(f"Warp Speed scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
+print(f"Milo scheduled sweep tick for project {project} ({reason}). Execute fully:\n\n{prompt}")
 PY

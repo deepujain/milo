@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Commit the named paths of this Warp Speed checkout, signed and signed off, and push main to its fork.
+# Commit the named paths of this Milo checkout, signed and signed off, and push main to its fork.
 # Usage: scripts/ws-ship.sh "subject" "body" path...
 # Only the paths given are staged, so untracked local files (credentials, scratch folders) are never included.
 set -euo pipefail

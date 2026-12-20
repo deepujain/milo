@@ -30,12 +30,12 @@ test('every page has a script, and every line is read whole by the voice and nam
   }
 });
 
-test('every page opens with the same two lines about Warp Speed, then one line introducing the page',()=>{
+test('every page opens with the same two lines about Milo, then one line introducing the page',()=>{
   assert.equal(INTRO.length,2);
   for(const s of INTRO){assert.equal(cleanLine(s.say),s.say);assert.ok(APP.includes(`class="${s.target.slice(1)}"`),`${s.target} is on every page`);}
   for(const page of Object.keys(PAGE_SCRIPTS)){
     const steps=scriptFor(page).steps;
-    assert.deepEqual(steps.slice(0,2),INTRO,`${page} opens with the Warp Speed intro`);
+    assert.deepEqual(steps.slice(0,2),INTRO,`${page} opens with the Milo intro`);
     const top=steps[2];
     assert.ok(top.heading?APP.includes(`pageHeader('${top.heading}'`):['.hero','.ws-header','#journey-live .jl-picker'].includes(top.target),`${page}'s third line is about the page, at its top`);
     assert.equal(steps.at(-1).heading||steps.at(-1).target,top.heading||top.target,`${page} ends where it started`);
@@ -80,7 +80,7 @@ test('the page is called Tokenomics, keeps its factory URL, and shows the settin
 
 test('the overview walks every page once, then goes back to the page it started on',()=>{
   const o=overviewScript('prs'),press=o.steps.filter(s=>s.press);
-  assert.equal(o.title,'Warp Speed overview');
+  assert.equal(o.title,'Milo overview');
   assert.deepEqual(press.map(s=>s.press),PAGES.map(navTo),'every page, in the order of the menu');
   for(const id of PAGES)assert.ok(APP.includes(`data-do="nav" data-page="${id}"`)||APP.includes(`data-do="nav" data-page="\${id}"`),`${id} has a nav button`);
   assert.equal(restoreOf(press[0]),navTo('prs'),'the first press is undone by going back');
@@ -113,7 +113,7 @@ test('Record is a button beside T that asks what to film: this page or the whole
   assert.match(read('public/orbit/LICENSE'),/MIT License/);
   assert.ok(SERVER.includes(String.raw`const skin=/^\/orbit\/((?:src|themes)(?:\/[\w-]+)+\.(?:js|css|m4a))$/`),'only its scripts, styles and sounds are served, and no path can climb out');
   assert.match(read('public/index.html'),/<link rel="stylesheet" href="\/orbit\/themes\/record\.css">/);
-  assert.match(read('public/styles.css'),/--orbit-record-accent:var\(--accent\)/,'in Warp Speed colours');
+  assert.match(read('public/styles.css'),/--orbit-record-accent:var\(--accent\)/,'in Milo colours');
   assert.ok(SERVER.includes("'/page-scripts.js':'page-scripts.js'"));
 });
 

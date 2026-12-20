@@ -7,7 +7,7 @@ description: Screen Model Streamer issues, trace Python and native streaming beh
 
 Canonical repository: https://github.com/dsx-ai-factory/model-streamer
 Target branch: `master`
-Warp Speed E2E checks: Integration & strategies
+Milo E2E checks: Integration & strategies
 
 Read the [command contract](../../references/commands.md), [queue policy](references/queue-policy.md)
 and [shared contribution protocol](../../references/contribution-quality.md).

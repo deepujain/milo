@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Warp Speed's cat is orbit's Whiskers (its engine is tested in orbit); these check what Warp Speed gives it and
-// where Warp Speed's pages meet it: its scenes, jokes and game, the voice server, and the Projects page recording.
+// Milo's cat is orbit's Whiskers (its engine is tested in orbit); these check what Milo gives it and
+// where Milo's pages meet it: its scenes, jokes and game, the voice server, and the Projects page recording.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync,mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
@@ -64,10 +64,10 @@ test('no toy turns on its own: its rolling layer uses no class the page animates
     assert.ok(!animated.has(c),`${kind} uses .${c}, which the page animates`);
 });
 
-test('the cat is orbit Whiskers, loaded directly, out in the Game style with Warp Speed pages, jokes and game',()=>{
+test('the cat is orbit Whiskers, loaded directly, out in the Game style with Milo pages, jokes and game',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   assert.doesNotMatch(html,/importmap/);
-  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/aura\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Warp Speed colours and its own cat tweaks win');
+  assert.match(html,/<link rel="stylesheet" href="\/orbit\/themes\/whiskers\.css"><link rel="stylesheet" href="\/orbit\/themes\/aura\.css"><link rel="stylesheet" href="\/orbit\/themes\/crayon\.css"><link rel="stylesheet" href="\/styles\.css">/,'orbit first, so Milo colours and its own cat tweaks win');
   assert.match(app,/Promise\.all\(\[import\('\.\/orbit\/src\/whiskers\/index\.js'\),import\('\.\/cat-game\.js'\)\.catch\(\(\)=>null\)\]\)\.then\(\(\[m,game\]\)=>m\.startWhiskers\(\{\.\.\.CAT_OPTIONS,game,reducedMotion,show:\(\)=>pageStyle\(\)==='game',music,/,'only the page style decides, its sounds are the page music, and a missing game still brings the cat out');
   assert.match(app,/import\('\.\/orbit\/src\/record\.js'\)\.then\(/);
   assert.match(server,/'\/cat-scenes\.js':'cat-scenes\.js'/);
@@ -76,14 +76,14 @@ test('the cat is orbit Whiskers, loaded directly, out in the Game style with War
   assert.match(readFileSync(new URL('../public/cat-game.js',import.meta.url),'utf8'),/from '\.\/orbit\/src\/whiskers\/cat-physics\.js';/);
 });
 
-test('Warp Speed sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
+test('Milo sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
   assert.deepEqual(CAT_OPTIONS.scenes,[homeScene,factoryScene]);
   assert.equal(CAT_OPTIONS.room,false);assert.equal(CAT_OPTIONS.pet,false);assert.equal(CAT_OPTIONS.aloud,true);assert.equal(CAT_OPTIONS.slide,true);assert.equal(CAT_OPTIONS.follow,true);
   assert.equal(CAT_OPTIONS.global,'warpspeedCat');assert.equal(CAT_OPTIONS.storage,'warpspeed.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
   assert.match(CAT_OPTIONS.label,/^A cat at work on the PR/);
   for(const j of JOKES)assert.doesNotMatch(j,/\u2014/);
   const cat=readFileSync(new URL('../public/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
-  assert.match(cat,/game=null,boss=\(\)=>null,scenes=\[\],room=true,pet=true,label='',jokes=JOKES,aloud=false,slide=false,follow=false\}=\{\}\)/,'the local Orbit code takes every option Warp Speed passes');
+  assert.match(cat,/game=null,boss=\(\)=>null,scenes=\[\],room=true,pet=true,label='',jokes=JOKES,aloud=false,slide=false,follow=false\}=\{\}\)/,'the local Orbit code takes every option Milo passes');
 });
 
 // A page of boxes for the scenes, each element a rectangle on screen.
@@ -114,11 +114,11 @@ test('on the Tokenomics page the metric cards and panels are its ledges, and not
   assert.equal(factoryScene(ctx({})),null);
 });
 
-test('the timeline the cat climbs: the push lines and station links are drawn as ropes in Warp Speed styles',()=>{
+test('the timeline the cat climbs: the push lines and station links are drawn as ropes in Milo styles',()=>{
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(css,/\.jl-rg-thru\{position:absolute;width:2\.5px;margin-left:-1\.25px;background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)/);
   assert.match(css,/\.jl-tl-link::before\{[^}]*width:2\.5px;[^}]*background:var\(--amethyst\);box-shadow:0 0 6px var\(--amethyst\)\}/,'a push\'s links look like the stations\' line');
-  assert.match(css,/:root\{--kc-font:var\(--font,Inter,system-ui,sans-serif\);--kc-ink:var\(--ink\);/,'the Whiskers colours are Warp Speed\'s');
+  assert.match(css,/:root\{--kc-font:var\(--font,Inter,system-ui,sans-serif\);--kc-ink:var\(--ink\);/,'the Whiskers colours are Milo\'s');
   assert.doesNotMatch(css,/\.tl-cat\{position:/,'the cat itself is styled by orbit');
 });
 

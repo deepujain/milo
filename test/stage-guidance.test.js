@@ -137,7 +137,7 @@ test('routed Launch keeps the selected contract and shared policy without sendin
    assert.match(start,/Local preparation only/);
   }
   const turn=await stageGuidance({...delivery,spec});
-  assert.ok(!/Warp Speed (autopilot|chain|bootstrap|train)|Command aliases|delivery-commands\.md|auto pilot/.test(turn.prompt),'delivery must not restart routing');
+  assert.ok(!/Milo (autopilot|chain|bootstrap|train)|Command aliases|delivery-commands\.md|auto pilot/.test(turn.prompt),'delivery must not restart routing');
   assert.match(turn.prompt,/exact-content approval gates/);
   assert.match(turn.prompt,/Other paused or untracked projects/);
   if(spec.issueTask)assert.doesNotMatch(turn.prompt,/Repair existing PRs first|actively picks|complete Repair/);
@@ -152,14 +152,14 @@ test('routed Launch keeps the selected contract and shared policy without sendin
  const saved=await stageGuidance({...delivery,spec:issue});
  const goal=await stageGuidance({...delivery,spec:{command:'goal'},previous:saved.manifest});
  assert.match(goal.prompt,/Primary chat commands/);
- assert.match(goal.prompt,/Warp Speed goal/);
+ assert.match(goal.prompt,/Milo goal/);
  const path='/p/library/references/commands.md';
  texts.set(path,texts.get(path).replace('Configure or refresh','Configure'));
  assert.match((await stageGuidance({...delivery,spec:issue,previous:saved.manifest})).prompt,/No policy changed/);
  texts.set(path,texts.get(path).replace('exact-content approval gates','updated approval gates'));
  const refresh=await stageGuidance({...delivery,spec:issue,previous:saved.manifest});
  assert.match(refresh.prompt,/updated approval gates/);
- assert.doesNotMatch(refresh.prompt,/adapter policy|Warp Speed bootstrap/);
+ assert.doesNotMatch(refresh.prompt,/adapter policy|Milo bootstrap/);
 });
 
 test('server attaches refreshes to every actual turn, preserving both agent transports and saved state',()=>{
@@ -223,7 +223,7 @@ test('queue settings are refreshed even when paused bootstrap policy files are u
  const p={repo:'owner/demo',adapter:'library/projects/demo/SKILL.md',contributionPaused:false,repairOnly:false,contributionLimit:5};
  const first=await stageGuidance({...options,scope:[p]});
  assert.match(first.prompt,/Bootstrap: contributions paused/);assert.match(first.prompt,/"mode":"Contribute","openPRTarget":5/);
- assert.ok(first.prompt.indexOf('CURRENT WARP SPEED QUEUE SETTINGS')>first.prompt.indexOf('Bootstrap: contributions paused'));
+ assert.ok(first.prompt.indexOf('CURRENT MILO QUEUE SETTINGS')>first.prompt.indexOf('Bootstrap: contributions paused'));
  const resumed=await stageGuidance({...options,scope:[{...p,contributionPaused:true}],previous:first.manifest});
  assert.match(resumed.prompt,/No policy changed/);assert.match(resumed.prompt,/"mode":"Paused"/);assert.doesNotMatch(resumed.prompt,/"mode":"Contribute"/);
 });

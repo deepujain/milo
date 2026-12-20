@@ -257,18 +257,18 @@ test('posting a comment that leaves out unverified items needs an acknowledgemen
  assert.equal(ok.r.posted.acknowledged,undefined,'the composed comment covers everything');
 });
 
-// #12562 under NemoClaw's own approval rule: every hard gate passes; Warp Speed's extra evidence is missing.
+// #12562 under NemoClaw's own approval rule: every hard gate passes; Milo's extra evidence is missing.
 const ruled={...round11,recommendation:'approve',comment:'The change looks right. Native provider routing keeps identity across rotation.',
  policy:{source:'nemoclaw-maintainer-day MERGE-GATE.md',gates:[{name:'Product scope',state:'passed'},{name:'Contributor compliance',state:'passed'},{name:'Required CI',state:'passed',detail:'required checks pass; OpenClaw startup fails on base too'},{name:'No unresolved correctness or security finding',state:'passed'}]},
  areas:[...CORE_AREAS.filter(a=>a.area!=='docs'),{area:'docs',verdict:'fail',detail:'view-active-inference-route.mdx:14 misdescribes recorded output.'}],
  findings:[{id:'docs-recorded-route',title:'Explain recorded native routes',severity:'major',state:'found',where:'docs/inference/view-active-inference-route.mdx:14'}],
  proof:{kind:'feature',state:'exercised',detail:'',steps:[{step:'exercised',state:'passed',detail:'ran'},{step:'acceptance',state:'passed',detail:'unit'},{step:'acceptance',state:'failed',detail:'live run failed'}]}};
 
-test("under the project's approval rule, only that rule decides; Warp Speed's extra evidence is advice",()=>{
+test("under the project's approval rule, only that rule decides; Milo's extra evidence is advice",()=>{
  const r=parse(ruled);
  assert.equal(r.recommendation,'approve','a failed docs area, a major finding, mixed proof and missing E2E evidence do not hold it');
  assert.equal(r.held,undefined);
- assert.equal(r.notVerifiedAdded,undefined,'Warp Speed adds nothing the rule does not need to the comment');
+ assert.equal(r.notVerifiedAdded,undefined,'Milo adds nothing the rule does not need to the comment');
  assert.deepEqual(rjCoverage(r).filter(c=>c.actionable!==false).map(c=>c.name),[],'nothing advisory is demanded in the comment');
  assert.deepEqual(contradictions(r,{event:'APPROVE'}).filter(c=>c.blocks.includes('APPROVE')),[]);
 });

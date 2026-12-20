@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Host-neutral control plane for executable Warp Speed workflow graphs.
+"""Host-neutral control plane for executable Milo workflow graphs.
 
 Task nodes are executed by a coding-agent host or a human. This program owns
 the deterministic parts around that work: graph validation, typed handoffs,

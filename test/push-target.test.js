@@ -33,7 +33,7 @@ test('a fork PR is pushed to the fork in origin\'s URL form, a same-repository P
   assert.equal(isRepoRemote('git@github.com:kubernetes/kubernetes-sigs.git','kubernetes/kubernetes'),false);
 });
 
-test('the agent is told which refs Warp Speed fetched for it, and to not fetch itself', ()=>{
+test('the agent is told which refs Milo fetched for it, and to not fetch itself', ()=>{
   assert.equal(fetchedPrompt([]),'');
   assert.match(fetchedPrompt([{number:1,base:'main',sha:'a'.repeat(40)}]),/stage the change and write its complete commit message to a file named after your worktree with \.commit\.txt appended/);
   assert.match(fetchedPrompt([{number:143725,base:'master',sha:'0123456789abcdef'}]),/origin\/master at 0123456789ab for #143725[\s\S]*do not fetch, pull or push/);
@@ -41,7 +41,7 @@ test('the agent is told which refs Warp Speed fetched for it, and to not fetch i
   assert.match(fetchedPrompt([{number:1,base:'main',sha:'a'.repeat(40)}]),/already fixed on the fetched base, bring that base in during this turn without waiting for direction[\s\S]*git merge -S --signoff/);
 });
 
-test('Warp Speed fetches each PR\'s base before the agent starts and pushes to the PR\'s own branch repository', async ()=>{
+test('Milo fetches each PR\'s base before the agent starts and pushes to the PR\'s own branch repository', async ()=>{
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   const preparation=await readFile(new URL('../lib/agent-preparation.js',import.meta.url),'utf8');
   assert.match(server,/preparation=await prepareAgentBases\(/);

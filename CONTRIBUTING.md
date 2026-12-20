@@ -1,6 +1,6 @@
-# Contributing to Warp Speed
+# Contributing to Milo
 
-Thanks for helping. Warp Speed is a local web app and Mac app that runs coding agents
+Thanks for helping. Milo is a local web app and Mac app that runs coding agents
 through a PR's whole life, plus the skill library those agents read. Bug fixes, new
 project adapters, skills and interface work are all welcome.
 

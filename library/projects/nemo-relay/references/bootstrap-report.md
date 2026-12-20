@@ -218,7 +218,7 @@ and upstream build/test/docs recipes therefore were not run. No toolchain or
 dependency installation was attempted. This is guidance preparation with explicit
 environment limits, not a verified NeMo Relay runtime or contribution-ready claim.
 
-Warp Speed-specific proof will exercise the real discovery function, verify the single
+Milo-specific proof will exercise the real discovery function, verify the single
 adapter/row and paused visibility, resolve links against the archive, validate
 skill layout and review the complete local profile. Results are retained in
 `references/bootstrap-task.md` and `references/bootstrap-quality.json`.

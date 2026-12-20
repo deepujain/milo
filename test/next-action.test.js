@@ -57,7 +57,7 @@ test('a Repair or Goal that pushed the current head answers an earlier change re
  assert.equal(reviewDisposition(pr),'addressed');assert.equal(currentPRStatus(pr).label,'Queued');
  assert.match(nextAction(pr).detail,/Goal pushed this head h2/);
  assert.equal(reviewDisposition({...pr,repairPush:{...pr.repairPush,next:'retry-repair'}}),'unknown');
- assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside Warp Speed is not covered');
+ assert.equal(reviewDisposition({...pr,headRefOid:'h3'}),'unknown','a later push outside Milo is not covered');
  assert.equal(reviewDisposition({...pr,reviews:[{state:'CHANGES_REQUESTED',author:{login:'rng'},commit:{oid:'h2'},submittedAt:'2026-10-04T00:00:00Z'}]}),'actionable','a new request on the pushed head still needs work');
 });
 test('a waiting or ready checklist never outranks failed checks, a CI approval or a recorded approval',()=>{
@@ -134,12 +134,12 @@ test('clean draft asks the user to mark it ready instead of rerunning an agent',
  const advice=nextAction({state:'OPEN',isDraft:true,mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'check-approval',conclusion:'SKIPPED'},{name:'DCO',conclusion:'SUCCESS'}]});
  assert.equal(advice.owner,'You');assert.equal(advice.label,'Mark ready for review');assert.equal(advice.action,null);assert.match(advice.detail,/leaves drafts as drafts/);
 });
-test('a clean draft in a project that lets Warp Speed leave draft is Warp Speed\'s step, never the user\'s',()=>{
+test('a clean draft in a project that lets Milo leave draft is Milo\'s step, never the user\'s',()=>{
  const pr={state:'OPEN',isDraft:true,draftExitAuto:true,headRefOid:'h1',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[{name:'DCO',conclusion:'SUCCESS'}]};
- const plain=nextAction(pr);assert.equal(plain.owner,'Warp Speed');assert.equal(plain.label,'Warp Speed takes it out of draft');assert.equal(plain.action,null);
+ const plain=nextAction(pr);assert.equal(plain.owner,'Milo');assert.equal(plain.label,'Milo takes it out of draft');assert.equal(plain.action,null);
  const key=agentStateKey(pr);
- assert.equal(nextAction({...pr,readiness:{state:'eligible',head:'h1',key,detail:'Every draft-exit gate passed.',at:'2026-10-26T00:00:00Z'}}).owner,'Warp Speed');
- assert.equal(nextAction({...pr,agentNext:{next:'mark-ready',head:'h1',key,reason:'Only the draft state remains.',at:'2026-10-26T00:00:00Z'}}).owner,'Warp Speed');
+ assert.equal(nextAction({...pr,readiness:{state:'eligible',head:'h1',key,detail:'Every draft-exit gate passed.',at:'2026-10-26T00:00:00Z'}}).owner,'Milo');
+ assert.equal(nextAction({...pr,agentNext:{next:'mark-ready',head:'h1',key,reason:'Only the draft state remains.',at:'2026-10-26T00:00:00Z'}}).owner,'Milo');
  assert.equal(nextAction({...pr,draftExitAuto:false,agentNext:{next:'mark-ready',head:'h1',key,at:'2026-10-26T00:00:00Z'}}).owner,'You');
 });
 test('a failed follow-up gate linked to this head by run name blocks draft exit',async()=>{

@@ -63,15 +63,15 @@ test('real key values are scrubbed; short values are left alone; the setting is 
  assert.equal(scrubber({})('same'),'same');
  const bad=[];checkSecrets({real:'yes',other:1},(p,w)=>bad.push(`${p}: ${w}`));assert.deepEqual(bad,['secrets.other: unknown key','secrets.real: true or false']);
  assert.deepEqual(checkFactory({version:1,secrets:{real:true}}),[]);assert.match(checkFactory({version:1,secrets:[]}).join(),/secrets: an object/);
- assert.equal(keysUsed({'integrate.api.nvidia.com':3}),'The real testing key went out on 3 requests to integrate.api.nvidia.com, through Warp Speed\'s proxy.');assert.equal(keysUsed({}),'No request used the testing key.');
+ assert.equal(keysUsed({'integrate.api.nvidia.com':3}),'The real testing key went out on 3 requests to integrate.api.nvidia.com, through Milo\'s proxy.');assert.equal(keysUsed({}),'No request used the testing key.');
  assert.match(KEYS_NOTE('http://127.0.0.1:9'),/placeholders, not keys[\s\S]*\$WARPSPEED_NVIDIA_BUILD_URL[\s\S]*"secrets": \{"real": true\}[\s\S]*Never print/);
 });
 
-test('both agents pass the placeholder and proxy addresses to the agent\'s shell, and nothing of Warp Speed\'s own',()=>{
+test('both agents pass the placeholder and proxy addresses to the agent\'s shell, and nothing of Milo\'s own',()=>{
  const only=githubAgentArgs(false).at(-1);for(const k of PROXY_ENV)assert.ok(only.includes(`"${k}"`),k);
  const env=cursorEnv({PATH:'/bin',WARPSPEED_KEY_PROXY:'http://127.0.0.1:1',NVIDIA_API_KEY:'nvapi-warpspeed-placeholder-x',WARPSPEED_DATA:'/secret'});
  assert.deepEqual(Object.keys(env).sort(),['NVIDIA_API_KEY','PATH','WARPSPEED_KEY_PROXY']);
- const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'values from Warp Speed\'s own environment never pass through');
+ const rt=readFileSync(new URL('../lib/agent-runtime.js',import.meta.url),'utf8');assert.match(rt,/for\(const k of \[\.\.\.TEST_SECRETS,\.\.\.PROXY_ENV\]\)delete env\[k\];/,'values from Milo\'s own environment never pass through');
 });
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

@@ -37,13 +37,13 @@ else{let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()
  const other={id:'other--repo',repo:'other/repo',name:'Other',provider:'github'};
  const saved={id:'saved-launch',issueTask:'implement',action:'launch',scope:[other.repo],issueUrls:['https://github.com/other/repo/issues/694'],status:'stopped',permissions:{publish:false,merge:false},output:''};
  const savedHere={...saved,id:'saved-here',scope:[project.repo],issueUrls:['https://github.com/example/repo/issues/694']};
- await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[saved,savedHere],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/Warp Speed',id:'fixture',autoCold:false},projectStorage:{[other.repo]:{location:'external'}}}}));
+ await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[project,other],prs:[pr,{...pr,id:'p2',number:8,url:'https://github.com/example/repo/pull/8'},{...pr,id:'other',repo:other.repo,url:'https://github.com/other/repo/pull/7'}],runs:[saved,savedHere],settings:{workspaces:{'example/repo':workspace},externalStorage:{volume:'/fixture/disconnected',root:'/fixture/disconnected/Milo',id:'fixture',autoCold:false},projectStorage:{[other.repo]:{location:'external'}}}}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,PATH:bin+':'+process.env.PATH,DISK_FIXTURE:free,CALL_LOG:calls},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  try{
-  for(let i=0;i<500&&!output.includes('Warp Speed is ready');i++)await new Promise(r=>setTimeout(r,20));
-  assert.match(output,/Warp Speed is ready/);
+  for(let i=0;i<500&&!output.includes('Milo is ready');i++)await new Promise(r=>setTimeout(r,20));
+  assert.match(output,/Milo is ready/);
   const request=async(path,body,headers={})=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json()};};
   const capacity=await request('/api/settings',{maxAgents:50});
   assert.equal(capacity.status,200);assert.equal(capacity.data.maxAgents,50);

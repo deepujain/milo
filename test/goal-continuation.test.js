@@ -95,7 +95,7 @@ test('Shepherd carries a blocked signed repair and an incomplete Advisor once, w
  hook.savedRepairRecovery=calls[2].opts.savedPublication.key;
  await context.invoke();assert.equal(calls.length,3,'the same validator setup problem is not retried again');
  hook.prNext[7].reason='Signed repair awaits publication.';
- hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Warp Speed could not find the reported commit in a worktree for this PR.';
+ hook.goal.end.reason='Saved repair bbbbbbbbbbbb. Milo could not find the reported commit in a worktree for this PR.';
  hook.savedRepairRecovery=`verify-remote:${head}:${commit}`;
  await context.invoke();assert.equal(calls.length,4);
  assert.equal(calls[3].opts.savedPublication.key,`restore-object:${head}:${commit}`);
@@ -257,7 +257,7 @@ test('a prior host publication failure gets one recovery on that head without re
  assert.equal(calls[0].publish,true);assert.equal(calls[0].merge,false);assert.equal(calls[0].fullAccess,false);
  assert.equal(state.runs[0].hostPublicationRecovery,pr.headRefOid);
  await context.invoke();assert.equal(calls.length,1);
- state.runs=[makeRun('signer','Warp Speed could not publish the saved repair. error: gpg failed to sign the data:')];
+ state.runs=[makeRun('signer','Milo could not publish the saved repair. error: gpg failed to sign the data:')];
  await context.invoke();assert.equal(calls.length,1,'a host that cannot sign is not retried');
 });
 
@@ -417,8 +417,8 @@ test('a tooling stop from a missing signing key waits on the user, while other t
  const pr={id:'p',number:7,repo:'o/r',state:'OPEN',headRefOid:'head',mergeable:'CONFLICTING'};
  const permissions={publish:true,merge:false,markReady:false,fullAccess:true};
  const last={id:'old',agent:'perplexity',kind:'command',action:'goal',status:'completed',finishedAt:new Date().toISOString(),prIds:['p'],scope:['o/r'],permissions,
-  prNext:{7:{outcome:'tooling',next:'wait-review',owner:'you',reason:'Warp Speed could not publish the saved repair. error: gpg failed to sign the data:'}},
-  goal:{end:{kind:'blocked',head:'head',owner:'you',reason:'Warp Speed could not publish the saved repair. error: gpg failed to sign the data:'}}};
+  prNext:{7:{outcome:'tooling',next:'wait-review',owner:'you',reason:'Milo could not publish the saved repair. error: gpg failed to sign the data:'}},
+  goal:{end:{kind:'blocked',head:'head',owner:'you',reason:'Milo could not publish the saved repair. error: gpg failed to sign the data:'}}};
  const state={prs:[pr],projects:[{id:'project',repo:'o/r'}],runs:[last],monitor:{}};
  const calls=[];
  const context={enabled:()=>true,preparedPrerequisite,prerequisiteSignature,store:{state,save(){}},shuttingDown:false,CARRY_DAY:864e5,CARRY_MAX:3,SANDBOX_BLOCK:/sandbox/,dependencies,
