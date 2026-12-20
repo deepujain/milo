@@ -518,6 +518,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  if(execution?.state==='running'&&!live)return make(execution.label==='Testing'?'testing':/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
  if(paused||execution?.state==='paused')return make('paused',execution?.reason||entry?.reason||'Work is deliberately paused.');
  if(approval)return make('approval',approval.detail,approval.owner);
+ if(execution?.blocker==='repair-loop')return make('paused',execution.reason);
  if(unpublishedRepair(pr))return make('queued',pr.agentNext.reason||'Checking a saved repair before publication.');
  if(entry?.state==='waiting'&&['you','author'].includes(entry.owner))return make('queued',entry.reason,'You');
  if(entry?.state==='held')return make('queued',entry.reason||entry.hold||'Shepherd will retry when this hold clears.');

@@ -11,7 +11,7 @@ import {currentExecution} from '../public/pr-execution.js';
 import {reviewGate} from '../public/readiness.js';
 import {recordReadyHead} from '../lib/domain.js';
 import {autoTestIdle} from '../lib/testing.js';
-import {nextAction,agentStateKey,campaignReady} from '../public/pr-status.js';
+import {nextAction,agentStateKey,campaignReady,prWorkflowStatus} from '../public/pr-status.js';
 import {createStore} from '../lib/store.js';
 
 const now=Date.parse('2026-11-30T20:00:00Z'),head='a'.repeat(40);
@@ -304,4 +304,57 @@ test('publication takes the next slot in its tier without starving overdue conti
  assert.equal(first(p=>p.id===1?0:1),1);
  work[0].execution.retryAt=new Date(now-31*60000).toISOString();
  assert.equal(first(),0);
+});
+
+test('three unchanged repair rounds stop automatic work but leave GitHub observation and manual repair available',async()=>{
+ const {prKey,nudgePlan,repairLoopHold}=await import('../lib/monitor.js');
+ const p={...pr(),mergeable:'CONFLICTING'},key=prKey(p,{kind:'blocked'});
+ const finishedAt=new Date(now-1000).toISOString(),turn={head,signature:'merge conflict with the base',ended:finishedAt};
+ const last={...run(),origin:'auto',status:'completed',finishedAt,prHeads:{p:head},
+  goal:{round:3,rounds:[turn,{by:'milo',head,signature:'rerun'},turn],end:{head,kind:'blocked',reason:'Worker registration failed'}}};
+ const entry={nudges:[{key:key+'|publication:saved:diagnostic',runId:last.id,at:finishedAt}]};
+ const args={pr:p,entry,runs:[last],loopLimit:3,now};
+ const e=executionRecord(args);
+ assert.equal(e.blocker,'repair-loop');
+ assert.equal(prWorkflowStatus({...p,execution:e}).key,'paused');
+ assert.equal(e.action,'poll');
+ assert.equal(e.uiAction,'repair');
+ const timed={...last,status:'failed',timedOut:'idle',permissions:{publish:true}};
+ const held=executionRecord({...args,runs:[timed]});
+ assert.equal(held.blocker,'repair-loop');
+ assert.equal(held.runId,undefined);
+ assert.equal(dueExecutions([{...p,execution:held}],Date.parse(held.retryAt)).length,1);
+ assert.equal(e.owner,'milo');
+ assert.equal(nudgePlan({...args,cls:{state:'stalled',key}}).loopBroken,true);
+ assert.equal(executionRecord({...args,live:new Set([last.id]),runs:[{...last,status:'running'}]}).state,'running');
+ assert.equal(repairLoopHold({...args,loopLimit:0}),undefined);
+ assert.equal(repairLoopHold({...args,loopLimit:4}),undefined);
+ assert.equal(repairLoopHold({...args,now:now+86400000}),undefined);
+ for(const patch of [{headRefOid:'other'},{mergeable:'MERGEABLE'},{statusCheckRollup:[]},
+  {reviews:[{author:{login:'reviewer'},submittedAt:finishedAt,state:'CHANGES_REQUESTED'}]}]){
+  assert.equal(repairLoopHold({...args,pr:{...p,...patch}}),undefined);
+ }
+ for(const patch of [{prResults:[{prId:p.id,pushed:1}]},{status:'interrupted'},
+  {goal:{...last.goal,rounds:[turn,{...turn,interrupted:true}]}},{goal:{...last.goal,rounds:[turn,{...turn,signature:'different'}]}}]){
+  assert.equal(repairLoopHold({...args,runs:[{...last,...patch}]}),undefined);
+ }
+});
+
+test('scheduled repair continuations count even when they bypassed Shepherd diagnosis',async()=>{
+ const {prKey}=await import('../lib/monitor.js');
+ const p=pr(),state=stateFor(p);
+ state.settings={workerPool:{loopBreakerLimit:3}};
+ state.runs=[0,1,2].map(i=>({...run(),id:String(i),repairKey:prKey(p),origin:'auto',status:'completed',
+  startedAt:new Date(now-(i+1)*120000).toISOString(),finishedAt:new Date(now-(i+1)*60000).toISOString(),
+  goal:{end:{head,kind:'blocked'},rounds:[]}}));
+ reconcileExecutions({state,now});
+ assert.equal(p.execution.blocker,'repair-loop');
+ assert.equal(dueExecutions([p],now).length,0);
+ state.settings.workerPool.loopBreakerLimit=0;
+ reconcileExecutions({state,now});
+ assert.equal(p.execution.action,'diagnose');
+ state.settings.workerPool.loopBreakerLimit=3;
+ state.runs[1].origin='page';
+ reconcileExecutions({state,now});
+ assert.equal(p.execution.action,'diagnose','a manual retry starts a fresh streak');
 });

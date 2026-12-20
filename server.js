@@ -46,7 +46,7 @@ import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
 import {exemplarPrompt,exemplars} from './lib/exemplars.js';
 import {LANE_EVERY_MS,laneCap,laneConfig,laneNext,laneOf,readyToday} from './lib/lane.js';
-import {EVIDENCE_PROMPT,attachEvidence,evidenceFor,keepShots,keptShot,parseEvidence,shotFile} from './lib/evidence.js';
+import {EVIDENCE_PROMPT,attachEvidence,evidenceFor,publishedByRun,supersededRepair,keepShots,keptShot,parseEvidence,shotFile} from './lib/evidence.js';
 import {benchCases,roundPrompt,replayPrompt,addedLines,fixScore,splitDiff,runReplay,benchSummary,readLog} from './lib/benchmark.js';
 import {archiveRun,learningFile,learnBlock,prArchiveDir,pruneLearning,recordLearning,selfApplyPrompt,selfImprovePrompt,writePRRecord} from './lib/run-archive.js';
 import {writeTimeline} from './lib/self-timeline.js';
@@ -76,7 +76,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {uncertainPush,isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,requiresCurrentBase,verifySavedCandidate} from './lib/push-target.js';
-import {prKey,askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {prKey,repairLoopHold,askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt,onboardingMode,startOnboardingTriage} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
@@ -388,7 +388,7 @@ function recordAgentNext(run,pr){
    request on an earlier commit counts as answered (reviewDisposition) unless the run itself asked for another repair. */
 const PUSH_ACTIONS=['repair','goal','autopilot','chain'];
 function stampRepairPush(pr,runs=store.state.runs){
-  const run=runs.find(r=>PUSH_ACTIONS.includes(r.action)&&r.prResults?.some(x=>x.prId===pr.id&&x.pushed>0&&x.headAfter&&x.headAfter===pr.headRefOid));
+  const run=runs.find(r=>PUSH_ACTIONS.includes(r.action)&&publishedByRun(r,pr));
   if(!run){delete pr.repairPush;return;}
   pr.repairPush={head:pr.headRefOid,runId:run.id,action:run.action,at:run.finishedAt||new Date().toISOString(),next:run.prNext?.[pr.number]?.next||null};
 }
@@ -532,18 +532,15 @@ async function repairDiff(repo,login,before,after){
   const exact=c.commits.length&&c.commits.every(x=>x.parents===1&&(!login||x.login===login));
   return exact?{additions:c.additions,deletions:c.deletions,files:c.files,v:2}:{mergedBase:true,v:2};
 }
-// The PR head before and after a run. When it moved on a run allowed to push, the commits made during the run are counted;
-// a head that moved without such commits is left unattributed.
+// Compare with the published tip. Merges from main and maintainer pushes
+// during a repair do not belong to the worker.
 async function headChange(run,pr){
   const before=run.prHeads?.[pr.id],after=pr.headRefOid;
   if(!before||!after)return {};
   const out={headBefore:before,headAfter:after};
-  if(before===after||!run.permissions?.publish)return out;
-  try{
-    const dates=JSON.parse(await gh(['api',`repos/${pr.repo}/compare/${before}...${after}`,'--jq','[.commits[].commit.committer.date]']));
-    out.pushed=dates.filter(d=>Date.parse(d)>=Date.parse(run.startedAt)).length;
-    if(out.pushed)out.repairDiff=await repairDiff(pr.repo,pr.author?.login,before,after);
-  }catch{}
+  if(before===after||!publishedByRun(run,pr))return out;
+  out.pushed=Object.keys(run.evidence).filter(sha=>sha!==before&&publishedByRun(run,{...pr,headRefOid:sha})).length;
+  try{out.repairDiff=await repairDiff(pr.repo,pr.author?.login,before,after);}catch{}
   return out;
 }
 /* A Launch that publishes names its PR in its own messages. Syncing that project then brings the PR into the PR and Live
@@ -1887,8 +1884,13 @@ async function borrowPausedTick(){
  }
  if(!on||Object.keys(borrowed).length||!state.assignments||!backgroundReads(state.rateLimit)||
     workerCount()>=repairSlots()||!spareForTesting()||launchesWaiting())return;
+ const demand=pr=>{
+  const score=repairDemand(pr);
+  if(!score||!pr.headRefOid)return score;
+  return repairLoopHold({pr,runs:state.runs,entry:m.prs[pr.id],loopLimit:loopBreakerLimit(state.settings)})?0:score;
+ };
  const pick=pickBorrowCandidate({projects:orderProjects(state.projects,state),pausedMonitorIds:paused,borrowed,blocked,retry,
-  demand:p=>Math.max(0,...open(p).map(repairDemand))});
+  demand:p=>Math.max(0,...open(p).map(demand))});
  if(!pick)return;
  borrowed[pick.id]={at:new Date().toISOString(),repairs:true,hadMonitorPaused:true};
  m.pausedProjects=m.pausedProjects.filter(id=>id!==pick.id);
@@ -2126,6 +2128,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  for(const id of data.prIds||[]){
   const pr=store.state.prs.find(p=>p.id===id),owner=pr&&store.state.runs.find(r=>r.kind!=='nudge'&&processes.has(r.id)&&(r.prIds?.includes(id)||r.issueTask==='implement'&&r.scope?.[0]===pr.repo&&r.openedPRs?.includes(pr.number)));
   if(owner)throw Object.assign(new Error(`#${pr.number} is already being worked on by its running ${owner.issueTask==='implement'?`launch for ${(owner.issueUrls||[]).map(u=>`#${u.split('/').pop()}`).join(', ')}`:'Repair'}. It carries the PR on; no second Repair is needed.`),{busy:true});
+  // Also guard continuations dispatched outside the execution queue.
+  if(pr&&data.origin!=='page'&&!batchId&&!fromQueue&&!data.continueGoal&&!data.intent&&['goal','repair'].includes(data.command)){
+   const loop=repairLoopHold({pr,runs:store.state.runs,entry:store.state.monitor?.prs?.[id],loopLimit:loopBreakerLimit(store.state.settings)});
+   if(loop)throw busyError(loop.why);
+  }
   if(requireOpenPR&&(!pr||pr.state!=='OPEN'||!await verifyGoalClosure(pr)||pr.state!=='OPEN'))
    throw busyError('The automatic continuation is waiting for GitHub to confirm that the PR is open.');
  }
@@ -2325,6 +2332,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  // Who started it: a request from the page or a batch you ran there is yours; everything else Milo started itself.
  run.origin=data.origin==='page'?'page':'auto';
+ if(!waited&&['repair','goal'].includes(run.action)&&run.prIds?.length===1){
+  const pr=store.state.prs.find(p=>p.id===run.prIds[0]);
+  if(pr?.headRefOid)run.repairKey=prKey(pr);
+ }
  const priorWorker=waited||previous||timeoutRecovery||(selected&&store.state.runs.find(r=>r.checkpoint&&r.prIds?.includes(selected.id)&&r.prHeads?.[selected.id]===selected.headRefOid));
  const ticket=supervised?beginDispatch(run,priorWorker):null;
  const owns=()=>!ticket||ownsDispatch(run,ticket);
@@ -3526,7 +3537,7 @@ async function publishSaved(run,pr,dirs,{rules='',tests='',checks=null,worker,st
       addProgress(run,'checks',`Git accepted ${head.slice(0,7)}. Publication readback remains pending: ${error.message}`);
      }
     }
-    try{updatePR(pr,await fetchPR(pr));}catch{}
+    try{const current=updatePR(pr,await fetchPR(pr));if(current.headRefOid===head)stampRepairPush(current,[run]);}catch{}
     store.save();broadcast();return;
     }finally{if(work!==d)await dropCheckout(d,work);}
   }
@@ -3824,6 +3835,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   const advisorMayWrite=!(run.advisorStrategy||run.advisorNudge||releasedApproval)||Boolean(run.permissions?.publish);
   const markReady=Boolean(spec.markReady)&&(!me||String(pr.author?.login||'').toLowerCase()===String(me).toLowerCase());
   const project=spec.scope?.find(p=>String(p.repo||'').toLowerCase()===String(pr.repo||'').toLowerCase()),rules=project?.localReview||'',tests=project?.localTests||'',checks=project?.checks||prProject(pr)?.checks||null;
+  const superseded=supersededRepair(run,pr);
+  if(superseded)addProgress(run,'review',`The branch changed from ${superseded.slice(0,7)} to ${pr.headRefOid.slice(0,7)}. Keeping the previous repair locally and reassessing the new head.`);
   let next=run.prNext?.[pr.number];
   if((repairAuthority(store.state.settings,spec)||spec.publish===true&&!spec.readOnly&&authorshipAuthority(store.state.settings))&&authorApprovalPause(next)){
    next=run.prNext[pr.number]={...next,outcome:'tooling',next:'retry-repair',owner:'milo',reason:'The user reviews every description, comment, commit message and line of code and granted standing approval. Continue the saved repair and verify its remaining technical gates; do not repeat the superseded approval pause.'};
@@ -6191,6 +6204,7 @@ async function carryOnGoals({only=null}={}) {
     if (mine.some(active)) continue;
     const last = mine.find(r => r.action === 'goal' || r.action === 'launch');
     if(last?.resumeGoal)continue;
+    if(pr.execution?.blocker==='repair-loop'&&currentExecution(pr))continue;
     if(last?.goal?.approvalWait?.head===pr.headRefOid&&!approvalRepairPending(pr,dispatchRow(pr,{dispatchElsewhere:dispatchElsewhere(pr)})))continue;
     if(last?.goal?.end?.publicationCode==='publication-authority'&&savedAuthorityHold(last,pr))continue;
     if(last?.status==='stopped'&&last.boundStop?.kind==='timeout'||last?.status==='failed'&&['max','idle'].includes(last.timedOut))continue; // Owned by the execution watchdog.
@@ -6565,7 +6579,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(!manualGitHubMessages(pr.repo)&&reviewFollowUps()&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
-      const plan=only&&!recovery&&!strategy&&!cls.approval?{act:'diagnose'}:nudgePlan({entry:e,cls,pr,now,loopLimit:loopBreakerLimit(store.state.settings)});
+      const plan=only&&!recovery&&!strategy&&!cls.approval?{act:'diagnose'}:nudgePlan({entry:e,cls,pr,runs,now,loopLimit:loopBreakerLimit(store.state.settings)});
       if(plan.externalWait)Object.assign(e,{state:'waiting',owner:e.diagnosis.owner,reason:e.diagnosis.why||e.reason});
       if(pr.signalPending){wakeExecutions();continue;}
       if(plan.retryAt)e.retryAt=plan.retryAt;else delete e.retryAt;
@@ -6656,7 +6670,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(store.state.runs.some(r=>r.kind==='command'&&(r.prIds||[]).includes(pr.id)&&processes.has(r.id))){closeDiag([`**No agent started.** Another run picked up #${pr.number} while Shepherd was diagnosing it.`]);continue;}
       const target=last?.projectIds?.[0]||store.state.projects.find(p=>p.repo===(last?.scope?.[0]||pr.repo)&&!p.branchOf)?.id;
       try{
-        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??!advisorNudge,merge:false,markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??!advisorNudge,next:true,direction:d.direction,continuationMessage:savedRepairContext(pr,last),...(advisorNudge?{standing:last?.standing}:{})},null,{advisorNudge,qualificationFollowUp:cls.qualification===true,requireOpenPR:true});
+        const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:'',publish:last?.permissions?.publish??!advisorNudge,merge:false,origin:only&&!recovery?'page':'auto',markReady:last?.permissions?.markReady??false,fullAccess:last?.permissions?.fullAccess??!advisorNudge,next:true,direction:d.direction,continuationMessage:savedRepairContext(pr,last),...(advisorNudge?{standing:last?.standing}:{})},null,{advisorNudge,qualificationFollowUp:cls.qualification===true,requireOpenPR:true});
         if(strategy)e.advisorEvidence=strategy.evidence;
         delete e.waitKey;delete e.diskHold;
         if(room?.left)run.budgetUsd=room.left;

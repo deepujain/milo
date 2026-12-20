@@ -111,11 +111,11 @@ test('a full-length grounded direction reaches Repair without a prefix exceeding
  const start=server.indexOf("const run=await startCommand({command:'goal',target,prIds:[pr.id],prUrls:''");
  const statement=server.slice(start,server.indexOf(';',start)+1);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const invoke=new AsyncFunction('startCommand','target','pr','last','d','advisorNudge','savedRepairContext','cls',statement+'return run;');
+ const invoke=new AsyncFunction('startCommand','target','pr','last','d','advisorNudge','savedRepairContext','cls','only','recovery',statement+'return run;');
  const direction='Read the current review and preserve the signed candidate. '+ 'x'.repeat(3920)+' Publish only after guarded validation.';
  const d=monitor.parseMonitor('```milo-monitor\n'+JSON.stringify({action:'goal',direction})+'\n```');
  assert.equal(d.direction.length,4000);
- await invoke(async data=>{assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,null,monitor.savedRepairContext,{});
+ await invoke(async data=>{assert.equal(data.origin,'auto');assert.equal(data.direction,d.direction);assert.ok(data.direction.length<=4000);return{id:'accepted'};},'project',pr,completed,d,null,monitor.savedRepairContext,{},pr.id,true);
 });
 
 test('Shepherd spends one strategy on two identical Advisor stops and wakes only on new evidence',()=>{

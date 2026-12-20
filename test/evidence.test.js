@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {EVIDENCE_MAX,EVIDENCE_PROMPT,attachEvidence,evidenceFor,keepShots,keptShot,parseEvidence,shotFile} from '../lib/evidence.js';
+import {EVIDENCE_MAX,EVIDENCE_PROMPT,publishedByRun,supersededRepair,attachEvidence,evidenceFor,keepShots,keptShot,parseEvidence,shotFile} from '../lib/evidence.js';
 
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const server=read('server.js'),app=read('public/app.js');
@@ -73,4 +73,29 @@ test('Milo records preflight, tests, review and the push for each commit, asks a
  assert.match(app,/\$\{doneCard\(run\)\}\$\{evidenceCard\(run\)\}/);
  assert.doesNotMatch(app,/onerror=/,'the page policy blocks inline handlers');
  assert.match(app,/themedPick\(\{id:`evidence-\$\{run\.id\}`,change:'evidencePick'/);
+});
+
+test('a maintainer update during a repair cannot become a Milo push or retarget the previous candidate',async()=>{
+ const pr={id:'p',number:2,repo:'o/r',headRefOid:'new',agentNext:{runId:'worker',head:'new'}};
+ const entry={outcome:'local',localCommit:'saved'};
+ const run={id:'worker',permissions:{publish:true},prHeads:{p:'old'},prNext:{2:entry},goal:{savedPublication:{head:'old',commit:'saved'}}};
+ const change=Function('publishedByRun','repairDiff',server.slice(server.indexOf('async function headChange('),server.indexOf('/* A Launch that publishes names'))+'return headChange;')(publishedByRun,async()=>({files:1}));
+ assert.deepEqual(await change(run,pr),{headBefore:'old',headAfter:'new'});
+ assert.equal(supersededRepair(run,pr),'old');
+ assert.deepEqual(run.supersededRepairs.p,{head:'old',entry});
+ assert.equal(run.prNext[2],undefined);
+ assert.equal(run.goal.savedPublication,undefined);
+ assert.equal(pr.agentNext,undefined);
+ run.goal.rounds=[{head:'new'}];run.prNext[2]=entry;
+ assert.equal(supersededRepair(run,pr),undefined,'work performed on the new head survives');
+ assert.equal(run.prNext[2],entry);
+ run.goal.rounds=[];
+ const receipt={pushed:'2026-12-01',pr:2,repo:'o/r'};
+ run.evidence={new:receipt};
+ assert.equal((await change(run,pr)).pushed,1);
+ assert.equal(supersededRepair(run,pr),undefined,'the host published this tip');
+ for(const other of [{pr:3},{repo:'o/s'},{pushed:null}]){
+  run.evidence.new={...receipt,...other};
+  assert.equal(publishedByRun(run,pr),false);
+ }
 });

@@ -15,7 +15,7 @@ import * as projectLines from './project-lines.js';
 import {handoffReceipt,pastActivityWindow,shepherdApprovalWait,approvalWaitSummary,journeySteps,goalBand,prRunActivity,runCoversPR,indexRunCoverage,runHolds,runReport,isCommandEntry,stripStage,launchOwnsPR,launchPRNumbers,sameCheck} from './run-progress.js';
 import {createResumeQueue} from './dev-reload.js';
 import {localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,runBlock,upstreamWait,publicationHookBlocker,reviewGateHandoff,savedPublicationBlocker,savedRepairCommit} from './live-journey.js';
-import {handoffClear,bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
+import {handoffClear,bulkStep,projectHealth,unanswered,effortSummary,QUIET_DAYS as STALE_DAYS,groupPRs,prGroup,prSignals,nextAction,reviewActivity,reviewDisposition,prWorkflowStatus,prStatus,PR_WORKFLOW,projectChecks,maintainerAsk,currentAgentNext,currentExecution,currentReadiness,READINESS_STATION,journeyTrouble,readinessStation,stationApplies,landed,landedAt,ownChecks,watchReport,linkedIssues,approvalHeld,readPrView,writePrView,nextSort,sortItems,filterPRs,activeFilters,DEFAULT_PRS_SORT} from './pr-status.js';
 import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,category,checkState,hostedStation,dispatchMembers,handoffStatus,MINOR_SEVERITY,tagE2E,headState,headSignature,HEAD_STATIONS,HEAD_NAMES,rejectedDispatch,advisorUncovered,repairItems} from './readiness.js';
 import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
@@ -4215,7 +4215,7 @@ const PUSHING=['repair','goal','autopilot','chain'],QUIET_DAYS=14;
 function prStall(pr){
  if(pr.state!=='OPEN'||isBusy([pr.repo],[pr.id]))return null;
  // Ready for human review on its latest commit, it waits on reviewers, and runs that push nothing are expected.
- if(prReady(pr))return null;
+ if(prReady(pr)||pr.execution?.blocker==='repair-loop'&&currentExecution(pr))return null;
  // Shepherd's own reading wins: a PR it judged waiting on others, or is moving, is not stalled.
  if(['waiting','working','held'].includes(state.monitor?.prs?.[pr.id]?.state))return null;
  const still=noProgressRuns(pr);
@@ -6134,7 +6134,9 @@ function localLanes(run,pr){
   const hook=HOOK_LANES.has(id),verb=id==='l-push'?'push':'commit';
   // A git commit or push run again replaces the attempt before it, whatever its message file or flags: its hooks ran last.
   const all=runs.filter(([cmd])=>localKinds(cmd).some(k=>k[0]===id)),mine=hook?all.slice(-1):all;
-  if(!mine.length)return plainLane(id,name,ic,'skip',rec?(hook?`no ${verb}`:'not run'):'no record',rec?(hook?`No git ${verb} ran in the latest Milo run${when}, so its hooks did not run.`:`No command in this group ran in the latest local checks${when}.`):run?'No Milo run on this PR ran a local check command. Checks run outside Milo, by another agent or in a terminal, are not visible here.':'No Milo run has worked on this PR, so there is no local record. Checks run outside Milo, by another agent or in a terminal, are not visible here.');
+  // Host publication and other Git clients need not appear in the agent's command log.
+  if(!mine.length&&hook)return plainLane(id,name,ic,'skip','no record',`No local git ${verb} hook result was recorded${when}.`);
+  if(!mine.length)return plainLane(id,name,ic,'skip',rec?'not run':'no record',rec?`No command in this group ran in the latest local checks${when}.`:run?'No Milo run on this PR ran a local check command. Checks run outside Milo, by another agent or in a terminal, are not visible here.':'No Milo run has worked on this PR, so there is no local record. Checks run outside Milo, by another agent or in a terminal, are not visible here.');
   // Exit 124 is the agent's own time limit stopping the command: it never reported a result, so it is not a failure.
   const timed=mine.filter(([,e])=>e===TIMED_OUT_EXIT),bad=mine.filter(([,e])=>e!=null&&e!=='0'&&e!==TIMED_OUT_EXIT),busy=mine.filter(([,e])=>e==null),ok=mine.length-bad.length-busy.length-timed.length;
   const bypassed=hook&&!bad.length&&!busy.length&&mine.every(([cmd])=>skippedHooks(cmd));
@@ -6413,7 +6415,7 @@ function liveFrame(pr,run,local,worktree=local){
  const onHead=r=>{const heads=[r?.prHeads?.[pr.id],r?.prResults?.find(x=>x.prId===pr.id)?.headAfter].filter(Boolean);return !r||r.status==='running'||!heads.length||heads.includes(pr.headRefOid);};
  const named=(onHead(last)&&last?.prTrouble?.[pr.id])||journeyTrouble(pr);
  const applicable=stationApplies(pr,STATION_NAME[named]||named,{project:projectOf(pr),rows:readyRows(pr)})?named:journeyTrouble(pr),trouble=imagesTrouble(pr,JS[STATION_NAME[applicable]||applicable]);
- const subs={[JS.push]:pushed||'pushed'},g=checks.gates||{};
+ const subs=publishedStations(pr,pushed),g=checks.gates||{};
  const own={passed:checks.passed-(g.passed||0),failed:checks.failed-(g.failed||0),pending:checks.pending-(g.pending||0),skipped:checks.skipped-(g.skipped||0),total:checks.total-(g.total||0)};
  if(own.total&&!own.pending)subs[JS.ci]=`${own.passed}/${own.total-own.skipped} passed`;else if(own.failed)subs[JS.ci]=`${own.failed} failing`;
  const checkNote=!own.total?'no checks yet':`${own.passed}/${own.total-own.skipped} checks passed${own.skipped?` · ${own.skipped} skipped`:''}`;
@@ -6468,7 +6470,7 @@ function liveFrame(pr,run,local,worktree=local){
   let caption='';for(const l of [...(prRunActivity(run,pr)?.logs||[])].reverse().slice(0,40)){if(l.stage&&l.stage!==stage)break;if((caption=humanStep(l.text,pr)))break;}
   const diff=liveDiff(pr,worktree,{repairing:stage==='repair',repaired:(run.progress||[]).some(p=>p.stage==='repair')});
   const station=sent?JS.ci:map[stage]??trouble,loop=sent||station<trouble?trouble:null;
-  const runSubs={...subs,...(sent&&{[JS.push]:'pushed'})};
+  const runSubs={...subs,...(sent&&subTones[JS.push]!=='fail'&&{[JS.push]:'pushed'})};
   // A Goal waiting on GitHub is at the station it waits for, not at local checks: the agent is paused, nothing runs locally.
   const waiting=run.goal?.state==='waiting'&&run.goal.waitingFor;
   if(waiting){const w=waiting.replace('what ready for review starts','CodeRabbit'),named=ownChecks(pr).find(c=>c.name&&w.includes(c.name)),proposed=/E2E/i.test(w)||named&&hostedStation(named)==='e2e'?JS.e2e:named&&hostedStation(named)==='images'?JS.images:/CodeRabbit|ready for review starts/i.test(w)?JS.rabbit:/Advisor|gate/i.test(w)?JS.review:/image/i.test(w)?JS.images:/conflict/i.test(w)?JS.push:JS.ci;
@@ -6594,7 +6596,7 @@ function readPRNext(pr){
  return {owner:'milo',running:true,verb:`${RUN_VERBS[runAction(run)]||'Working'} · ${elapsed(run.startedAt)}`,label:pushed?'Pushed · watching GitHub CI':RUN_STAGE_NOW[stage]||'Preparing the checkout',detail:`${STAGE_SENTENCE[stage]||'Preparing the checkout and project guidance'}. Started ${relative(run.startedAt)}.`,action:null};
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
-const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
+const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&pr.headRefOid&&pr.repairPush?.head===pr.headRefOid&&pr.repairPush.runId===run.id);
 // The stations still running, by the name the refresh endpoint reads; a finished station's results do not change.
 const JL_LIVE_KEYS={[JS.ci]:'ci',[JS.images]:'images',[JS.rabbit]:'rabbit',[JS.review]:'review',[JS.e2e]:'e2e'};
 const jlActiveStations=e=>Object.entries(JL_LIVE_KEYS).filter(([i])=>Number(i)===e.frame?.station||(e.frame?.islands?.[i]||[]).some(c=>c.state==='run')).map(([,k])=>k);
@@ -7347,8 +7349,14 @@ function jlCommitFact({pr,run,frame}){
 const elapsed=t=>{const m=Math.max(1,Math.round((Date.now()-Date.parse(t))/60000));return m<60?`${m}m`:`${Math.floor(m/60)}h ${m%60}m`;};
 const RUN_STAGE_NOW={prepare:'Preparing the checkout',review:'Reviewing the change',repair:'Editing the fix',checks:'Testing locally',delivery:'Pushing and checking gates',result:'Writing the report'};
 const nextLabel=next=>next.watching?'Checks on this head':next.running?esc(next.verb):next.owner==='You'?'Your move':next.owner==='None'?'Done':`Waiting on ${esc(next.owner.toLowerCase())}`;
+// Report the observed branch tip independently of this agent's hook logs.
+function publishedStations(pr,pushed){
+ const head=pr.headRefOid;
+ if(!head)return {};
+ return {[JS.commit]:head.slice(0,7),[JS.push]:pushed||(pr.repairPush?.head===head?'pushed':'on GitHub')};
+}
 function pushedTag(pr){
- const n=pushedOnHead(runsForPR(pr).find(r=>r.kind==='command'&&!r.issueTask&&r.status!=='running'),pr);
+ const n=pr.repairPush?.head===pr.headRefOid&&pushedOnHead(runsForPR(pr).find(r=>r.id===pr.repairPush?.runId),pr);
  return n?`pushed ${plural(n,'commit')}`:'';
 }
 function lastRunLine(run,pr){
@@ -8688,7 +8696,7 @@ function workerPoolPanel(){
   ${row(`Day agents (${hourLabel(p.dayStartHour)} – ${hourLabel(p.nightStartHour)})`,'Max concurrent agents during working hours.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolDayAgents" value="${p.dayAgents}" aria-label="Day agents">`)}
   ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when this machine is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
-  ${row('PR loop breaker','Pause auto-repair on a PR after this many consecutive attempts with no change on the same head (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
+  ${row('PR loop breaker','After this many unsuccessful attempts in 24 hours, watch for changed code, checks or reviews before retrying. Manual Repair stays available (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
   <label class="setting-row switch-setting"><span><strong>Repair paused projects when idle</strong><small>Shepherd rotates through local projects set to Repair only, one project at a time. It restores the pause when repairs finish. Projects with both modes off stay paused.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
  </section>`;
 }

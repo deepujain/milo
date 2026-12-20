@@ -479,3 +479,19 @@ test('a required base refresh precedes validation and cannot publish the previou
  assert.match(message,/force-with-lease.*expecting old/);
  assert.doesNotMatch(message,/publish without another rebase|Create a fresh isolated worktree at that exact commit/);
 });
+
+test('missing hook commands cannot contradict the GitHub commit and push on a running repair',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const JS={commit:3,push:4},head='abcdef123456789',pr={headRefOid:head,repairPush:{head,runId:'live'}};
+ const run={id:'live',status:'running',startedAt:'today'};
+ const deps={JS,localRecord:()=>({run,cmds:[{cmd:'npm test',exit:'0'}]}),relative:String,sameCheck:String,
+  LOCAL_CHECKS:[['l-commit','Commit'],['l-push','Push']],HOOK_LANES:new Set(['l-commit','l-push']),localKinds:()=>[],
+  plainLane:(id,name,icon,state,word,reason)=>({id,state,word,reason})};
+ const parse=name=>Function(...Object.keys(deps),'return '+app.match(new RegExp('function '+name+'\\([^]*?\\n\\}'))[0])(...Object.values(deps));
+ const locals=parse('localLanes')(run,pr);
+ assert.deepEqual(locals.map(l=>l.word),['no record','no record']);
+ const stations=parse('publishedStations');
+ assert.deepEqual(stations(pr,''),{3:'abcdef1',4:'pushed'});
+ assert.equal(stations({...pr,headRefOid:'changed'},'')[4],'on GitHub');
+ assert.deepEqual(stations({},''),{});
+});

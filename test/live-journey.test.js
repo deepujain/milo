@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {upstreamWait,localInMotion,orderLive,idleSince,idleSpan,hostedRunning,nameList,requestedReviewers,failingChecks,runOutcome,pushedOnHead,parsePrOutcomes,parsePrNext,toolingBlocked,runNext,runBlock,reviewGateHandoff,LIVE_QUIET} from '../public/live-journey.js';
 import {savedWorktrees} from '../lib/checkouts.js';
 import {rejectedDispatch,advisorUncovered,repairItems} from '../public/readiness.js';
-import {prWorkflowStatus} from '../public/pr-status.js';
+import {prWorkflowStatus,handoffClear,currentExecution} from '../public/pr-status.js';
 
 const now=Date.parse('2026-09-29T22:00:00Z'),ago=ms=>new Date(now-ms).toISOString(),h=3600e3;
 const pr=(id,updated)=>({id,number:id,updatedAt:ago(updated)});
@@ -460,7 +460,8 @@ test('a PR ready for human review on its latest commit, or with a run on it now,
   const src=/const PUSHING=[^\n]*\nfunction prStall[\s\S]*?\n}\n/.exec(app)[0];
   const runs=Array.from({length:5},(_,i)=>({id:`r${i}`,prIds:['p'],action:'goal',status:'completed'}));
   let busy=false;
-  const prStall=new Function('state','noProgressRuns','isBusy',src+'return prStall;')({runs},()=>4,()=>busy);
+  const ready=app.match(/const prReady=[^\n]+/)[0];
+  const prStall=new Function('state','noProgressRuns','isBusy','handoffClear','currentExecution',ready+'\n'+src+'return prStall;')({runs},()=>4,()=>busy,handoffClear,currentExecution);
   const pr={id:'p',state:'OPEN',headRefOid:'a4e9e83',updatedAt:new Date().toISOString()};
   assert.match(prStall(pr),/No progress across the last 4/,'runs that change nothing still stall a PR that is not ready');
   assert.equal(prStall({...pr,readiness:{state:'handoff',head:'a4e9e83'}}),null);
@@ -634,7 +635,7 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
   follow({...run,agent:'cursor'},{gpu:null});assert.equal(started.length,1,'Cursor may not use ssh');
   refused.add('codex');follow({...run,agent:'codex'},{gpu:null});assert.equal(started.length,1,'an agent whose approval refused ssh gets no box');
   assert.match(notes.at(-1),/Codex may not use ssh on this machine/);
-  assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*void brevDown\(run\)\.then\(\(\)=>brevFollowUp\(run,spec\)\);\}\}\)\(\);/,'the Brev follow-up runs once the testing run has finished and its box is deleted, not when it starts');
+  assert.match(server,/run\.finishedAt=new Date\(\)\.toISOString\(\);[^\n]*void brevDown\(run\)\.then\(\(\)=>brevFollowUp\(run,spec\)\);/,'the Brev follow-up runs once the testing run has finished and its box is deleted, not when it starts');
   assert.match(server,/if\(spec\.testing&&spec\.gpu\)spec\.brevHost=await brevUp\(run,spec\);/,'Milo creates the box before the agent starts');
 });
 
