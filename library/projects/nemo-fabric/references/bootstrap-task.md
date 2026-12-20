@@ -48,7 +48,7 @@ The identity covers the adapter, report, queue policy, learning log and registry
 ## Evidence and authority limits
 
 All 47 pinned source files and six PR evidence sets are under workspace TMPDIR
-`warpspeed-nemo-fabric-bootstrap-20261027`; graph state, plan and check logs are there.
+`milo-nemo-fabric-bootstrap-20261027`; graph state, plan and check logs are there.
 Graph evidence records when results were recorded, not the earlier source-read times.
 The profile remains provisional: no full upstream checkout or development environment
 was prepared, and upstream build, test, inference and sandbox commands were not run.

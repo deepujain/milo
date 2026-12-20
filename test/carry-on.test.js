@@ -43,7 +43,7 @@ test('a Goal or Launch that ended on an error is carried on by Milo, a few times
   assert.match(server,/if \(!atSaved && !atHost && !atPaths && !atPreparation && !atGate && !atDependency && !atLaunch && \(!last \|\| !\(last\.status === 'failed' \|\| atDraft \|\| atCap \|\| atBudget \|\| atSandbox \|\| atTooling \|\| atReview \|\| atRabbit\) \|\| last\.carriedOn \|\| last\.resumeGoal/,'an error, a draft stop or the round limit, once per run');
   assert.match(server,/const atCap = last\?\.goal\?\.end\?\.kind === 'cap';/,'a Goal that used all its rounds carries on');
   assert.match(server,/atCap \? `The previous Repair on this PR used all its rounds without finishing\./,'and the new Goal is told where the last one stopped');
-  assert.match(server,/const sandboxBlocked = r => r\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test[\s\S]*const atSandbox = sandboxBlocked\(last\)/,'a Goal blocked by warpspeed\'s sandbox carries on');
+  assert.match(server,/const sandboxBlocked = r => r\?\.goal\?\.end\?\.kind === 'blocked' && SANDBOX_BLOCK\.test[\s\S]*const atSandbox = sandboxBlocked\(last\)/,'a Goal blocked by milo\'s sandbox carries on');
   assert.match(server,/atSandbox \? `The previous Repair could not write the PR worktree's git metadata/,'and is told its repair is still uncommitted');
   assert.match(server,/!dirs\.some\(x=>w===x\|\|w\.startsWith\(x\+'\/'\)\)/,'a worktree inside a writable checkout is not listed as its own root');
   assert.match(server,/const atDraft = last\?\.goal\?\.end\?\.kind === 'draft' && pr\.isDraft && exits && last\.permissions\?\.publish;/,'a Goal that stopped at draft carries on once the project lets Milo take the PR out');

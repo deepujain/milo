@@ -269,7 +269,7 @@ test('a review gate the agent re-ran is waited for until a result newer than its
 
 test('the resume prompt says the round and tells the agent not to poll CI',()=>{
  const p=resumePrompt({round:2,message:'CI and review results since your last round:'});
- assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/warpspeed-prs/);
+ assert.match(p,/round 2 of 12/);assert.match(p,/do not poll or sleep/);assert.match(p,/milo-prs/);
 });
 
 test('a hand-back given while the head is still evaluated waits for the results, and a gate that then fails resumes the agent',()=>{
@@ -354,7 +354,7 @@ test('an inherited failure whose cause digest changes every attempt is rerun at 
  // The audit's key is stable; the aggregate job that depends on it gets a new key on every attempt.
  const failing=(n,head='abc1234def')=>({headRefOid:head,goalFailures:{head,items:[{id:'42',name:'reviewed-npm-audit',key:'audit'},{id:'42',name:'checks',key:`checks-${n}`}]}});
  const target={id:'42',name:'reviewed-npm-audit'};
- const tried=n=>({signature:'rerun failed jobs on abc1234: reviewed-npm-audit',head:'abc1234def',retryKeys:['audit',`checks-${n}`],by:'warpspeed'});
+ const tried=n=>({signature:'rerun failed jobs on abc1234: reviewed-npm-audit',head:'abc1234def',retryKeys:['audit',`checks-${n}`],by:'milo'});
  assert.equal(exhaustedRetry(failing(1),target,[]),false);
  assert.equal(exhaustedRetry(failing(2),target,[tried(1)]),false,'a changed key earns one more attempt');
  assert.equal(exhaustedRetry(failing(3),target,[tried(1),tried(2)]),true,'the third attempt on the head is not started');
@@ -417,7 +417,7 @@ test('a Goal run exits at ready for review or names why not, and says when it wa
 
 test('a repair reports its proof per PR, and unknown steps or states are dropped',async()=>{
  const {parsePrNext}=await import('../public/live-journey.js');
- const out='```warpspeed-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
+ const out='```milo-prs\n[{"number":7,"next":"wait-review","owner":"reviewer","reason":"ok","proof":[{"step":"reproduce","state":"passed","detail":"double-wrapped capsule gives two blocks on base"},{"step":"fixed","state":"passed","detail":"one block on head"},{"step":"guess","state":"passed"},{"step":"fixed","state":"probably"}]}]\n```';
  assert.deepEqual(parsePrNext(out,[7])[7].proof,[{step:'reproduce',state:'passed',detail:'double-wrapped capsule gives two blocks on base'},{step:'fixed',state:'passed',detail:'one block on head'}]);
 });
 
@@ -493,7 +493,7 @@ test('an Advisor red only on E2E it recommends: E2E runs first, then the Advisor
  assert.equal(rerun.stop,undefined,'a red Advisor never ends the Goal at ready for review');
  assert.deepEqual(rerun.rerun,[{id:'9',name:'PR Advisor after CI',full:true}],'the whole Advisor is rerun: its blocker job alone rereads the same receipts');
  assert.match(rerun.reason,/judged before the E2E dispatched for this head passed/);
- const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'warpspeed'}];
+ const at='2026-10-18T10:55:00Z',rounds=[{signature:rerun.signature,at,ended:at,by:'milo'}];
  assert.match(goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:asks,e2e:passed,canDispatch:true}).reason,/Waiting for the rerun of PR Advisor after CI on abc1234/,'the old result is not the rerun');
  const again=asks.map(f=>({...f,updatedAt:'2026-10-18T10:58:00Z'}));
  const repair=goalDecision({entry:nothing,pr:green,round:2,rounds,now,gates:again,e2e:passed,canDispatch:true});
@@ -745,7 +745,7 @@ test('failures the agent judged outside the PR get one Milo rerun before anyone 
  assert.deepEqual(rerunTargets(bad),[{id:'42',name:'unit'}]);
  const d=goalDecision({entry:handed,pr:bad,round:1,now});
  assert.deepEqual(d.rerun,[{id:'42',name:'unit'}]);assert.match(d.signature,/^rerun failed jobs on abc1234: unit$/);
- const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'warpspeed'}];
+ const rounds=[{signature:d.signature,at:'2026-10-18T10:59:00Z',by:'milo'}];
  assert.equal(goalDecision({entry:handed,pr:bad,round:1,now,rounds}).wait,true,'waits for the rerun to start');
  const later=[{...rounds[0],at:'2026-10-18T10:00:00Z'}];
  const look=goalDecision({entry:handed,pr:bad,round:1,now,rounds:later});
@@ -753,7 +753,7 @@ test('failures the agent judged outside the PR get one Milo rerun before anyone 
  assert.equal(goalDecision({entry:handed,pr:bad,round:2,now,rounds:[...later,{signature:look.signature}]}).stop,'blocked','and after that look, to a person');
  const green=pr([{...run('unit','SUCCESS'),completedAt:'2026-10-18T10:30:00Z'}]);
  assert.equal(goalDecision({entry:handed,pr:green,round:1,now,rounds:later}).stop,'rfr','a green rerun clears the hand-back');
- const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'warpspeed'}];
+ const amd='PR build and direct managed startup (OpenClaw, amd64)',both=[{signature:`rerun failed jobs on abc1234: ${amd}, unit`,at:'2026-10-18T10:00:00Z',by:'milo'}];
  const again=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'}]);
  assert.equal(goalDecision({entry:handed,pr:again,round:1,now,rounds:both}).rerun,undefined,'a job already rerun on this head is not rerun when the failed set shrinks');
  const fresh=pr([{...run(amd,'FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/43/job/2'},{...run('lint','FAILURE'),detailsUrl:'https://github.com/o/r/actions/runs/44/job/3'}]);
@@ -824,7 +824,7 @@ test('a Goal blocked on another open PR names it once on the PR and carries on w
  assert.deepEqual(dependencies('covered by open #13597; see #13597 and owner/repo#12, not #13515',{number:13515}),[13597]);
  const one=dependencyComment({jobs:['Portable Hermes finalization (Podman 5.7, NVIDIA GPU)'],head:'c79eb30aa',open:[{number:13597}]});
  assert.equal(one,'Blocked on #13597, which is still open: E2E `Portable Hermes finalization (Podman 5.7, NVIDIA GPU)` fails on c79eb30 outside this change. I\'ll pick this back up once it lands.');
- assert.doesNotMatch(one,/[\u2014\u2013]|warpspeed/);
+ assert.doesNotMatch(one,/[\u2014\u2013]|milo/);
  assert.equal(dependencyComment({jobs:['A','B'],head:'abc',open:[{number:1},{number:2}]}),'Blocked on #1 and #2, which are still open: E2E `A`, `B` fail on abc outside this change. I\'ll pick this back up once they land.');
  assert.equal(dependencyComment({jobs:['npm audit'],head:'abc',open:[{number:3}],ci:true}),'Blocked on #3, which is still open: `npm audit` fails on abc outside this change. I\'ll pick this back up once it lands.');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -881,7 +881,7 @@ test('a round that leaves the head unchanged and gets the same problem back is w
  const drifting=goalDecision({entry:ready,pr:failing,round:3,rounds:[sig(`checks, ${first.signature}, cli-tests`),{...sig(`${first.signature}, select-gpu`),round:2}]});
  assert.equal(drifting.stop,'stuck','two rounds on one head with a shared failure stop the Goal');
  // Milo's own reruns are not agent rounds.
- assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'warpspeed'},{...same,retryKeys:['k']}]}).message,first.message);
+ assert.equal(goalDecision({entry:ready,pr:failing,round:2,rounds:[{...same,by:'milo'},{...same,retryKeys:['k']}]}).message,first.message);
  // Turns a Milo restart cut off did not finish: they neither warn, stop the Goal nor spend the budget.
  const cut={...same,ended:undefined,interrupted:true};
  const resumed=goalDecision({entry:ready,pr:failing,round:3,rounds:[cut,{...cut,round:2}]});

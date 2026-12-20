@@ -79,7 +79,7 @@ test('the cat is orbit Whiskers, loaded directly, out in the Game style with Mil
 test('Milo sets its cat up as its own: its pages instead of the room, no pet name or hunger, its jokes and label, the game rules',()=>{
   assert.deepEqual(CAT_OPTIONS.scenes,[homeScene,factoryScene]);
   assert.equal(CAT_OPTIONS.room,false);assert.equal(CAT_OPTIONS.pet,false);assert.equal(CAT_OPTIONS.aloud,true);assert.equal(CAT_OPTIONS.slide,true);assert.equal(CAT_OPTIONS.follow,true);
-  assert.equal(CAT_OPTIONS.global,'warpspeedCat');assert.equal(CAT_OPTIONS.storage,'warpspeed.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
+  assert.equal(CAT_OPTIONS.global,'miloCat');assert.equal(CAT_OPTIONS.storage,'milo.cat');assert.equal(CAT_OPTIONS.jokes,JOKES);
   assert.match(CAT_OPTIONS.label,/^A cat at work on the PR/);
   for(const j of JOKES)assert.doesNotMatch(j,/\u2014/);
   const cat=readFileSync(new URL('../public/orbit/src/whiskers/cat.js',import.meta.url),'utf8');
@@ -124,13 +124,13 @@ test('the timeline the cat climbs: the push lines and station links are drawn as
 
 test('the cat\'s controls on the timeline and journey: nap, its menu, the ticket ride and the lines it reads',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),music=readFileSync(new URL('../public/music.js',import.meta.url),'utf8');
-  assert.match(app,/catNap:\(\)=>\{window\.warpspeedCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
-  assert.match(app,/catMenuDo:t=>\{window\.warpspeedCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
+  assert.match(app,/catNap:\(\)=>\{window\.miloCat\?\.menuDo\?\.\('nap'\);journeyRerender\(\);\}/);
+  assert.match(app,/catMenuDo:t=>\{window\.miloCat\?\.menuDo\?\.\(t\.dataset\.catDo\)/);
   assert.match(app,/read:id=>\{[^\n]*statusLine\(pr\)/,'the panel can still read the line the PR shows');
   assert.match(app,/\{phase:r\.phase,round:r\.goal\?\.round,max:r\.goal\?\.max\}/);
   assert.match(app,/home:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)return null;/,'no PR station to peek from on a review');
   assert.match(app,/read:id=>\{if\(String\(id\)\.startsWith\('rj:'\)\)\{const e=rjEntry\(id\.slice\(3\)\);/,'its line is the selected review');
-  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.warpspeedCat\?\.ride\?\.\(\),250\)/);
+  assert.match(app,/journeyApply\(true,\{from:s\}\);setTimeout\(\(\)=>window\.miloCat\?\.ride\?\.\(\),250\)/);
   assert.match(app,/<div data-card class="project-card-wrap/,'a project card is a card the cat knows');
   assert.match(music,/function ring\(name='bell',\{gain=1\}=\{\}\)\{/,'the bell ball rings on the page music');assert.match(music,/attach,debug,cue,ring,/);
 });

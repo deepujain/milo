@@ -7,7 +7,7 @@
 export const REGIONS={
  codex:{label:'Codex system and tools',color:'#0ea5e9',note:'Codex base instructions, tool definitions and the environment block, loaded before the first request.'},
  prompt:{label:'Milo prompt',color:'var(--amethyst)',note:'The command prompt Milo sends, plus any follow-up prompts in later rounds.'},
- warpspeed:{label:'Milo skills',color:'var(--sapphire)',note:'Shared Milo guidance the agent read from the library.'},
+ milo:{label:'Milo skills',color:'var(--sapphire)',note:'Shared Milo guidance the agent read from the library.'},
  adapter:{label:'Project adapter',color:'#6366f1',note:'The project adapter and its references under library/projects.'},
  project:{label:'Repo guidance',color:'var(--emerald)',note:'The project repository\'s own AGENTS.md, CONTRIBUTING and agent skills.'},
  github:{label:'GitHub reads',color:'var(--topaz)',note:'PR, check, review and comment data fetched with gh.'},
@@ -40,7 +40,7 @@ export function contextHealth(c){
  out.push(c.cuts.length?{tone:'warn',title:'Cut outputs',text:`${c.cuts.length} command output${c.cuts.length>1?'s were':' was'} longer than its cap, so the agent never saw about ${tok(lost)} tokens of it.`,items:c.cuts.slice().sort((a,b)=>(b.original-b.kept)-(a.original-a.kept)).slice(0,4).map(x=>`${tok(x.kept)} of ${tok(x.original)}: ${x.cmd}`)}:{tone:'pass',title:'Cut outputs',text:'Every command output fit within its cap.'});
  const rep=c.repeats.reduce((a,x)=>a+x.tokens,0);
  out.push(rep>c.peak*.05?{tone:'warn',title:'Repeated reads',text:`Running the same command again added ${tok(rep)} tokens (${pct(rep,c.peak)}% of the peak).`,items:c.repeats.slice(0,4).map(x=>`${x.count} runs, ${tok(x.tokens)} extra: ${x.cmd}`)}:{tone:'pass',title:'Repeated reads',text:rep?`Repeated commands added only ${tok(rep)} tokens.`:'No command ran twice.'});
- const guide=['prompt','warpspeed','adapter','project'].reduce((a,k)=>a+(c.totals[k]||0),0),share=pct(guide,c.peak);
+ const guide=['prompt','milo','adapter','project'].reduce((a,k)=>a+(c.totals[k]||0),0),share=pct(guide,c.peak);
  out.push({tone:share>45?'warn':'pass',title:'Guidance share',text:`Prompt, skills, adapter and repo guidance took ${tok(guide)} tokens (${share}% of the peak).${share>45?' Instructions are crowding out the work itself.':''}`});
  const big=c.steps.reduce((m,s)=>s.d>(m?.d||0)?s:m,null);
  if(big)out.push({tone:big.d>c.window*.1?'warn':'pass',title:'Largest single read',text:`One request added ${tok(big.d)} tokens (${pct(big.d,c.window)}% of the window).`});

@@ -63,11 +63,11 @@ from this list. Where an adapter or upstream project skill is stricter, it wins.
   authorized CI where project rules permit. If a mandatory gate still lacks
   evidence, report the exact blocker and keep the candidate unpublished.
 - **Milo enforces these during a run.** Each run has a manifest of what
-  it created (`$WARPSPEED_MANIFEST`), and Milo closes it on every exit
+  it created (`$MILO_MANIFEST`), and Milo closes it on every exit
   path: pass, fail, timeout or cancel. After a crash, the next startup sweep
   closes it. The `docker`, `git` and heavy tool commands on the run's PATH are
   wrappers:
-  - Docker objects are labelled `warpspeed.run=<run>` and recorded.
+  - Docker objects are labelled `milo.run=<run>` and recorded.
   - A clone or worktree on the internal drive is refused, unless it is the PR's
     own `pr-N` checkout.
   - Installs and builds are skipped below the 50 GB floor (exit 75).

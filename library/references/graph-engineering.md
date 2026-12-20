@@ -12,7 +12,7 @@ uses internal `sweep`, while the legacy public `sweep` alias uses `maintain`.
 Never copy a public verb directly into the frame's mode. Status uses investigate
 with live delivery-state reads in its plan and no mutation steps.
 
-The canonical graph is [`workflows/warpspeed-delivery.json`](../workflows/warpspeed-delivery.json).
+The canonical graph is [`workflows/milo-delivery.json`](../workflows/milo-delivery.json).
 It covers investigation, change, maintenance, replenishment, and a composite
 `sweep` mode through one shared delivery shape. The sweep route fans out current
 system, historical learning, project policy, delivery state, and queue state so
@@ -45,17 +45,17 @@ reframe the work instead of completing `delivery` with a stale receipt.
 The runtime uses only Python's standard library:
 
 ```text
-python3 scripts/warpspeed-graph.py validate <workflow.json>
-python3 scripts/warpspeed-graph.py diagram <workflow.json>
-python3 scripts/warpspeed-graph.py init <workflow.json> <run-dir> \
+python3 scripts/milo-graph.py validate <workflow.json>
+python3 scripts/milo-graph.py diagram <workflow.json>
+python3 scripts/milo-graph.py init <workflow.json> <run-dir> \
   --run-id <id> --input-json '<json>'
-python3 scripts/warpspeed-graph.py ready <run-dir>
-python3 scripts/warpspeed-graph.py start <run-dir> <node>
-python3 scripts/warpspeed-graph.py complete <run-dir> <node> \
+python3 scripts/milo-graph.py ready <run-dir>
+python3 scripts/milo-graph.py start <run-dir> <node>
+python3 scripts/milo-graph.py complete <run-dir> <node> \
   --output-json '<json>'
-python3 scripts/warpspeed-graph.py fail <run-dir> <node> --error '<reason>'
-python3 scripts/warpspeed-graph.py status <run-dir> [--full]
-python3 scripts/warpspeed-graph.py events <run-dir>
+python3 scripts/milo-graph.py fail <run-dir> <node> --error '<reason>'
+python3 scripts/milo-graph.py status <run-dir> [--full]
+python3 scripts/milo-graph.py events <run-dir>
 ```
 
 `init` refuses to overwrite an existing run. Every later command reloads the

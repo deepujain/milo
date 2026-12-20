@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /* Stands in front of docker, git and heavy local tools on an agent's PATH during a Milo run.
-   docker: labels what it builds, runs and creates with warpspeed.run=<run>, and records images, containers,
+   docker: labels what it builds, runs and creates with milo.run=<run>, and records images, containers,
      volumes and compose projects in the run's manifest. Builds and pulls check the disk floor first.
    git: a clone or worktree on the internal drive is refused unless it is the PR's own checkout; one on the external
      drive is recorded and removed when the run ends.
    heavy tools and installs: check the disk floor, then run through run-bounded.sh at low priority under the run's
      limit. A timed-out command cannot run again in the same checkout during this run.
-   Without WARPSPEED_MANIFEST every command passes straight through. */
+   Without MILO_MANIFEST every command passes straight through. */
 import {createHash} from 'node:crypto';
 import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
 import {CHECKOUT} from '../lib/stray-copies.js';
@@ -20,11 +20,11 @@ import {accessSync,appendFileSync,constants,readFileSync,realpathSync,statSync,s
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 
 const [name,...args]=process.argv.slice(2);
-const env=process.env,shimDir=env.WARPSPEED_SHIMS||dirname(process.argv[1]);
-const manifest=env.WARPSPEED_MANIFEST,run=env.WARPSPEED_RUN||'';
+const env=process.env,shimDir=env.MILO_SHIMS||dirname(process.argv[1]);
+const manifest=env.MILO_MANIFEST,run=env.MILO_RUN||'';
 const say=text=>process.stderr.write(`Milo: ${text}\n`);
 
-// A nested tool can keep PATH but drop WARPSPEED_SHIMS. Never dispatch
+// A nested tool can keep PATH but drop MILO_SHIMS. Never dispatch
 // back into a generated wrapper, even through a symlink or another checkout.
 function isWrapper(path){
  const info=statSync(path);
@@ -41,9 +41,9 @@ function real(cmd){
  return null;
 }
 function record(entry){if(!manifest)return;try{appendFileSync(manifest,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}catch{}}
-async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_BOUND_MINUTES}={}){
+async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_MINUTES}={}){
  // Breeze starts Docker before it runs these checks. Fail promptly
- // when Docker is unreachable, including through warpspeed-bound.
+ // when Docker is unreachable, including through milo-bound.
  if(manifest&&basename(bin)==='breeze'&&['run','testing','tests'].includes(argv[0])&&!argv.some(a=>['--help','-h','--dry-run'].includes(a))){
   const client=real('docker');
   const probe=client&&spawnSync(client,['info','--format','{{.ServerVersion}}'],{timeout:8000,killSignal:'SIGKILL',encoding:'utf8'});
@@ -54,14 +54,14 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_B
  }
  // A build often calls another wrapped tool. Its descendants share the outer
  // command's registration and time limit.
- const bound=bounded&&!env.WARPSPEED_HEAVY_HELD&&env.WARPSPEED_RUN_BOUNDED&&limit;
+ const bound=bounded&&!env.MILO_HEAVY_HELD&&env.MILO_RUN_BOUNDED&&limit;
  const key=bound&&createHash('sha256').update(JSON.stringify([process.cwd(),basename(bin),argv])).digest('hex');
  let child,release,lost=false;
- if(bound&&env.WARPSPEED_POOL_PORT){
+ if(bound&&env.MILO_POOL_PORT){
   try{release=await registerCommand(env,()=>{lost=true;child?.kill('SIGTERM');},key);}
   catch(e){say(`Could not register the command: ${e.message}`);process.exit(75);}
   if(lost)process.exit(75);
-  if(env.WARPSPEED_DISK_FLOOR_GB)floor('Local build or test');
+  if(env.MILO_DISK_FLOOR_GB)floor('Local build or test');
  }
  // Old manifests only have the display text. New entries distinguish working
  // directories, argument boundaries and commands with the same long prefix.
@@ -73,7 +73,7 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_B
  // Leave time for the agent to persist a repair receipt before the hard
  // turn cutoff. A shortened check is incomplete, not a full command timeout.
  let closing=false;
- const deadline=Number(env.WARPSPEED_TURN_DEADLINE_MS);
+ const deadline=Number(env.MILO_TURN_DEADLINE_MS);
  if(bound&&Number.isFinite(deadline)&&deadline>0){
   const seconds=Math.floor((deadline-Date.now())/1000)-180;
   if(seconds<=0){
@@ -83,11 +83,11 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_B
    limit=seconds+'s';closing=true;
   }
  }
- const [file,list]=bound?[env.WARPSPEED_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
- const childEnv={...(bound&&buildDefaults),...env,WARPSPEED_SHIM_DEPTH:String(depth+1)};
+ const [file,list]=bound?[env.MILO_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
+ const childEnv={...(bound&&buildDefaults),...env,MILO_SHIM_DEPTH:String(depth+1)};
  if(bound){
-  childEnv.WARPSPEED_HEAVY_HELD='1';
-  delete childEnv.WARPSPEED_POOL_TICKET;
+  childEnv.MILO_HEAVY_HELD='1';
+  delete childEnv.MILO_POOL_TICKET;
  }
  child=spawn(file,list,{stdio:'inherit',env:childEnv});
  if(bound)record({kind:'heavy',pid:child.pid,cmd});
@@ -106,13 +106,13 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.WARPSPEED_B
 }
 function freeGB(path){try{const s=statfsSync(path);return Number(s.bavail)*Number(s.bsize)/2**30;}catch{return Infinity;}}
 function floor(what){
- const min=Number(env.WARPSPEED_DISK_FLOOR_GB||0);if(!manifest||!min)return;
+ const min=Number(env.MILO_DISK_FLOOR_GB||0);if(!manifest||!min)return;
  const free=Math.min(freeGB('/'),freeGB(process.cwd()));
  if(free<min){say(`${what} needs disk space, and a drive has ${free.toFixed(1)} GB free, below the ${min} GB floor. Milo skipped it. Report the shortfall instead of retrying.`);process.exit(75);}
 }
-const depth=Number(env.WARPSPEED_SHIM_DEPTH||0);
+const depth=Number(env.MILO_SHIM_DEPTH||0);
 if(!Number.isSafeInteger(depth)||depth<0||depth>=24){say('Stopped recursive tool dispatch. Check the tool PATH.');process.exit(126);}
-const direct=name==='warpspeed-bound';
+const direct=name==='milo-bound';
 const bin=direct?args[1]:real(name);
 if(!bin){say(`${name} is not installed.`);process.exit(127);}
 if(direct)exec(bin,args.slice(2),{bounded:true,limit:args[0]});
@@ -125,7 +125,7 @@ function docker(){
  const valued=new Set(['--config','-c','--context','-H','--host','-l','--log-level','--tlscacert','--tlscert','--tlskey']);
  let i=0;while(i<args.length&&args[i].startsWith('-')){i+=valued.has(args[i])?2:1;}
  const sub=args[i],grp=['container','image','volume','buildx','builder','compose'].includes(sub)?args[i+1]:null,at=grp?i+2:i+1;
- const verb=grp?`${sub} ${grp}`:sub,label=['--label',`warpspeed.run=${run}`,...(env.WARPSPEED_PR?['--label',`warpspeed.pr=${env.WARPSPEED_PR}`]:[])];
+ const verb=grp?`${sub} ${grp}`:sub,label=['--label',`milo.run=${run}`,...(env.MILO_PR?['--label',`milo.pr=${env.MILO_PR}`]:[])];
  const inject=extra=>[...args.slice(0,at),...extra,...args.slice(at)];
  const rest=args.slice(at);
  const values=(flags)=>{const out=[];for(let k=0;k<rest.length;k++){const a=rest[k];for(const f of flags){if(a===f&&rest[k+1])out.push(rest[k+1]);else if(a.startsWith(f+'='))out.push(a.slice(f.length+1));}}return out;};
@@ -190,24 +190,24 @@ function git(){
  const checkout=!interactive&&(sub==='switch'||sub==='checkout'||kind==='worktree');
  const runGit=()=>{
   if(!checkout)return exec(bin,args);
-  const configured=env.WARPSPEED_BOUND_MINUTES||'';
+  const configured=env.MILO_BOUND_MINUTES||'';
   const ms=Number.parseInt(configured,10)*(configured.endsWith('s')?1000:60000);
   const limit=ms>0&&ms<SLOW_GIT_MS?configured:String(SLOW_GIT_MS/60000);
   return exec(bin,args,{checkout:true,bounded:true,limit});
  };
  if(!path)return runGit();
  const where=physical(path);
- const homes=String(env.WARPSPEED_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
+ const homes=String(env.MILO_CHECKOUT_HOMES||'').split(delimiter).filter(Boolean).map(physical);
  if(kind==='worktree'&&homes.includes(dirname(where))&&CHECKOUT.test(basename(where))){record({kind:'checkout',path:where});return runGit();}
  // One deterministic detached checkout for this PR and signed candidate.
- const pr=env.WARPSPEED_PR?.match(/#([1-9]\d*)$/)?.[1],sha=args.at(-1);
+ const pr=env.MILO_PR?.match(/#([1-9]\d*)$/)?.[1],sha=args.at(-1);
  if(kind==='worktree'&&pr&&homes.includes(dirname(where))&&/^[a-f0-9]{40}$/.test(sha)&&
     basename(where)===`pr-${pr}-publish-${sha.slice(0,12)}`&&args.length===i+5&&args[i+2]==='--detach'&&
     resolve(cwd,args[i+3])===path&&physical(dirname(path))===dirname(where)&&basename(path)===basename(where)){
   floor('Publication checkout');record({kind:'checkout',path:where});return runGit();
  }
  if(internal(where)){
-  const ext=env.WARPSPEED_EXTERNAL_ROOT;
+  const ext=env.MILO_EXTERNAL_ROOT;
   say(`a ${kind==='clone'?'clone':'worktree'} at ${where} would copy a checkout onto the internal drive, which is not allowed. Reuse the PR's checkout${ext?`, or add a baseline with git worktree add under ${ext}/.scratch and remove it in this run`:'; the external drive is not connected, so no baseline copy can be made'}.`);
   process.exit(1);
  }

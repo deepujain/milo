@@ -183,14 +183,14 @@ export function runOutcome(run,pr){
 }
 
 const clip=(s,n)=>String(s||'').replace(/\u2014/g,', ').replace(/\s+/g,' ').trim().slice(0,n);
-/* A fenced warpspeed-prs JSON array from the agent, one entry per selected PR:
+/* A fenced milo-prs JSON array from the agent, one entry per selected PR:
    [{"number":123,"outcome":"nothing-to-fix|local|blocked|tooling|upstream","next":"retry-repair|...","owner":"you|...",
      "reason":"...","comment":"...","prerequisite":{"commit":"<full SHA, separate unpublished prerequisite only>"}}]. Unknown values are dropped; text is trimmed and never contains an em dash. */
 export function parsePrNext(output,numbers=[]){
   const text=String(output||''),parse=b=>{try{return JSON.parse(b);}catch{return null;}};
   // Agents sometimes fence the report as plain json; such a block counts only when it reads as PR entries.
   const isReport=l=>Array.isArray(l)&&l.length>0&&l.every(i=>i&&(i.number||i.pr||i.url)&&(i.outcome||i.next));
-  const block=[...text.matchAll(/```warpspeed-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
+  const block=[...text.matchAll(/```milo-prs\s*([\s\S]*?)```/g)].at(-1)?.[1];
   let list=block!==undefined?parse(block):[...text.matchAll(/```json\s*([\s\S]*?)```/g)].map(m=>parse(m[1])).filter(isReport).at(-1);
   if(!list)return null;
   if(!Array.isArray(list))return null;

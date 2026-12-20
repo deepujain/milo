@@ -97,7 +97,7 @@ Before delegation, create one run ID and prepare every project runtime with
 `scripts/sweep-runtime.sh prepare <run-id> <project>`. Include the run ID in
 every brief. Project owners
 must write phase checkpoints and use their emitted `TMPDIR` and isolated
-`WARPSPEED_SWEEP_OUTPUT`; helpers must not write the global summary log.
+`MILO_SWEEP_OUTPUT`; helpers must not write the global summary log.
 
 The coordinator must distinguish queued from running work. No startup
 checkpoint within three minutes means the owner never started and is replaced
@@ -106,7 +106,7 @@ hard handoff, one retry per no-progress operation, and at most five minutes of
 waiting for external CI or review. On expiry, integrate its partial receipt or
 resume token rather than waiting indefinitely.
 
-Run `scripts/sweep-watchdog.py <run-id> --root .warpspeed/runs` after the startup
+Run `scripts/sweep-watchdog.py <run-id> --root .milo/runs` after the startup
 window and again before integration. `REPLACE` means the project owner never
 started; `HANDOFF` means the active budget expired. Neither state is a reason
 for the coordinator to wait.
@@ -185,7 +185,7 @@ same tick (other PRs, Learn, Replenish).
 | `push stale — trying gh pr update-branch` | Legacy script is recovering | Verify the method is policy-permitted; inspect outcome and remote history before any retry |
 | `gh rebase failed: conflicts` | GitHub agrees there are conflicts | Same as REBASE CONFLICT — manual resolution required |
 | `FAILED` (generic) | Pre-step exited non-zero | Read the lines **above** it in `sweep-output.log` for the real cause; fix; re-run maintain for that PR if needed |
-| `SKIP` / `clone lock busy` | Parallel maintain on same clone | Serialize: clear stale lock under `.warpspeed/maintain-locks/` if pid dead, retry |
+| `SKIP` / `clone lock busy` | Parallel maintain on same clone | Serialize: clear stale lock under `.milo/maintain-locks/` if pid dead, retry |
 | `merge=UNKNOWN` in status | GitHub merge state inconclusive | Use `mergeable` + `behind_by` + CI — do not treat as unhealthy by itself |
 
 **Continue rule:** One PR's maintain failure must not end the project sweep.

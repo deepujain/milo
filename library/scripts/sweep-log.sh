@@ -7,7 +7,7 @@
 #        sweep-log.sh --push <project> <message>   # marks a git push (high visibility)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.milo"
 PREFIX=""
 if [[ "${1:-}" == "--push" ]]; then
   PREFIX="*** GIT PUSH *** "
@@ -15,10 +15,10 @@ if [[ "${1:-}" == "--push" ]]; then
 fi
 PROJECT="${1:?usage: sweep-log.sh [--push] <project> <message>}"
 shift
-if [[ -n "${WARPSPEED_SWEEP_OUTPUT:-}" ]]; then
-  OUT="$WARPSPEED_SWEEP_OUTPUT"
-elif [[ -n "${WARPSPEED_RUN_ID:-}" ]]; then
-  OUT="$STATE/runs/$WARPSPEED_RUN_ID/$PROJECT/sweep.log"
+if [[ -n "${MILO_SWEEP_OUTPUT:-}" ]]; then
+  OUT="$MILO_SWEEP_OUTPUT"
+elif [[ -n "${MILO_RUN_ID:-}" ]]; then
+  OUT="$STATE/runs/$MILO_RUN_ID/$PROJECT/sweep.log"
 elif [[ -f "$STATE/runtime-current/$PROJECT" ]]; then
   CURRENT_RUN="$(tr -d '\r\n' <"$STATE/runtime-current/$PROJECT")"
   case "$CURRENT_RUN" in

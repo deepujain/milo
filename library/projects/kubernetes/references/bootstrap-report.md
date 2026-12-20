@@ -38,7 +38,7 @@ occurred. Token values were not recorded in durable artifacts.
 No write capability, fork existence or Git transport was tested: mutations and
 credential/global configuration changes were forbidden. Device login not needed.
 No target clone, worktree, branch or commit was created. Raw API source/PR
-snapshots are local ignored evidence under `.warpspeed/tmp/kubernetes-bootstrap/`.
+snapshots are local ignored evidence under `.milo/tmp/kubernetes-bootstrap/`.
 
 Executable discovery found `make`, Docker, kubectl and jq. Go, etcd and Kind were
 absent from PATH. No Go compilation, tests, generation, Docker daemon or cluster

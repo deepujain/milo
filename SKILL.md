@@ -1,5 +1,5 @@
 ---
-name: warpspeed
+name: milo
 description: Engineering skill library for project review, repair, contribution workflows, and evidence-backed delivery. Use Milo's project guidance and shared playbooks; use web features only where implemented.
 ---
 
@@ -16,7 +16,7 @@ Accept `auto pilot` as `autopilot`. Read the
 the current agent’s repository tools. Chat execution is separate from the web
 application’s automation capabilities.
 
-Read [warpspeed engineering guidance](library/warpspeed/SKILL.md) first, then select the applicable project under [library/projects](library/projects) and shared [playbook](library/playbooks/index.md).
+Read [milo engineering guidance](library/milo/SKILL.md) first, then select the applicable project under [library/projects](library/projects) and shared [playbook](library/playbooks/index.md).
 
 For PR reviews, use [the default review protocol](library/skills/pr-review/SKILL.md) alongside any project-specific review skill. Review and Repair repeat until all clear; Checks apply to that same revision.
 

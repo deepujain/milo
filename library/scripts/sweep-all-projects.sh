@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.milo"
 if [[ "${1:-}" != "--maintenance-only" ]]; then
   echo "sweep-all-projects.sh is maintenance-only and is not a full sweep." >&2
   echo "For 'Milo train all', launch one parallel local subagent per project." >&2

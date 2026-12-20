@@ -72,7 +72,7 @@ test('current pauses and Home focus replace stale failures and disk holds withou
  assert.equal(projectAutomationHold(state,paused).kind,'paused');
  for(const project of [other,paused]){
   const view=shepherdEntry(state,pr,{project});
-  assert.equal(view.state,'held');assert.equal(view.owner,'warpspeed');
+  assert.equal(view.state,'held');assert.equal(view.owner,'milo');
   assert.equal(view.reason,projectAutomationHold(state,project).message);
   for(const key of ['diskHold','hold','retryAt','error'])assert.equal(view[key],undefined);
   assert.equal(view.diagnosing,false);assert.equal(view.nudges,entry.nudges);

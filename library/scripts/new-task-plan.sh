@@ -17,7 +17,7 @@ playbook="${3:-feature delivery}"
   exit 2
 }
 
-target=".warpspeed/tasks/${slug}.md"
+target=".milo/tasks/${slug}.md"
 [[ ! -e "$target" ]] || {
   echo "refusing to overwrite $target" >&2
   exit 1

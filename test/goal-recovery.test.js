@@ -170,7 +170,7 @@ test('a crashed specialist workflow retries the whole artifact set once per run 
  const first=goalDecision({pr:p,entry,round:1,gates:[gate]});
  assert.deepEqual(first.rerun,[{id:'42',name:'PR Advisor after CI',full:true}]);
  assert.equal(first.retryKeys.length,1);
- const rounds=[{head,signature:first.signature,retryKeys:first.retryKeys,by:'warpspeed'}];
+ const rounds=[{head,signature:first.signature,retryKeys:first.retryKeys,by:'milo'}];
  const renamed={...gate,name:`PR Advisor after CI PR #7 head ${head} base new gate true`,url:'https://github.com/o/r/actions/runs/42/attempts/3'};
  const again=goalDecision({pr:p,entry,round:1,rounds,gates:[renamed]});
  assert.equal(again.rerun,undefined,'display name and attempt changes do not buy another retry');
@@ -195,7 +195,7 @@ test('mixed CI and crashed Advisor retries keep full-workflow selection and its 
  const d=goalDecision({pr:p,entry,round:1,gates:[gate]});
  assert.equal(d.rerun.find(t=>t.id==='43').full,true);
  const later={...gate,name:'PR Advisor head renamed',url:gate.url+'/attempts/3'};
- const again=goalDecision({pr:p,entry,round:1,gates:[later],rounds:[{signature:d.signature,retryKeys:d.retryKeys,at:'2020-01-01',by:'warpspeed'}]});
+ const again=goalDecision({pr:p,entry,round:1,gates:[later],rounds:[{signature:d.signature,retryKeys:d.retryKeys,at:'2020-01-01',by:'milo'}]});
  assert.equal(again.rerun?.some(t=>t.id==='43')||false,false);
 });
 
@@ -211,7 +211,7 @@ test('an incomplete partial Advisor attempt gets one full rerun, then a current 
  const args={pr:p,entry,round:3,rounds,gates:[gate],now:Date.parse('2026-11-25T19:00:00Z')};
  const d=goalDecision(args);
  assert.deepEqual(d.rerun,[{id:'42',name:'Advisor after CI',full:true}]);
- const retried={head,signature:d.signature,retryKeys:d.retryKeys,by:'warpspeed',at:'2026-11-25T18:50:00Z'};
+ const retried={head,signature:d.signature,retryKeys:d.retryKeys,by:'milo',at:'2026-11-25T18:50:00Z'};
  const again=goalDecision({...args,rounds:[...rounds,retried]});
  assert.equal(again.reviewGate,url);assert.equal(again.owner,'upstream');assert.match(again.reason,/still lacks same-attempt specialist artifacts/);
  const complete={...gate,url:url.replace(/3$/,'4'),blockers:{count:1,areas:['operability-recovery']}};

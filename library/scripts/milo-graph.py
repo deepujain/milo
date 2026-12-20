@@ -1007,7 +1007,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args.func(args)
     except GraphError as exc:
-        print(f"warpspeed-graph: {exc}", file=sys.stderr)
+        print(f"milo-graph: {exc}", file=sys.stderr)
         return 2
     return 0
 

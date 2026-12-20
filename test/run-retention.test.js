@@ -132,7 +132,7 @@ test('retain raw findings for a week, deduplicate summaries for four weeks and p
  assert.equal(compactLearning(compact,now),compact);
  assert.equal(JSON.parse(compact).run,'r8');assert.doesNotMatch(compact,/raw log|ledger/);
  const path=file(dir,'learning/a-b.jsonl',text);
- const report='```warpspeed-learn\n{"findings":[]}\n```';
+ const report='```milo-learn\n{"findings":[]}\n```';
  const record=()=>recordLearning(run('new',{intent:'self-improve',finishedAt:new Date(now).toISOString()}),pr,{dataDir:dir,projects:[],report});
  await Promise.all([pruneLearning(dir,now),record()]);
  assert.deepEqual(readFileSync(path,'utf8').trim().split('\n').map(line=>JSON.parse(line).run),['r8','new']);

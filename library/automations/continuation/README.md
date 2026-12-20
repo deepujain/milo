@@ -26,7 +26,7 @@ portable PR Train prompt and project lifecycle.
 ## Watch output
 
 ```bash
-tail -f library/.warpspeed/sweep-output.log
+tail -f library/.milo/sweep-output.log
 ```
 
 Agent-completed sweeps append `SWEEP (...)` lines and a **summary table** via
@@ -36,7 +36,7 @@ and replenishment work. Self Learning states the lesson and exact skill/log
 update instead of pointing to another log entry.
 
 Scheduler ticks:
-`tail -f .warpspeed/sweep-scheduler.log`
+`tail -f .milo/sweep-scheduler.log`
 
 ## Permissions
 

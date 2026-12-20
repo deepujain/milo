@@ -9,13 +9,13 @@ import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from '../lib
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 
 test('a run whose turn ended before its closing block names the block it still lacks',()=>{
- assert.deepEqual(missingFinal({issueTask:'implement'},'[WARPSPEED_STATUS] {"next":"run the tests"}'),{block:'warpspeed-issues',name:'its launch result'});
- assert.equal(missingFinal({issueTask:'implement'},'done\n```warpspeed-issues\n{"issues":[]}\n```'),null);
- assert.equal(missingFinal({issueTask:'discover'},'[WARPSPEED_ISSUE] {"number":1}'),null,'streamed triage verdicts are its result');
+ assert.deepEqual(missingFinal({issueTask:'implement'},'[MILO_STATUS] {"next":"run the tests"}'),{block:'milo-issues',name:'its launch result'});
+ assert.equal(missingFinal({issueTask:'implement'},'done\n```milo-issues\n{"issues":[]}\n```'),null);
+ assert.equal(missingFinal({issueTask:'discover'},'[MILO_ISSUE] {"number":1}'),null,'streamed triage verdicts are its result');
  assert.equal(missingFinal({issueTask:'discover'},'',{screenEnough:true}),null,'a screen ended at its target has its result');
- assert.equal(missingFinal({reviewTask:true},'no block').block,'warpspeed-reviews');
- assert.equal(missingFinal({decide:true},'no block').block,'warpspeed-decision');
- assert.equal(missingFinal({},'',{project:true}).block,'warpspeed-project');
+ assert.equal(missingFinal({reviewTask:true},'no block').block,'milo-reviews');
+ assert.equal(missingFinal({decide:true},'no block').block,'milo-decision');
+ assert.equal(missingFinal({},'',{project:true}).block,'milo-project');
  assert.equal(missingFinal({command:'goal'},'anything'),null,'a run with no closing block lacks nothing');
 });
 
@@ -24,7 +24,7 @@ test('the resume asks the agent to finish, not to start over, and the failure sa
  assert.match(finalBackPrompt(miss),/Continue from where you stopped/);
  assert.match(finalBackPrompt(miss),/do not repeat a step that already completed/);
  assert.match(finalBackPrompt(miss,true),/same read-only permissions/);
- assert.equal(finalMissingError(miss,'Grok Build',2),'Grok Build ended its turn without its launch result (no warpspeed-issues block), even after Milo resumed it 2 times. Open the report for details.');
+ assert.equal(finalMissingError(miss,'Grok Build',2),'Grok Build ended its turn without its launch result (no milo-issues block), even after Milo resumed it 2 times. Open the report for details.');
  assert.equal(FINAL_BACKS,2);
 });
 

@@ -156,5 +156,5 @@ files. Leave unrelated dirty files untouched.
 
 Publishing rule: requests such as "update contributions", "update the
 contribution matrix", and "refresh contribution counters" mean update the
-`## warpspeed-Assisted Contributions` and `## Non-warpspeed Contributions` sections
+`## milo-Assisted Contributions` and `## Non-milo Contributions` sections
 in `README.md` after validation.

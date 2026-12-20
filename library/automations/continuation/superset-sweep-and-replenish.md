@@ -6,7 +6,7 @@ Run a complete Milo sweep and replenish for **apache/superset**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:
-- `warpspeed/warpspeed/SKILL.md`
+- `milo/milo/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/apache/superset/SKILL.md`
@@ -37,4 +37,4 @@ non-overlapping missing slot until the target or live maximum is reached.
 Report source-backed blockers, completed actions, and exact queue count. Do not
 stop at a status-only report while safe local work remains.
 
-Task plan: `.warpspeed/tasks/superset-sweep-and-replenish.md`
+Task plan: `.milo/tasks/superset-sweep-and-replenish.md`

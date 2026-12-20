@@ -1,5 +1,5 @@
 ---
-name: warpspeed-pr-review
+name: milo-pr-review
 description: Default exact-revision review and repair protocol for projects without their own review skill.
 ---
 # Milo PR review

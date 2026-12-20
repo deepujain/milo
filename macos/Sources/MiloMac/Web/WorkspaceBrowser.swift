@@ -52,14 +52,14 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
         super.init()
 
         let bridge = MessageBridge(owner: self)
-        config.userContentController.add(bridge, name: "warpspeed")
-        config.userContentController.add(bridge, name: "warpspeedTestingDownloads")
-        config.userContentController.add(bridge, name: "warpspeedJourney")
-        config.userContentController.add(bridge, name: "warpspeedAppearance")
+        config.userContentController.add(bridge, name: "milo")
+        config.userContentController.add(bridge, name: "miloTestingDownloads")
+        config.userContentController.add(bridge, name: "miloJourney")
+        config.userContentController.add(bridge, name: "miloAppearance")
         config.userContentController.addUserScript(WKUserScript(
             source: Self.appearanceScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true
         ))
-        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "warpspeedClipboard")
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "miloClipboard")
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -103,7 +103,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
             // The route remains usable with server versions predating the desktop bridge.
             do {
                 let usedBridge = try await javascript(
-                    "if (!window.warpspeedDesktop) return false; window.warpspeedDesktop.navigate(page); return true;",
+                    "if (!window.miloDesktop) return false; window.miloDesktop.navigate(page); return true;",
                     ["page": page]
                 ) as? Bool
                 if usedBridge == true { return }
@@ -115,11 +115,11 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
     }
 
     func setTheme(_ mode: String) {
-        Task { _ = try? await javascript("window.warpspeedDesktop?.setTheme(mode);", ["mode": mode]) }
+        Task { _ = try? await javascript("window.miloDesktop?.setTheme(mode);", ["mode": mode]) }
     }
 
     func setStyle(_ style: String) {
-        Task { _ = try? await javascript("window.warpspeedDesktop?.setStyle(style);", ["style": style]) }
+        Task { _ = try? await javascript("window.miloDesktop?.setStyle(style);", ["style": style]) }
     }
 
     private static let appearanceScript = """
@@ -148,7 +148,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
                     delete root.dataset.macArtwork;
                     root.style.removeProperty('--mac-artwork');
                 }
-                window.webkit.messageHandlers.warpspeedAppearance.postMessage({theme, style});
+                window.webkit.messageHandlers.miloAppearance.postMessage({theme, style});
             };
             new MutationObserver(publish).observe(root, {attributeFilter: ['data-theme', 'data-style']});
             publish();
@@ -197,7 +197,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
     func journey(project: String?, selection: String?) async throws -> JourneySnapshot? {
         guard connection == .ready else { return nil }
         let payload = try await javascript(
-            "return window.warpspeedDesktop ? JSON.stringify(window.warpspeedDesktop.journey(project, selection)) : null;",
+            "return window.miloDesktop ? JSON.stringify(window.miloDesktop.journey(project, selection)) : null;",
             ["project": project as Any? ?? NSNull(), "selection": selection as Any? ?? NSNull()]
         )
         guard let json = payload as? String else { return nil }
@@ -208,7 +208,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
 
     func openJourney(project: String, id: String, station: Int? = nil) async throws {
         _ = try await javascript(
-            "window.warpspeedDesktop.openJourney(project, id, station);",
+            "window.miloDesktop.openJourney(project, id, station);",
             ["project": project, "id": id, "station": station as Any? ?? NSNull()]
         )
     }
@@ -307,15 +307,15 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
 
     fileprivate func received(_ message: WKScriptMessage) {
         guard let data = localMessage(message) else { return }
-        if message.name == "warpspeedAppearance" {
+        if message.name == "miloAppearance" {
             receiveAppearance(data)
             return
         }
-        if message.name == "warpspeedJourney" {
+        if message.name == "miloJourney" {
             if connection == .ready && data["action"] == "open" { showingNativeJourney = true }
             return
         }
-        if message.name == "warpspeedTestingDownloads" {
+        if message.name == "miloTestingDownloads" {
             guard let urls = data["urls"], urls.utf8.count < 16 * 1024,
                   let paths = try? JSONDecoder().decode([String].self, from: Data(urls.utf8)) else { return }
             downloadTesting(paths)

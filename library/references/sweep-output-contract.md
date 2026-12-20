@@ -166,7 +166,7 @@ gate.
 - Put only genuine external dependencies under `External blockers`. If none
   remain, write `- None.`
 
-The fixed-width project summary written to `.warpspeed/sweep-output.log` is an
+The fixed-width project summary written to `.milo/sweep-output.log` is an
 operational log artifact. It does not replace this canonical receipt.
 
 ## Presentation choice
@@ -179,8 +179,8 @@ not require an image renderer.
 
 Render the optional compact image from
 [sweep-image-card.md](sweep-image-card.md) only when the user explicitly asks
-for an image or for both forms. Resolve `<warpspeed-root>` from the parent of the
-loaded `warpspeed/SKILL.md`, not from the target checkout. Never substitute built-in
+for an image or for both forms. Resolve `<milo-root>` from the parent of the
+loaded `milo/SKILL.md`, not from the target checkout. Never substitute built-in
 image generation or a project-specific design prompt for the shared renderer.
 
 The image never replaces the canonical report, changes its headings, or turns

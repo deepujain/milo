@@ -127,7 +127,7 @@ function main(){
   const log=m=>console.log(`${new Date().toTimeString().slice(0,8)} ${m}`);
   const supervisor=createSupervisor({
     log,
-    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,WARPSPEED_DEV:'1'},stdio:'inherit'}),
+    spawnServer:()=>spawn(process.execPath,['server.js'],{cwd:root,env:{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,...process.env,MILO_DEV:'1'},stdio:'inherit'}),
     checkBusy:()=>checkReloadBusy(port),
     onPortConflict:()=>{for(const w of watchers)w.close();},
   });

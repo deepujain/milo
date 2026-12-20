@@ -48,4 +48,4 @@ export const JOKES=['My favorite git command is git paws.','CI is just a very sl
 export const LABEL='A cat at work on the PR: writing it on the PR journey, reviewing it on the PR Review Journey. Tap it for its next trick, double-click it to hear the PR line, drag to carry it.';
 
 // Everything Milo sets on the cat besides its live callbacks.
-export const CAT_OPTIONS={scenes:[homeScene,factoryScene],room:false,pet:false,label:LABEL,jokes:JOKES,aloud:true,slide:true,follow:true,global:'warpspeedCat',storage:'warpspeed.cat'};
+export const CAT_OPTIONS={scenes:[homeScene,factoryScene],room:false,pet:false,label:LABEL,jokes:JOKES,aloud:true,slide:true,follow:true,global:'miloCat',storage:'milo.cat'};

@@ -31,20 +31,20 @@ test('the reviewer reads the rules from the base and reviews the whole change, t
   assert.match(p,/git diff origin\/main\.\.\.bbb/);
   assert.match(p,/git log aaa\.\.bbb/);
   assert.match(p,/Nothing you do may change files/);
-  assert.match(p,/```warpspeed-local-review/);
+  assert.match(p,/```milo-local-review/);
 });
 
 test('only well-formed findings count, and a missing or broken block is no result',()=>{
-  const out=parseLocalReview('text\n```warpspeed-local-review\n{"blocking":[{"file":"src/a.ts","line":"12","finding":"leaks the token","fix":"redact it"},{"file":"b","finding":" "}]}\n```');
+  const out=parseLocalReview('text\n```milo-local-review\n{"blocking":[{"file":"src/a.ts","line":"12","finding":"leaks the token","fix":"redact it"},{"file":"b","finding":" "}]}\n```');
   assert.deepEqual(out,{blocking:[{rule:'',file:'src/a.ts',line:12,finding:'leaks the token',fix:'redact it'}]});
-  assert.equal(parseLocalReview('```warpspeed-local-review\n{"blocking":[]}\n```'),null,'an old empty code-only result does not establish complete specialist review');
+  assert.equal(parseLocalReview('```milo-local-review\n{"blocking":[]}\n```'),null,'an old empty code-only result does not establish complete specialist review');
   assert.equal(parseLocalReview('no block'),null);
-  assert.equal(parseLocalReview('```warpspeed-local-review\nnot json\n```'),null);
+  assert.equal(parseLocalReview('```milo-local-review\nnot json\n```'),null);
 });
 
 const receipt=()=>({blocking:[],specialists:[{rule:'documentation.md',disposition:'clear',evidence:'Compared recovery instructions with the changed caller and its tests.'}],
  documentation:{disposition:'consistent',evidence:'Owning instructions describe output before cleanup.'},e2e:{covered:[{rule:'delivery.md',evidence:'The Docker failure scenario checks stored diagnostics.'}],unresolved:[]}});
-const parseReceipt=v=>parseLocalReview('```warpspeed-local-review\n'+JSON.stringify(v)+'\n```');
+const parseReceipt=v=>parseLocalReview('```milo-local-review\n'+JSON.stringify(v)+'\n```');
 
 test('local review requires specialist dispositions and documentation consistency evidence',()=>{
  const v=receipt(),out=parseReceipt(v);
@@ -205,7 +205,7 @@ test('a review-fix turn resumes the same conversation without using a Goal round
   assert.doesNotMatch(block,/run\.goal\.round\+\+/);
   assert.match(block,/resumePrompt\(\{round:run\.goal\.round,max:cap,message:message\+githubMessageGuidance\(\[pr\.repo\]\),local:true\}\)/);
   assert.match(block,/continue;/);
-  assert.deepEqual(agentRounds([{by:'warpspeed'},{retryKeys:['retry']},{local:true},{interrupted:true},{by:'agent'}]),[{by:'agent'}]);
+  assert.deepEqual(agentRounds([{by:'milo'},{retryKeys:['retry']},{local:true},{interrupted:true},{by:'agent'}]),[{by:'agent'}]);
 });
 
 test('the failing test files come from the CI log: Vitest GitHub Actions and FAIL lines, Jest and pytest',()=>{

@@ -8,9 +8,9 @@ import {missingFinal} from '../lib/final-resume.js';
 
 const H='a'.repeat(40),G='b'.repeat(40);
 const bloated={rank:'bloated',head:H,prod:{actual:120,minimal:30},tests:{actual:200,minimal:40},flags:[{kind:'duplicate',serious:true,where:'src/a.rs:10',detail:'re-implements parse_port'}],trims:[{where:'src/a.rs:10-40',change:'call parse_port instead of the copy',saves:30}],minimal:'Call parse_port in run and add one regression test.',reason:'Four times the minimal fix.'};
-const block=o=>'report\n```warpspeed-lean\n'+JSON.stringify(o)+'\n```';
+const block=o=>'report\n```milo-lean\n'+JSON.stringify(o)+'\n```';
 
-test('a lean rank is read from the last valid warpspeed-lean block, keeping only known ranks and bounded fields',()=>{
+test('a lean rank is read from the last valid milo-lean block, keeping only known ranks and bounded fields',()=>{
  const r=parseLean(block({rank:'heavy'})+block(bloated)+block({rank:'nope'}));
  assert.equal(r.rank,'bloated');assert.equal(r.head,H);assert.deepEqual(r.prod,{actual:120,minimal:30});
  assert.equal(r.flags[0].serious,true);assert.equal(r.trims[0].saves,30);
@@ -63,8 +63,8 @@ test('the lean review is read-only, needs its block, and a slim-down Goal carrie
  const spec=commandSpec({command:'repair',intent:'lean',target:'a',prIds:['p1'],publish:true,fullAccess:true},projects,'',known);
  assert.equal(spec.readOnly,true);assert.equal(spec.publish,false);assert.equal(spec.fullAccess,false);assert.match(spec.display,/^Milo lean /);
  const p=commandPrompt(spec,'/lib');
- assert.match(p,/library\/references\/lean-review\.md/);assert.match(p,/Read-only/);assert.match(p,/warpspeed-lean/);
- assert.deepEqual(missingFinal(spec,'report'),{block:'warpspeed-lean',name:'its lean rank'});
+ assert.match(p,/library\/references\/lean-review\.md/);assert.match(p,/Read-only/);assert.match(p,/milo-lean/);
+ assert.deepEqual(missingFinal(spec,'report'),{block:'milo-lean',name:'its lean rank'});
  assert.equal(missingFinal(spec,block(bloated)),null);
  assert.throws(()=>commandSpec({command:'goal',target:'a',prIds:['p1'],leanTrim:{...bloated,rank:'fit'}},projects,'',known),/Bloated/);
  const slim=commandSpec({command:'goal',target:'a',prIds:['p1'],leanTrim:bloated},projects,'',known);
@@ -103,7 +103,7 @@ test('retried Repairs on a Bloated head carry the Lean trims',()=>{
 
 test('pre-push Lean check runs locally before push and rejects Bloated commits back to the agent',()=>{
  const p=localLeanPrompt({repo:'owner/a',number:7,base:'main',baseRef:'abc1234',commit:H,root:'/lib'});
- assert.match(p,/Pre-push Lean fitness check for owner\/a #7/);assert.match(p,/abc1234\.\.\.a{40}/);assert.match(p,/warpspeed-lean/);
+ assert.match(p,/Pre-push Lean fitness check for owner\/a #7/);assert.match(p,/abc1234\.\.\.a{40}/);assert.match(p,/milo-lean/);
  const m=localLeanMessage({commit:H,lean:bloated,pass:1,root:'/lib'});
  assert.match(m,/pre-push Lean check ranked commit aaaaaaa Bloated, so it was not pushed \(local lean check 1 of 2\)/);
  assert.match(m,/Slim this commit locally in the worktree/);

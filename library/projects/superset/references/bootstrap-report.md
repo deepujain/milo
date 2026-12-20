@@ -48,7 +48,7 @@ bootstrap. Replenish was a no-op (queue at cap).
 
 ## Follow-ups carried forward
 
-- Cron `warpspeed-repair-superset` (interval 1h, delivering to the setup side
+- Cron `milo-repair-superset` (interval 1h, delivering to the setup side
   chat), goal `superset-pr-repair-and-replenish` (`goal_c591498ea814`).
 - Queue target 5 (Milo default; no user-confirmed override).
 - Head-specific approval/check gate: approvals and green checks are

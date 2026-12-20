@@ -1,5 +1,5 @@
 ---
-name: warpspeed
+name: milo
 description: Milo provides principal-level orchestration for non-trivial open-source work. Selects project skills and playbooks, builds an evidence-backed task list, coordinates bounded delegates, and verifies real outcomes before reporting success.
 ---
 
@@ -39,7 +39,7 @@ record meaningful decisions with `scripts/decision-log.sh`.
 For non-trivial work on a host that can run Python, use the
 [executable graph control](../references/graph-engineering.md) instead of
 leaving routing, joins, and terminal state entirely in prose. Initialize
-[`workflows/warpspeed-delivery.json`](../workflows/warpspeed-delivery.json), execute
+[`workflows/milo-delivery.json`](../workflows/milo-delivery.json), execute
 the task nodes returned by `ready`, and record their results with `complete` or
 `fail`. The graph runtime owns deterministic routing, typed handoffs, joins,
 bounded retries, durable state, and the event trace. The primary agent still
@@ -285,8 +285,8 @@ is unknown.
 
 **Optional sweep image rendering is centralized and fixed.** Project skills and sweep
 agents supply normalized receipt values only. Render them with
-`python3 <warpspeed-root>/scripts/render_sweep_card.py <data.json> <card.svg>`.
-Resolve `<warpspeed-root>` from this skill's parent directory, regardless of the
+`python3 <milo-root>/scripts/render_sweep_card.py <data.json> <card.svg>`.
+Resolve `<milo-root>` from this skill's parent directory, regardless of the
 target repository's current working directory. The shared
 renderer exclusively owns the 1774x887 dimensions, warm light canvas, navy
 header and text, pale table rows, evidence strip, four equal summary cards,

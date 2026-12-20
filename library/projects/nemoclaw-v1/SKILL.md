@@ -38,7 +38,7 @@ A PR is not ready for review while a CodeRabbit thread is open.
 
 ## Orchestration and scope
 
-Read the live [warpspeed entrypoint](../../warpspeed/SKILL.md),
+Read the live [milo entrypoint](../../milo/SKILL.md),
 [command contract](../../references/commands.md), relevant playbook and
 [contribution quality protocol](../../references/contribution-quality.md).
 Use the current shared graph, receipts, output contract, and learning loop;

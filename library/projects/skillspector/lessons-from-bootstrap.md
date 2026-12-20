@@ -132,6 +132,6 @@ change.
 5. Surfacing to the user: full matrix only on change; one-line steady-state on
    quiet runs.
 
-These lessons are also recorded in `~/AGENTS.md` ("warpspeed" section) and the
+These lessons are also recorded in `~/AGENTS.md` ("milo" section) and the
 boundary rule in `~/MEMORY.md`; this file is the project-local copy with the
 full correction history.

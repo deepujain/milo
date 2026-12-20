@@ -29,14 +29,14 @@ open 'macos/dist/Milo.app'
 
 The bundle is ad hoc signed for local development. The app connects to
 `127.0.0.1:4317`. If the server uses a custom port, launch the executable with
-`WARPSPEED_MAC_PORT` set to that port. Start and manage the engine as you do
+`MILO_MAC_PORT` set to that port. Start and manage the engine as you do
 for the browser. The Mac app can be closed without interrupting agent runs.
 
 The app icon uses a still of the live hyperspace header. The desktop fixture
 can recapture that frame from WebKit:
 
 ```sh
-WARPSPEED_MAC_HYPERSPACE_IMAGE="$PWD/macos/Resources/Hyperspace.png" ./macos/test-app.sh
+MILO_MAC_HYPERSPACE_IMAGE="$PWD/macos/Resources/Hyperspace.png" ./macos/test-app.sh
 ```
 
 ## Code layout

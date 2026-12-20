@@ -26,7 +26,7 @@ import {previousReviews,previousReviewText} from '../lib/re-review.js';
 
 const HEAD='15d8bc09'+'a'.repeat(32),BASE='b'.repeat(40);
 const CORE_AREAS=['intent','design','correctness','tests','compatibility','operations','security','performance','docs'].map(area=>({area,verdict:'pass',detail:'ok'}));
-const parse=(r,repo='NVIDIA/NemoClaw')=>parseReviews('```warpspeed-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,verdict:'ready-not-posted',recommendation:'approve',summary:'',comment:'The fix looks right.',areas:CORE_AREAS,...r}]})+'\n```',repo).reviews[0];
+const parse=(r,repo='NVIDIA/NemoClaw')=>parseReviews('```milo-reviews\n'+JSON.stringify({error:null,summary:'',reviews:[{url:'https://github.com/NVIDIA/NemoClaw/pull/12562',head:HEAD,verdict:'ready-not-posted',recommendation:'approve',summary:'',comment:'The fix looks right.',areas:CORE_AREAS,...r}]})+'\n```',repo).reviews[0];
 
 // The shape of #12562 round 10: one of five acceptance checks failed and a regression test reproduced a defect.
 const round10={
@@ -349,7 +349,7 @@ test('the approval rule counts one problem once: no circular review gate, no CI 
 
 test('readiness answers the Advisor and recommended E2E question for the reviewed head only',()=>{
   const head='a'.repeat(40),old='b'.repeat(40);
-  const block=readiness=>'```warpspeed-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/5',head,verdict:'ready-not-posted',recommendation:'comment',summary:'s',comment:'c',readiness}]})+'\n```';
+  const block=readiness=>'```milo-reviews\n'+JSON.stringify({reviews:[{url:'https://github.com/o/r/pull/5',head,verdict:'ready-not-posted',recommendation:'comment',summary:'s',comment:'c',readiness}]})+'\n```';
   const r=parseReviews(block({advisor:{state:'addressed',head,items:[{title:'Validate the port',severity:'blocker',state:'addressed',evidence:'abc1234 src/a.ts:10'},{title:'Log the failure',severity:'warning',state:'open'}]},e2e:{state:'passed',items:[{name:'e2e / cloud-onboard',recommendedBy:'advisor',state:'passed',head,evidence:'https://github.com/o/r/actions/runs/1'},{name:'e2e / gpu',recommendedBy:'skill',state:'passed',head:old}]}}),'o/r').reviews[0].readiness;
   assert.equal(r.advisor.state,'open','an open item overrides a claimed addressed');
   assert.equal(r.advisor.items.length,2);

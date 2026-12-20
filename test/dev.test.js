@@ -234,16 +234,16 @@ test('a real SIGKILL restarts the child without a source change',async()=>{
 });
 
 test('dev file filters ignore state, tests, dependencies and editor temp files',()=>{
- for(const f of ['.warpspeed/state.json','test/dev.test.js','node_modules/x/index.js','lib/.store.js.swp','lib/store.js~','lib/4913','lib/.#store.js','public/styles.css.tmp'])assert.ok(ignoredPath(f),f);
+ for(const f of ['.milo/state.json','test/dev.test.js','node_modules/x/index.js','lib/.store.js.swp','lib/store.js~','lib/4913','lib/.#store.js','public/styles.css.tmp'])assert.ok(ignoredPath(f),f);
  assert.ok(serverFile('server.js'));assert.ok(serverFile('lib/store.js'));assert.ok(serverFile('public/run-progress.js',['public/run-progress.js']));
- for(const f of ['public/app.js','README.md','test/x.js','.warpspeed/state.json','lib/store.js.swp','lib/notes.md'])assert.equal(serverFile(f,['public/run-progress.js']),false,f);
+ for(const f of ['public/app.js','README.md','test/x.js','.milo/state.json','lib/store.js.swp','lib/notes.md'])assert.equal(serverFile(f,['public/run-progress.js']),false,f);
  assert.equal(busyCount({runs:0,batch:'b1'}),1);assert.equal(busyCount({runs:3}),3);
  assert.deepEqual(JSON.parse(reloadEvent(['styles.css']).split('data: ')[1]),{files:['styles.css'],css:true});
  assert.equal(JSON.parse(reloadEvent(['app.js','styles.css']).split('data: ')[1]).css,false);
 });
 
 test('public watcher debounces changes and skips temp files',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'warpspeed-dev-'));const batches=[];
+ const dir=await mkdtemp(join(tmpdir(),'milo-dev-'));const batches=[];
  const w=watchPublic({dir,debounceMs:80,onChange:f=>batches.push(f)});
  try{
   await sleep(50);
@@ -254,10 +254,10 @@ test('public watcher debounces changes and skips temp files',async()=>{
 });
 
 async function startServer(env){
- const temp=await mkdtemp(join(tmpdir(),'warpspeed-dev-server-'));
+ const temp=await mkdtemp(join(tmpdir(),'milo-dev-server-'));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const base={...process.env};delete base.WARPSPEED_DEV;
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
+ const base={...process.env};delete base.MILO_DEV;
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...base,...env,PORT:String(port),MILO_SETUP:'off',MILO_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const stop=async()=>{
   if(child.exitCode===null&&child.signalCode===null)await new Promise(r=>{child.once('close',r);child.kill('SIGTERM');});
@@ -272,7 +272,7 @@ async function startServer(env){
  return {port,firstEvents,output:()=>output,stop,child};
 }
 
-test('dev endpoint and dev events are absent without WARPSPEED_DEV',async()=>{
+test('dev endpoint and dev events are absent without MILO_DEV',async()=>{
  const s=await startServer({});
  try{
   const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,404);
@@ -283,7 +283,7 @@ test('dev endpoint and dev events are absent without WARPSPEED_DEV',async()=>{
 });
 
 test('reload requests drain the dev server without turning its busy status read into a drain',async()=>{
- const s=await startServer({WARPSPEED_DEV:'1'});
+ const s=await startServer({MILO_DEV:'1'});
  const base=`http://127.0.0.1:${s.port}`;
  const post=(path,data={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  try{
@@ -320,7 +320,7 @@ test('a new supervisor can read the busy state of a server without a drain endpo
 });
 
 test('dev mode exposes the busy endpoint and a boot id on the event stream',async()=>{
- const s=await startServer({WARPSPEED_DEV:'1'});
+ const s=await startServer({MILO_DEV:'1'});
  try{
   const r=await fetch(`http://127.0.0.1:${s.port}/api/dev/busy`);assert.equal(r.status,200);
   assert.deepEqual(await r.json(),{busy:false,runs:0,reloading:false,batch:null});
@@ -334,7 +334,7 @@ test('dev mode exposes the busy endpoint and a boot id on the event stream',asyn
 test('the server gets enough file threads that a slow external drive cannot stall every request',()=>{
  const dev=readFileSync(new URL('../scripts/dev.js',import.meta.url),'utf8'),pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
  assert.match(dev,/export const SERVER_THREADPOOL='32';/);
- assert.match(dev,/env:\{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,\.\.\.process\.env,WARPSPEED_DEV:'1'\}/);
+ assert.match(dev,/env:\{UV_THREADPOOL_SIZE:SERVER_THREADPOOL,\.\.\.process\.env,MILO_DEV:'1'\}/);
  assert.match(pkg.scripts.start,/^UV_THREADPOOL_SIZE=\$\{UV_THREADPOOL_SIZE:-32\} node server\.js$/);
 });
 

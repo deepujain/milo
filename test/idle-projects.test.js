@@ -123,7 +123,7 @@ test('a project with no open PR loses all its code and its next clone lands on t
  await mkdir(join(base,'legacy-g'),{recursive:true});await writeFile(join(base,'legacy-g','x'),'x');
  await mkdir(join(root,'mine'),{recursive:true});
  const asked=[];
- const r=await pruneIdleProjects({base,exec,self:join(root,'warpspeed'),
+ const r=await pruneIdleProjects({base,exec,self:join(root,'milo'),
   projects:[...['idle/a','open/b','busy/c','core/d','gone/e','far/f','lost/g','user/h','bare/j'].map(repo=>({repo,repairOnly:true})),{repo:'live/i'}],
   prs:[{repo:'open/b',state:'OPEN'},{repo:'idle/a',state:'CLOSED'}],
   workspaces:{'lost/g':join(base,'legacy-g'),'user/h':join(root,'mine'),'idle/a':join(base,'idle','a','checkout')},

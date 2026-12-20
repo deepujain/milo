@@ -33,13 +33,13 @@ test('status cannot grant writes; landing requires explicit publication and mode
  assert.equal(commandSpec({command:'autopilot',target:'a',publish:true,merge:true},projects).merge,true);
  assert.match(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/no pushes/);
 });
-test('selected-PR runs ask for a per-PR warpspeed-prs result with a next step; project-wide runs do not',()=>{
+test('selected-PR runs ask for a per-PR milo-prs result with a next step; project-wide runs do not',()=>{
  const pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
  const repair=commandPrompt(commandSpec({command:'repair',target:'a',prIds:['x']},projects,'',[pr]),'/root');
- assert.match(repair,/fenced warpspeed-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|close\|wait-upstream/);assert.match(repair,/close when this PR is superseded[\s\S]*never close the PR yourself/);
+ assert.match(repair,/fenced milo-prs JSON array[\s\S]*nothing-to-fix\|local\|blocked\|tooling\|upstream/);assert.match(repair,/retry-repair\|comment\|close\|wait-upstream/);assert.match(repair,/close when this PR is superseded[\s\S]*never close the PR yourself/);
  const status=commandPrompt(commandSpec({command:'status',target:'a',prIds:['x']},projects,'',[pr]),'/root');
- assert.match(status,/warpspeed-prs[\s\S]*"next"/);assert.doesNotMatch(status,/"outcome"/);
- assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/warpspeed-prs/);
+ assert.match(status,/milo-prs[\s\S]*"next"/);assert.doesNotMatch(status,/"outcome"/);
+ assert.doesNotMatch(commandPrompt(commandSpec({command:'repair',target:'a'},projects),'/root'),/milo-prs/);
 });
 test('draft exit is opt-in, needs push, and only for projects whose guidance allows it',()=>{
  const list=[{id:'m',name:'M',repo:'owner/m',draftExitOptIn:true},{id:'n',name:'N',repo:'owner/n'}];
@@ -64,15 +64,15 @@ test('draft-exit authority preserves review replies without letting an agent dec
  const prs=[{id:'p',repo:'morluto/rea',url:'https://github.com/morluto/rea/pull/7',state:'OPEN'}];
  for(const command of ['goal','repair']){
   const spec=commandSpec({command,target:'rea',prIds:['p'],publish:true,markReady:true},scope,'',prs);
-  const prompt=commandPrompt(spec,'/warpspeed');
+  const prompt=commandPrompt(spec,'/milo');
   assert.match(prompt,/review-thread replies are authorized/);
   assert.doesNotMatch(prompt,/Do not request reviewers, comment, or merge|do not request reviewers, comment, or merge|Do not send AI-generated community replies/);
   assert.match(prompt,/human-only readiness declaration/);
  }
- const repair=commandPrompt(commandSpec({command:'repair',target:'rea',prIds:['p'],publish:true,markReady:false},scope,'',prs),'/warpspeed');
+ const repair=commandPrompt(commandSpec({command:'repair',target:'rea',prIds:['p'],publish:true,markReady:false},scope,'',prs),'/milo');
  assert.match(repair,/review-thread replies are authorized/);
  assert.doesNotMatch(repair,/Do not send AI-generated community replies/);
- const status=commandPrompt(commandSpec({command:'status',target:'rea'},scope),'/warpspeed');
+ const status=commandPrompt(commandSpec({command:'status',target:'rea'},scope),'/milo');
  assert.match(status,/Read-only status: no file edits, pushes, comments/);
  assert.doesNotMatch(status,/review-thread replies are authorized/);
 });
@@ -118,10 +118,10 @@ test('Explain PR always loads the explain-product-impact skill from the Milo lib
  assert.match(skill,/name: explain-product-impact/);
  const projects=[{id:'p',name:'P',repo:'owner/repo'}],prs=[{id:'one',repo:'owner/repo',url:'https://github.com/owner/repo/pull/1',state:'OPEN'}];
  const spec=commandSpec({command:'status',intent:'explain',target:'p',prIds:['one']},projects,'',prs);
- const prompt=commandPrompt(spec,'/warpspeed',{explainSkill:skill});
- assert.match(prompt,/\/warpspeed\/library\/skills\/explain-product-impact\/SKILL\.md/);
+ const prompt=commandPrompt(spec,'/milo',{explainSkill:skill});
+ assert.match(prompt,/\/milo\/library\/skills\/explain-product-impact\/SKILL\.md/);
  assert.ok(prompt.includes('# Explain product impact'));
- assert.match(commandPrompt(spec,'/warpspeed'),/Read that file before writing/);
+ assert.match(commandPrompt(spec,'/milo'),/Read that file before writing/);
  for(const part of [/the issue it fixes, as a link/,/The problem in simple words/,/What the PR does: three to five bullets/,/How big it is: changed files, lines added and removed/,/takes precedence over any layout in the skill/,/Leave out check, CI, E2E, review and readiness status/])assert.match(prompt,part);
  assert.doesNotMatch(prompt,/validation and remaining risks/);
 });

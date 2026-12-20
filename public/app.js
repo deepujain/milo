@@ -121,7 +121,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const plural=(n,word,many=word+'s')=>`${n} ${n===1?word:many}`;
 const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const reducedMotion=()=>state.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
-const pageStyle=()=>window.warpspeedStyle?.get()||'normal';
+const pageStyle=()=>window.miloStyle?.get()||'normal';
 const styleMenu=createStyleMenu({getStyle:pageStyle,setStyle:style=>setStyle(style),reducedMotion});
 // Record is orbit's Record, an action and not a style, so it films the page in whichever style is on. Its menu films
 // this page with its script from page-scripts.js, or the overview of every page; the voice is the local one. Loaded
@@ -153,7 +153,7 @@ async function journeyRecordPick(signal){
 import('./orbit/src/record.js').then(({startRecord})=>{pageRecord=startRecord({script:recordScript,intro:INTRO,button:false,
  onChange:now=>{filming=now;document.querySelector('.page-record')?.replaceWith(Object.assign(document.createElement('template'),{innerHTML:recordButton()}).content);},
  prepare:(script,signal)=>script.title===PAGE_SCRIPTS.journey.title?journeyRecordPick(signal):undefined,
- voiceCache:'warpspeed-record-af-heart-v1',
+ voiceCache:'milo-record-af-heart-v1',
  voice:async (text,narration,signal)=>{
   const r=await fetch('/api/cat/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,narration}),signal});
   if(!r.ok)throw Error(r.status===404?'voice unavailable':'HTTP '+r.status);
@@ -168,9 +168,9 @@ let crayon=null;
 const syncCrayon=()=>{const on=pageStyle()==='crayon';
  if(on&&!crayon)crayon=startCrayon({reducedMotion,anchor:()=>document.querySelector('[data-wordmark]')});
  else if(!on&&crayon){crayon.stop();crayon=null;}};
-window.warpspeedCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
+window.miloCrayon={fly:force=>crayon?.fly(force)??false,flights:()=>crayon?.flights()??0};
 syncCrayon();new MutationObserver(syncCrayon).observe(document.documentElement,{attributes:true,attributeFilter:['data-style']});
-// Crayon flies its own plane round the wordmark, so the warpspeed stays docked there. Loaded softly: a server started
+// Crayon flies its own plane round the wordmark, so the milo stays docked there. Loaded softly: a server started
 // before the module existed cannot serve it, and the page still renders.
 // The cat comes out while the shown PR's Goal waits on GitHub, and leaves when an agent works on it again.
 // The cat is orbit's Whiskers with Milo's pages, jokes and game; the game is imported softly, so a server
@@ -193,7 +193,7 @@ for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{i
 document.addEventListener('visibilitychange',()=>music.visibility());
 // Local activity is polled only while the tab is visible, so a returning tab re-reads it at once.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&['guide','workspace'].includes(ui.page))loadLiveActivity(true);});
-window.warpspeedMusic={debug:()=>music.debug()};
+window.miloMusic={debug:()=>music.debug()};
 
 function relative(value){
  if(!value)return 'never';
@@ -221,7 +221,7 @@ function apiPumpkin(f,pause){
 function apiBudget(){
  const pause=state.syncStatus?.kind==='rate-limit'&&Date.parse(state.syncStatus.retryAt)>Date.now()?state.syncStatus:null;
  const buckets=(state.rateLimit?.buckets||[]).filter(b=>b.id!=='search'),gql=buckets.find(b=>b.id==='graphql'),rest=buckets.find(b=>b.id==='core');
- const k=state.rateLimit?.warpspeed,most=(label,n,top)=>n&&top?.length?`Milo's ${label} calls in the last hour: ${n.toLocaleString()}. Most: ${top.slice(0,4).map(t=>`${t.shape} ${t.count}`).join(', ')}`:'';
+ const k=state.rateLimit?.milo,most=(label,n,top)=>n&&top?.length?`Milo's ${label} calls in the last hour: ${n.toLocaleString()}. Most: ${top.slice(0,4).map(t=>`${t.shape} ${t.count}`).join(', ')}`:'';
  const tip=[...buckets.map(b=>`${b.name}: ${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} left${b.resetAt?`, resets ${clock(b.resetAt)}`:''}`),most('GraphQL',k?.graphql,k?.graphqlTop),most('REST',k?.rest,k?.top),pause?.message||'',state.rateLimit?.at?`Read ${relative(state.rateLimit.at)}.`:''].filter(Boolean).join('\n');
  if(!buckets.length&&!pause)return '';
  const low=[...buckets].sort((a,b)=>a.remaining/a.limit-b.remaining/b.limit)[0];
@@ -328,11 +328,11 @@ let state={projects:[],prs:[],runs:[],batches:[],events:[],settings:{},celebrati
 let loaded=false,connections={};
 const ui={
  page:'projects',projectId:'all',tab:'prs',receiptRange:'week',
- projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','local','remote','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('warpspeed-project-sort')),
- nudgePeriod:localStorage.getItem('warpspeed-nudge-period')||'week',
+ projectSort:(v=>['merged','repairing','active','paused','repair','contribute','repairs','local','remote','lanes','hidden'].includes(v)?v:'merged')(localStorage.getItem('milo-project-sort')),
+ nudgePeriod:localStorage.getItem('milo-nudge-period')||'week',
  nudgeFilter:'watching',
  nudgeSort:{key:'',dir:1},
- hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('warpspeed-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('warpspeed-overnight-range')||'night';}catch{return 'night';}})(),
+ hiddenProjects:new Set((()=>{try{return JSON.parse(localStorage.getItem('milo-hidden-projects')||'[]');}catch{return [];}})()), overnightRange:(()=>{try{return localStorage.getItem('milo-overnight-range')||'night';}catch{return 'night';}})(),
  onboardingRepository:'',onboardingError:'',onboardingRunId:'',
  prFilter:'open',assignedFilter:'all',closedWeeks:1,selectedPRs:[],readyOpen:new Set(),historyLoading:false,historyError:'',
  batch:{command:'repair',mode:'selected',ids:new Set(),publish:false,next:true},
@@ -451,16 +451,16 @@ function resourcesPage(){
  const cards=`<div class="res-cards">
   ${card('CPU',pct(r.cpu),`Load ${r.load.join(' · ')} on ${r.cores} cores`,bar(r.cpu,'CPU busy'))}
   ${card('Memory',`${sizeText(mem.used)} <span>of ${sizeText(mem.total)}</span>`,`${pressure?`Pressure ${esc(pressure)}. `:''}${mem.swap?.used?`Swap ${sizeText(mem.swap.used)} in use.`:'No swap in use.'}`,bar(memPct,'Memory used'))}
-  ${card('Milo agents',`${working.length} <span>working</span>`,`${here.length?`${plural(here.length,'agent')} on this Mac using ${pct(r.agents.cpu)} CPU and ${sizeText(r.agents.rss)} memory (${pct(agentMem)} of it)`:'No agent process on this Mac'}${away.length?`, ${away.length} elsewhere`:''}${waiting.length?`. ${waiting.length} waiting between turns, using nothing here`:''}. The Milo server uses ${pct(r.warpspeed.cpu)} CPU and ${sizeText(r.warpspeed.rss)}.`,bar(r.agents.cpu,'Agents CPU'))}
+  ${card('Milo agents',`${working.length} <span>working</span>`,`${here.length?`${plural(here.length,'agent')} on this Mac using ${pct(r.agents.cpu)} CPU and ${sizeText(r.agents.rss)} memory (${pct(agentMem)} of it)`:'No agent process on this Mac'}${away.length?`, ${away.length} elsewhere`:''}${waiting.length?`. ${waiting.length} waiting between turns, using nothing here`:''}. The Milo server uses ${pct(r.milo.cpu)} CPU and ${sizeText(r.milo.rss)}.`,bar(r.agents.cpu,'Agents CPU'))}
  </div>`;
  const runRow=(run,x)=>{const p=state.projects.find(q=>(run.projectIds||[]).includes(q.id)),prs=(run.prIds||[]).map(id=>state.prs.find(q=>q.id===id)).filter(Boolean),busy=agentExecuting(run);
   const use=x?`<td>${pct(x.cpu)}</td><td>${sizeText(x.rss)}</td><td>${x.procs}</td><td><span class="res-busiest">${runMark(run)}${esc(x.top)}</span></td>`
    :`<td colspan="3" class="res-none">${esc(busy?'Working, not on this Mac':run.phase||'Waiting between turns')}</td><td><span class="res-busiest">${runMark(run)}</span></td>`;
   return `<tr class="${busy?'':'res-waiting'}"><td><strong>${esc(runTitle(run))}</strong><small>${esc([p?.name,prs.map(q=>'#'+q.number).join(', '),runAgentLabel(run),busy?'':'waiting'].filter(Boolean).join(' · '))}</small></td>${use}<td><button class="button ghost small" data-do="stopRun" data-id="${esc(run.id)}">${icon('stop')}Stop</button></td></tr>`;};
- const sf=r.warpspeed,self=`<tr class="res-self"><td><strong>Milo</strong><small>The server behind this page: Shepherd, the queue and every save. Agents are listed below it.</small></td><td>${pct(sf.cpu)}</td><td>${sizeText(sf.rss)}</td><td>${sf.procs}</td><td><span class="res-busiest">${esc(sf.top||'')}</span></td><td></td></tr>`;
+ const sf=r.milo,self=`<tr class="res-self"><td><strong>Milo</strong><small>The server behind this page: Shepherd, the queue and every save. Agents are listed below it.</small></td><td>${pct(sf.cpu)}</td><td>${sizeText(sf.rss)}</td><td>${sf.procs}</td><td><span class="res-busiest">${esc(sf.top||'')}</span></td><td></td></tr>`;
  const rows=[...working,...activeRuns().filter(x=>!agentExecuting(x)&&byRun.has(x.id)),...waiting.filter(x=>!byRun.has(x.id))].map(x=>runRow(x,byRun.get(x.id))).join('');
  const runs=`<table class="res-table"><thead><tr><th>Process</th><th>CPU</th><th>Memory</th><th>Processes</th><th>Busiest</th><th></th></tr></thead><tbody>${self}${rows}</tbody></table>`;
- const appRows=list=>list.map(a=>`<tr><td><span class="res-busiest">${esc(a.name)}${a.warpspeed?'<span class="tag tone-amethyst" title="Milo or a process it started">Milo</span>':''}</span>${a.procs>1?`<small>${a.procs} processes</small>`:''}</td><td>${pct(a.cpu)}</td><td>${sizeText(a.rss)}</td></tr>`).join('');
+ const appRows=list=>list.map(a=>`<tr><td><span class="res-busiest">${esc(a.name)}${a.milo?'<span class="tag tone-amethyst" title="Milo or a process it started">Milo</span>':''}</span>${a.procs>1?`<small>${a.procs} processes</small>`:''}</td><td>${pct(a.cpu)}</td><td>${sizeText(a.rss)}</td></tr>`).join('');
  const apps=`<div class="res-split"><section><h2>Most CPU</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byCpu)}</tbody></table></section><section><h2>Most memory</h2><table class="res-table"><thead><tr><th>App</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${appRows(r.byMemory)}</tbody></table></section></div>`;
  return `${head}${cards}<section class="res-section"><h2>Milo and its agents</h2>${runs}</section>${apps}<p class="hint">Read ${relative(r.at)}. CPU is the share of the whole Mac; an agent counts every tool it started.</p>`;
 }
@@ -760,7 +760,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 
 const PR_FILTERS=['open','you','stalled','waiting','closed'];
 const PAGES=['projects','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
-const WORKSPACE_SCOPE_KEY='warpspeed-workspace-scope';
+const WORKSPACE_SCOPE_KEY='milo-workspace-scope';
 const allWorkspaceTab=tab=>tab==='triage'?'issues':['assigned','issues','prs','live','receipt'].includes(tab)?tab:'prs';
 function readRoute({startup=false}={}){
  const q=new URLSearchParams(location.search),repo=q.get('project');
@@ -811,9 +811,9 @@ function writeRoute(replace=false){
  if(ui.page==='skills'&&ui.skillDocId)url.searchParams.set('doc',ui.skillDocId);
  if(url.href!==location.href)history[replace?'replaceState':'pushState']({},'',url);
 }
-window.addEventListener('warpspeed-theme',()=>{window.warpspeedStyle?.paintMeta();render();});
+window.addEventListener('milo-theme',()=>{window.miloStyle?.paintMeta();render();});
 // Once per device, a theme saved before Auto existed moves to Auto.
-try{if(!localStorage.getItem('warpspeed-theme-auto')){localStorage.setItem('warpspeed-theme-auto','1');if(document.documentElement.dataset.themeMode!=='auto'){const root=document.documentElement;root.dataset.themeMode='auto';root.dataset.theme=window.warpspeedTheme?.byClock()||root.dataset.theme;localStorage.setItem('warpspeed-theme','auto');}}}catch{}
+try{if(!localStorage.getItem('milo-theme-auto')){localStorage.setItem('milo-theme-auto','1');if(document.documentElement.dataset.themeMode!=='auto'){const root=document.documentElement;root.dataset.themeMode='auto';root.dataset.theme=window.miloTheme?.byClock()||root.dataset.theme;localStorage.setItem('milo-theme','auto');}}}catch{}
 window.addEventListener('popstate',()=>{readRoute();if(modal.open)modal.close();if(homeStale&&ui.page!=='projects')load(true);render();if(ui.page==='skills')loadSkills();if(ui.page==='settings')loadConnections();});
 function go(page,{replace=false}={}){
  ui.page=page;if(page!=='skills')ui.skillDocId='';
@@ -967,8 +967,8 @@ function brandMarkup(live){
  return brandCache.svg;
 }
 function brandMark(live){const now=Date.now()/1000,pace=live?.5:1;
- const streaks=WARP_STREAKS.map(s=>{const d=s.dur*pace;return `<line class="warpspeed-streak t${s.tone}" x1="16" y1="16" x2="16" y2="-4" style="transform:rotate(${s.a.toFixed(1)}deg);--len:${s.len.toFixed(1)};--w:${s.w.toFixed(2)};--d:${d.toFixed(2)}s;--ph:-${((now+s.seed*d)%d).toFixed(2)}s"/>`;}).join('');
- return `<svg class="brand-mark warpspeed ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="warpspeed-void" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--warpspeed-glow)"/><stop offset=".12" stop-color="var(--warpspeed-deep)" stop-opacity=".7"/><stop offset=".55" stop-color="var(--warpspeed-void)" stop-opacity=".95"/><stop offset="1" stop-color="var(--warpspeed-void)"/></radialGradient><clipPath id="warpspeed-clip"><circle cx="16" cy="16" r="15"/></clipPath></defs><circle cx="16" cy="16" r="15" fill="url(#warpspeed-void)"/><g clip-path="url(#warpspeed-clip)">${streaks}</g><circle class="warpspeed-core" cx="16" cy="16" r="1.6"/><circle class="warpspeed-rim" cx="16" cy="16" r="15"/></svg>`;}
+ const streaks=WARP_STREAKS.map(s=>{const d=s.dur*pace;return `<line class="milo-streak t${s.tone}" x1="16" y1="16" x2="16" y2="-4" style="transform:rotate(${s.a.toFixed(1)}deg);--len:${s.len.toFixed(1)};--w:${s.w.toFixed(2)};--d:${d.toFixed(2)}s;--ph:-${((now+s.seed*d)%d).toFixed(2)}s"/>`;}).join('');
+ return `<svg class="brand-mark milo ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="milo-void" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--milo-glow)"/><stop offset=".12" stop-color="var(--milo-deep)" stop-opacity=".7"/><stop offset=".55" stop-color="var(--milo-void)" stop-opacity=".95"/><stop offset="1" stop-color="var(--milo-void)"/></radialGradient><clipPath id="milo-clip"><circle cx="16" cy="16" r="15"/></clipPath></defs><circle cx="16" cy="16" r="15" fill="url(#milo-void)"/><g clip-path="url(#milo-clip)">${streaks}</g><circle class="milo-core" cx="16" cy="16" r="1.6"/><circle class="milo-rim" cx="16" cy="16" r="15"/></svg>`;}
 function pageBody(){
  switch(ui.page){
   case 'workspace':return workspacePage();
@@ -1365,9 +1365,9 @@ function heroGem(tone,ic,value,label,page,filter,title='',span=''){
    person stepping in. A PR you had to nudge or look after counts against it: a run, batch or note of yours from this page,
    Check now, ready, review requests, comments or testing from the page, or asking an agent about it in chat. */
 const AGI_SINCE=new Date(2026,10,17).getTime(),agiSince=()=>new Date(AGI_SINCE).toLocaleDateString(undefined,{month:'short',day:'numeric'});
-// Hidden on the dashboard for now; the touches it counts are still recorded, and warpspeedAgi() reads it in the console.
+// Hidden on the dashboard for now; the touches it counts are still recorded, and miloAgi() reads it in the console.
 const SHOW_AGI=false;
-globalThis.warpspeedAgi=()=>agiShare();
+globalThis.miloAgi=()=>agiShare();
 function agiShare(){
  const me=String(connections.github?.login||'').toLowerCase();
  const recent=t=>(Date.parse(t)||0)>=AGI_SINCE,rfr=new Set(state.runs.filter(r=>r.goal?.end?.kind==='rfr'&&recent(r.finishedAt)).flatMap(r=>r.prIds||[]));
@@ -1379,7 +1379,7 @@ function agiShare(){
  const auto=prs.filter(pr=>reached(pr)&&!touched(pr)).length,helped=prs.filter(touched).length;
  return {auto,helped,total:prs.length,pct:prs.length?Math.round(auto/prs.length*100):0};
 }
-function saveHidden(){try{localStorage.setItem('warpspeed-hidden-projects',JSON.stringify([...ui.hiddenProjects]));}catch{}}
+function saveHidden(){try{localStorage.setItem('milo-hidden-projects',JSON.stringify([...ui.hiddenProjects]));}catch{}}
 // A saved hide preference must never make outstanding PRs disappear.
 const projectHasOpenPRs=p=>state.prs.some(pr=>pr.state==='OPEN'&&inProject(pr,p));
 // A project sync's openCount can predate individual PR updates. Use the same rows as the PR tab,
@@ -2874,7 +2874,7 @@ function claimComment(p,issue){
  const text=`${prowRepo(p.repo)?'/assign\n\n':''}I'd like to work on this. I'll open a PR with a test that covers the fix and link it here.`;
  return `${switchRow('claim',false,'Post a claim comment first','On: Milo posts the comment below on #'+esc(issue.number)+' as you before work starts, so others can see it is taken. Off: nothing is posted.')}<label class="claim-text"><span>Claim comment</span><textarea name="claimText" rows="4" maxlength="2000">${esc(text)}</textarea></label>`;
 }
-const issuePickOpen=p=>{const pick=issuePicks.get(p.id);if(pick?.query||pick?.issue)return true;try{return localStorage.getItem('warpspeed-issue-pick')==='open';}catch{return false;}};
+const issuePickOpen=p=>{const pick=issuePicks.get(p.id);if(pick?.query||pick?.issue)return true;try{return localStorage.getItem('milo-issue-pick')==='open';}catch{return false;}};
 function pickedIssueBlock(i,block){
  if(block)return block;
  if(i.state!=='open')return `#${i.number} is closed.`;
@@ -3181,7 +3181,7 @@ function issueRunDetails(run,p,{ruled=false}={}){
  const halt=run.screenEnough?`<span class="muted">${run.screenEnough==='user'?'Stopping, keeping what it found…':`${TRIAGE_READY} ready: finishing up`}</span>`:`<button type="button" class="button ghost small" data-do="stopScreening" data-id="${esc(run.id)}" title="Stop screening and keep the issues checked so far">${icon('stop')}Stop screening</button>`;
  const summary=live?`<p class="issue-result-summary" role="status"><span class="spinner tiny" aria-hidden="true"></span> ${screeningLine(run.issuePool,own,issues,false)} ${halt}</p>`:run.issueTask==='discover'&&run.issueShortlist&&run.issuePool?`<p class="issue-result-summary">${screeningLine(run.issuePool,own,issues,true)}</p>`:'';
  const results=run.issueShortlist||live?`${access}${ranked}${summary}${issues.length?`<div class="table-scroll"><table class="data-table issue-result-table${gated?' has-gates':''}"><thead><tr><th><span class="sr-only">Select</span></th><th>Issue</th><th>Title</th>${gated?'<th>Checks</th>':''}<th>Status</th><th><span class="sr-only">Details</span></th></tr></thead><tbody>${discover?issueGroups(issues).filter(([title])=>!ruled||title!=='Ruled out').map(([title,list])=>{const fold=title==='Ruled out',k=`igrp-${run.id}-ruled`,open=!fold||isOpen(k);return `<tr class="issue-group"><th colspan="6">${fold?`<button type="button" class="link-button issue-group-toggle" data-do="toggleDetails" data-key="${esc(k)}" aria-expanded="${open}">${icon(open?'down':'right')}${esc(title)} · ${list.length}</button>`:`${esc(title)} · ${list.length}`}</th></tr>${open?list.map(row).join(''):''}`;}).join(''):issues.map(row).join('')}</tbody></table></div>`:''}`:'';
- const said=out.split(/\n(?=\[WARPSPEED_STAGE:)/).filter(t=>/^\[WARPSPEED_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[WARPSPEED_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
+ const said=out.split(/\n(?=\[MILO_STAGE:)/).filter(t=>/^\[MILO_STAGE:/.test(t)).map(t=>stripStage(t.replace(/\[MILO_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
  // The results lead; the agent report stays folded until asked for, and the agent log lives on Activity.
  const lastSaid=said.at(-1)||'';
  const report=running||!run.issueShortlist?`<details class="report issue-fold" data-key="irep-${esc(run.id)}" ${isOpen('irep-'+run.id)?'open':''}><summary>Agent report${lastSaid?` <span class="muted clamp-1">· ${esc(lastSaid.slice(0,120))}</span>`:''}</summary><section class="issue-report">${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section></details>`:'';
@@ -3210,7 +3210,7 @@ function refreshReviewForm(){const p=project(),box=document.getElementById('revi
 const RE_DID={'request-changes':'requested changes','approve':'approved','comment':'commented'};
 const reReviewSince=i=>{const r=i.reReview;return `${r.posted?`You ${RE_DID[r.recommendation]||'reviewed'}${r.head?` on ${r.head.slice(0,7)}`:''} ${relative(r.at)}`:`Your last review${r.head?` of ${r.head.slice(0,7)}`:''} was drafted ${relative(r.at)} but not posted`}. Re-requested ${relative(i.requestedAt)}.`;};
 // Review requests arrive on their own now, so pasting a link is the exception: hidden until asked for, then remembered.
-const reviewLinkOpen=()=>{try{return localStorage.getItem('warpspeed-review-link')==='open';}catch{return false;}};
+const reviewLinkOpen=()=>{try{return localStorage.getItem('milo-review-link')==='open';}catch{return false;}};
 const reReviewBadge=i=>i.reReview?` <span class="re-review-tag" title="${esc(reReviewSince(i))}">${icon('refresh')}Re-review</span>`:'';
 function reviewWorkspace(p){
  const runs=reviewRuns(p),n=reviewLinks(ui.reviewText,p).mine.length,busy=reviewBlocker(),asked=reviewRequestsFor(p),synced=state.reviewRequests?.at;
@@ -3655,11 +3655,11 @@ function rjMatrixDrawer(key){
 }
 // Where a skill comes from for a project: the repository (inherited), Milo's adapter (added, or Milo's own copy of a
 // repository skill), or the user's own skill folders. Null until the project's harness has loaded.
-const SKILL_ORIGIN_ORDER={project:0,warpspeed:1,personal:2};
+const SKILL_ORIGIN_ORDER={project:0,milo:1,personal:2};
 function skillOrigin(d,name){
  if(!d)return null;
  const a=d.added?.find(s=>s.name===name),i=d.inherited?.skills.find(s=>s.name===name),me=d.personal?.find(s=>s.name===name);
- if(a)return {kind:'warpspeed',label:a.copyOfProject?'Milo copy':'Milo',tip:a.copyOfProject?`Milo's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by warpspeed\'s project adapter'};
+ if(a)return {kind:'milo',label:a.copyOfProject?'Milo copy':'Milo',tip:a.copyOfProject?`Milo's project adapter keeps its own copy of this ${d.inherited?.repo||'project'} skill`:'Added by milo\'s project adapter'};
  if(i)return {kind:'project',label:'Project',tip:`Inherited from ${d.inherited.repo}`};
  if(me)return {kind:'personal',label:'Yours',tip:`Your own skill, ${me.path}`};
  return null;
@@ -3676,9 +3676,9 @@ function runHarness(run,repo,reported=[]){
  const d=h?.data,guide=p&&run.kind==='review'&&PEER_REVIEW_GUIDE[String(repo).toLowerCase()];
  const reads=runReads(run)||'',opened=id=>reads.includes(`library/${id}`);
  const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
- const own=[standing&&`<button type="button" class="tag tone-muted skill-tag" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'warpspeed',label:'Standing'})}<b>${esc(standing.label)}</b></button>`,
-  ...[d?.warpspeed&&[d.warpspeed.id,'Milo','Milo skill','Milo\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Milo's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Milo's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
-  .map(([id,label,name,tip])=>`<button type="button" class="tag tone-muted skill-tag" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(id)}" title="${esc(`${tip}. Show it`)}">${skillSrc({kind:'warpspeed',label})}<b>${esc(name)}</b></button>`)].filter(Boolean).join('');
+ const own=[standing&&`<button type="button" class="tag tone-muted skill-tag" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'milo',label:'Standing'})}<b>${esc(standing.label)}</b></button>`,
+  ...[d?.milo&&[d.milo.id,'Milo','Milo skill','Milo\'s own workflow'],d?.adapter&&[d.adapter.id,'Adapter',`${p.name} adapter`,`Milo's ${p.name} adapter: repository policy and routing`],guide&&[guide,'Adapter','Review guide',`Milo's ${p.name} maintainer review guide: the PR gates, proof by kind of change, and review areas`]].filter(x=>x&&opened(x[0]))
+  .map(([id,label,name,tip])=>`<button type="button" class="tag tone-muted skill-tag" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(id)}" title="${esc(`${tip}. Show it`)}">${skillSrc({kind:'milo',label})}<b>${esc(name)}</b></button>`)].filter(Boolean).join('');
  const ownN=own.split('class="tag tone-muted skill-tag"').length-1;
  const counts=!d?[['Docs and skills',ownN+skills.length]]:[['Milo',ownN],...[...new Set(skills.map(x=>x.o?.label||'Other'))].map(l=>[l==='Project'&&p?p.name:l,skills.filter(x=>(x.o?.label||'Other')===l).length])].filter(([,n])=>n);
  const more=counts.length?`<button type="button" class="tag tone-muted harness-more" data-do="harnessMore" aria-expanded="false" title="Show every Milo doc and skill this run read">${counts.map(([l,n])=>`${esc(l)} ${n}`).join(' · ')}<i>Show all</i><i>Hide</i></button>`:'';
@@ -3774,7 +3774,7 @@ function reviewRunDetails(run,number){
   return `<div class="review-detail">${recCard}${x.comment||!x.posted?`<details class="review-comment" data-key="${esc(key)}" ${isOpen(key)?'open':''}><summary>${x.posted?'Posted comment':x.comment?'Proposed comment · edit before posting':'No comment drafted · write one to post'}</summary><textarea id="${esc(key)}" rows="6" ${x.posted?'readonly':''} ${x.comment?'':'placeholder="The review drafted no comment. Write one here, or click Review again for a fresh draft."'} data-review-edit aria-label="Review comment for #${esc(x.number)}">${esc(x.posted?x.comment:reviewEdits.get(key)??reviewDraft(x))}</textarea><button class="button ghost small" data-do="copyReview" data-run="${esc(run.id)}" data-number="${esc(x.number)}">${icon('copy')}Copy</button>${reviewInlinePreview(x)}</details>`:''}${act}</div>`;};
  const mine=res?.reviews?.find(x=>Number(x.number)===Number(number));
  const results=res?(mine?row(mine):`<p class="issue-result-summary">${esc(res.summary)}</p>`):'';
- const said=out.split(/\n(?=\[WARPSPEED_STAGE:)/).filter(t=>/^\[WARPSPEED_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
+ const said=out.split(/\n(?=\[MILO_STAGE:)/).filter(t=>/^\[MILO_STAGE:/.test(t)).map(t=>stripStage(t)).filter(Boolean);
  const report=running||!res?`<section class="issue-report"><h4>Agent report</h4>${said.length?said.map(t=>`<p>${esc(t)}</p>`).join(''):`<p class="muted">${running?'Waiting for the agent’s first update…':'The agent did not write a report.'}</p>`}</section>`:'';
  const log=out||running?`<details class="report issue-agent-log" data-key="rlog-${esc(run.id)}" ${isOpen('rlog-'+run.id)?'open':''}><summary>Agent log</summary><pre class="issue-live-log">${esc(out||'Waiting for activity…')}</pre></details>`:'';
  return `${run.error?`<p class="error-text">${esc(run.error)}</p>`:''}${results}${report}${log}${run.diagnostics?`<details class="report" data-key="rdiag-${esc(run.id)}" ${isOpen('rdiag-'+run.id)?'open':''}><summary>Diagnostics</summary><pre class="log">${esc(run.diagnostics)}</pre></details>`:''}`;
@@ -3827,7 +3827,7 @@ const HOME_SHOW_LABEL={active:'With open PRs',repairs:'Needs repair',paused:'Pau
 const homeShown=()=>state.projects.filter(dashboardVisible).filter(HOME_SHOW[ui.projectSort]||(()=>true));
 // A selection keeps only the projects the new view still shows.
 function setProjectSort(v){
- ui.projectSort=v;localStorage.setItem('warpspeed-project-sort',v);
+ ui.projectSort=v;localStorage.setItem('milo-project-sort',v);
  const shown=new Set(homeShown().map(p=>p.id));ui.batch.ids=new Set([...ui.batch.ids].filter(id=>shown.has(id)));render();
 }
 // The dashboard's Select menu picks projects by what they are doing; the action bar then acts on them.
@@ -4809,7 +4809,7 @@ function factoryPage(){
  const topKind=[...kindRows].sort((a,b)=>b.value-a.value)[0];
  const roundsCard=fxCard({title:'Repair rounds',d:160,
   head:`${fxNum(t.agentRounds)}${fxDelta(t.agentRounds,prev?.agentRounds,{invert:true})}`,
-  caption:`What started each round · plus ${plural(t.warpspeedSteps,'rerun or E2E dispatch','reruns and E2E dispatches')} that cost no agent turn`,
+  caption:`What started each round · plus ${plural(t.miloSteps,'rerun or E2E dispatch','reruns and E2E dispatches')} that cost no agent turn`,
   chart:fxShare(kindRows),
   insight:topKind?.value?`${topKind.name} started ${Math.round(100*topKind.value/Math.max(1,t.agentRounds))}% of repair rounds.${topKind.name==='Review'?' Minor CodeRabbit comments no longer start a round on their own.':''}`:''});
  const costly=prs.filter(x=>x.usd).sort((a,b)=>b.usd-a.usd);
@@ -4876,7 +4876,7 @@ function factoryPage(){
  const maxH=Math.max(...prs.map(x=>x.hoursToRfr||0)),maxR=Math.max(...prs.map(x=>x.agentRounds||0)),maxU=Math.max(...prs.map(x=>x.usd||0));
  const STATE={MERGED:['Merged','green'],CLOSED:['Closed','muted']};
  const prRows=prs.map((x,i)=>{const [label,tone]=STATE[x.state]||(x.rfrAt?['Ready','purple']:['Open','amber']);
-  return `<tr class="fx-rise" style="${fxD(Math.min(i,14)*35)}"><th scope="row">${link(x)} <span class="fx-title">${esc(x.title)}</span></th><td>${badge(x.reverted?'Reverted':label,x.reverted?'red':tone)}</td>${fxHeat(x.hoursToRfr,maxH,'var(--sapphire)',hours(x.hoursToRfr))}${fxHeat(x.agentRounds,maxR,'var(--amethyst)',`${x.agentRounds}${x.warpspeedSteps?` <small>+${x.warpspeedSteps}</small>`:''}`)}<td>${fxKindBar(x.kinds)}</td><td>${x.touches}</td>${money?fxHeat(x.usd,maxU,'var(--topaz)',x.usd!=null?usd(x.usd):'–'):''}</tr>`;}).join('');
+  return `<tr class="fx-rise" style="${fxD(Math.min(i,14)*35)}"><th scope="row">${link(x)} <span class="fx-title">${esc(x.title)}</span></th><td>${badge(x.reverted?'Reverted':label,x.reverted?'red':tone)}</td>${fxHeat(x.hoursToRfr,maxH,'var(--sapphire)',hours(x.hoursToRfr))}${fxHeat(x.agentRounds,maxR,'var(--amethyst)',`${x.agentRounds}${x.miloSteps?` <small>+${x.miloSteps}</small>`:''}`)}<td>${fxKindBar(x.kinds)}</td><td>${x.touches}</td>${money?fxHeat(x.usd,maxU,'var(--topaz)',x.usd!=null?usd(x.usd):'–'):''}</tr>`;}).join('');
  const sc=factoryData(`/api/factory/scores?${q}&days=${ui.factoryDays}`)?.data;
  const VERDICT={worth:'green',waste:'red',unclear:'muted'},RULE_COLORS=['var(--amethyst)','var(--topaz)','var(--sapphire)','var(--ruby)','var(--emerald)','#ec4899','#14b8a6'];
  const ruleColor=Object.fromEntries((sc?.byRule||[]).map((r,i)=>[r.rule,RULE_COLORS[i%RULE_COLORS.length]])),ruleLabel=Object.fromEntries((sc?.byRule||[]).map(r=>[r.rule,r.label]));
@@ -4934,7 +4934,7 @@ function batchEntry(b){
 
 function skillGroupOf(doc){
  const id=doc.id;
- if(/^\.warpspeed\//.test(id))return 'runs';
+ if(/^\.milo\//.test(id))return 'runs';
  if(id.startsWith('projects/'))return 'project:'+(doc.projectId||id.split('/')[1]);
  if(id.startsWith('references/'))return 'references';
  if(id.startsWith('playbooks/'))return 'playbooks';
@@ -5671,7 +5671,7 @@ function humanCommand(line,pr){
  return c.total?`Reading GitHub CI results (${c.passed} of ${c.total} passed)`:'Reading GitHub CI results';
 }
 function humanStep(text,pr){
- const lines=String(text||'').replace(/\[WARPSPEED_[A-Z]+:[^\]]*\]/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
+ const lines=String(text||'').replace(/\[MILO_[A-Z]+:[^\]]*\]/g,'').split('\n').map(l=>l.trim()).filter(Boolean);
  if(!lines.length)return '';
  return COMMAND_START.test(lines[0])?humanCommand(lines[0],pr):'';
 }
@@ -6471,7 +6471,7 @@ function liveFrame(pr,run,local,worktree=local){
    return {...base,...busy,diff,station:at,loop:null,status:'waiting on GitHub',tone:'amethyst',caption:`${w}.`,detail:`Round ${roundCount(prStarts(pr))||1} · this Repair's round ${run.goal.round} of ${run.goal.max}.`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   /* Milo reviewing or retesting the agent's commit before it pushes is a step of the commit, on this machine: the
      orb is at Commit, the same place the timeline draws it, not at the hosted gate whose finding the round repairs. */
-  const last=run.progress?.at(-1),preLean=!sent&&WARPSPEED_PRELEAN.test(String(last?.text||''))?last:null,pre=!sent&&!preLean&&WARPSPEED_PREPUSH.test(String(last?.text||''))?last:null;
+  const last=run.progress?.at(-1),preLean=!sent&&MILO_PRELEAN.test(String(last?.text||''))?last:null,pre=!sent&&!preLean&&MILO_PREPUSH.test(String(last?.text||''))?last:null;
   if(preLean){const ahead=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=JS.lean));
    return {...base,subs:ahead({...runSubs,[JS.lean]:'ranking'}),subTones:ahead(base.subTones),stationTitles:ahead(base.stationTitles),islands:ahead(base.islands),draftEvent:'',diff,station:JS.lean,loop:null,round:pr.headRefOid,status:'checking lean before push',tone:'amethyst',caption:String(preLean.text).replace(/\.$/,''),detail:`Started ${relative(preLean.at)}`,note:checkNote,at:run.lastActivityAt||run.startedAt,fresh:true};}
   if(pre){const ahead=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>Number(k)<=JS.commit));
@@ -6569,7 +6569,7 @@ function shepherdNext(pr,n){
  if(e.retryAt)return {...n,owner:'Milo',label:'Repair waiting for retry',detail:`${e.reason||n.detail} ${e.hold||''} Eligible again: ${new Date(e.retryAt).toLocaleString()}.`,action:null};
  if(n.owner!=='You'&&n.action!=='request-review')return n;
  const who=shepherdOwner(pr),wait=e.state==='waiting',name={maintainer:'Maintainer',reviewers:'Reviewers'}[who]||'Others';
- return {...n,action:null,shepherd:true,owner:wait?name:'warpspeed',label:wait?`Shepherd waits on ${name.toLowerCase()}`:'Shepherd carries it',detail:e.reason||n.detail};
+ return {...n,action:null,shepherd:true,owner:wait?name:'milo',label:wait?`Shepherd waits on ${name.toLowerCase()}`:'Shepherd carries it',detail:e.reason||n.detail};
 }
 function prNext(pr){
  if(!renderReads)return readPRNext(pr);
@@ -6582,7 +6582,7 @@ function readPRNext(pr){
  const run=pr.state==='OPEN'&&runsForPR(pr).find(r=>r.status==='running');
  if(!run)return shepherdNext(pr,nextAction(pr));
  const stage=run.progress?.at(-1)?.stage,pushed=runPushedPR(run,pr);
- return {owner:'warpspeed',running:true,verb:`${RUN_VERBS[runAction(run)]||'Working'} · ${elapsed(run.startedAt)}`,label:pushed?'Pushed · watching GitHub CI':RUN_STAGE_NOW[stage]||'Preparing the checkout',detail:`${STAGE_SENTENCE[stage]||'Preparing the checkout and project guidance'}. Started ${relative(run.startedAt)}.`,action:null};
+ return {owner:'milo',running:true,verb:`${RUN_VERBS[runAction(run)]||'Working'} · ${elapsed(run.startedAt)}`,label:pushed?'Pushed · watching GitHub CI':RUN_STAGE_NOW[stage]||'Preparing the checkout',detail:`${STAGE_SENTENCE[stage]||'Preparing the checkout and project guidance'}. Started ${relative(run.startedAt)}.`,action:null};
 }
 // A running write run has pushed once GitHub's head for the PR differs from the head it started on.
 const runPushedPR=(run,pr)=>Boolean(run.permissions?.publish&&run.prHeads?.[pr.id]&&pr.headRefOid&&run.prHeads[pr.id]!==pr.headRefOid);
@@ -6816,9 +6816,9 @@ function tlAgent(pr,now){
 // Zoom and the left edge, as a fraction of the day, survive re-renders per PR.
 // The view shows the chosen hours back (3 by default) and 1 ahead, and follows now until it is zoomed or moved from the right edge.
 const TL_SHOWN=3,TL_LANDED=2,tlAllRounds=new Set(),TL_ZOOM_MAX=48,TL_SPANS=[12,6,3,1],TL_DEFAULT_SPAN=36e5,TL_AHEAD=36e5,TL_AFTER=15*6e4,TL_LEAD=10*6e4,TL_IDLE_FOLD=30*6e4,tlView=new Map(),tlLanded=new Set();
-let tlByRound=(()=>{try{return localStorage.getItem('warpspeed.tlByRound')==='1';}catch{return false;}})();
+let tlByRound=(()=>{try{return localStorage.getItem('milo.tlByRound')==='1';}catch{return false;}})();
 // The cat lives in the Game page style, and its Game mode plays the Rounds view as a course (cat-game.js).
-let tlGame=(()=>{try{return localStorage.getItem('warpspeed.cat.game')==='1';}catch{return false;}})();
+let tlGame=(()=>{try{return localStorage.getItem('milo.cat.game')==='1';}catch{return false;}})();
 const gameOn=()=>tlGame&&pageStyle()==='game';
 // The cat's menu under Play game: nap and sound. A click anywhere else or Esc closes it.
 let catMenu=false;
@@ -6930,14 +6930,14 @@ function noCodeTurn(r,a,b,laps=[]){const ps=(r.progress||[]).filter(p=>{const t=
 const HOOKS_RUN=/\b(?:is|are|now) running (?:the )?(?:installed |required )?(?:repository |commit |push |publication )?hooks?\b|\bcommit hooks? (?:have passed|are (?:now |still )?running)|\bguarded push is (?:still )?running|pushing it with the repository's hooks/i;
 const HOOKS_FAIL=/\b(?:validation|hooks?|push) failed\b|failed before transport/i;
 // Milo's own checks on the agent's commit before it pushes: its local review or its rerun of the tests CI failed.
-const WARPSPEED_PRELEAN=/^Milo is running the Lean fitness check on /;
-const WARPSPEED_PREPUSH=/^Milo is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
+const MILO_PRELEAN=/^Milo is running the Lean fitness check on /;
+const MILO_PREPUSH=/^Milo is (?:reviewing the agent's commit|rerunning the \d+ test files? CI failed)/;
 // The stretch of a turn spent in commit and push hooks: from the first message that says they are running to the push
 // they let through, or to the message that says they failed. Milo's checks before its push are drawn after them.
 function tlHooks(run,a,b,pushTimes){
  const ps=(run.progress||[]).filter(p=>{const t=Date.parse(p.at);return p.kind!=='command'&&t>=a&&t<b;}),start=ps.find(p=>HOOKS_RUN.test(String(p.text||'')));
  if(!start)return null;const h=Date.parse(start.at),push=pushTimes.filter(t=>t>h&&t<=b+6e4).sort((x,y)=>x-y)[0];
- const pre=ps.find(p=>Date.parse(p.at)>h&&WARPSPEED_PREPUSH.test(String(p.text||''))),r=pre&&Date.parse(pre.at);
+ const pre=ps.find(p=>Date.parse(p.at)>h&&MILO_PREPUSH.test(String(p.text||''))),r=pre&&Date.parse(pre.at);
  if(r&&(push==null||r<push))return {a:h,b:r,review:{a:r,b:push!=null?Math.min(push,b):b}};
  if(push!=null)return {a:h,b:Math.min(push,b)};
  const fail=ps.find(p=>Date.parse(p.at)>h&&HOOKS_FAIL.test(String(p.text||'')));
@@ -7281,7 +7281,7 @@ function jlTimeline(pr,run=null){
     return `<span class="k-${k}" title="${esc(t?`${w}: ${tlDur(t)} ${k==='agent'?'of agent work':'in total, overlapping runs counted once'}`:`${w}: no time spent`)}">${k==='agent'?icon('sparkles'):''}${icon(JOURNEY_STATIONS[i][0])}${esc(w)}${t?`<b>${tlDur(t)}</b>`:''}</span>`;}).join('')}${sum(idle)?`<span class="k-idle" title="Nothing working on the PR for 10 minutes or more">${icon('moon')}Idle<b>${tlDur(sum(idle))}</b></span>`:''}</span>
    ${(r=>r?`<button type="button" class="button ghost small jl-tl-halt" data-do="stopRun" data-id="${esc(r.id)}" title="Stop the Repair running on #${pr.number}. Nothing on GitHub is undone.">${icon('stop')}Stop Repair</button>`:'')(!pr.issue&&prRunning(pr))}
    ${done&&Number.isFinite(began)?`<small class="jl-tl-took" title="${esc(`${tlClock(began)} to ${tlClock(endAt)}`)}">${icon('merge')}Landed in <b>${tlDur(endAt-began)}</b></small>`:''}
-   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><button type="button" class="jl-tl-game" data-do="tlPlay" data-id="${esc(pr.id)}" hidden aria-hidden="true" tabindex="-1">${icon('play')}Play</button><button type="button" class="jl-tl-game jl-tl-shot" data-do="tlShot" data-shot-hide title="Copy a picture of this timeline to paste into Codex">${icon('camera')}Screenshot</button>${pageStyle()==='game'?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="${gameOn()}" aria-label="${gameOn()?'Stop game':'Play game'}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${icon('gamepad')}</button><button type="button" class="jl-tl-game jl-tl-icon" data-do="catNap" aria-pressed="${Boolean(window.warpspeedCat?.napping?.())}" aria-label="${window.warpspeedCat?.napping?.()?'Wake the cat':'Cat nap'}" title="${window.warpspeedCat?.napping?.()?'Wake the cat up':'Let the cat take a nap'}">${icon('moon')}</button></span>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
+   ${pr.issue?'<small>not pushed yet</small>':`<span class="jl-tl-mode" title="Clock: each round is a row on one clock. Rounds: each round is a column, the stations are rows.">${segmented('tlByRound',[['clock','Clock'],['rounds','Rounds']],fit?'rounds':'clock')}</span><button type="button" class="jl-tl-game" data-do="tlPlay" data-id="${esc(pr.id)}" hidden aria-hidden="true" tabindex="-1">${icon('play')}Play</button><button type="button" class="jl-tl-game jl-tl-shot" data-do="tlShot" data-shot-hide title="Copy a picture of this timeline to paste into Codex">${icon('camera')}Screenshot</button>${pageStyle()==='game'?`<span class="jl-cat-pick"><button type="button" class="jl-tl-game jl-tl-icon" data-do="tlGame" aria-pressed="${gameOn()}" aria-label="${gameOn()?'Stop game':'Play game'}" title="${gameOn()?'Stop the game and go back to the timeline (Esc)':'Play this timeline as a game: Space jumps, arrows run, Esc stops'}">${icon('gamepad')}</button><button type="button" class="jl-tl-game jl-tl-icon" data-do="catNap" aria-pressed="${Boolean(window.miloCat?.napping?.())}" aria-label="${window.miloCat?.napping?.()?'Wake the cat':'Cat nap'}" title="${window.miloCat?.napping?.()?'Wake the cat up':'Let the cat take a nap'}">${icon('moon')}</button></span>`:''}<span class="jl-tl-span" data-tl-for="${esc(pr.id)}" title="${fit?"Show the rounds that ran in the last 12, 6, 3 or 1 hours.":"Hours shown back from now, with 1 hour ahead. Drag left for earlier, scroll to zoom."}">${segmented('tlSpan',TL_SPANS.map(h=>[h,`${h}h`]),span?span/36e5:'')}</span>`}</header>
   ${pr.issue?'':loopBanner(pr)}
   ${fit?roundGrid():`<div class="jl-tl-body">
    <div class="jl-tl-labels">${shown.map((r,i)=>{const n=lanes(r).count,pushed=r.pushes.filter(p=>p.l.oid).map(p=>p.l.oid.slice(0,7)),stop=r.stops.at(-1);
@@ -7409,10 +7409,10 @@ function jlTrack({key,arcs,at,chain=false,extra=''}){
    picks fixes from; a self-apply run makes the picked fixes in Milo. Both are learn runs scoped to that PR. */
 const selfRuns=pr=>runsForPR(pr).filter(r=>r.intent==='self-improve');
 const applyRuns=pr=>runsForPR(pr).filter(r=>r.intent==='self-apply');
-/* What an apply run did with each fix, in the order it was given: its warpspeed-apply block, or the numbered
+/* What an apply run did with each fix, in the order it was given: its milo-apply block, or the numbered
    "Applied" / "Skipped" lines of a report written before the block existed. */
 function applyOutcome(run){
- const text=runReport(run)||'',m=/```warpspeed-apply\s*([\s\S]*?)```/.exec(text);let b=null;try{b=m&&JSON.parse(m[1]);}catch{}
+ const text=runReport(run)||'',m=/```milo-apply\s*([\s\S]*?)```/.exec(text);let b=null;try{b=m&&JSON.parse(m[1]);}catch{}
  const commit=b?.commit||/Commit:\s*`?([0-9a-f]{7,40})/i.exec(text)?.[1]||'';
  const lines=[...text.matchAll(/^\s*(\d+)\.\s*\*\*\s*(Applied|Skipped)[^*]*\*\*:?\s*(.*)$/gim)].map(x=>({n:Number(x[1]),state:x[2].toLowerCase(),why:x[3].trim()}));
  const list=b?.fixes?.length?b.fixes:lines;
@@ -7450,7 +7450,7 @@ function selfFixTable(run,pr){
    <td class="self-cost">${selfCost(f,tokens(f),m,top)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
-const selfBlock=run=>{const m=/```warpspeed-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
+const selfBlock=run=>{const m=/```milo-learn\s*([\s\S]*?)```/.exec(runReport(run)||'');try{return JSON.parse(m[1]);}catch{return null;}};
 const FIX_WORD={check:'Project check',library:'Milo library',project:'Project',engine:'Milo engine',none:'Legitimate'};
 /* Where the PR's time went, measured by Milo before the agent started, and what the agent found costing it. */
 const kTok=n=>n>=1e6?`${(n/1e6).toFixed(1)}M`:n>=1e3?`${Math.round(n/1e3)}k`:String(n||0);
@@ -7767,7 +7767,7 @@ function journeyLive({compact=false,project=null}={}){
    <span class="jl-count"></span>`;
  const tl=isLive&&entry?jlTimeline(entry.pr,entry.run):'',agentTone=isLive&&entry?jl.agentTone.get(entry.pr.id):null;
  return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
- ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Journey</strong>${window.webkit?.messageHandlers?.warpspeedJourney?`<button class="button ghost small jl-native-view" data-do="nativeJourney">${icon('compass')}Native view</button>`:''}</header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Journey</strong>${window.webkit?.messageHandlers?.miloJourney?`<button class="button ghost small jl-native-view" data-do="nativeJourney">${icon('compass')}Native view</button>`:''}</header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?`in-par ${jlRoots.get('guide').par.busy.length?'forked':''}`:''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${parNow?jlRoots.get('guide').par.x:jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>
@@ -7806,16 +7806,16 @@ function prHarness(pr){
  const reads=runReads(run)||'',used=runSkills(run),opened=id=>reads.includes(`library/${id}`);
  const doc=(x,kind)=>`<button type="button" class="jl-h-doc" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(x.id)}" title="${esc(`${x.description}\n\n${x.path}\nUpdated ${exactTime(x.updatedAt)}`)}"><b>${esc(x.name||x.title)}</b><small>${esc(x.title&&x.title!==x.name?x.title:kind)}</small></button>`;
  const standing=run.standing&&(state.standing||[]).find(s=>s.id===run.standing);
- const standingChip=standing?`<button type="button" class="jl-h-chip" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'warpspeed',label:'Standing'})}${esc(standing.label)}</button>`:'';
- const docs=[d?.warpspeed&&opened(d.warpspeed.id)&&doc(d.warpspeed,'Milo skill'),d?.adapter&&opened(d.adapter.id)&&doc(d.adapter,'Project adapter')].filter(Boolean).join('');
+ const standingChip=standing?`<button type="button" class="jl-h-chip" data-do="showStanding" data-id="${esc(standing.id)}" title="Standing instructions sent with this run's prompt. Show them">${skillSrc({kind:'milo',label:'Standing'})}${esc(standing.label)}</button>`:'';
+ const docs=[d?.milo&&opened(d.milo.id)&&doc(d.milo,'Milo skill'),d?.adapter&&opened(d.adapter.id)&&doc(d.adapter,'Project adapter')].filter(Boolean).join('');
  const added=(d?.added||[]).filter(s=>used.has(s.name)||opened(s.id)).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-id="${esc(s.id)}" title="${esc(`${skillOrigin(d,s.name).tip}\n\n${s.description||s.id}`)}">${skillSrc(skillOrigin(d,s.name))}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('');
  const inh=d?.inherited,addedNames=new Set((d?.added||[]).map(s=>s.name));
  const repoChips=!inh?'':`${inh.agents&&/(^|[\s/'"])AGENTS\.md\b/.test(reads)?`<button type="button" class="jl-h-chip agents" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="AGENTS.md" title="Repository-wide agent instructions">AGENTS.md</button>`:''}${inh.skills.filter(s=>used.has(s.name)&&!addedNames.has(s.name)).map(s=>`<button type="button" class="jl-h-chip" data-do="harnessDoc" data-project="${esc(p.id)}" data-path="${esc(s.path)}" title="${esc(`Inherited from ${p.repo}\n\n${s.description||s.path}`)}">${skillSrc({kind:'project',label:'Project'})}${esc(s.name.replace(/^nemoclaw-/,''))}</button>`).join('')}`;
- const warpspeedPart=docs+(standingChip||added?`<div class="jl-h-chips added">${standingChip}${added}</div>`:'');
+ const miloPart=docs+(standingChip||added?`<div class="jl-h-chips added">${standingChip}${added}</div>`:'');
  const none=run.status==='running'?'Nothing read yet.':'Nothing recorded.';
  return `${head}
   <i class="jl-h-arrow" aria-hidden="true"></i>
-  <div class="jl-h-step"><small>Milo</small>${!d?'<span class="muted">…</span>':warpspeedPart||`<span class="muted">${none}</span>`}</div>
+  <div class="jl-h-step"><small>Milo</small>${!d?'<span class="muted">…</span>':miloPart||`<span class="muted">${none}</span>`}</div>
   <i class="jl-h-arrow" aria-hidden="true"></i>
   <div class="jl-h-step inherited"><small>From ${esc(p.repo)}</small><div class="jl-h-chips">${!d?`<span class="muted">${h.error?'Could not read repository guidance.':'Reading repository guidance…'}</span>`:repoChips||`<span class="muted">${none}</span>`}</div></div>
  </div>`;
@@ -8256,12 +8256,12 @@ function desktopJourney(projectId, selectedID) {
   rows,stations,selected:entry?.pr.id||'',caption:f?.caption||'',next:f?.step?.title||'',
   connectionSlow:Boolean(liveLocal.github?.backoff),observedAt:liveLocal.observedAt||''};
 }
-if(window.webkit?.messageHandlers?.warpspeed){
- window.warpspeedDesktop={
+if(window.webkit?.messageHandlers?.milo){
+ window.miloDesktop={
   journey:desktopJourney,
   navigate(page){if(PAGES.includes(page))go(page);},
   setTheme(mode){if(['light','dark','auto'].includes(mode))setTheme(mode);},
-  setStyle(style){if(window.warpspeedStyle.styles.includes(style))setStyle(style);},
+  setStyle(style){if(window.miloStyle.styles.includes(style))setStyle(style);},
   openJourney(projectId,id,station){
    const p=state.projects.find(x=>x.id===projectId),entry=liveEntries(p,{all:true}).find(e=>e.pr.id===id);
    const owner=p||(entry&&(entry.issue?projectByRepo(entry.pr.repo):projectOf(entry.pr)));
@@ -8733,7 +8733,7 @@ modal.addEventListener('close',()=>{modalRender=null;runDetailViews.modal.clear(
 modal.addEventListener('click',e=>{if(e.target===modal)modal.close();});
 
 const cursorFileURL=path=>'cursor://file'+String(path).split('/').map(encodeURIComponent).join('/');
-const macClipboard=()=>window.webkit?.messageHandlers?.warpspeedClipboard;
+const macClipboard=()=>window.webkit?.messageHandlers?.miloClipboard;
 function copyWorkspaceText(text){
  const bridge=macClipboard();
  return bridge?bridge.postMessage({text}):navigator.clipboard.writeText(text);
@@ -8756,7 +8756,7 @@ async function shoot(t,el,what,name){
  if(t.disabled)return;t.disabled=true;
  const blob=capturePage({clip:el});
  try{await copyWorkspaceImage(blob);toast(`${what} picture copied. Paste it into Codex.`);}
- catch{try{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download=`warpspeed-${name}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(`${what} picture downloaded. Attach it in Codex.`);}
+ catch{try{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download=`milo-${name}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(`${what} picture downloaded. Attach it in Codex.`);}
   catch(e){toast(`Could not capture the ${what.toLowerCase()}: ${e.message||'the image could not be drawn.'}`,'error');}}
  finally{t.disabled=false;}
 }
@@ -8784,17 +8784,17 @@ function notifyReviewRequests(){
  const items=state.reviewRequests?.items;if(!items)return;
  // A re-review is keyed by when it was asked, so asking again after a review notifies again.
  const id=i=>i.reReview?`${i.url}@${i.requestedAt}`:i.url;
- const raw=localStorage.getItem('warpspeed-review-seen'),seen=new Set(JSON.parse(raw||'[]'));
+ const raw=localStorage.getItem('milo-review-seen'),seen=new Set(JSON.parse(raw||'[]'));
  const fresh=raw?items.filter(i=>!seen.has(id(i))):[];
  for(const i of fresh.slice(0,3)){
   const who=i.requestedBy?'@'+i.requestedBy:'Someone',whom=i.team?`your team ${i.team}`:'you';
   const text=i.reReview?`${who} asked ${whom} to re-review #${i.number}: ${i.title}. ${reReviewSince(i)}`:`${who} asked ${whom} to review #${i.number}: ${i.title}. Open the Review tab to start.`;
   toast(text);
-  window.webkit?.messageHandlers?.warpspeed?.postMessage({type:'review',title:i.reReview?`Re-review #${i.number}`:`Review #${i.number}`,body:text,tag:id(i)});
-  if(!window.webkit?.messageHandlers?.warpspeed&&document.hidden&&'Notification' in window&&Notification.permission==='granted'){try{const n=new Notification(i.reReview?`Re-review #${i.number}`:`Review #${i.number}`,{body:text,tag:id(i)});n.onclick=()=>{window.focus();n.close();};}catch{}}
+  window.webkit?.messageHandlers?.milo?.postMessage({type:'review',title:i.reReview?`Re-review #${i.number}`:`Review #${i.number}`,body:text,tag:id(i)});
+  if(!window.webkit?.messageHandlers?.milo&&document.hidden&&'Notification' in window&&Notification.permission==='granted'){try{const n=new Notification(i.reReview?`Re-review #${i.number}`:`Review #${i.number}`,{body:text,tag:id(i)});n.onclick=()=>{window.focus();n.close();};}catch{}}
  }
  if(fresh.length>3)toast(`${fresh.length-3} more review requests are waiting in the Review tab.`);
- localStorage.setItem('warpspeed-review-seen',JSON.stringify([...new Set([...items.map(id),...seen])].slice(0,200)));
+ localStorage.setItem('milo-review-seen',JSON.stringify([...new Set([...items.map(id),...seen])].slice(0,200)));
 }
 const reviewMode=p=>['copilot','autopilot'].includes(p?.reviewMode)?p.reviewMode:'off';
 const REVIEW_MODE_TEXT={
@@ -8816,9 +8816,9 @@ function landingMessage(c){
  return who?`${who} landed.${title?' '+title:''}`:`${title||'A PR'} landed.`;
 }
 function celebrateNew(){
- const seen=JSON.parse(localStorage.getItem('warpspeed-celebrated')||'[]');
+ const seen=JSON.parse(localStorage.getItem('milo-celebrated')||'[]');
  for(const c of state.celebrations||[])if(!seen.includes(c.id)){seen.push(c.id);celebrate(landingMessage(c));}
- localStorage.setItem('warpspeed-celebrated',JSON.stringify(seen));
+ localStorage.setItem('milo-celebrated',JSON.stringify(seen));
 }
 
 /* ───────────────────────── Actions ───────────────────────── */
@@ -8936,12 +8936,12 @@ const resumeQueue=createResumeQueue({
 });
 function setTheme(mode){
  const root=document.documentElement;
- root.dataset.themeMode=mode;root.dataset.theme=mode==='auto'?window.warpspeedTheme?.byClock()||'light':mode;localStorage.setItem('warpspeed-theme',mode);
- window.warpspeedStyle?.paintMeta();
+ root.dataset.themeMode=mode;root.dataset.theme=mode==='auto'?window.miloTheme?.byClock()||'light':mode;localStorage.setItem('milo-theme',mode);
+ window.miloStyle?.paintMeta();
  render();
 }
 function setStyle(style){
- const next=window.warpspeedStyle?.set(style)||'normal';
+ const next=window.miloStyle?.set(style)||'normal';
  music.setTheme(next);markGame();
  render();styleMenu.paint();
  toast(`Style: ${STYLE_NAMES[next]}`);
@@ -8988,7 +8988,7 @@ const actions={
  mapDisc:t=>{const k=t.dataset.key;ui.mapDisc=ui.mapDisc||new Set();ui.mapDisc.has(k)?ui.mapDisc.delete(k):ui.mapDisc.add(k);render();},
  mapRefresh:()=>{const p=project();if(p){const cm=mapEntry(p);delete cm.sets.open;cm.error='';loadCodemap(p,true);}render();},
  tab:t=>{ui.tab=t.dataset.value;if(ui.tab==='receipt')receiptUI?.enter();else receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-'+ui.tab)?.focus({preventScroll:true});},
- nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('warpspeed-nudge-period',ui.nudgePeriod);render();},
+ nudgePeriod:t=>{ui.nudgePeriod=t.dataset.value;localStorage.setItem('milo-nudge-period',ui.nudgePeriod);render();},
  nudgeFilter:t=>{ui.nudgeFilter=t.dataset.value;render();},
  nudgeSort:t=>{const k=t.dataset.k,s=ui.nudgeSort||{},first=k==='restarts'||k==='pr'?-1:1;ui.nudgeSort=s.key!==k?{key:k,dir:first}:s.dir===first?{key:k,dir:-first}:{key:'',dir:1};render();},
  projectSort:t=>setProjectSort(t.dataset.value),
@@ -9071,7 +9071,7 @@ const actions={
   const pr=state.prs.find(p=>p.id===t.dataset.id);
   const files=testingCache.get(pr?.id)?.data?.images||[];
   if(!files.length)return;
-  const desktop=window.webkit?.messageHandlers?.warpspeedTestingDownloads;
+  const desktop=window.webkit?.messageHandlers?.miloTestingDownloads;
   if(desktop){
    desktop.postMessage({urls:JSON.stringify(files.map(f=>testingSrc(pr,f,true)))});
    return;
@@ -9108,7 +9108,7 @@ const actions={
  },
  jlStationGo:t=>{
   const root=t.closest('.jl'),s=Number(t.dataset.station);if(!root)return;
-  if(root.querySelector('.jl-stage.mode-live')){journeyApply(true,{from:s});setTimeout(()=>window.warpspeedCat?.ride?.(),250);return;}
+  if(root.querySelector('.jl-stage.mode-live')){journeyApply(true,{from:s});setTimeout(()=>window.miloCat?.ride?.(),250);return;}
   const i=journeyScenes[jl.mode].findIndex(q=>q[0]===s);if(i<0)return;
   jl.playing=true;journeyGo(i);
  },
@@ -9168,7 +9168,7 @@ const actions={
   const brief=issue?.brief||state.runs.find(x=>x.id===run?.planRunId)?.issueShortlist?.issues?.find(i=>i.url===url)?.brief;
   const stat=h.stat||(h.files||[]).map(file=>({file})),counted=stat.filter(s=>s.add!=null),sum=k=>counted.reduce((a,s)=>a+s[k],0);
   const told=[issue?.reason&&['Launch report',issue.reason],brief?.explain&&['Research brief',brief.explain]].filter(Boolean);
-  const notes=String(run?.output||'').split(/\n(?=\[WARPSPEED_STAGE:)/).filter(b=>/^\[WARPSPEED_STAGE:checks\]/.test(b)||b.includes(`#${number}`)).map(b=>stripStage(b.replace(/\[WARPSPEED_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
+  const notes=String(run?.output||'').split(/\n(?=\[MILO_STAGE:)/).filter(b=>/^\[MILO_STAGE:checks\]/.test(b)||b.includes(`#${number}`)).map(b=>stripStage(b.replace(/\[MILO_ISSUE\][^\n]*\n?/g,''))).filter(Boolean);
   const shared=(run?.issueUrls||[]).length>1,last=run&&url?lastTry(run,url):null;
   openModal(`<form id="issue-commit-form" class="commit-sheet" data-run="${esc(t.dataset.id)}" data-issue="${esc(url)}" data-resume="${canResumeLaunch(run)}">
    <div class="commit-context" tabindex="-1">
@@ -9302,7 +9302,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  skillBack:()=>{ui.skillDocId='';ui.skillDoc=null;writeRoute();render();},
  moreSkills:()=>{ui.skillLimit+=150;render();},
  copy:async t=>{try{await copyWorkspaceText(t.dataset.text);toast('Copied to clipboard.');}catch{toast('Select the text and copy it manually.');}},
- nativeJourney:()=>window.webkit?.messageHandlers?.warpspeedJourney?.postMessage({action:'open'}),
+ nativeJourney:()=>window.webkit?.messageHandlers?.miloJourney?.postMessage({action:'open'}),
  jlMode:t=>{if(t.dataset.mode!==jl.mode)journeyMode(t.dataset.mode,{user:true});},
  askComment:t=>{
   const pr=state.prs.find(p=>p.id===t.dataset.id),ask=pr&&maintainerAsk(pr);
@@ -9321,7 +9321,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
   try{
    const blob=await capturePage();
    const a=document.createElement('a'),d=new Date(),pad=n=>String(n).padStart(2,'0');
-   a.href=URL.createObjectURL(blob);a.download=`warpspeed-dashboard-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+   a.href=URL.createObjectURL(blob);a.download=`milo-dashboard-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
    toast('Dashboard picture downloaded.');
   }catch(e){toast(e.message||'The dashboard picture could not be made.','error');}
   finally{sharing=false;t.disabled=false;t.innerHTML=label;}
@@ -9337,7 +9337,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  reviewMode:t=>{const p=project(),mode=t.dataset.value;if(!p||mode===reviewMode(p))return;
   // Choosing a review mode is the user gesture browsers require before asking to notify.
   if(mode!=='off'){
-   const desktop=window.webkit?.messageHandlers?.warpspeed;
+   const desktop=window.webkit?.messageHandlers?.milo;
    if(desktop)desktop.postMessage({type:'notificationPermission'});
    else if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
   }
@@ -9377,11 +9377,11 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  editReview:t=>{const id=t.dataset.id,at=id.lastIndexOf(':'),run=id.slice(0,at),number=id.slice(at+1),key=`rc-${run}-${number}`;expandedIssueRuns.delete(t.dataset.id);expandedIssueRuns.add(t.dataset.id);detailsState.set(key,true);render();
   const ta=document.getElementById(key);ta?.closest('.issue-run-expanded')?.scrollIntoView({block:'center',behavior:'smooth'});ta?.focus();},
  tlRounds:t=>{const id=t.dataset.id;if(tlAllRounds.has(id))tlAllRounds.delete(id);else tlAllRounds.add(id);journeyRerender();},
- tlGame:()=>{if(!gameOn()&&!window.warpspeedCat?.playable){toast('The game is not loaded yet. Stop the Milo server and start it again, then reload.','error');return;}tlGame=!gameOn();try{localStorage.setItem('warpspeed.cat.game',tlGame?'1':'');}catch{}markGame();journeyRerender();},
+ tlGame:()=>{if(!gameOn()&&!window.miloCat?.playable){toast('The game is not loaded yet. Stop the Milo server and start it again, then reload.','error');return;}tlGame=!gameOn();try{localStorage.setItem('milo.cat.game',tlGame?'1':'');}catch{}markGame();journeyRerender();},
  catMenu:()=>{catMenu=!catMenu;journeyRerender();},
- catNap:()=>{window.warpspeedCat?.menuDo?.('nap');journeyRerender();},
- catMenuDo:t=>{window.warpspeedCat?.menuDo?.(t.dataset.catDo);catMenu=false;journeyRerender();},
- tlByRound:t=>{tlByRound=t.dataset.value==='rounds';if(!tlByRound&&tlGame){tlGame=false;try{localStorage.setItem('warpspeed.cat.game','');}catch{}markGame();}try{localStorage.setItem('warpspeed.tlByRound',tlByRound?'1':'');}catch{}journeyRerender();},
+ catNap:()=>{window.miloCat?.menuDo?.('nap');journeyRerender();},
+ catMenuDo:t=>{window.miloCat?.menuDo?.(t.dataset.catDo);catMenu=false;journeyRerender();},
+ tlByRound:t=>{tlByRound=t.dataset.value==='rounds';if(!tlByRound&&tlGame){tlGame=false;try{localStorage.setItem('milo.cat.game','');}catch{}markGame();}try{localStorage.setItem('milo.tlByRound',tlByRound?'1':'');}catch{}journeyRerender();},
  tlSpan:t=>{const id=t.closest('[data-tl-for]')?.dataset.tlFor;if(id){rgScroll.delete(id);tlView.set(id,{span:Number(t.dataset.value)*36e5,follow:true});journeyRerender();}},
  followLive:t=>{jl.livePr=t.dataset.id;ui.tab='live';receiptUI?.leave();writeRoute(true);render();document.getElementById('tab-live')?.focus();},
  // The journey mounts after the tab renders, so the replay from the first station starts once its stage is there.
@@ -9403,8 +9403,8 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
   catch(e){toast(e.message,'error');t.disabled=false;}},
  toggleDetails:t=>{const k=t.dataset.key;detailsState.set(k,!isOpen(k));render();},
  dismissReviewDock:t=>{reviewDockDismissed.add(t.dataset.id);render();},
- toggleIssuePick:()=>{const p=project();if(!p)return;const open=!issuePickOpen(p);try{localStorage.setItem('warpspeed-issue-pick',open?'open':'closed');}catch{}if(!open)issuePicks.delete(p.id);render();(open?document.querySelector('#issue-pick-form .field'):document.querySelector('.issue-pick-open'))?.focus();},
- toggleReviewLink:()=>{const open=!reviewLinkOpen();try{localStorage.setItem('warpspeed-review-link',open?'open':'closed');}catch{}if(!open)ui.reviewText='';render();
+ toggleIssuePick:()=>{const p=project();if(!p)return;const open=!issuePickOpen(p);try{localStorage.setItem('milo-issue-pick',open?'open':'closed');}catch{}if(!open)issuePicks.delete(p.id);render();(open?document.querySelector('#issue-pick-form .field'):document.querySelector('.issue-pick-open'))?.focus();},
+ toggleReviewLink:()=>{const open=!reviewLinkOpen();try{localStorage.setItem('milo-review-link',open?'open':'closed');}catch{}if(!open)ui.reviewText='';render();
   if(open)document.getElementById('review-text')?.focus();else document.querySelector('.review-link-open')?.focus();},
  toggleReviewRounds:t=>{const url=t.dataset.id;reviewRoundsOpen.has(url)?reviewRoundsOpen.delete(url):reviewRoundsOpen.add(url);render();},
  toggleOlderReviewRuns:()=>{const key='review:'+project()?.id;olderIssueRuns.has(key)?olderIssueRuns.delete(key):olderIssueRuns.add(key);render();},
@@ -9620,7 +9620,7 @@ const changes={
  projectSlots:t=>{const p=settingsOwner(project());if(p)void saveProjectSettings(p,{cap:Number(t.value)});},
  projectSort:t=>setProjectSort(t.value),
  homeAction:t=>homeAction(t.value),
- overnightRange:t=>{ui.overnightRange=t.value;try{localStorage.setItem('warpspeed-overnight-range',t.value);}catch{}render();},
+ overnightRange:t=>{ui.overnightRange=t.value;try{localStorage.setItem('milo-overnight-range',t.value);}catch{}render();},
  batchAll:t=>{ui.batch.ids=t.checked?new Set(state.projects.filter(pickable).map(p=>p.id)):new Set();render();},
  batchPublish:t=>{ui.batch.publish=t.checked;},
  mapRadius:t=>{ui.mapRadius=t.checked;render();},

@@ -7,7 +7,7 @@ Run a complete Milo sweep and replenish for **apache/hadoop**.
 When this prompt runs, execute **full Milo** — not a status-only report.
 
 Read:
-- `warpspeed/warpspeed/SKILL.md`
+- `milo/milo/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/apache/hadoop/SKILL.md`
@@ -31,6 +31,6 @@ was a one-time user-directed outreach on 2026-09-01 (Hadoop only); see
 **Non-interactive maintenance (required):**
 - Use local worktree rebase + `git push origin --force-with-lease` (no GPG signing).
 - Run focused `./mvnw` tests when fixing failures.
-- Log results to `warpspeed/.warpspeed/sweep-output.log` via `scripts/sweep-log.sh`.
+- Log results to `milo/.milo/sweep-output.log` via `scripts/sweep-log.sh`.
 
-Task plan: `.warpspeed/tasks/hadoop-sweep-and-replenish.md`
+Task plan: `.milo/tasks/hadoop-sweep-and-replenish.md`

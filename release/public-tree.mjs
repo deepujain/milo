@@ -15,7 +15,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const config=JSON.parse(readFileSync(join(root,'release/config.json'),'utf8'));
 const binary=buf=>buf.subarray(0,8192).includes(0);
 
-export const bundleFor=repo=>`com.${repo.split('/')[0].toLowerCase().replace(/[^a-z0-9]/g,'')}.warpspeed.mac`;
+export const bundleFor=repo=>`com.${repo.split('/')[0].toLowerCase().replace(/[^a-z0-9]/g,'')}.milo.mac`;
 export const publicPath=(path,cfg=config)=>!cfg.exclude.some(p=>p.endsWith('/')?path.startsWith(p):path===p)&&!(path in cfg.replace)&&path!==cfg.registry.path;
 // Each shipped project keeps its name and public upstream cap, and starts paused; this machine's own decisions stay here.
 export function publicRegistry(registry,template,cfg=config){
@@ -56,7 +56,7 @@ function scanTarget(repo){
 }
 
 // The working tree's tracked files, as they would ship, so a leak is caught before it is committed.
-export function checkTree(repo='OWNER/warpspeed'){
+export function checkTree(repo='OWNER/milo'){
  const target=scanTarget(repo);
  const files=execFileSync('git',['-C',root,'ls-files','-z'],{encoding:'utf8'}).split('\0').filter(f=>f&&publicPath(f));
  const hits=[];

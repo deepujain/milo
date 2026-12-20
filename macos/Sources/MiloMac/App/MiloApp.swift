@@ -11,7 +11,7 @@ struct MiloApp: App {
     @StateObject private var browser: WorkspaceBrowser
 
     init() {
-        let value = ProcessInfo.processInfo.environment["WARPSPEED_MAC_PORT"].flatMap(Int.init)
+        let value = ProcessInfo.processInfo.environment["MILO_MAC_PORT"].flatMap(Int.init)
         let port = value.flatMap { (1...65535).contains($0) ? $0 : nil } ?? WorkspaceBrowser.defaultPort
         _browser = StateObject(wrappedValue: WorkspaceBrowser(port: port))
     }

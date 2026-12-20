@@ -1,5 +1,5 @@
 node_modules/
-.warpspeed/
+.milo/
 .ws-tmp/
 artifacts/
 .DS_Store
@@ -10,5 +10,5 @@ artifacts/
 
 __pycache__/
 *.pyc
-library/.warpspeed/
+library/.milo/
 library/.worktrees/

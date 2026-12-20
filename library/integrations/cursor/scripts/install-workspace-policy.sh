@@ -22,8 +22,8 @@ permissions_target="$cursor_dir/permissions.json"
 
 mkdir -p "$rules_dir"
 cp \
-  "$integration_root/rules/warpspeed-sweep-noninteractive.mdc" \
-  "$rules_dir/warpspeed-sweep-noninteractive.mdc"
+  "$integration_root/rules/milo-sweep-noninteractive.mdc" \
+  "$rules_dir/milo-sweep-noninteractive.mdc"
 
 python3 - \
   "$integration_root/permissions.example.json" \

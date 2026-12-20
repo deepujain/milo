@@ -50,7 +50,7 @@ A command does not grant merge authority or bypass exact-content approval gates.
 - A request only to suggest/select an issue is read-only discovery, not authority
   to publish. A request to update these command definitions does not execute them.
 
-Accept the obvious `pusalr` typo as `warpspeed` when followed by a supported command.
+Accept the obvious `pusalr` typo as `milo` when followed by a supported command.
 Use canonical spelling in output. Existing Autopilot, Goal and Chain meanings
 remain unchanged; do not confuse a contribution queue with dependent PRs.
 
@@ -109,7 +109,7 @@ Natural-language `Milo <outcome>`, `Milo mode <outcome>`, `run this with
 Milo`, and `continue Milo` invoke the same router. Recognize the following
 aliases before routing and preserve their scope:
 
-| Alias phrase, with `Milo`, `warpspeed` or no prefix | Canonical command |
+| Alias phrase, with `Milo`, `milo` or no prefix | Canonical command |
 | --- | --- |
 | `bootstrap` | `setup` |
 | `sweep` | `repair` |
@@ -161,8 +161,8 @@ The completion gate always applies to the requested command, not unrequested
 phases. Existing scripts such as `bootstrap-project.sh`, `sweep-tick-prompt.sh`
 and `verify_sweep_output.py` retain their paths.
 
-The canonical skill is `warpspeed/SKILL.md`. The canonical repository and clone URL
-are `https://github.com/deepujain/warpspeed` and
-`https://github.com/deepujain/warpspeed.git`. Runtime state lives under `.warpspeed/`,
-environment settings use the `WARPSPEED_*` prefix, and graph control uses
-`warpspeed-graph.py` with `warpspeed-delivery.json`.
+The canonical skill is `milo/SKILL.md`. The canonical repository and clone URL
+are `https://github.com/deepujain/milo` and
+`https://github.com/deepujain/milo.git`. Runtime state lives under `.milo/`,
+environment settings use the `MILO_*` prefix, and graph control uses
+`milo-graph.py` with `milo-delivery.json`.

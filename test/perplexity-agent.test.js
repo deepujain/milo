@@ -37,7 +37,7 @@ test('Perplexity runs pass their folders and access as flags, and resume the sam
 });
 
 test('a job filed by the Perplexity agent streams the worker events and result back to Milo',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir,WARPSPEED_PERPLEXITY_POLL_MS:'20'};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,MILO_PERPLEXITY_DIR:dir,MILO_PERPLEXITY_POLL_MS:'20'};
  try{
   const child=spawn(process.execPath,[script,'-p','--model','claude-opus-5-5','--cwd','/w'],{env});let out='';child.stdout.on('data',c=>out+=c);child.stdin.end('fix it');
   const [job]=await until(()=>listJobs(env).then(j=>j.length&&j));
@@ -53,7 +53,7 @@ test('a job filed by the Perplexity agent streams the worker events and result b
 });
 
 test('a Perplexity job carries the no-lazy-fetch boundary other agents get from their sandbox, and env prints it for the worker shell',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,MILO_PERPLEXITY_DIR:dir};
  try{
   const job=await fileJob({prompt:'p',readOnly:true},env);assert.deepEqual(job.env,{GIT_NO_LAZY_FETCH:'1'});
   const out=await new Promise(r=>{let o='';const c=spawn(process.execPath,[script,'env',job.id],{env});c.stdout.on('data',d=>o+=d);c.on('close',()=>r(o));});
@@ -62,7 +62,7 @@ test('a Perplexity job carries the no-lazy-fetch boundary other agents get from 
 });
 
 test('a resumed Perplexity turn carries the first turn\'s prompt, once, since each turn starts a fresh helper',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,MILO_PERPLEXITY_DIR:dir};
  try{
   const a=await fileJob({prompt:'Rebase and sign.'},env);assert.equal(a.prompt,'Rebase and sign.');
   const b=await fileJob({prompt:'Same direction as before.',resume:a.id},env);
@@ -73,7 +73,7 @@ test('a resumed Perplexity turn carries the first turn\'s prompt, once, since ea
 });
 
 test('Perplexity counts as connected only while a worker has checked in within ten minutes',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={WARPSPEED_PERPLEXITY_DIR:dir};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={MILO_PERPLEXITY_DIR:dir};
  try{
   assert.equal((await perplexityConnection(env)).connected,false);
   await beat('computer',env);
@@ -85,16 +85,16 @@ test('Perplexity counts as connected only while a worker has checked in within t
 test('after a rename the worker and the server still share the jobs folder that holds jobs',async()=>{
  const HOME=await mkdtemp(join(tmpdir(),'sf-bridge-')),env={HOME};
  try{
-  assert.equal(bridgeDir(env),join(HOME,'.warpspeed','perplexity'),'a new machine starts in the current name');
-  await mkdir(join(HOME,'.starfighter','perplexity','jobs'),{recursive:true});await mkdir(join(HOME,'.warpspeed','perplexity'),{recursive:true});
+  assert.equal(bridgeDir(env),join(HOME,'.milo','perplexity'),'a new machine starts in the current name');
+  await mkdir(join(HOME,'.starfighter','perplexity','jobs'),{recursive:true});await mkdir(join(HOME,'.milo','perplexity'),{recursive:true});
   assert.equal(bridgeDir(env),join(HOME,'.starfighter','perplexity'),'a heartbeat alone does not move the jobs');
-  await mkdir(join(HOME,'.warpspeed','perplexity','jobs'));assert.equal(bridgeDir(env),join(HOME,'.warpspeed','perplexity'));
-  assert.equal(bridgeDir({HOME,WARPSPEED_PERPLEXITY_DIR:'/x'}),'/x');
+  await mkdir(join(HOME,'.milo','perplexity','jobs'));assert.equal(bridgeDir(env),join(HOME,'.milo','perplexity'));
+  assert.equal(bridgeDir({HOME,MILO_PERPLEXITY_DIR:'/x'}),'/x');
  }finally{await rm(HOME,{recursive:true,force:true});}
 });
 
 test('an unclaimed Perplexity job reports itself queued while a worker beats, so the idle limit does not stop it before it starts',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir,WARPSPEED_PERPLEXITY_POLL_MS:'20',WARPSPEED_PERPLEXITY_QUEUE_MS:'40'};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,MILO_PERPLEXITY_DIR:dir,MILO_PERPLEXITY_POLL_MS:'20',MILO_PERPLEXITY_QUEUE_MS:'40'};
  const lines=o=>o.trim().split('\n').map(l=>JSON.parse(l)),queued=o=>lines(o).filter(m=>m.subtype==='queued');
  try{
   const child=spawn(process.execPath,[script,'-p','--cwd','/w'],{env});let out='';child.stdout.on('data',c=>out+=c);child.stdin.end('fix it');
@@ -109,7 +109,7 @@ test('an unclaimed Perplexity job reports itself queued while a worker beats, so
 });
 
 test('a worker cannot finish as done a job Milo already stopped',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,WARPSPEED_PERPLEXITY_DIR:dir};
+ const dir=await mkdtemp(join(tmpdir(),'sf-pplx-')),env={...process.env,MILO_PERPLEXITY_DIR:dir};
  try{
   const job=await fileJob({prompt:'p',readOnly:true},env);await claimJob(job.id,'worker',env);
   await finishJob(job.id,{ok:false,text:'Milo stopped this run.'},env);

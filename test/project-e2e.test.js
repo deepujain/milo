@@ -8,7 +8,7 @@ import {tagE2E,category,readiness} from '../public/readiness.js';
 import {stationApplies} from '../public/pr-status.js';
 
 const run=(workflowName,name,conclusion='SUCCESS')=>({__typename:'CheckRun',workflowName,name,status:'COMPLETED',conclusion,startedAt:'2026-10-01T10:00:00Z',completedAt:'2026-10-01T10:05:00Z'});
-const project={e2e:e2eChecks('Milo E2E checks: Lifecycle, `Live / Kind`\nwarpspeed E2E selection: Rust / plan / Select checks\n')};
+const project={e2e:e2eChecks('Milo E2E checks: Lifecycle, `Live / Kind`\nmilo E2E selection: Rust / plan / Select checks\n')};
 
 test('an adapter names its E2E checks and the job that selects them; without the lines there is none',()=>{
  assert.deepEqual(project.e2e,{suites:['Lifecycle','Live / Kind'],select:['Rust / plan / Select checks']});

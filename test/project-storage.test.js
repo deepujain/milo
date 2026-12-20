@@ -204,7 +204,7 @@ test('drive identity distinguishes a disconnected or replaced volume and keeps b
   await writeFile(join(volume,'backup'),'kept');const config=await configureExternal(volume,volumes);
   assert.equal((await externalStatus(config,{volumes})).connected,true);
   assert.equal((await externalStatus(config,{volumes:[]})).connected,false);
-  await writeFile(join(config.root,'.warpspeed-volume.json'),JSON.stringify({id:'another-drive'}));
+  await writeFile(join(config.root,'.milo-volume.json'),JSON.stringify({id:'another-drive'}));
   assert.equal((await externalStatus(config,{volumes})).connected,false);
   assert.equal(await readFile(join(volume,'backup'),'utf8'),'kept');
  }finally{await rm(volume,{recursive:true,force:true});}

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>MiloMac</string>
-    <key>CFBundleIdentifier</key><string>com.deepujain.warpspeed.mac</string>
+    <key>CFBundleIdentifier</key><string>com.deepujain.milo.mac</string>
     <key>CFBundleName</key><string>Milo</string>
     <key>CFBundleDisplayName</key><string>Milo</string>
     <key>CFBundlePackageType</key><string>APPL</string>

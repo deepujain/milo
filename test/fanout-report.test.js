@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {fanoutReport,fanoutText,itemOutcome} from '../lib/fanout-report.js';
 
 const prices={'*':{input:1.25,cachedInput:0.125,output:10}};
-const goal=(id,kind,reason,rounds=2,extra={})=>({id,status:'completed',finishedAt:`2026-11-10T1${rounds}:00:00Z`,goal:{end:{kind,reason},rounds:[...Array.from({length:rounds},(_,i)=>({round:i+1})),{by:'warpspeed'}]},spend:{tokens:{input:400000,cached:0,output:10000},model:''},...extra});
+const goal=(id,kind,reason,rounds=2,extra={})=>({id,status:'completed',finishedAt:`2026-11-10T1${rounds}:00:00Z`,goal:{end:{kind,reason},rounds:[...Array.from({length:rounds},(_,i)=>({round:i+1})),{by:'milo'}]},spend:{tokens:{input:400000,cached:0,output:10000},model:''},...extra});
 const item=(n,extra)=>({prId:`p${n}`,number:n,repo:'NVIDIA/NemoClaw',command:'goal',status:'started',runId:`r${n}`,...extra});
 
 test('each PR in a batch ends as one outcome, with the reason it gives',()=>{

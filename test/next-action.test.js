@@ -167,7 +167,7 @@ test('the journey places an open problem where it sits',()=>{
 
 test('open PRs group by who acts next and sort inside each group',async()=>{
  const {groupPRs,prGroup}=await import('../public/pr-status.js');
- assert.equal(prGroup({owner:'You'}),'you');assert.equal(prGroup({owner:'warpspeed',running:true}),'motion');assert.equal(prGroup({owner:'CI'}),'motion');
+ assert.equal(prGroup({owner:'You'}),'you');assert.equal(prGroup({owner:'milo',running:true}),'motion');assert.equal(prGroup({owner:'CI'}),'motion');
  assert.equal(prGroup({owner:'Reviewer / maintainer'}),'waiting');for(const owner of ['Reviewer / maintainer','Maintainer'])assert.equal(prGroup({owner},{ask:{title:'Ask a maintainer'}}),'waiting','a comment you could post leaves the step with them');
  assert.equal(prGroup({owner:'CI',label:'Wait for post-promotion checks'}),'motion');
  const at=d=>`2026-10-0${d}T00:00:00Z`,fail=[{name:'t',status:'COMPLETED',conclusion:'FAILURE'}];
@@ -178,7 +178,7 @@ test('open PRs group by who acts next and sort inside each group',async()=>{
   {id:'old-wait',updatedAt:at(1),n:{owner:'Reviewer / maintainer',label:'Await required review'}},
   {id:'new-wait',updatedAt:at(4),n:{owner:'Maintainer',label:'x'}},
   {id:'ci',updatedAt:at(3),n:{owner:'CI',label:'Wait for checks'}},
-  {id:'run',updatedAt:at(2),n:{owner:'warpspeed',running:true,label:'Repairing'}},
+  {id:'run',updatedAt:at(2),n:{owner:'milo',running:true,label:'Repairing'}},
  ];
  const g=Object.fromEntries(groupPRs(prs,{next:p=>p.n}).map(x=>[x.id,x.rows.map(r=>r.pr.id)]));
  assert.deepEqual(g.you,['ci-red','conflict','draft'],'blocking first, then the rest by longest idle');

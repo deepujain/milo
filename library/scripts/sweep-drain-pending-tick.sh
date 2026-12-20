@@ -6,8 +6,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
-PENDING="${WARPSPEED_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
+STATE="$ROOT/.milo"
+PENDING="${MILO_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
 
 if [[ ! -s "$PENDING" ]]; then
   exit 1

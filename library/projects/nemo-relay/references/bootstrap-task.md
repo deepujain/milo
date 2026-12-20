@@ -59,5 +59,5 @@ was attempted; no other checkout changed.
 
 Live evidence and source archive were obtained with gh and retained in a unique
 TMPDIR directory. The local plan, baseline, discovery proof, review and graph state
-are under `.warpspeed/`. The graph records when evidence was registered, not the
+are under `.milo/`. The graph records when evidence was registered, not the
 original source-read timestamps.

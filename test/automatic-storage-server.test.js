@@ -26,7 +26,7 @@ test('a configured drive never moves projects on its own, while an interrupted s
  await mkdir(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target'),{recursive:true});await writeFile(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target/CACHEDIR.TAG'),'Signature: 8a477f597d28d172789f06886806bc55\n');
  await writeFile(join(workspaces['fixture/cold'],'.ws-tmp/cargo-target/compiled'),'rebuildable');await writeFile(join(workspaces['fixture/cold'],'.ws-tmp/saved.patch'),'saved work');
  const config={volume:'/Volumes/Fixture',root:external,id:'fixture-drive',autoCold:true};
- await writeFile(join(external,'.warpspeed-volume.json'),JSON.stringify({id:config.id}));
+ await writeFile(join(external,'.milo-volume.json'),JSON.stringify({id:config.id}));
  let interrupted;
  await assert.rejects(moveProjectStorage({repo:'fixture/slow',home:join(base,'fixture/slow'),checkout:workspaces['fixture/slow'],destination:join(external,'fixture/slow'),location:'external',exec,checkpoint:async m=>{interrupted=structuredClone(m);if(m.phase==='verifying')throw Error('simulated restart');}}),/simulated restart/);
  delete interrupted.error; // A process exit preserves the checkpoint without recording a completed copy failure.
@@ -55,7 +55,7 @@ esac
 exec "$FIXTURE_REAL_RSYNC" "$@"
 `,{mode:0o755});
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,FIXTURE_DRIVE:external,FIXTURE_REAL_RSYNC:realRsync,FIXTURE_STORAGE_STARTED:started,FIXTURE_STORAGE_RELEASE:release,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import',preload,'server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),MILO_SETUP:'off',MILO_DATA_DIR:data,FIXTURE_DRIVE:external,FIXTURE_REAL_RSYNC:realRsync,FIXTURE_STORAGE_STARTED:started,FIXTURE_STORAGE_RELEASE:release,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  try{
   for(let i=0;i<200&&!output.includes('Milo is ready');i++)await sleep(50);

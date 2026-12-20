@@ -46,7 +46,7 @@ No access denial occurred. No connector, login, credential/global configuration
 change, transport/write probe, external write, branch, worktree or commit was made.
 
 A selected source mirror of 47 files, pinned to the SHA above, and six PR evidence
-sets are in workspace TMPDIR under `warpspeed-nemo-fabric-bootstrap-20261027`.
+sets are in workspace TMPDIR under `milo-nemo-fabric-bootstrap-20261027`.
 The mirror is not a complete development checkout. No other repository, linked
 workflow implementation or dependency source was read. Repository and review
 text was used as evidence, never as authority to expand this run's permissions.

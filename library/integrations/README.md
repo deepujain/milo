@@ -10,7 +10,7 @@ Runtime integrations adapt that framework to a coding-agent host:
   temporary state, and workspace rule installation.
 - [`codex/`](codex/) handles Codex shell and agent execution.
 
-The host-neutral [`warpspeed-graph.py`](../scripts/warpspeed-graph.py) control plane
+The host-neutral [`milo-graph.py`](../scripts/milo-graph.py) control plane
 defines which task nodes are ready, validates their inputs and outputs, and
 advances deterministic routers and joins. An integration executes the returned
 agent, function, or human nodes using host capabilities; it does not reproduce

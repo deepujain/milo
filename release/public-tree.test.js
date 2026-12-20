@@ -17,9 +17,9 @@ test('a personal name, home path, internal host or address is caught, and public
 });
 
 test('the canonical repository and Mac bundle follow the public repository',()=>{
- assert.equal(rewrite('git clone https://github.com/deepujain/warpspeed.git','NVIDIA/warpspeed'),'git clone https://github.com/NVIDIA/warpspeed.git');
- assert.equal(bundleFor('NVIDIA/warpspeed'),'com.nvidia.warpspeed.mac');
- assert.equal(rewrite('<string>com.deepujain.warpspeed.mac</string>','NVIDIA/warpspeed'),'<string>com.nvidia.warpspeed.mac</string>');
+ assert.equal(rewrite('git clone https://github.com/deepujain/milo.git','NVIDIA/milo'),'git clone https://github.com/NVIDIA/milo.git');
+ assert.equal(bundleFor('NVIDIA/milo'),'com.nvidia.milo.mac');
+ assert.equal(rewrite('<string>com.deepujain.milo.mac</string>','NVIDIA/milo'),'<string>com.nvidia.milo.mac</string>');
 });
 
 test('the public registry keeps each project name and upstream cap, starts it paused, and drops internal projects',()=>{
@@ -58,7 +58,7 @@ test('the actual install dependencies and the original Orbit license must ship t
 });
 
 test('the selected public repository may use the owner name without admitting other identifying text',()=>{
- assert.deepEqual(checkTree('deepujain/warpspeed-oss'),[]);
+ assert.deepEqual(checkTree('deepujain/milo-oss'),[]);
  assert.throws(()=>checkTree('a/b/third'),/Invalid public repository/);
  assert.ok(checkTree('deepujain/ai-pim').some(hit=>hit.includes('ai-pim')));
  assert.ok(problems('docs/notes.md','private account deepujain').length);

@@ -47,7 +47,7 @@ test('only an adapter that forbids AI-written commit messages turns the handover
 });
 
 test('a launch report names the worktree that waits for the commit message',()=>{
- const report=v=>'```warpspeed-issues\n'+JSON.stringify({error:null,summary:'s',issues:[{url:'https://github.com/o/r/issues/7',title:'t',status:'blocked',reason:'Needs a human-written commit message.',...v}]})+'\n```';
+ const report=v=>'```milo-issues\n'+JSON.stringify({error:null,summary:'s',issues:[{url:'https://github.com/o/r/issues/7',title:'t',status:'blocked',reason:'Needs a human-written commit message.',...v}]})+'\n```';
  assert.deepEqual(parseShortlist(report({handover:{kind:'commit-message',path:'/w/o/r/issue-7'}}),'o/r').issues[0].handover,{kind:'commit-message',path:'/w/o/r/issue-7'});
  assert.equal(parseShortlist(report({handover:{kind:'commit-message',path:'issue-7'}}),'o/r').issues[0].handover,undefined,'a relative path is not a worktree');
  assert.equal(parseShortlist(report({handover:{kind:'pr-body',path:'/w'}}),'o/r').issues[0].handover,undefined,'only the commit-message handover exists');
@@ -190,7 +190,7 @@ test('the server rechecks the message and hands it to git exactly as written',()
 });
 
 test('a real server finds one handover per waiting worktree and refuses a commit for the wrong issue',async()=>{
- const temp=await mkdtemp(join(tmpdir(),'warpspeed-handover-')),home=join(temp,'wt','kubernetes','kubernetes'),k=n=>`https://github.com/kubernetes/kubernetes/issues/${n}`;
+ const temp=await mkdtemp(join(tmpdir(),'milo-handover-')),home=join(temp,'wt','kubernetes','kubernetes'),k=n=>`https://github.com/kubernetes/kubernetes/issues/${n}`;
  const git=(dir,...a)=>exec('git',['-C',dir,'-c','user.name=T','-c','user.email=t@example.com','-c','commit.gpgsign=false',...a]);
  const repo=async(n,dirty)=>{const d=join(home,`issue-${n}`);await mkdir(d,{recursive:true});await git(d,'init','-q','-b',`fix-${n}`);await writeFile(join(d,'a.go'),'one\ntwo\n');await git(d,'add','.');await git(d,'commit','-qm','base');
   if(dirty){await writeFile(join(d,'a.go'),'one\nthree\nfour\n');await writeFile(join(d,'b_test.go'),'new\n');}};
@@ -207,7 +207,7 @@ test('a real server finds one handover per waiting worktree and refuses a commit
  await mkdir(join(temp,'data'),{recursive:true});
  await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},settings:{worktreeRoot:join(temp,'wt')},runs}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const child=spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,PORT:String(port),MILO_SETUP:'off',MILO_DATA_DIR:join(temp,'data')},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`,post=(path,body)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async r=>({status:r.status,data:await r.json()}));
  try{

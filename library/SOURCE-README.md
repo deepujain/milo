@@ -74,11 +74,11 @@ Milo separates three concerns that are often blurred together:
 - The **workflow graph** deterministically controls readiness, fan-out, joins,
   routing, retries, terminal state, and the event trail.
 
-The canonical [delivery workflow](workflows/warpspeed-delivery.json) is data, not
+The canonical [delivery workflow](workflows/milo-delivery.json) is data, not
 a diagram that the model is expected to remember. Its 25 nodes and 58 edges
 cover investigation, change, maintenance, and replenishment. Task nodes remain
 owned by the coding-agent host or a human; the standard-library
-[graph runtime](scripts/warpspeed-graph.py) owns the control flow around them.
+[graph runtime](scripts/milo-graph.py) owns the control flow around them.
 
 That turns the major handoffs into executable contracts:
 
@@ -98,13 +98,13 @@ That turns the major handoffs into executable contracts:
 - Mermaid diagrams are generated from the same graph that executes.
 
 ```bash
-python3 scripts/warpspeed-graph.py validate workflows/warpspeed-delivery.json
-python3 scripts/warpspeed-graph.py diagram workflows/warpspeed-delivery.json
-python3 scripts/warpspeed-graph.py init workflows/warpspeed-delivery.json \
-  .warpspeed/runs/example --run-id example \
+python3 scripts/milo-graph.py validate workflows/milo-delivery.json
+python3 scripts/milo-graph.py diagram workflows/milo-delivery.json
+python3 scripts/milo-graph.py init workflows/milo-delivery.json \
+  .milo/runs/example --run-id example \
   --input-json '{"outcome":"Fix duplicate OAuth sessions","preserve":["valid login and logout"]}'
-python3 scripts/warpspeed-graph.py ready .warpspeed/runs/example
-python3 scripts/verify_quality_vector.py .warpspeed/tasks/example-quality.json
+python3 scripts/milo-graph.py ready .milo/runs/example
+python3 scripts/verify_quality_vector.py .milo/tasks/example-quality.json
 ```
 
 The host claims a ready task with `start`, then reports a typed result through
@@ -133,7 +133,7 @@ The method is in production across major open-source projects (tables below).
 The same mechanism applies to private repos and internal monorepos; public OSS
 is where the review history is easiest to bootstrap against.
 
-## warpspeed-Assisted Contributions
+## milo-Assisted Contributions
 
 These contributions were assisted by Milo.
 
@@ -159,7 +159,7 @@ These contributions were assisted by Milo.
 
 **Total Contributions:** 206 · **Success Rate:** 30.6% merged (63 of 206)
 
-## Non-warpspeed Contributions
+## Non-milo Contributions
 
 These contributions were not assisted by Milo.
 
@@ -184,7 +184,7 @@ autonomous runs, not only external contribution.
 
 | Entry | When to use it |
 | --- | --- |
-| **[Focused task](#use-warpspeed-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
+| **[Focused task](#use-milo-for-a-focused-task)** | You know the outcome: fix a bug, add behavior, investigate a system. |
 | **[Onboard to a repository](#onboard-to-a-repository)** | Milo does not know this codebase yet, or you want to maintain a queue of in-flight changes and keep learning. |
 
 The [project skills](#project-skills) table lists repositories that already have
@@ -270,7 +270,7 @@ compatible. Project limits and publication authority still apply.
 
 ## Getting started (agent setup)
 
-Add or attach [warpspeed Mode](warpspeed/SKILL.md) to your coding agent, then attach
+Add or attach [milo Mode](milo/SKILL.md) to your coding agent, then attach
 the relevant project skill under `projects/`. Natural-language examples above
 are messages for the agent. For non-trivial work on a Python-capable host,
 Milo Mode uses the executable graph control plane and the agent executes the
@@ -281,7 +281,7 @@ plan and completion gate as a documented portable fallback.
 
 | Layer | Purpose |
 | --- | --- |
-| [warpspeed Mode](warpspeed/SKILL.md) | Routes the request, keeps the plan visible, selects supporting capabilities, and enforces the completion gate |
+| [milo Mode](milo/SKILL.md) | Routes the request, keeps the plan visible, selects supporting capabilities, and enforces the completion gate |
 | [Executable graph](references/graph-engineering.md) | Enforces typed handoffs, deterministic routers, joins, bounded retries, resumable state, and an inspectable event trail |
 | [Evaluation quality vector](references/evaluation-quality-vector.md) | Evaluates ten independently evidenced qualities and blocks delivery when a required or exercised dimension is incomplete |
 | [Engineering decision system](references/engineering-principles.md) | Guides ownership, complexity, reliability, security, evidence, and delivery decisions without reducing engineering to a count of slogans |
@@ -289,7 +289,7 @@ plan and completion gate as a documented portable fallback.
 | [Project skills](#project-skills) | Supply each repository's policy, commands, layout, CI, review, and local conventions |
 | [Parallel-work protocol](references/delegation.md) | Defines accountable integration, isolated writers, independent review, and evidence handoffs |
 | [Task artifacts and helpers](#durable-work) | Make decisions, completion criteria, and verification replayable across agents and sessions |
-| [Contribution tracker](#warpspeed-assisted-contributions) | Verified cross-project PR counts and merge rates |
+| [Contribution tracker](#milo-assisted-contributions) | Verified cross-project PR counts and merge rates |
 
 The system is intentionally layered. A project skill does not have to recreate
 general engineering judgment, and Milo does not claim to know local facts it
@@ -302,8 +302,8 @@ then translated into work moves rather than copied as book summaries.
 ## Repository map
 
 ```text
-warpspeed/
-├── warpspeed/        Router and specialist role definitions
+milo/
+├── milo/        Router and specialist role definitions
 ├── workflows/    Executable, validated workflow specifications
 ├── references/   Shared protocols, principles, graph, and evidence rules
 ├── playbooks/    Work sequences selected by uncertainty and risk
@@ -372,7 +372,7 @@ In practice:
    plausible.
 5. Delivery ends with an evidence receipt. For external contribution portfolios,
    the [OSS contribution system](references/oss-contribution-system.md) and
-   [contribution tracker](#warpspeed-assisted-contributions) record portfolio state without
+   [contribution tracker](#milo-assisted-contributions) record portfolio state without
    replacing the source repository's authoritative merge request.
 
 ## Learning over time
@@ -422,11 +422,11 @@ Use the helper programs when a task spans multiple turns, agents, or days.
 
 ```bash
 ./scripts/new-task-plan.sh oauth-session-race 'Stop duplicate OAuth sessions' 'bug fix'
-./scripts/check-task-plan.sh .warpspeed/tasks/oauth-session-race.md
-./scripts/decision-log.sh .warpspeed/decisions/oauth-session-race.tsv reproduce \
+./scripts/check-task-plan.sh .milo/tasks/oauth-session-race.md
+./scripts/decision-log.sh .milo/decisions/oauth-session-race.tsv reproduce \
   'Two callback deliveries create two records' reproduced
-python3 scripts/warpspeed-graph.py status .warpspeed/runs/oauth-session-race --full
-python3 scripts/warpspeed-graph.py events .warpspeed/runs/oauth-session-race
+python3 scripts/milo-graph.py status .milo/runs/oauth-session-race --full
+python3 scripts/milo-graph.py events .milo/runs/oauth-session-race
 ./scripts/verify-skill-layout.sh
 ```
 
@@ -458,7 +458,7 @@ same layout under `projects/<slug>/`.
 | <a href="https://github.com/pytorch/pytorch"><img src="https://raw.githubusercontent.com/pytorch/pytorch/main/docs/source/_static/img/pytorch-logo-flame.svg" alt="PyTorch logo" height="18"></a> <a href="https://github.com/pytorch/pytorch">PyTorch</a> | [projects/pytorch/SKILL.md](projects/pytorch/SKILL.md) |
 | <a href="https://www.schedmd.com/"><img src="https://raw.githubusercontent.com/SchedMD/slurm/master/doc/html/slurm_logo.png" alt="Slurm logo" height="18"></a> <a href="https://www.schedmd.com/">Slurm</a> | [projects/slurm/SKILL.md](projects/slurm/SKILL.md) |
 | <a href="https://github.com/NVIDIA/SkillEvaluator"><img src="https://avatars.githubusercontent.com/u/1728152?v=4" alt="NVIDIA logo" height="18"></a> <a href="https://github.com/NVIDIA/SkillEvaluator">SkillEvaluator</a> | [projects/skillevaluator/SKILL.md](projects/skillevaluator/SKILL.md) |
-| Contribution matrix | [README § Contributions](#warpspeed-assisted-contributions) · [projects/oss-contribution-readme/SKILL.md](projects/oss-contribution-readme/SKILL.md) |
+| Contribution matrix | [README § Contributions](#milo-assisted-contributions) · [projects/oss-contribution-readme/SKILL.md](projects/oss-contribution-readme/SKILL.md) |
 
 ## Works across coding agents
 
@@ -485,21 +485,21 @@ the smallest durable verification capability when the project needs one.
 ## Install
 
 ```bash
-git clone https://github.com/deepujain/warpspeed.git warpspeed
-cd warpspeed/library
+git clone https://github.com/deepujain/milo.git milo
+cd milo/library
 ./scripts/verify-skill-layout.sh
 ```
 
-The canonical repository is [deepujain/warpspeed](https://github.com/deepujain/warpspeed).
-The public skill is `warpspeed/SKILL.md`, and local runtime state lives under
-`.warpspeed/`.
+The canonical repository is [deepujain/milo](https://github.com/deepujain/milo).
+The public skill is `milo/SKILL.md`, and local runtime state lives under
+`.milo/`.
 
 The verification script checks the skill layout, validates the canonical graph,
 and runs the control-plane, sweep-card, and quality-vector tests. Validate an
 individual evaluation receipt with
 `python3 scripts/verify_quality_vector.py <receipt.json>`.
 
-Attach [warpspeed Mode](warpspeed/SKILL.md) and the target project skill when one
+Attach [milo Mode](milo/SKILL.md) and the target project skill when one
 exists. For merge-request queue work on external repositories, also attach
 [contribution quality](references/contribution-quality.md).
 

@@ -8,11 +8,11 @@ import {readFileSync} from 'node:fs';
 import {agentStatus,stripStage,STATUS_NOTE,reportTracker,agentProgress} from '../public/run-progress.js';
 import {resumePrompt} from '../lib/goal.js';
 
-const line=v=>`[WARPSPEED_STATUS] ${JSON.stringify(v)}`;
+const line=v=>`[MILO_STATUS] ${JSON.stringify(v)}`;
 
 test('the latest well-formed status line wins; quoted instructions and broken lines do not count',()=>{
- const text=[`[WARPSPEED_STAGE:repair] Fixed the lint failure.`,line({station:'repair',done:'Fixed lint',next:'Push',roundsLeft:3}),
-  'I will write [WARPSPEED_STATUS] {"done":"quoted mid-sentence"} as asked.','[WARPSPEED_STATUS] {"done": broken',
+ const text=[`[MILO_STAGE:repair] Fixed the lint failure.`,line({station:'repair',done:'Fixed lint',next:'Push',roundsLeft:3}),
+  'I will write [MILO_STATUS] {"done":"quoted mid-sentence"} as asked.','[MILO_STATUS] {"done": broken',
   line({station:'checks',done:'Pushed 1a2b3c4',next:'Wait for CI and CodeRabbit',roundsLeft:1}),'Waiting now.'].join('\n');
  assert.deepEqual(agentStatus(text),{station:'checks',done:'Pushed 1a2b3c4',next:'Wait for CI and CodeRabbit',blocked:'',roundsLeft:1});
  assert.equal(agentStatus('no status here'),null);
@@ -27,13 +27,13 @@ test('status lines never show as message text, in reports or in progress',()=>{
  assert.equal(stripStage(text),'Pushed the fix.\n\nCI is running.');
  assert.equal(stripStage(line({done:'only a status'})),'');
  const track=reportTracker();assert.equal(track({kind:'message',text:line({done:'x'})}),null);
- const run={progress:[]};agentProgress(run,`[WARPSPEED_STAGE:checks]\n${line({done:'Pushed',next:'Wait'})}\nWaiting for CI.`);
+ const run={progress:[]};agentProgress(run,`[MILO_STAGE:checks]\n${line({done:'Pushed',next:'Wait'})}\nWaiting for CI.`);
  assert.deepEqual(run.progress.map(e=>[e.stage,e.text]),[['checks','Waiting for CI.']]);
 });
 
 test('every command run and every Goal round asks for status lines',()=>{
- assert.match(STATUS_NOTE,/\[WARPSPEED_STATUS\] \{"station"/);assert.match(STATUS_NOTE,/roundsLeft/);
- assert.match(resumePrompt({round:2,max:12,message:'CI failed'}),/\[WARPSPEED_STATUS\] lines/);
+ assert.match(STATUS_NOTE,/\[MILO_STATUS\] \{"station"/);assert.match(STATUS_NOTE,/roundsLeft/);
+ assert.match(resumePrompt({round:2,max:12,message:'CI failed'}),/\[MILO_STATUS\] lines/);
 });
 
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

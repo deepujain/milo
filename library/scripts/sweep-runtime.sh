@@ -6,7 +6,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.milo"
 RUNS_ROOT="$STATE/runs"
 CURRENT_ROOT="$STATE/runtime-current"
 
@@ -96,9 +96,9 @@ with open(temporary, "w", encoding="utf-8") as handle:
     handle.write(run_id + "\n")
 os.replace(temporary, path)
 PY
-    printf 'export WARPSPEED_RUN_ID=%s\n' "$RUN_ID"
-    printf 'export WARPSPEED_RUNTIME_DIR=%s\n' "$DIR"
-    printf 'export WARPSPEED_SWEEP_OUTPUT=%s\n' "$DIR/sweep.log"
+    printf 'export MILO_RUN_ID=%s\n' "$RUN_ID"
+    printf 'export MILO_RUNTIME_DIR=%s\n' "$DIR"
+    printf 'export MILO_SWEEP_OUTPUT=%s\n' "$DIR/sweep.log"
     printf 'export TMPDIR=%s\n' "$DIR/tmp"
     ;;
   checkpoint)

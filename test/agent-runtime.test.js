@@ -33,10 +33,10 @@ test('local pre-push reviewers keep connector tools and network out of the local
  assert.equal(maintenance.args.filter(a=>a.startsWith('sandbox_workspace_write.network_access=')).at(-1),'sandbox_workspace_write.network_access=false');
  const local=agentCommand({readOnly:true,localOnly:true,cwd:'/w',prompt:'Review the local candidate.'});
  assert.ok(local.args.includes('apps._default.enabled=false'));
- assert.equal(local.args.filter(a=>a.startsWith('permissions.warpspeed-read.network.enabled=')).at(-1),'permissions.warpspeed-read.network.enabled=false');
+ assert.equal(local.args.filter(a=>a.startsWith('permissions.milo-read.network.enabled=')).at(-1),'permissions.milo-read.network.enabled=false');
  const online=agentCommand({readOnly:true,cwd:'/w',prompt:'Read GitHub with gh.'});
  assert.ok(!online.args.includes('apps._default.enabled=false'));
- assert.ok(online.args.includes('permissions.warpspeed-read.network.enabled=true'));
+ assert.ok(online.args.includes('permissions.milo-read.network.enabled=true'));
 });
 test('a Cursor team policy that disables Run Everything is recognised and explained',()=>{
  assert.ok(cursorWriteBlocked("Error: Your team administrator has disabled the 'Run Everything' option. Please run without '--force' to approve commands individually, or contact your administrator to enable this feature."));
@@ -65,7 +65,7 @@ test('with Run Everything off, Cursor write runs drop --force and stay in its sa
 });
 import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
-test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'warpspeed-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',WARPSPEED_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
+test('resolves explicit executable even when service PATH excludes it',async()=>{const dir=await mkdtemp(join(tmpdir(),'milo-runtime-'));try{const binary=join(dir,'codex');await writeFile(binary,'#!/bin/sh\nexit 0\n');await chmod(binary,0o755);const result=await codexRuntime({PATH:'/usr/bin',MILO_CODEX_BIN:binary});assert.equal(result.binary,binary);assert.ok(result.env.PATH.startsWith(dir));}finally{await rm(dir,{recursive:true,force:true});}});
 test('diagnostics strip terminal colors and credentials',()=>{assert.equal(cleanDiagnostic('\x1b[31merror sk-secret Bearer token'),'error [redacted] Bearer [redacted]');});
 test('a long command output keeps the command line',()=>{
  const out=cleanDiagnostic(`/bin/zsh -lc 'cat evidence/12764.diff'\n${'+ line\n'.repeat(4000)}Exit: 0`);
@@ -83,7 +83,7 @@ test('connection check uses runtime path and ChatGPT login status, including std
 test('a Codex sign-in counts from when it was saved, since login status cannot see a spent refresh token',async t=>{
  const {codexConnection}=await import('../lib/agent-runtime.js');
  const {mkdtemp,writeFile,utimes,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
- const home=await mkdtemp(join(tmpdir(),'warpspeed-codex-home-'));t.after(()=>rm(home,{recursive:true,force:true}));
+ const home=await mkdtemp(join(tmpdir(),'milo-codex-home-'));t.after(()=>rm(home,{recursive:true,force:true}));
  const ok=async()=>({stdout:'Logged in using ChatGPT'}),runtime=async()=>({binary:'/app/codex',env:{CODEX_HOME:home}});
  assert.equal((await codexConnection(ok,runtime)).credentialAt,undefined,'no saved file, no credential time');
  const saved=new Date('2026-12-01T10:11:04Z');await writeFile(join(home,'auth.json'),'{}');await utimes(join(home,'auth.json'),saved,saved);
@@ -101,7 +101,7 @@ test('connection distinguishes missing executable from signed out',async()=>{
 test('forwards verified GitHub login in environment without token in arguments',async()=>{
  const {githubAgentRuntime,githubAgentArgs}=await import('../lib/agent-runtime.js');let calls=0;
  const runtime=await githubAgentRuntime({binary:'codex',env:{PATH:'/bin'}},async(bin,args,opts)=>{calls++;assert.equal(bin,'gh');if(args[0]==='auth')return {stdout:'gho_testsecret\n'};assert.equal(opts.env.GH_TOKEN,'gho_testsecret');return {stdout:'user'};});
- assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.warpspeed-read.filesystem={"/"="read"}'));
+ assert.equal(calls,2);assert.equal(runtime.env.GH_TOKEN,'gho_testsecret');assert.ok(!githubAgentArgs(true).join(' ').includes('gho_testsecret'));assert.ok(githubAgentArgs(true).includes('permissions.milo-read.filesystem={"/"="read"}'));
  assert.equal(cleanDiagnostic('gho_testsecret github_pat_testsecret'),'[redacted] [redacted]');
  await assert.rejects(githubAgentRuntime({env:{}},async()=>{throw Error('secret');},{sleep:async()=>{}}),e=>/^GitHub connection failed after 3 tries \(unknown\)/.test(e.message)&&!e.message.includes('secret'));
 });
@@ -176,7 +176,7 @@ test('Cursor connection reports missing, signed out, and signed in with CLI mode
  const fallback=await cursorConnection(async(bin,args)=>{if(args[0]==='status')return {stdout:'Logged in as a@b.co'};throw Error('unsupported');},async()=>({binary:'/c',env:{}}));assert.equal(fallback.modelSource,'fallback');assert.ok(fallback.models.length>1);
 });
 test('Cursor executable is found by name, preferring cursor-agent over agent',async()=>{
- const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'warpspeed-cursor-'));
+ const {cursorRuntime}=await import('../lib/agent-runtime.js');const dir=await mkdtemp(join(tmpdir(),'milo-cursor-'));
  try{for(const n of ['agent','cursor-agent']){await writeFile(join(dir,n),'#!/bin/sh\n');await chmod(join(dir,n),0o755);}assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'cursor-agent'));
   await rm(join(dir,'cursor-agent'));assert.equal((await cursorRuntime({PATH:dir})).binary,join(dir,'agent'));}
  finally{await rm(dir,{recursive:true,force:true});}
@@ -255,11 +255,25 @@ test('Codex runs unattended under a managed policy that forbids approval "never"
  }
 });
 
+test('testing can still use the previous Keychain service only when the new item is missing',async()=>{
+ const {testSecrets,TEST_SECRETS}=await import('../lib/agent-runtime.js');
+ const {BRAND}=await import('../lib/brand.js');
+ const seen=[];
+ const result=await testSecrets(async(_,args)=>{
+  const service=args[2],key=args[4];
+  seen.push([service,key]);
+  if(service===BRAND.slug)throw Object.assign(new Error(),{code:key===TEST_SECRETS[0]?44:51});
+  return {stdout:'existing'};
+ });
+ assert.deepEqual(result,{[TEST_SECRETS[0]]:'existing'});
+ assert.deepEqual(seen,[[BRAND.slug,TEST_SECRETS[0]],[BRAND.former.at(-1).slug,TEST_SECRETS[0]],[BRAND.slug,TEST_SECRETS[1]]]);
+});
+
 test('inference keys come from the Keychain only for a testing run and never leak into arguments or output',async()=>{
  const {testSecrets,TEST_SECRETS,githubAgentArgs,cleanDiagnostic}=await import('../lib/agent-runtime.js');
  const seen=[];const got=await testSecrets(async(bin,args)=>{seen.push([bin,...args].join(' '));if(args.includes('NVIDIA_API_KEY'))throw Error('not found');return {stdout:'nvapi-abc123\n'};});
  assert.deepEqual(got,{NVIDIA_INFERENCE_API_KEY:'nvapi-abc123'});
- assert.ok(seen.every(c=>c.startsWith('security find-generic-password -s warpspeed -a ')&&c.endsWith(' -w')));
+ assert.ok(seen.every(c=>c.startsWith('security find-generic-password -s milo -a ')&&c.endsWith(' -w')));
  const args=githubAgentArgs(false).join(' ');for(const k of TEST_SECRETS)assert.ok(args.includes(`"${k}"`),k);
  assert.ok(!args.includes('nvapi-abc123'));assert.equal(cleanDiagnostic('key nvapi-abc123 used'),'key [redacted] used');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

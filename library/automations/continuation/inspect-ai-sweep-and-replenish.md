@@ -7,7 +7,7 @@ Run a complete Milo sweep and replenish for **inspect-ai**.
 When this prompt runs, execute **full Milo** — not a status-only report.
 
 Read:
-- `warpspeed/warpspeed/SKILL.md`
+- `milo/milo/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/inspect-ai/SKILL.md`
@@ -31,6 +31,6 @@ throttle.
 - Do not rebase #4950 while maintainer design discussion on the approach is
   unresolved unless conflicts can be fixed without changing the agreed approach.
 - Run `make check` / targeted pytest when touching Python.
-- Append summaries to `warpspeed/.warpspeed/sweep-output.log` via `scripts/sweep-log.sh`.
+- Append summaries to `milo/.milo/sweep-output.log` via `scripts/sweep-log.sh`.
 
-Task plan: `.warpspeed/tasks/inspect-ai-sweep-and-replenish.md`
+Task plan: `.milo/tasks/inspect-ai-sweep-and-replenish.md`

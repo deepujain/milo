@@ -175,13 +175,13 @@ test('Shepherd nudges a stalled PR, spaces nudges out, caps them per day, and tr
 });
 
 test('the diagnosis is a fenced decision; anything else falls back to what Shepherd saw', ()=>{
-  assert.deepEqual(parseMonitor('x\n```warpspeed-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
+  assert.deepEqual(parseMonitor('x\n```milo-monitor\n{"action":"goal","direction":"Commit the staged repair.","why":"staged"}\n```'),{action:'goal',direction:'Commit the staged repair.',why:'staged'});
   assert.equal(parseMonitor('```json\n{"action":"wait","why":"reviewers"}\n```').action,'wait');
-  assert.equal(parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":""}\n```'),null);
+  assert.equal(parseMonitor('```milo-monitor\n{"action":"goal","direction":""}\n```'),null);
   assert.equal(parseMonitor('no block'),null);
   assert.match(fallbackDirection({reason:'Its last Goal kept hitting the same problem.'}),/Shepherd found this PR stalled: Its last Goal kept hitting/);
   const prompt=monitorPrompt({pr:pr({statusCheckRollup:[bad('cli-tests')]}),cls:{state:'stalled',reason:'stuck'},report:'agent said x'});
-  assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```warpspeed-monitor/);
+  assert.match(prompt,/read-only agent[\s\S]*Failed checks: cli-tests[\s\S]*agent said x[\s\S]*```milo-monitor/);
 });
 
 test('the server runs Shepherd on its own timer and only starts a Goal when nothing is working on the PR', ()=>{
@@ -435,7 +435,7 @@ test('Shepherd audits a PR its Goal called ready: a red review gate or any open 
 });
 
 test('Shepherd keeps the comment it writes, so a review decision is not rejected for having none', ()=>{
-  const d=parseMonitor('```warpspeed-monitor\n{"action":"review","why":"ci waits","comment":"Could a maintainer approve the workflow runs for this first-time contribution so CI can run on the current head?","reviewers":["a"]}\n```');
+  const d=parseMonitor('```milo-monitor\n{"action":"review","why":"ci waits","comment":"Could a maintainer approve the workflow runs for this first-time contribution so CI can run on the current head?","reviewers":["a"]}\n```');
   assert.match(d.comment,/approve the workflow runs/);
   assert.deepEqual(d.reviewers,['a']);
   assert.equal(weakDirection(d,{pr:{isDraft:false}}),'');
@@ -458,7 +458,7 @@ test('a mergeable state GitHub is still computing does not undo a wait, and Shep
 });
 
 test('a wait Shepherd decides on says who holds it, so the page does not blame you for a reviewer or maintainer step',()=>{
- const block=o=>'```warpspeed-monitor\n'+JSON.stringify(o)+'\n```';
+ const block=o=>'```milo-monitor\n'+JSON.stringify(o)+'\n```';
  assert.equal(parseMonitor(block({action:'wait',why:'codeowners must approve',owner:'reviewers'})).owner,'reviewers');
  assert.equal(parseMonitor(block({action:'wait',why:'x',owner:'someone'})).owner,undefined);
  assert.equal(parseMonitor(block({action:'goal',direction:'fix it',why:'x',owner:'you'})).owner,undefined);
@@ -530,7 +530,7 @@ test('a Goal stopped only by a missing Git author is carried again once Git name
 });
 
 test('a Shepherd block with an escape JSON does not allow still parses',()=>{
- const d=parseMonitor('```warpspeed-monitor\n{"action":"goal","direction":"Document \\`decompose_complex_add\\` in the PR body; keep C:\\\\path and \\"quotes\\".","why":"x"}\n```');
+ const d=parseMonitor('```milo-monitor\n{"action":"goal","direction":"Document \\`decompose_complex_add\\` in the PR body; keep C:\\\\path and \\"quotes\\".","why":"x"}\n```');
  assert.equal(d.action,'goal');assert.equal(d.direction,'Document `decompose_complex_add` in the PR body; keep C:\\path and "quotes".');
 });
 

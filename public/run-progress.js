@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // A turn a Milo restart cut off did not finish, so it neither repeats a problem nor spends the budget.
-export const agentRounds=rounds=>rounds.filter(r=>r.by!=='warpspeed'&&!r.retryKeys?.length&&!r.local&&!r.interrupted);
+export const agentRounds=rounds=>rounds.filter(r=>r.by!=='milo'&&!r.retryKeys?.length&&!r.local&&!r.interrupted);
 
 // A handoff has a dated, verified result. Legacy observations without a
 // head could have been created by a startup refresh and have no reliable date.
@@ -99,8 +99,8 @@ export function slimProgress(list){
 }
 /* The agent's status line: one line of JSON it writes at each milestone, kept on the run and pinned to it, and never
    shown as message text. */
-export const STATUS_NOTE='\nSTATUS: at each milestone (a stage finished, a push made, a wait starting, a blocker found) put one line in your message: [WARPSPEED_STATUS] {"station":"review|repair|checks|delivery|research|implement","done":"what is finished now","next":"what you do next","roundsLeft":1,"blocked":""}. Keep it on one line, each field under 140 characters; roundsLeft is your estimate of repair rounds left, or null when you cannot tell; blocked says why only when you are blocked. Milo pins the latest one to the run for the person watching.\n';
-const STATUS_LINE=/^[ \t]*\[WARPSPEED_STATUS\][ \t]*(\{[^\n]*\})[ \t]*$/gm;
+export const STATUS_NOTE='\nSTATUS: at each milestone (a stage finished, a push made, a wait starting, a blocker found) put one line in your message: [MILO_STATUS] {"station":"review|repair|checks|delivery|research|implement","done":"what is finished now","next":"what you do next","roundsLeft":1,"blocked":""}. Keep it on one line, each field under 140 characters; roundsLeft is your estimate of repair rounds left, or null when you cannot tell; blocked says why only when you are blocked. Milo pins the latest one to the run for the person watching.\n';
+const STATUS_LINE=/^[ \t]*\[MILO_STATUS\][ \t]*(\{[^\n]*\})[ \t]*$/gm;
 const field=(v,n=160)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,n):'';
 export function agentStatus(text){
  let last=null;
@@ -111,7 +111,7 @@ export function agentStatus(text){
  }
  return last;
 }
-export function stripStage(text){return String(text||'').replace(STATUS_LINE,'').replace(/\[WARPSPEED_STAGE:\w+\]\s*/g,'').replace(/\n{3,}/g,'\n\n').trim();}
+export function stripStage(text){return String(text||'').replace(STATUS_LINE,'').replace(/\[MILO_STAGE:\w+\]\s*/g,'').replace(/\n{3,}/g,'\n\n').trim();}
 // The final answer is the agent messages after the last tool call; command output never joins it.
 export function reportTracker(){
  let text='',fresh=true;
@@ -151,11 +151,11 @@ export function agentProgress(run,text){
  if(stage==='prepare')stage='review';
  // Explicit agent stage announcements, not keyword guesses from arbitrary tool output.
  const valid=new Set(['review','repair','checks',...(['autopilot','chain'].includes(run.action)?['delivery']:[])]);
- const parts=String(text).replace(STATUS_LINE,'').split(/(\[WARPSPEED_STAGE:(?:review|repair|checks|delivery)\])/g);
- for(const part of parts){const marker=/^\[WARPSPEED_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
+ const parts=String(text).replace(STATUS_LINE,'').split(/(\[MILO_STAGE:(?:review|repair|checks|delivery)\])/g);
+ for(const part of parts){const marker=/^\[MILO_STAGE:(\w+)\]$/.exec(part);if(marker){if(valid.has(marker[1]))stage=marker[1];}else if(part.trim())addProgress(run,stage,part.trim(),'message');}
 }
 
-const prRefs=text=>[...String(text).matchAll(/(?:#|\/pull\/|\[WARPSPEED_PR:)(\d+)\b/g)].map(m=>Number(m[1]));
+const prRefs=text=>[...String(text).matchAll(/(?:#|\/pull\/|\[MILO_PR:)(\d+)\b/g)].map(m=>Number(m[1]));
 // Batch readiness matrices put one PR per column; keep the label columns and this PR's column.
 function prTableColumn(paragraph,number){
  const rows=paragraph.trim().split('\n');

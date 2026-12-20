@@ -41,7 +41,7 @@ Dated sweep-state records moved from `library/projects/apache/superset/reference
   the existing shared rule to inspect callers and adjacent repository
   contracts before changing a widely shared utility; its focused unit tests
   passed but an MCP boundary deliberately depended on the old behavior. No
-  project-skill rule was added because this is already covered by Warp Speed's
+  project-skill rule was added because this is already covered by Milo's
   caller and owning-boundary principles. #43628 was explicitly superseded and
   #43705 exposed duplicate-template drift, neither establishing a new Superset
   command or policy.

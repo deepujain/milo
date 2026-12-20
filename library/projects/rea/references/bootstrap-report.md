@@ -11,7 +11,7 @@ This describes source, not the latest published release.
 Authenticated `gh` as `{{you.github}}` read repository metadata, the main commit,
 a source tarball, recent open issue/PR state, 100 recently updated closed PRs,
 and selected PR bodies/files/reviews/comments. All GitHub reads used `gh`.
-Source was extracted under this workspace's ignored `.warpspeed/tmp/rea-bootstrap/`.
+Source was extracted under this workspace's ignored `.milo/tmp/rea-bootstrap/`.
 No other checkout was modified. No connector, fork, push, comment, review,
 PR publication, merge, auto-merge, schedule or credential change occurred.
 Write authority, HTTPS/SSH push transport and branch protection were not probed.

@@ -8,13 +8,13 @@ set -euo pipefail
 
 : "${ROOT:?ROOT must be set before sourcing sweep-loop-lib.sh}"
 if [[ -z "${STATE:-}" ]]; then
-  STATE="$ROOT/.warpspeed"
+  STATE="$ROOT/.milo"
 fi
 
 INTERVAL="${INTERVAL:-1800}"
-SCHED_LOG="${WARPSPEED_SWEEP_LOG:-$STATE/sweep-scheduler.log}"
-PENDING="${WARPSPEED_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
-PID_FILE="${WARPSPEED_LOOP_PID:-$STATE/sweep-loop.pid}"
+SCHED_LOG="${MILO_SWEEP_LOG:-$STATE/sweep-scheduler.log}"
+PENDING="${MILO_PENDING_TICKS:-$STATE/pending-ticks.jsonl}"
+PID_FILE="${MILO_LOOP_PID:-$STATE/sweep-loop.pid}"
 PROMPT_SCRIPT="$ROOT/scripts/sweep-tick-prompt.sh"
 
 mkdir -p "$(dirname "$SCHED_LOG")" "$(dirname "$PENDING")"

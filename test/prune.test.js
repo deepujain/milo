@@ -55,7 +55,7 @@ test('exemplars are the PRs Milo landed in the fewest rounds, on the same line o
   {id:'c',number:3,repo:'o/r',state:'MERGED',mergedAt:'2026-11-03',baseRefName:'main',title:'fix: c',url:'u3'},
   {id:'d',number:4,repo:'o/r',state:'OPEN',baseRefName:'main'},{id:'e',number:5,repo:'o/r',state:'MERGED',baseRefName:'v1',url:'u5'},
   {id:'f',number:6,repo:'o/r',state:'MERGED',baseRefName:'main',url:'u6'}];
- const runs=[{prIds:['a'],agentStartedAt:'x',goal:{rounds:[{},{local:true},{by:'warpspeed'}]}},
+ const runs=[{prIds:['a'],agentStartedAt:'x',goal:{rounds:[{},{local:true},{by:'milo'}]}},
   {prIds:['b'],agentStartedAt:'x',goal:{rounds:[{},{}]}},{prIds:['c'],agentStartedAt:'x',goal:{rounds:[{},{},{}]}},
   {prIds:['e'],agentStartedAt:'x'},{prIds:['a'],agentStartedAt:'x',intent:'self-improve'}];
  assert.equal(prRounds(prs[0],runs),1,'local, Milo and Self-improve rounds are not agent rounds');

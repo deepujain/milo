@@ -8,7 +8,7 @@ import {checkDone,doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,
 import {checkFactory} from '../lib/factory.js';
 
 const rubric=['Every required check passes on the head','Every review thread is answered','No test is skipped or deleted'];
-const block=o=>`Checked it.\n\n\`\`\`warpspeed-grade\n${JSON.stringify(o)}\n\`\`\``;
+const block=o=>`Checked it.\n\n\`\`\`milo-grade\n${JSON.stringify(o)}\n\`\`\``;
 const head='c0ffee1234567890';
 
 test('a factory definition of done is checked like every other factory key',()=>{
@@ -24,7 +24,7 @@ test('the grader prompt lists every criterion at the exact head and forbids writ
  const p=gradePrompt({url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,head,base:'main',rubric});
  for(const [i,c] of rubric.entries())assert.ok(p.includes(`${i+1}. ${c}`));
  assert.ok(p.includes(head));assert.match(p,/Read-only: do not edit, commit, push, comment or run anything/);
- assert.match(p,/the evidence cannot show is not met/);assert.match(p,/```warpspeed-grade/);
+ assert.match(p,/the evidence cannot show is not met/);assert.match(p,/```milo-grade/);
 });
 
 test('Milo fetches the evidence so a read-only grader needs no shell',async()=>{
@@ -49,7 +49,7 @@ test('a grade is met only when every criterion is listed and met',()=>{
  assert.equal(missing.met,false,'a criterion the grader skipped is not met');assert.match(missing.criteria[2].evidence,/did not assess/);
  const one=parseGrade(block({criteria:[{criterion:1,met:true},{criterion:2,met:false,evidence:'thread r1 open'},{criterion:3,met:'yes'}],fix:'Answer r1.'}),rubric);
  assert.deepEqual(one.criteria.map(c=>c.met),[true,false,false],'only a literal true counts');
- assert.equal(parseGrade('no block here',rubric),null);assert.equal(parseGrade('```warpspeed-grade\n{oops\n```',rubric),null);
+ assert.equal(parseGrade('no block here',rubric),null);assert.equal(parseGrade('```milo-grade\n{oops\n```',rubric),null);
  const last=parseGrade(block({criteria:[]})+'\n'+block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true}))}),rubric);
  assert.equal(last.met,true,'the last block is the verdict');
 });

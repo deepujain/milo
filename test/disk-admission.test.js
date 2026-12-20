@@ -50,7 +50,7 @@ test('disk holds belong to Warp, preserve failing CI, and clear on recovery or h
  const pr={state:'OPEN',headRefOid:'head',statusCheckRollup:[{name:'test',status:'COMPLETED',conclusion:'FAILURE'}]};
  const entry={state:'waiting',owner:'upstream'};
  setDiskHold(pr,entry,new Error('Need disk space'));
- assert.equal(entry.owner,'warpspeed');assert.equal(entry.state,'held');
+ assert.equal(entry.owner,'milo');assert.equal(entry.state,'held');
  assert.equal(nextAction(pr).owner,'Milo');assert.equal(prSignals(pr).ci.failed,1);
  assert.equal(nextAction({...pr,headRefOid:'new'}).label,'Investigate CI failures');
  setDiskHold(pr,entry);assert.equal(pr.executionHold,undefined);assert.equal(entry.diskHold,undefined);
@@ -107,10 +107,10 @@ test('a machine sets its own disk floor in GB, and a missing or bad value keeps 
 });
 
 test('without a configured floor no work is held, even when free space is low or unreadable',async()=>{
- const saved=process.env.WARPSPEED_DISK_FLOOR_GB;delete process.env.WARPSPEED_DISK_FLOOR_GB;
+ const saved=process.env.MILO_DISK_FLOOR_GB;delete process.env.MILO_DISK_FLOOR_GB;
  try{const m=await import('../lib/disk-admission.js?nofloor');assert.equal(m.DISK_RESERVE_BYTES,0);assert.equal(m.DISK_STOP_BYTES,0);
   let fail=false;const guard=m.createDiskAdmission({probe:async()=>{if(fail)throw new Error('statfs');return GiB/4;},paths:()=>['/x']});
   assert.equal((await guard.refresh()).blocked,false);assert.equal(await guard.reserve('r1',{}),0);
   fail=true;assert.equal((await guard.refresh()).blocked,false);assert.equal(await guard.reserve('r2',{}),0);}
- finally{if(saved!==undefined)process.env.WARPSPEED_DISK_FLOOR_GB=saved;}
+ finally{if(saved!==undefined)process.env.MILO_DISK_FLOOR_GB=saved;}
 });

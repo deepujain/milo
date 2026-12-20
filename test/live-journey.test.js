@@ -52,7 +52,7 @@ test('the first implementation builds a PR and follow-up agents repair it',()=>{
 test('a local handoff can identify its exact commit independently of its reason',async()=>{
  const {savedRepairCommit}=await import('../public/live-journey.js');
  const commit='b'.repeat(40),head='a'.repeat(40),target={number:7,headRefOid:head};
- const report=(outcome,localCommit)=>parsePrNext(`\`\`\`warpspeed-prs\n${JSON.stringify([{number:7,outcome,localCommit,reason:'Needs independent review.'}])}\n\`\`\``,[7]);
+ const report=(outcome,localCommit)=>parsePrNext(`\`\`\`milo-prs\n${JSON.stringify([{number:7,outcome,localCommit,reason:'Needs independent review.'}])}\n\`\`\``,[7]);
  assert.equal(savedRepairCommit({prNext:report('local',commit)},target),commit);
  assert.equal(savedRepairCommit({prNext:report('local',commit)},{...target,headRefOid:commit}),'');
  assert.equal(report('tooling',commit)[7].localCommit,undefined);
@@ -60,7 +60,7 @@ test('a local handoff can identify its exact commit independently of its reason'
  assert.equal(savedRepairCommit({prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:`The hook needs receipt source commit ${commit}.`}}},target),'');
  const legacy={prNext:{7:{outcome:'nothing-to-fix',reported:'local',reason:'Signed merge bbbbbbbbbbbb awaits review.'}},evidence:{[commit]:{}}};
  assert.equal(savedRepairCommit(legacy,target),commit);
- const review=parsePrNext(`\`\`\`warpspeed-prs\n${JSON.stringify([{number:7,outcome:'local',next:'retry-repair',localCommit:commit,localReview:'changes-requested'}])}\n\`\`\``,[7]);
+ const review=parsePrNext(`\`\`\`milo-prs\n${JSON.stringify([{number:7,outcome:'local',next:'retry-repair',localCommit:commit,localReview:'changes-requested'}])}\n\`\`\``,[7]);
  assert.equal(review[7].localReview,'changes-requested');
 });
 
@@ -145,23 +145,23 @@ test('the last run outcome per PR comes only from the run record and GitHub', ()
   assert.equal(runOutcome(run({prResults:[]}),pr),'','no post-run refresh for this PR');
   assert.equal(runOutcome(run({action:'status'}),pr),'','read-only runs have no per-PR outcome');
   assert.equal(runOutcome(run({status:'running'}),pr),'');
-  assert.deepEqual(parsePrOutcomes('x\n```warpspeed-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
+  assert.deepEqual(parsePrOutcomes('x\n```milo-prs\n[{"number":2246,"outcome":"nothing-to-fix"},{"number":9,"outcome":"local"},{"number":2266,"outcome":"shipped"}]\n```',[2246,2266]),{2246:'nothing-to-fix'});
   assert.equal(parsePrOutcomes('no block',[1]),null);
 });
 
 test('a run leaves each PR a next step; sandbox blocks in older reports become a Repair retry',()=>{
-  const block='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
+  const block='```milo-prs\n[{"number":7,"outcome":"upstream","next":"wait-upstream","owner":"upstream","reason":"Audit fails on main \u2014 fix in #9."},{"number":8,"next":"comment","owner":"maintainer","reason":"r","comment":"Could a maintainer add labels?"},{"number":5,"next":"launch"}]\n```';
   const next=parsePrNext(block,[7,8,5]);
   assert.deepEqual(next[7],{outcome:'upstream',next:'wait-upstream',owner:'upstream',reason:'Audit fails on main , fix in #9.'});
   assert.equal(next[8].comment,'Could a maintainer add labels?');assert.equal(next[5],undefined,'unknown steps are dropped');
-  const box=parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"Needs an NVIDIA GPU.","gpu":{"type":"g2-standard-4:nvidia-l4:1","gpu":"1x L4","price":0.854,"why":"vLLM needs a GPU"}}]\n```',[7]);
+  const box=parsePrNext('```milo-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"Needs an NVIDIA GPU.","gpu":{"type":"g2-standard-4:nvidia-l4:1","gpu":"1x L4","price":0.854,"why":"vLLM needs a GPU"}}]\n```',[7]);
   assert.deepEqual(box[7].gpu,{type:'g2-standard-4:nvidia-l4:1',price:0.85,gpu:'1x L4',why:'vLLM needs a GPU'});
-  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"a b","price":1}}]\n```',[7])[7].next,undefined,'an unsafe type is not offered');
-  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"g6.xlarge"}}]\n```',[7])[7].next,undefined,'no price, no offer');
-  const dup=parsePrNext('```warpspeed-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
+  assert.equal(parsePrNext('```milo-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"a b","price":1}}]\n```',[7])[7].next,undefined,'an unsafe type is not offered');
+  assert.equal(parsePrNext('```milo-prs\n[{"number":7,"outcome":"blocked","next":"approve-gpu","owner":"you","reason":"x","gpu":{"type":"g6.xlarge"}}]\n```',[7])[7].next,undefined,'no price, no offer');
+  const dup=parsePrNext('```milo-prs\n[{"number":631,"outcome":"upstream","next":"close","owner":"you","by":"637","reason":"Main has the fix from #637.","comment":"Closing as a duplicate of #637."}]\n```',[631])[631];
   assert.equal(dup.by,637);assert.equal(dup.comment,'Closing as a duplicate of #637.');
-  assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
-  assert.deepEqual(parsePrNext('```warpspeed-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
+  assert.deepEqual(parsePrNext('```milo-prs\n[{"url":"https://github.com/NVIDIA/NemoClaw/pull/13873","head":"a707612","next":"wait-review"}]\n```',[13873]),{13873:{next:'wait-review'}},'a PR named by its URL');
+  assert.deepEqual(parsePrNext('```milo-prs\n[{"pr":"#42","outcome":"blocked"}]\n```',[42]),{42:{outcome:'blocked'}},'a PR named as pr');
   const report='Found a defect in #12491.\n\nNo changes were pushed: filesystem policy blocked the remaining #12491 repair.\n\n- Heads remain a (#12491) and b (#12490).';
   assert.equal(toolingBlocked(report,12491),true);assert.equal(toolingBlocked(report,12490),false,'only the PR named beside the block');
   const run={action:'repair',output:report,prIds:['a','b']};
@@ -640,7 +640,7 @@ test('a testing run that needs a Brev box goes on to test there without asking, 
 
 test('the agent can name an E2E lane that fails outside the PR, only with the GitHub run that shows it', async ()=>{
   const {parsePrNext}=await import('../public/live-journey.js');
-  const out='```warpspeed-prs\n[{"number":7,"outcome":"upstream","next":"wait-review","exceptions":[{"job":"jetson-nvmap-gpu","url":"https://github.com/o/r/actions/runs/42/job/1","reason":"same failure on main"},{"job":"no-proof","url":"https://example.com/x"}]}]\n```';
+  const out='```milo-prs\n[{"number":7,"outcome":"upstream","next":"wait-review","exceptions":[{"job":"jetson-nvmap-gpu","url":"https://github.com/o/r/actions/runs/42/job/1","reason":"same failure on main"},{"job":"no-proof","url":"https://example.com/x"}]}]\n```';
   assert.deepEqual(parsePrNext(out,[7])[7].exceptions,[{job:'jetson-nvmap-gpu',url:'https://github.com/o/r/actions/runs/42/job/1',reason:'same failure on main'}]);
 });
 
@@ -710,7 +710,7 @@ test('a PR report fenced as plain json still counts, and a facts block after it 
   const out='Done.\n```json\n[{"number":14467,"outcome":"local","next":"wait-review","owner":"you","reason":"staged"}]\n```\n\n```json\n[{"fact":"x","evidence":"y"}]\n```\n';
   assert.deepEqual(parsePrNext(out,[14467])[14467],{outcome:'local',next:'wait-review',owner:'you',reason:'staged'});
   assert.equal(parsePrNext('```json\n[{"fact":"x"}]\n```',[1]),null);
-  assert.equal(parsePrNext('```warpspeed-prs\n[{"number":1,"outcome":"local"}]\n```\n```json\n[{"number":1,"outcome":"blocked"}]\n```',[1])[1].outcome,'local','the warpspeed-prs fence wins');
+  assert.equal(parsePrNext('```milo-prs\n[{"number":1,"outcome":"local"}]\n```\n```json\n[{"number":1,"outcome":"blocked"}]\n```',[1])[1].outcome,'local','the milo-prs fence wins');
 });
 
 test('upstream wait labels apply only to the same diagnosed failures and head',()=>{

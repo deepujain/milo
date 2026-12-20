@@ -9,7 +9,7 @@ Tokenomics, Resources, RSI (Recursive Self-improvement) and Settings.
 Tokenomics (`?page=factory`) shows time, cost and outcomes by project.
 Skills, Guide, theme and page style are in the top bar. The T button opens the page style menu (`public/style-menu.js`):
 Normal (default), Aura, Crayon or Whiskers (`game`). Halloween is out of season. The choice is saved on the device under
-`warpspeed-style` (retired `classic` and `varsity` values and Sketchbook read as Normal) and applied by
+`milo-style` (retired `classic` and `varsity` values and Sketchbook read as Normal) and applied by
 `public/theme.js` before first paint as `data-style` on the root.
 Halloween's palette, jack-o'-lantern and bat live in `public/halloween.css` and
 `public/halloween.js`. Crayon is orbit's: `theme.js` also sets `data-orbit="crayon"`, the header marks
@@ -34,7 +34,7 @@ Light and dark stay on their own button. The music button after T (`public/music
 loop for the current style, scheduled ahead on the audio clock with no audio
 files. It shows a note, a slashed note when off, and equalizer bars while
 playing (still under reduced motion), with `aria-pressed` and a "Music on" or
-"Music off" label. It is off by default, saved under `warpspeed-music`, and a
+"Music off" label. It is off by default, saved under `milo-music`, and a
 saved on waits for the first click or key press. `app.js` makes the engine once,
 outside `render()`, so it keeps playing across pages and re-renders; a style
 change crossfades, and a hidden tab suspends it. It shares one AudioContext
@@ -97,7 +97,7 @@ again on the server.
   quiet days. `Post comment` posts it with `gh pr comment` as the user. A
   posted ask is not suggested again for the same head.
   A finished selected-PR run leaves each PR an agent step (`runNext` in
-  `public/live-journey.js`): the agent's fenced `warpspeed-prs` `next`, else the
+  `public/live-journey.js`): the agent's fenced `milo-prs` `next`, else the
   report's own `Next Action Item` cell for that PR, else a sandbox block named
   beside the PR. It is stored on the PR with the head and GitHub state it was
   judged on (`agentStateKey`) and shown only while both are unchanged:
@@ -110,7 +110,7 @@ again on the server.
   ago: nothing to fix.`, `pushed 2 commits`, `fixed locally, not pushed`,
   `blocked, nothing pushed`, `nothing pushed`, `failed` or `stopped`. Pushes
   come from the head before and after the run plus one compare of commits made
-  during it; the agent's fenced `warpspeed-prs` result is used only when the head
+  during it; the agent's fenced `milo-prs` result is used only when the head
   did not move. Otherwise, and for read-only runs, it keeps `Last Milo
   Repair run finished 4m ago.` Idle PRs show their last run the same way.
   Chips rotate every 8 s for

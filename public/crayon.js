@@ -34,6 +34,6 @@ export function startCrayon({doc=document,win=window,reducedMotion=()=>false,act
  const doodles=doc.createElement('div');doodles.innerHTML=CRAYON_DOODLES;
  doc.body.append(doodles.firstElementChild,snail);
  const plane=startCrayonPlane({doc,win,anchor:brand,active,reducedMotion});
- win.warpspeedCrayon={fly:()=>plane.fly(),flights:plane.flights};
- return win.warpspeedCrayon;
+ win.miloCrayon={fly:()=>plane.fly(),flights:plane.flights};
+ return win.miloCrayon;
 }

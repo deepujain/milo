@@ -6,4 +6,4 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-exec "$ROOT/integrations/cursor/scripts/sweep-run-warpspeed.sh" "$@"
+exec "$ROOT/integrations/cursor/scripts/sweep-run-milo.sh" "$@"

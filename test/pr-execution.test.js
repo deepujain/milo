@@ -113,7 +113,7 @@ test('quota reset, disk pressure, drive reconnection and explicit pause have dis
  context=()=>({});reconcileExecutions({state,context,now:now+60000});assert.equal(dueExecutions(state.prs,now+60000).length,1);
  for(const kind of ['storage','disk']){
   p.executionHold={kind,head,reason:'Resource is unavailable'};reconcileExecutions({state,now});
-  assert.equal(p.execution.state,'scheduled');assert.equal(p.execution.owner,'warpspeed');assert.equal(p.execution.blocker,kind);
+  assert.equal(p.execution.state,'scheduled');assert.equal(p.execution.owner,'milo');assert.equal(p.execution.blocker,kind);
   delete p.executionHold;reconcileExecutions({state,now:now+1});assert.equal(p.execution.blocker,undefined);assert.equal(p.execution.action,'diagnose');
  }
  reconcileExecutions({state,context:()=>({hold:{kind:'paused',message:'User paused this project'}}),now});
@@ -132,7 +132,7 @@ test('new heads, bases and review feedback invalidate the same shared status rec
 test('a model hand-back is not external evidence, but current-head workflow approval is',()=>{
  const p=pr(),r={...run(),status:'completed',finishedAt:new Date(now-1000).toISOString(),goal:{state:'done',end:{kind:'blocked',owner:'maintainer',head,reason:'Ask someone'}}};
  p.agentNext={head,key:agentStateKey(p),next:'wait-maintainer',owner:'maintainer',reason:'Need help'};
- let e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');
+ let e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled');assert.equal(e.owner,'milo');
  p.evidence={head,workflows:[{name:'CI',conclusion:'action_required',status:'completed'}]};
  e=executionRecord({pr:p,runs:[r],now});assert.equal(e.state,'scheduled','an unrelated failed job still needs repair');
  p.statusCheckRollup=[];
@@ -152,7 +152,7 @@ test('a failed startup is actionable when readiness waits on checks that have no
  p.readiness={head,key:agentStateKey(p),state:'review-running',detail:'Waiting on post-promotion checks.',at:new Date(now-10000).toISOString()};
  const r={...run(),status:'failed',agentExecuting:false,phase:'Starting Codex',prHeads:{p:head},finishedAt:new Date(now-1000).toISOString(),error:'Command failed: git -C /external/project/checkout fetch --quiet --no-tags origin main\n'};
  let e=executionRecord({pr:p,runs:[r],now});
- assert.equal(e.state,'scheduled');assert.equal(e.owner,'warpspeed');assert.equal(e.action,'diagnose');
+ assert.equal(e.state,'scheduled');assert.equal(e.owner,'milo');assert.equal(e.action,'diagnose');
  assert.match(e.reason,/last Goal failed/);
  p.execution=e;
  assert.ok(dueExecutions([p],now).length,'Shepherd can recover it without waiting for a nonexistent CI run');

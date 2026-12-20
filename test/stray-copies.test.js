@@ -30,7 +30,7 @@ const age=async p=>{await utimes(p,old,old);};
 test('a login zsh puts the run shims ahead of path_helper and the user profile',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'zdot-')),shims=join(dir,'shims');t.after(()=>rm(dir,{recursive:true,force:true}));
  await mkdir(shims);await writeShellProfiles(join(dir,'zsh'));
- const {stdout}=await run('zsh',['-lc','print -r -- $PATH'],{env:{HOME:dir,PATH:`/usr/bin:/bin`,ZDOTDIR:join(dir,'zsh'),WARPSPEED_SHIMS:shims}});
+ const {stdout}=await run('zsh',['-lc','print -r -- $PATH'],{env:{HOME:dir,PATH:`/usr/bin:/bin`,ZDOTDIR:join(dir,'zsh'),MILO_SHIMS:shims}});
  const parts=stdout.trim().split(':');
  assert.equal(parts[0],shims);
  assert.equal(parts.filter(p=>p===shims).length,1);
@@ -41,7 +41,7 @@ test('a closed PR leaves nothing on disk: checkout, copies, notes, branches and 
  const checkout=join(home,'checkout');await run('mv',[main,checkout]);
  await git(checkout,'worktree','add','-q','-b','ws/pr-12-round3',join(home,'pr-12'));
  await git(checkout,'worktree','add','-q','--detach',join(home,'pr-12-before'));
- for(const b of ['warpspeed/12-repair-ab12','fix/feature-x','ws/pr-120-other','warpspeed/77-repair','ws/pr-55-hold'])await git(checkout,'branch',b);
+ for(const b of ['milo/12-repair-ab12','fix/feature-x','ws/pr-120-other','milo/77-repair','ws/pr-55-hold'])await git(checkout,'branch',b);
  await writeFile(join(home,'pr-12-06aa-validation.commit.txt'),'x');
  await git(checkout,'worktree','add','-q','-b','ws/pr-77-live',join(home,'pr-77'));
  await mkdir(join(home,'pr-55'));
@@ -52,7 +52,7 @@ test('a closed PR leaves nothing on disk: checkout, copies, notes, branches and 
  for(const p of ['pr-12','pr-12-before','pr-12-06aa-validation.commit.txt'])assert.equal(await stat(join(home,p)).then(()=>true,()=>false),false,p);
  assert.equal(await stat(pics).then(()=>true,()=>false),false,'testing pictures go with the closed PR');
  const left=(await git(checkout,'for-each-ref','--format=%(refname:short)','refs/heads')).stdout.trim().split('\n').sort();
- assert.deepEqual(left,['main','warpspeed/77-repair','ws/pr-120-other','ws/pr-55-hold','ws/pr-77-live']);
+ assert.deepEqual(left,['main','milo/77-repair','ws/pr-120-other','ws/pr-55-hold','ws/pr-77-live']);
  assert.equal(await stat(join(home,'pr-77')).then(()=>true,()=>false),true,'an open PR keeps its checkout');
  assert.equal(await stat(join(home,'pr-55')).then(()=>true,()=>false),true,'a PR a live run holds is left alone');
 });

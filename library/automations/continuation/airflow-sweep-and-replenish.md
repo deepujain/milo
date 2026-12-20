@@ -6,7 +6,7 @@ Run a complete Milo sweep and replenish for **apache/airflow**.
 Each scheduled tick is one full e2e pass — rebase, maintain, learn, and replenish.
 
 Read:
-- `warpspeed/warpspeed/SKILL.md`
+- `milo/milo/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/apache/airflow/SKILL.md`
@@ -26,7 +26,7 @@ issues up to the live contributor maximum. Do not add a time-based publication
 throttle. Update
 `projects/apache/airflow/references/queue-policy.md` only when policy changes;
 append dated queue state to `docs/sweep-history/apache-airflow.md`. Do
-not create files under workspace-root `.warpspeed/`.
+not create files under workspace-root `.milo/`.
 
 **Non-interactive maintenance (required):**
 - Rebase stale PR bases onto `apache/main`; push to `origin` with
@@ -40,4 +40,4 @@ non-overlapping missing slot until the target or live maximum is reached.
 Report source-backed blockers, completed actions, and exact queue count. Do not
 stop at a status-only report while safe local work remains.
 
-Task plan: `.warpspeed/tasks/airflow-sweep-and-replenish.md`
+Task plan: `.milo/tasks/airflow-sweep-and-replenish.md`

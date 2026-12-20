@@ -19,7 +19,7 @@ const probe = async () => {
   await new Promise(resolve => socket.close(resolve));
   return port;
 };
-const temp = await mkdtemp(join(tmpdir(), 'warpspeed-mac-smoke-'));
+const temp = await mkdtemp(join(tmpdir(), 'milo-mac-smoke-'));
 let server, app;
 try {
   const bin = join(temp, 'bin'), data = join(temp, 'data');
@@ -103,7 +103,7 @@ esac
   let offline = await probe();
   if (offline === port) offline = await probe();
   server = spawn(process.execPath, ['server.js'], {
-    cwd: root, env: { ...process.env, PORT: String(port), WARPSPEED_SETUP: 'off', WARPSPEED_DATA_DIR: data,
+    cwd: root, env: { ...process.env, PORT: String(port), MILO_SETUP: 'off', MILO_DATA_DIR: data,
       PATH: bin + ':' + process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';

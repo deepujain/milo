@@ -11,7 +11,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 test('the base remote skips the url-named entries a partial clone leaves after fetching by URL', async ()=>{
-  const dir=mkdtempSync(join(tmpdir(),'warpspeed-remote-'));
+  const dir=mkdtempSync(join(tmpdir(),'milo-remote-'));
   try{
     const run=args=>execFileSync('git',['-C',dir,...args],{encoding:'utf8'}).trim();
     run(['init','-q']);

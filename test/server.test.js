@@ -11,14 +11,14 @@ import net from 'node:net';
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
 test('local API: exact-head worker, sandbox selection, stale protection, persistence, origin boundary',async()=>{
- const temp=await mkdtemp(join(tmpdir(),'warpspeed-server-'));
+ const temp=await mkdtemp(join(tmpdir(),'milo-server-'));
  // Discovery replaces saved projects. Use a private fixture registry so this
  // test also runs in a clean release where every real project starts paused.
  const app=join(temp,'app');
  await mkdir(join(app,'library','references'),{recursive:true});
  await mkdir(join(app,'library','projects'));
  for(const file of ['server.js','package.json'])await copyFile(resolve(file),join(app,file));
- for(const dir of ['lib','public','scripts','factory','library/scripts','library/warpspeed','library/skills','library/workflows','library/playbooks'])await symlink(resolve(dir),join(app,dir),'dir');
+ for(const dir of ['lib','public','scripts','factory','library/scripts','library/milo','library/skills','library/workflows','library/playbooks'])await symlink(resolve(dir),join(app,dir),'dir');
  await writeFile(join(app,'library/references/project-contribution-limits.md'),'| Batch | example/batch | 5 | Unknown | Test fixture |\n');
  // An automatic lane refill would race the explicit one-slot admissions below.
  const fixtureFactory=join(temp,'factory');
@@ -64,7 +64,7 @@ if(name==='gh') {
  const log=join(temp,'calls.jsonl');
  const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
  await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},projects:[{id:'example--repo',name:'Example',repo:'example/repo',provider:'github',queueTracked:true}],runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
- const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:app,env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_FACTORY_DIR:fixtureFactory,WARPSPEED_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:app,env:{...process.env,PORT:String(port),MILO_SETUP:'off',MILO_FACTORY_DIR:fixtureFactory,MILO_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
  const request=async(path,data,headers={})=>{const r=await fetch(base+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});return {status:r.status,data:await r.json()};};
@@ -77,7 +77,7 @@ if(name==='gh') {
  assert.match(await (await fetch(base+'/api/runs/history-body/report.txt')).text(),/FINAL EVIDENCE/);
  assert.equal((await request('/api/runs/history-body/progress')).data.progress[0].text,savedReport);
  assert.equal((await request('/api/settings',{}, {Origin:'https://untrusted.test'})).status,403);
- assert.equal((await request('/.warpspeed/state.json')).status,404);
+ assert.equal((await request('/.milo/state.json')).status,404);
  assert.equal((await request('/api/prs',{url:'https://untrusted.test/repo/pull/7'})).status,400);
  const pr=(await request('/api/prs',{url:'https://github.com/example/repo/pull/7'})).data;
  assert.equal(pr.summary.merged,false);
@@ -179,7 +179,7 @@ if(name==='gh') {
  assert.ok(calls.some(c=>c.name==='codex'&&c.args[0]==='--version'),'the log header asks the agent its version');
 
 
- assert.ok(workers[0].args.includes('default_permissions="warpspeed-read"'));
+ assert.ok(workers[0].args.includes('default_permissions="milo-read"'));
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
  const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,3);
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);

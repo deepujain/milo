@@ -34,7 +34,7 @@ else console.log('{}');
  await writeFile(join(data,'state.json'),JSON.stringify({projects:[],prs:[],runs:[],settings:{workspaces:{'o/r':checkout,'o/idle':idle},worktreeRoot:root}}));
  await writeFile(join(data,'disk-usage.json'),JSON.stringify({at:new Date().toISOString(),projects:[{repo:'o/r',checkout:10,active:0,older:100,olderTrees:1,cache:40,trees:[{path:tree,kind:'loose',bytes:100,cache:40}]},{repo:'o/idle',checkout:50,active:0,older:0,cache:0,trees:[]}]}));
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_SETUP:'off',PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...env,PORT:String(port),MILO_DATA_DIR:data,MILO_SETUP:'off',PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,200,await (r.ok?Promise.resolve(''):r.text()));return r.json();};
  try{

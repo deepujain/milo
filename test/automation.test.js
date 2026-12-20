@@ -90,12 +90,12 @@ test('Monitor Only survives a restart, observes GitHub and holds saved, manual a
 const fs=require('node:fs'),args=process.argv.slice(2),name=require('node:path').basename(process.argv[1]);
 fs.appendFileSync(process.env.CALL_LOG,JSON.stringify({name,args})+'\\n');
 if(name==='gh'&&args.includes('graphql'))console.log(JSON.stringify({data:{rateLimit:{remaining:4000},p0:{pullRequest:{state:'OPEN',headRefOid:'b'.repeat(40),reviewDecision:'APPROVED',updatedAt:new Date().toISOString()}}}}));
-else if(name==='gh'&&args.includes('gists?per_page=100'))console.log(JSON.stringify([{id:'g1',public:false,files:{'warpspeed-drivers.json':{}}}]));
+else if(name==='gh'&&args.includes('gists?per_page=100'))console.log(JSON.stringify([{id:'g1',public:false,files:{'milo-drivers.json':{}}}]));
 else if(name==='gh'&&args.includes('gists/g1')){
  const path=process.env.CALL_LOG+'.assignments';
- if(args[2]==='PATCH')fs.writeFileSync(path,args.at(-1).slice('files[warpspeed-drivers.json][content]='.length));
+ if(args[2]==='PATCH')fs.writeFileSync(path,args.at(-1).slice('files[milo-drivers.json][content]='.length));
  const content=fs.existsSync(path)?fs.readFileSync(path,'utf8'):'{"machines":{},"assignments":{}}';
- console.log(JSON.stringify({files:{'warpspeed-drivers.json':{content}}}));
+ console.log(JSON.stringify({files:{'milo-drivers.json':{content}}}));
 }
 else console.log(JSON.stringify({login:'me'}));
 `;
@@ -107,7 +107,7 @@ else console.log(JSON.stringify({login:'me'}));
  t.after(async()=>{await stop();await rm(data,{recursive:true,force:true});});
  async function start(){
   output='';
-  child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),WARPSPEED_SETUP:'off',WARPSPEED_DATA_DIR:data,HOME:data,CALL_LOG:calls,WARPSPEED_CODEX_BIN:join(data,'codex'),PATH:data+':'+process.env.PATH}});
+  child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),MILO_SETUP:'off',MILO_DATA_DIR:data,HOME:data,CALL_LOG:calls,MILO_CODEX_BIN:join(data,'codex'),PATH:data+':'+process.env.PATH}});
   child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
   for(let i=0;i<150&&!output.includes('Milo is ready');i++)await sleep(25);
   assert.match(output,/Milo is ready/);

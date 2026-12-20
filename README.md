@@ -205,9 +205,9 @@ and expire automatically, while explicit project pauses remain in place.
     recording stops before the first frame.
   - For neural narration, put the official
     [Kokoro model and voices](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)
-    in `.warpspeed/narrator/` as `kokoro-v1.0.onnx` and `voices-v1.0.bin`.
+    in `.milo/narrator/` as `kokoro-v1.0.onnx` and `voices-v1.0.bin`.
     Install `kokoro-onnx` and `soundfile` in a Python virtual environment at
-    `.warpspeed/narrator/venv`. Set `WARPSPEED_VOICE_DIR` to use another folder.
+    `.milo/narrator/venv`. Set `MILO_VOICE_DIR` to use another folder.
 - **Journey replay** saves a separate 1440p, 60 fps video.
 - **The cat:** in the Game style, a cat plays on the Agent Timeline while the PR runs.
   - It hops between bars, climbs the upright lines like ropes, and visits the stations and PR chips.
@@ -223,8 +223,8 @@ Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
 (default) or Cursor (`cursor-agent`). Sign in to `gh` and your agent first.
 
 ```sh
-git clone https://github.com/deepujain/warpspeed.git warpspeed
-cd warpspeed
+git clone https://github.com/deepujain/milo.git milo
+cd milo
 npm start
 ```
 
@@ -233,7 +233,7 @@ needed. Milo loads its themes, charts and recorded tours directly from
 [public/orbit](public/orbit).
 
 A fresh install opens **Set up Milo**: tools, agent, git identity, checkout
-folder and projects. Your answers stay in local state. Set `WARPSPEED_SETUP=off`
+folder and projects. Your answers stay in local state. Set `MILO_SETUP=off`
 to skip it.
 
 To add a project, choose **Add project** on Projects and enter its GitHub URL.
@@ -250,7 +250,7 @@ settings. Adding an existing project again preserves its settings.
 - **Settings → Agents → Worker pool** controls concurrent work. Runs waiting on hosted CI release their workers.
 - Each Repair or Build runs its own checks, including pre-push checks. Managed commands run at low priority with disk and time limits. Nested tools share the outer command’s time limit.
 - Automatic before-and-after tests, explanations and evidence updates use spare workers after repairs and builds. Required project checks stay with the agent doing the work.
-- Milo keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.warpspeed/testing-images.json`. The images remain public in Git history. Milo checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
+- Milo keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.milo/testing-images.json`. The images remain public in Git history. Milo checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
 - With an external drive configured, new Active and Quiet projects start there. Use **Settings → Projects** to choose a disk and confirm a move. The repository and its branch worktrees move together once idle. Core projects stay internal.
 - Milo never bypasses branch protection, required reviews or repository policy. A missing human step is reported, not worked around.
 
@@ -281,7 +281,7 @@ For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SK
 
 ## How the skills fit together
 
-- [warpspeed entrypoint](SKILL.md): load this first.
+- [milo entrypoint](SKILL.md): load this first.
 - [Command contract](library/references/commands.md): scope, routing and completion rules.
 - [Delivery workflows](library/references/delivery-commands.md): Autopilot, Loop and Chain.
 - [Project adapters](library/projects): repository policies and validation.
@@ -290,7 +290,7 @@ For NemoClaw's `v1` branch, use the [v1 adapter](library/projects/nemoclaw-v1/SK
 
 ## Development
 
-Runtime state lives in the ignored `.warpspeed/` folder. The server binds to
+Runtime state lives in the ignored `.milo/` folder. The server binds to
 loopback only.
 
 ```sh

@@ -42,7 +42,7 @@ appears within three minutes.
 After the startup window and before integration, the coordinator runs:
 
 ```bash
-scripts/sweep-watchdog.py <run-id> --root .warpspeed/runs
+scripts/sweep-watchdog.py <run-id> --root .milo/runs
 ```
 
 Act on `REPLACE` or `HANDOFF`; do not wait on either state.
@@ -88,15 +88,15 @@ project checks and the RFR/RFM/Overall/Next Action tail. Never abbreviate it
 even when all PRs share a blocker. Only when the user explicitly requests an
 image, normalize the validated receipt as defined in
 `references/sweep-image-card.md` and render it with
-`python3 <warpspeed-root>/scripts/render_sweep_card.py <data.json> <card.svg>`,
-resolving `<warpspeed-root>` from the loaded Milo skill location. Project
+`python3 <milo-root>/scripts/render_sweep_card.py <data.json> <card.svg>`,
+resolving `<milo-root>` from the loaded Milo skill location. Project
 adapters supply values only and must not override the shared renderer's style.
 Never substitute built-in image generation, a
 project-specific template, the operational sweep-log summary, free-form prose,
 PR bullets, or an artifact list for the canonical receipt.
 
 For a single-project tick, append its summary table to
-`.warpspeed/sweep-output.log`:
+`.milo/sweep-output.log`:
 
 ```bash
 scripts/sweep-log-summary.sh <reason> <project> \

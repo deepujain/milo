@@ -28,7 +28,7 @@ Open [localhost:4317](http://localhost:4317). There is no build step.
   Tests use placeholders such as `monalisa` and `/home/mona`.
 - Start every new source file with the NVIDIA SPDX header. `node scripts/spdx-headers.mjs --write`
   adds it, and `npm test` fails while any file lacks it. Third-party code keeps its own notices.
-- Keep runtime state out of Git. It lives under `.warpspeed/`, which is ignored.
+- Keep runtime state out of Git. It lives under `.milo/`, which is ignored.
 - Put a project's guidance in its adapter under `library/projects/<project>/`, not in shared references.
 
 ## Validate the change

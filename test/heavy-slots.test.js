@@ -22,7 +22,7 @@ async function rig(t){
  server.listen(0,'127.0.0.1');
  t.after(()=>{server.closeAllConnections();server.close();});
  await once(server,'listening');
- const env={WARPSPEED_POOL_PORT:String(server.address().port),WARPSPEED_RUN:'run',WARPSPEED_POOL_TICKET:'fixture'};
+ const env={MILO_POOL_PORT:String(server.address().port),MILO_RUN:'run',MILO_POOL_TICKET:'fixture'};
  return {pool,env};
 }
 async function until(check,timeout=3000){
@@ -33,7 +33,7 @@ async function until(check,timeout=3000){
 
 test('all 13 admitted workers start independent checks immediately and cancellation stays local',{timeout:5000},async t=>{
  const {pool,env}=await rig(t),lost=[];
- const get=(run,key='same')=>registerCommand({...env,WARPSPEED_RUN:String(run)},()=>lost.push(run),key);
+ const get=(run,key='same')=>registerCommand({...env,MILO_RUN:String(run)},()=>lost.push(run),key);
  const clock=pool.track('0');
  const done=await Promise.all(Array.from({length:13},(_,i)=>get(i)));
  assert.deepEqual(pool.status(),{busy:13,runningRuns:13});
@@ -50,7 +50,7 @@ test('all 13 admitted workers start independent checks immediately and cancellat
  for(const release of done.slice(1))release();
  await until(()=>!pool.status().busy);
  (await get(0))();await until(()=>!pool.status().busy);
- await assert.rejects(registerCommand({...env,WARPSPEED_POOL_TICKET:'bad'},()=>{}),/refused/);
+ await assert.rejects(registerCommand({...env,MILO_POOL_TICKET:'bad'},()=>{}),/refused/);
 });
 
 test('real bounded commands run alongside other commands and nested tools inherit build defaults',async t=>{
@@ -58,10 +58,10 @@ test('real bounded commands run alongside other commands and nested tools inheri
  t.after(()=>rm(dir,{recursive:true,force:true}));
  const shim=resolve('scripts/agent-shim.mjs'),bound=resolve('library/scripts/run-bounded.sh');
  const runner=join(dir,'runner'),fake=join(dir,'pytest');
- await writeFile(runner,`#!/bin/sh\nexec "${process.execPath}" "${shim}" warpspeed-bound "$@"\n`,{mode:0o755});
+ await writeFile(runner,`#!/bin/sh\nexec "${process.execPath}" "${shim}" milo-bound "$@"\n`,{mode:0o755});
  await writeFile(fake,'#!/bin/sh\necho tested "$CARGO_BUILD_JOBS" "$CMAKE_BUILD_PARALLEL_LEVEL" "$MAX_JOBS" "$UV_CONCURRENT_BUILDS"\n',{mode:0o755});
  const keys=JSON.parse(githubAgentArgs(false).find(x=>x.startsWith('shell_environment_policy.include_only=')).split('=')[1]);
- const vars={...env,PATH:dir+':'+process.env.PATH,WARPSPEED_MANIFEST:join(dir,'log'),WARPSPEED_SHIMS:join(dir,'shims'),WARPSPEED_RUN_BOUNDED:bound,WARPSPEED_HEAVY_RUNNER:runner,WARPSPEED_BOUND_MINUTES:'1',WARPSPEED_TURN_DEADLINE_MS:String(Date.now()+3600000)};
+ const vars={...env,PATH:dir+':'+process.env.PATH,MILO_MANIFEST:join(dir,'log'),MILO_SHIMS:join(dir,'shims'),MILO_RUN_BOUNDED:bound,MILO_HEAVY_RUNNER:runner,MILO_BOUND_MINUTES:'1',MILO_TURN_DEADLINE_MS:String(Date.now()+3600000)};
  for(const k of [...Object.keys(vars),'ZDOTDIR'])assert.ok(keys.includes(k),k);
  const exec=(file,args)=>promisify(execFile)(file,args,{env:vars,timeout:20000});
  const release=await registerCommand(env,()=>{});
@@ -73,7 +73,7 @@ test('real bounded commands run alongside other commands and nested tools inheri
  release();
  await until(()=>pool.status().busy===0);
  await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===42);
- vars.WARPSPEED_TURN_DEADLINE_MS=String(Date.now()+120000);
+ vars.MILO_TURN_DEADLINE_MS=String(Date.now()+120000);
  await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===75&&/turn is ending/.test(e.stderr));
  await until(()=>pool.status().busy===0);
 });

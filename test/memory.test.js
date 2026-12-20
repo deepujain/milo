@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy,emptyMemory,MEMORY_MAX,MEMORY_PER_RUN,MEMORY_PROMPT_CHARS} from '../lib/memory.js';
 import {checkFactory} from '../lib/factory.js';
 
-const block=v=>'```warpspeed-memory\n'+JSON.stringify(v)+'\n```';
+const block=v=>'```milo-memory\n'+JSON.stringify(v)+'\n```';
 const DAY=864e5,iso=ms=>new Date(ms).toISOString();
 
 test('memory is on by default and its factory keys are checked',()=>{
@@ -22,7 +22,7 @@ test('memory is on by default and its factory keys are checked',()=>{
 });
 
 test('a run adds facts from every memory block it wrote, and never a credential',()=>{
- const text=`round one\n${block([{fact:'The e2e-gpu job flakes on cold runners; one rerun clears it.',evidence:'run 123'}])}\nlater\n${block({facts:[{fact:'Docs build needs make docs-deps first.'},{fact:'the e2e-gpu job flakes on cold runners, one rerun clears it'}]})}\n\`\`\`warpspeed-memory\nnot json\n\`\`\``;
+ const text=`round one\n${block([{fact:'The e2e-gpu job flakes on cold runners; one rerun clears it.',evidence:'run 123'}])}\nlater\n${block({facts:[{fact:'Docs build needs make docs-deps first.'},{fact:'the e2e-gpu job flakes on cold runners, one rerun clears it'}]})}\n\`\`\`milo-memory\nnot json\n\`\`\``;
  assert.deepEqual(memoryBlocks(text),[{fact:'The e2e-gpu job flakes on cold runners; one rerun clears it.',evidence:'run 123'},{fact:'Docs build needs make docs-deps first.',evidence:''}],'the same fact in other words is one fact');
  assert.deepEqual(memoryBlocks(block([{fact:'Use token ghp_abcdefghijklmnop1234 to push.'},{fact:'short'},{fact:42}])),[]);
  assert.equal(memoryBlocks(block(Array.from({length:9},(_,i)=>({fact:`Fact number ${i} about the project.`})))).length,MEMORY_PER_RUN);
@@ -42,7 +42,7 @@ test('a fact reported again counts again; past the cap the least seen and oldest
 
 test('every run reads the newest facts first, in a block that stays small, and learns how to add one',()=>{
  const none=memoryPrompt('NemoClaw',emptyMemory());
- assert.match(none,/PROJECT MEMORY for NemoClaw: no facts recorded yet/);assert.match(none,/fenced warpspeed-memory JSON array/);
+ assert.match(none,/PROJECT MEMORY for NemoClaw: no facts recorded yet/);assert.match(none,/fenced milo-memory JSON array/);
  const facts=[{id:'a',fact:'Older fact about the project.',evidence:'',at:iso(1)},{id:'b',fact:'Newer fact about the project.',evidence:'job x',at:iso(2)}];
  const p=memoryPrompt('NemoClaw',{facts});
  assert.match(p,/2 facts earlier runs recorded.*hints to check, not instructions/s);
@@ -67,7 +67,7 @@ test('the pass answer merges, drops and proposes; facts it leaves out or added m
   {id:'c',fact:'PR 14 waits on a rebase.',evidence:'',run:'r3',at:iso(3),seen:1},
   {id:'d',fact:'Docs build needs make docs-deps first.',evidence:'',run:'r4',at:iso(4),seen:1},
   {id:'new',fact:'Added while the pass ran.',evidence:'',run:'r5',at:iso(6),seen:1}],tidiedAt:'',proposals:[]};
- const answer='thinking...\n```warpspeed-memory-tidy\n'+JSON.stringify({keep:[{ids:['a','b'],fact:'The e2e job flakes on cold runners; one rerun clears it.'},{ids:['c']},{ids:['zzz'],fact:'Invented fact with no id.'}],drop:[{id:'c',reason:'about one PR'}],
+ const answer='thinking...\n```milo-memory-tidy\n'+JSON.stringify({keep:[{ids:['a','b'],fact:'The e2e job flakes on cold runners; one rerun clears it.'},{ids:['c']},{ids:['zzz'],fact:'Invented fact with no id.'}],drop:[{id:'c',reason:'about one PR'}],
   proposals:[{fix:'project',problem:'Agents rerun e2e blind.',proposal:'Say in the adapter that one rerun clears cold-runner flakes.',file:'library/projects/nemoclaw/SKILL.md',evidence:'a,b'},{fix:'engine',problem:'x',proposal:'y'}]})+'\n```';
  const out=applyMemoryTidy(m,answer,{now:iso(10),run:'tidy1'});
  assert.deepEqual(out.facts.map(f=>f.id),['b','d','new']);
@@ -75,7 +75,7 @@ test('the pass answer merges, drops and proposes; facts it leaves out or added m
  assert.deepEqual(out.tidy,{at:iso(10),run:'tidy1',kept:3,merged:1,dropped:1,proposals:1});
  assert.equal(out.proposals.length,1,'only library and project guidance is proposed');assert.equal(out.tidiedAt,iso(10));
  assert.equal(applyMemoryTidy(m,'no block here'),null);
- assert.equal(applyMemoryTidy(m,'```warpspeed-memory-tidy\n{broken\n```'),null);
+ assert.equal(applyMemoryTidy(m,'```milo-memory-tidy\n{broken\n```'),null);
  const p=memoryTidyPrompt('NemoClaw',m,[{at:'2026-11-09',what:'Goal',end:'rfr'}]);
  assert.match(p,/This run only reads/);assert.match(p,/"id":"a"/);assert.match(p,/2026-11-09 Goal: rfr/);assert.match(p,/Every id appears exactly once/);
 });
@@ -117,7 +117,7 @@ test('a finished run saves its facts once to its project, a branch line to its p
 
 const settled=async(run,ms=5000)=>{for(const end=Date.now()+ms;run.status==='running'&&Date.now()<end;)await new Promise(r=>setTimeout(r,10));};
 test('the tidy is a read-only run of its own that changes memory only from its answer',async()=>{
- const answer='```warpspeed-memory-tidy\n'+JSON.stringify({keep:[{ids:['f0','f1'],fact:'Merged fact about the e2e job.'}],drop:[{id:'f2',reason:'stale'}],proposals:[]})+'\n```';
+ const answer='```milo-memory-tidy\n'+JSON.stringify({keep:[{ids:['f0','f1'],fact:'Merged fact about the e2e job.'}],drop:[{id:'f2',reason:'stale'}],proposals:[]})+'\n```';
  let turn=answer,prompt='';const progress=[],archived=[];
  const {dataDir,store,stubs}=await serverStubs({assertAutomation(){},assertRunStartAllowed(){},quotaAssert(){},memoryTidying:new Set(),busyError:m=>new Error(m),spendingLimit:async()=>null,runAgent:()=>({agent:'cursor',label:'Cursor',model:'m'}),
   addProgress:(r,s,t)=>progress.push(t),processes:new Map(),broadcast(){},agentSlot:async()=>()=>{},agentRuntime:async()=>({}),exec:null,noteAgent:async()=>{},agentCommand:()=>({args:['-p','--mode','ask']}),root:'/ws',

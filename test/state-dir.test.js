@@ -15,26 +15,26 @@ const OLD='.'+'kokoro';
 const git=(dir,...args)=>execFileSync('git',['-C',dir,...args],{encoding:'utf8',env:{...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_AUTHOR_NAME:'t',GIT_AUTHOR_EMAIL:'t@t',GIT_COMMITTER_NAME:'t',GIT_COMMITTER_EMAIL:'t@t'}});
 function repo(dir){mkdirSync(dir,{recursive:true});git(dir,'init','-q','-b','main');writeFileSync(join(dir,'a'),'a');git(dir,'add','a');git(dir,'commit','-q','-m','a');}
 
-test('Milo keeps its state in .warpspeed',()=>{assert.equal(stateDir('/x'),'/x/.warpspeed');});
+test('Milo keeps its state in .milo',()=>{assert.equal(stateDir('/x'),'/x/.milo');});
 
-test('an install from before the rename moves to .warpspeed and every git link into or out of it still works',()=>{
+test('an install from before the rename moves to .milo and every git link into or out of it still works',()=>{
  const base=realpathSync(mkdtempSync(join(tmpdir(),'ws-old-'))),root=join(base,'app'),old=join(root,OLD);
  repo(join(old,'checkouts','inside'));
  git(join(old,'checkouts','inside'),'worktree','add','-q','-b','out',join(base,'outside-tree'));
  repo(join(base,'outside'));
  git(join(base,'outside'),'worktree','add','-q','-b','in',join(old,'worktrees','pr-1'));
  writeFileSync(join(old,'state.json'),JSON.stringify({settings:{workspaces:{'o/inside':join(old,'checkouts','inside')}},runs:[{output:`[${'KOKORO'}_STAGE:review] ${'Kokoro'} read it`,report:'```'+'kokoro'+'-learn\n{}\n```',owner:'kokoro'}],prs:[{ledger:{[`kokoroClearAt`]:1}}]}));
- mkdirSync(join(root,'.warpspeed','scratch'),{recursive:true});writeFileSync(join(root,'.warpspeed','scratch','x.txt'),'kept');
+ mkdirSync(join(root,'.milo','scratch'),{recursive:true});writeFileSync(join(root,'.milo','scratch','x.txt'),'kept');
  assert.equal(migrateOldInstall(root),true);
- const now=join(root,'.warpspeed');
+ const now=join(root,'.milo');
  assert.equal(existsSync(old),false);
- assert.equal(readFileSync(join(now,'scratch','x.txt'),'utf8'),'kept','scratch files an agent left in .warpspeed are kept');
+ assert.equal(readFileSync(join(now,'scratch','x.txt'),'utf8'),'kept','scratch files an agent left in .milo are kept');
  const state=readFileSync(join(now,'state.json'),'utf8');
  assert.doesNotMatch(state,/kokoro/i);
- assert.deepEqual(JSON.parse(state),{settings:{workspaces:{'o/inside':join(now,'checkouts','inside')}},runs:[{output:'[WARPSPEED_STAGE:review] Milo read it',report:'```warpspeed-learn\n{}\n```',owner:'warpspeed'}],prs:[{ledger:{warpspeedClearAt:1}}]});
+ assert.deepEqual(JSON.parse(state),{settings:{workspaces:{'o/inside':join(now,'checkouts','inside')}},runs:[{output:'[MILO_STAGE:review] Milo read it',report:'```milo-learn\n{}\n```',owner:'milo'}],prs:[{ledger:{miloClearAt:1}}]});
  for(const dir of [join(now,'checkouts','inside'),join(base,'outside-tree'),join(base,'outside'),join(now,'worktrees','pr-1')])git(dir,'status','--porcelain');
  assert.match(git(join(now,'checkouts','inside'),'worktree','list'),new RegExp(`outside-tree`));
- assert.match(git(join(base,'outside'),'worktree','list'),new RegExp(`\\.warpspeed/worktrees/pr-1`));
+ assert.match(git(join(base,'outside'),'worktree','list'),new RegExp(`\\.milo/worktrees/pr-1`));
  assert.doesNotMatch(git(join(base,'outside'),'worktree','list','--porcelain'),/prunable/);
  assert.equal(migrateOldInstall(root),false,'it runs once');
 });
@@ -45,13 +45,13 @@ test('a clone that borrows objects from a checkout in the moved folder still rea
  execFileSync('git',['clone','-q','--shared',join(old,'checkouts','inside'),join(old,'worktrees','pr-2')]);
  writeFileSync(join(old,'state.json'),'{}');
  assert.equal(migrateOldInstall(root),true);
- const now=join(root,'.warpspeed');
+ const now=join(root,'.milo');
  assert.equal(readFileSync(join(now,'worktrees','pr-2','.git','objects','info','alternates'),'utf8').trim(),join(now,'checkouts','inside','.git','objects'));
  assert.match(git(join(now,'worktrees','pr-2'),'log','--oneline'),/ a$/m);
 });
 
 test('a finished move does not rerun because an agent wrote the old name into a later run',()=>{
- const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-done-'))),now=join(root,'.warpspeed');
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-done-'))),now=join(root,'.milo');
  mkdirSync(now,{recursive:true});
  writeFileSync(join(now,'state.json'),JSON.stringify({runs:[{output:`Milo was called ${'kokoro'} before`}]}));
  assert.equal(migrateOldInstall(root),false);
@@ -60,7 +60,7 @@ test('a finished move does not rerun because an agent wrote the old name into a 
 });
 
 test('an interrupted move resumes as the move of the folder it started from',()=>{
- const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-half-'))),now=join(root,'.warpspeed'),lines=[];
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'ws-half-'))),now=join(root,'.milo'),lines=[];
  mkdirSync(now,{recursive:true});
  const last=BRAND.former.filter(f=>f.slug!==BRAND.slug).at(-1).slug;
  writeFileSync(join(now,'state.json'),JSON.stringify({settings:{workspaces:{a:join(root,'.'+last,'checkouts','a')}}}));

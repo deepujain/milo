@@ -5,13 +5,13 @@ alwaysApply: true
 
 # Milo sweep automation
 
-Resolve command scope from `warpspeed/references/commands.md` first. Status is
+Resolve command scope from `milo/references/commands.md` first. Status is
 read-only; Repair excludes new PRs; only Launch or Train fills slots. These
 permission conventions do not expand the requested command or create schedules.
 
 For scheduled or manual Milo sweeps:
 
-- Read `warpspeed/integrations/cursor/runtime-contract.md`.
+- Read `milo/integrations/cursor/runtime-contract.md`.
 - Initialize the assigned runtime before project work.
 - Do not ask for routine fork PR, GitHub, checkpoint, temporary artifact,
   tracker, stale lock, generated-output, or owned-worktree cleanup permission.

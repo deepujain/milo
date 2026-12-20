@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
   const page=await browser.newPage({viewport:{width:1440,height:1100},reducedMotion:'no-preference'}),errors=[],writes=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-   localStorage.setItem('warpspeed-hidden-projects',JSON.stringify(['active','quiet','idle']));
+   localStorage.setItem('milo-hidden-projects',JSON.stringify(['active','quiet','idle']));
    window.EventSource=class extends EventTarget{static OPEN=1;readyState=1;constructor(){super();setTimeout(()=>this.dispatchEvent(new Event('open')),0);}close(){}};
   });
   const projects=[{id:'quiet',name:'Quiet project with a deliberately long name',repo:'example/quiet'},{id:'active',name:'Active project',repo:'example/active'},{id:'core',name:'Core project',repo:'example/core'}];
@@ -146,7 +146,7 @@ const assert=require('node:assert/strict');
   deltas=true;syncs.length=0;logs.length=0;
   state.projects.push({id:'branch',branchOf:'active',branch:'release',name:'Branch',repo:'example/active'},
    {id:'gitlab',name:'GitLab project',repo:'example/gitlab',provider:'gitlab'});
-  await page.evaluate(()=>localStorage.setItem('warpspeed-project-sort','merged'));
+  await page.evaluate(()=>localStorage.setItem('milo-project-sort','merged'));
   await page.goto(`${process.env.BASE_URL||'http://localhost:4317'}/?page=projects`);
   await activeCard.waitFor();
   prs.push(...extra);

@@ -4,7 +4,7 @@
 
 # Live queue snapshot → sweep-output.log (verify scheduler + gh access).
 set -euo pipefail
-. "$(dirname "$0")/warpspeed-user.sh"
+. "$(dirname "$0")/milo-user.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="${1:?usage: sweep-status.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset> [reason]}"
 REASON="${2:-status-check}"
@@ -18,32 +18,32 @@ fi
 case "$PROJECT" in
   skillspector)
     REPO="NVIDIA/SkillSpector"
-    AUTHOR="$WARPSPEED_GITHUB"
+    AUTHOR="$MILO_GITHUB"
     TARGET=5
     ;;
   nemoclaw)
     REPO="NVIDIA/NemoClaw"
-    AUTHOR="$WARPSPEED_GITHUB"
+    AUTHOR="$MILO_GITHUB"
     TARGET=5
     ;;
   inspect-ai)
     REPO="UKGovernmentBEIS/inspect_ai"
-    AUTHOR="$WARPSPEED_GITHUB"
+    AUTHOR="$MILO_GITHUB"
     TARGET=4
     ;;
   hadoop)
     REPO="apache/hadoop"
-    AUTHOR="$WARPSPEED_GITHUB"
+    AUTHOR="$MILO_GITHUB"
     TARGET=5
     ;;
   airflow)
     REPO="apache/airflow"
-    AUTHOR="$WARPSPEED_GITHUB"
+    AUTHOR="$MILO_GITHUB"
     TARGET=5
     ;;
   superset)
     REPO="apache/superset"
-    AUTHOR="$WARPSPEED_GITHUB"
+    AUTHOR="$MILO_GITHUB"
     TARGET=5
     ;;
   *)

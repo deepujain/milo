@@ -159,7 +159,7 @@ test('a timeline round label stays on its two lines, so it never spills into the
 test('the Overnight section picks its range: overnight by default, now, 1 week or 1 month, remembered', ()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/const OVERNIGHT_RANGES=\[\['now','Now'\],\['night','Overnight'\],\['week','1 week'\],\['month','1 month'\]\];/);
-  assert.match(app,/localStorage\.getItem\('warpspeed-overnight-range'\)\|\|'night'/);
+  assert.match(app,/localStorage\.getItem\('milo-overnight-range'\)\|\|'night'/);
   assert.match(app,/const from=range==='now'\?new Date\(\)\.setHours\(0,0,0,0\):range==='week'\?Date\.now\(\)-7\*864e5:range==='month'\?Date\.now\(\)-30\*864e5:d\.getTime\(\);/);
   assert.match(app,/themedPick\(\{id:'overnight-range',change:'overnightRange',/);
 });

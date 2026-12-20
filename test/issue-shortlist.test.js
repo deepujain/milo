@@ -6,7 +6,7 @@ import {parseShortlist} from '../lib/issue-shortlist.js';
 import {commandSpec,commandPrompt} from '../lib/commands.js';
 const projects=[{id:'p',name:'Project',repo:'owner/repo'}];
 const issue={url:'https://github.com/owner/repo/issues/1',title:'Fix bug',status:'blocked',reason:'Already claimed'};
-const block=issues=>'```warpspeed-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
+const block=issues=>'```milo-issues\n'+JSON.stringify({summary:'No ready issues',issues})+'\n```';
 test('triage reads no source outside GitHub, so Milo adds no gap for one',()=>{
  const p=commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/lib');
  assert.doesNotMatch(p,/outside GitHub|Slack tool|chat channel|"sources":/);
@@ -68,9 +68,9 @@ test('a verified maintainer settles decisions and prerequisite PRs but never rev
  assert.match(triage,/MAINTAINER TRIAGE/);assert.doesNotMatch(triage,/MAINTAINER DIRECTION/,'triage never gets write direction');
 });
 test('a checked issue blocked before implementation is a result, not an access failure',()=>{
- const text='```warpspeed-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
+ const text='```milo-issues\n'+JSON.stringify({error:null,summary:'Checked selected issue #1; blocked before implementation.',issues:[issue]})+'\n```';
  assert.equal(parseShortlist(text,'owner/repo').error,null);
- assert.match(parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
+ assert.match(parseShortlist('```milo-issues\n'+JSON.stringify({summary:'Blocked before screening: token is invalid',issues:[]})+'\n```','owner/repo').error,/token is invalid/);
 });
 test('research pauses read-only with a brief that a later Launch must re-verify',()=>{
  const assess=commandSpec({command:'status',target:'p',issueTask:'assess',issueUrls:[issue.url]},projects);
@@ -86,7 +86,7 @@ test('research pauses read-only with a brief that a later Launch must re-verify'
  assert.match(app,/`Research blocked\$\{gate\?` · \$\{gate\}`:''\}`/);assert.match(app,/gated=discover\|\|run\.issueTask==='assess'/,'research rows show the Checks column');
  assert.doesNotMatch(commandPrompt(commandSpec({command:'status',target:'p',issueTask:'discover'},projects),'/root'),/"brief"/);
  const brief={explain:'Admin scope is granted without approval.',checklist:['Reproduce on main','Add a failing test'],questions:['Contain in NemoClaw or wait for OpenClaw?']};
- const parsed=parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
+ const parsed=parseShortlist('```milo-issues\n'+JSON.stringify({summary:'s',issues:[{...issue,brief}]})+'\n```','owner/repo').issues[0];
  assert.deepEqual(parsed.brief,brief);
  assert.equal(parseShortlist(block([issue]),'owner/repo').issues[0].brief,undefined);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
@@ -101,8 +101,8 @@ test('self-assignment refuses issues someone else holds and, once the PR lands, 
 });
 
 test('access failures are errors rather than successful empty shortlists',()=>{
- const result=parseShortlist('```warpspeed-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
- const legacy=parseShortlist('```warpspeed-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
+ const result=parseShortlist('```milo-issues\n'+JSON.stringify({error:'GitHub unavailable',summary:'Could not screen',issues:[]})+'\n```','owner/repo');assert.equal(result.error,'GitHub unavailable');
+ const legacy=parseShortlist('```milo-issues\n'+JSON.stringify({summary:'Blocked before issue screening: token is invalid',issues:[]})+'\n```','owner/repo');assert.match(legacy.error,/token is invalid/);
  assert.equal(parseShortlist(block([]),'owner/repo').error,null);
 });
 
@@ -186,8 +186,8 @@ test('triage stops at five ready issues and marks the quick wins among them',asy
 test('a triage stopped early keeps the issues it reported live, the last report of each',async()=>{
  const {liveShortlist,liveReady}=await import('../lib/issue-shortlist.js');
  const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
- const line=(n,status,extra={})=>'[WARPSPEED_ISSUE] '+JSON.stringify({url:`https://github.com/owner/repo/issues/${n}`,title:`T${n}`,status,reason:'r',gates:pass,...extra});
- const out=[line(1,'ready',{quick:{rounds:1,why:'One parser and its test.'}}),'noise [WARPSPEED_ISSUE] {bad',line(2,'ready'),line(2,'blocked',{gates:{...pass,competing:'fail'}}),line(3,'ready'),'[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/other/repo/issues/4',status:'ready'})].join('\n');
+ const line=(n,status,extra={})=>'[MILO_ISSUE] '+JSON.stringify({url:`https://github.com/owner/repo/issues/${n}`,title:`T${n}`,status,reason:'r',gates:pass,...extra});
+ const out=[line(1,'ready',{quick:{rounds:1,why:'One parser and its test.'}}),'noise [MILO_ISSUE] {bad',line(2,'ready'),line(2,'blocked',{gates:{...pass,competing:'fail'}}),line(3,'ready'),'[MILO_ISSUE] '+JSON.stringify({url:'https://github.com/other/repo/issues/4',status:'ready'})].join('\n');
  const s=liveShortlist(out,'owner/repo','You stopped screening');
  assert.deepEqual(s.issues.map(i=>[i.number,i.status]),[[1,'ready'],[2,'blocked'],[3,'ready']]);
  assert.equal(s.summary,'You stopped screening');assert.equal(s.error,null);
@@ -203,7 +203,7 @@ test('a triage stopped early keeps the issues it reported live, the last report 
 test('a triage cut off by a restart keeps the issues it reported live',async()=>{
  const {keepScreened}=await import('../lib/issue-shortlist.js');
  const pass={ownership:'pass',competing:'pass',accepted:'pass',design:'pass',fixed:'pass',fits:'pass',test:'pass',upstream:'pass'};
- const out='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/1',title:'One',status:'ready',reason:'r',gates:pass,quick:{rounds:2,why:'w'}});
+ const out='[MILO_ISSUE] '+JSON.stringify({url:'https://github.com/o/r/issues/1',title:'One',status:'ready',reason:'r',gates:pass,quick:{rounds:2,why:'w'}});
  const run={issueTask:'discover',status:'interrupted',error:'Milo restarted.',scope:['o/r'],output:out,startedAt:'2026-11-05T00:00:00Z'};
  keepScreened(run);
  assert.equal(run.status,'completed');assert.equal(run.error,undefined);assert.equal(run.issueShortlist.issues[0].number,1);
@@ -212,17 +212,17 @@ test('a triage cut off by a restart keeps the issues it reported live',async()=>
 });
 
 test('a final report with a broken string keeps the issues reported while screening', ()=>{
- const live='[WARPSPEED_ISSUE] '+JSON.stringify({url:'https://github.com/owner/repo/issues/3',status:'ready',title:'t',reason:'r'});
- const r=parseShortlist(live+'\n```warpspeed-issues\n{"summary":"cut \n```','owner/repo');
+ const live='[MILO_ISSUE] '+JSON.stringify({url:'https://github.com/owner/repo/issues/3',status:'ready',title:'t',reason:'r'});
+ const r=parseShortlist(live+'\n```milo-issues\n{"summary":"cut \n```','owner/repo');
  assert.deepEqual(r.issues.map(i=>i.number),[3]);
- assert.throws(()=>parseShortlist('```warpspeed-issues\n{"summary":"cut \n```','owner/repo'),'with nothing reported live the error stands');
+ assert.throws(()=>parseShortlist('```milo-issues\n{"summary":"cut \n```','owner/repo'),'with nothing reported live the error stands');
 });
 test('a resumed launch that reports a bare list of decisions is read as its shortlist, not failed',()=>{
- const text='```warpspeed-issues\n'+JSON.stringify([{issue:'https://github.com/owner/repo/issues/7',decision:'skip',reason:'Open PRs already cover it.'}])+'\n```';
+ const text='```milo-issues\n'+JSON.stringify([{issue:'https://github.com/owner/repo/issues/7',decision:'skip',reason:'Open PRs already cover it.'}])+'\n```';
  const list=parseShortlist(text,'owner/repo');
  assert.equal(list.issues.length,1);
  assert.equal(list.issues[0].url,'https://github.com/owner/repo/issues/7');
  assert.equal(list.issues[0].status,'blocked');
  assert.equal(list.issues[0].reason,'Open PRs already cover it.');
- assert.throws(()=>parseShortlist('```warpspeed-issues\n{"summary":"x"}\n```','owner/repo'),/Invalid issue shortlist/);
+ assert.throws(()=>parseShortlist('```milo-issues\n{"summary":"x"}\n```','owner/repo'),/Invalid issue shortlist/);
 });

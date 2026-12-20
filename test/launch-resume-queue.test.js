@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {createResumeQueue} from '../public/dev-reload.js';
 import {createResumeRequests} from '../lib/resume-request.js';
 
-const KEY='warpspeed-pending-resumes',requestId='be4e1935-5507-42a3-a6a3-111111111111';
+const KEY='milo-pending-resumes',requestId='be4e1935-5507-42a3-a6a3-111111111111';
 const resume={target:'project',resumeRunId:'saved'};
 const request={command:'launch',...resume,resumeConversation:true,resumeRequestId:requestId};
 const reloadError=()=>Object.assign(new Error('Updating'),{status:503,data:{reloading:true}});

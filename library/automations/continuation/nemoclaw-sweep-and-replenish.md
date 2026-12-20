@@ -10,7 +10,7 @@ Each scheduled tick performs PR Repair, Learn, and Replenish using current
 upstream policy. Base integration is conditional, not an automatic first step.
 
 Read:
-- `warpspeed/warpspeed/SKILL.md`
+- `milo/milo/SKILL.md`
 - `playbooks/contribution-queue.md`
 - `references/contribution-quality.md`
 - `projects/nemoclaw/SKILL.md`
@@ -28,7 +28,7 @@ scan, then advance every eligible missing slot up to the live contributor
 maximum. Do not add a time-based publication throttle. Update
 `projects/nemoclaw/references/queue-policy.md` only when policy changes; append
 dated queue state to `docs/sweep-history/nemoclaw.md`.
-Do not create files under workspace-root `.warpspeed/`.
+Do not create files under workspace-root `.milo/`.
 
 For every open PR, audit PR Review Advisor independently of `gh pr checks`:
 discover the latest Advisor comment and Actions run, compare its evaluated SHA
@@ -61,4 +61,4 @@ non-overlapping missing slot until the target or live maximum is reached.
 Report source-backed blockers, completed actions, and exact queue count. Do not
 stop at a status-only report while safe local work remains.
 
-Task plan: `.warpspeed/tasks/nemoclaw-sweep-and-replenish.md`
+Task plan: `.milo/tasks/nemoclaw-sweep-and-replenish.md`

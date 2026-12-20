@@ -76,7 +76,7 @@
       "sha256": "8b5b39c7789432dc9a8ef3beaf44fc5b3815db2fb7306f16a2aaaff33ce8d7f6"
     },
     {
-      "path": "tests/test_warpspeed_graph.py",
+      "path": "tests/test_milo_graph.py",
       "sha256": "78bd61b6193f56a0cf43bd2c5f0207bbaf03293012446a967a3eefe0f69af743"
     },
     {
@@ -96,7 +96,7 @@
       "sha256": "89067ab894dabb7820d6fa31a7c04c3275f2edfcf0f8111f2559c0ffb04f2517"
     },
     {
-      "path": "workflows/warpspeed-delivery.json",
+      "path": "workflows/milo-delivery.json",
       "sha256": "94bdaf3383f3819f265fca007b5324a55bb9508ee67c9f47b4f8a8cb76337334"
     },
     {
@@ -164,7 +164,7 @@
       "sha256": "56de82951ae0f9f5ba9c363b8d447c1a71317e1e7b72a8365061e4984ab4139e"
     },
     {
-      "path": "scripts/sweep-run-warpspeed.sh",
+      "path": "scripts/sweep-run-milo.sh",
       "sha256": "e77b18a648c0d6084b18195982dc929b19e753f83f4dee0801476570c315320e"
     },
     {
@@ -192,7 +192,7 @@
       "sha256": "f8b86b6a9002185a3358d158d865612046afe68586afdda06adb28dff53b407d"
     },
     {
-      "path": "scripts/warpspeed-graph.py",
+      "path": "scripts/milo-graph.py",
       "sha256": "8986dde2b2329a1cdf9cc3d1502d9006c8b9b09b54aef5639490333dd1663f60"
     },
     {
@@ -268,15 +268,15 @@
       "sha256": "29f273208851d51147710572489e154880205d43380daf3714f238b028a13e20"
     },
     {
-      "path": "warpspeed/SKILL.md",
+      "path": "milo/SKILL.md",
       "sha256": "abc8c6c565635debd14c3fd79a8eb4bec9a4715d5058d02b6e10972eb90eef4c"
     },
     {
-      "path": "warpspeed/agents/verifier.md",
+      "path": "milo/agents/verifier.md",
       "sha256": "35ccf56ecdc550bb54fe2269efabfa7474f12acc366e672100fea91a99368b10"
     },
     {
-      "path": "warpspeed/agents/investigator.md",
+      "path": "milo/agents/investigator.md",
       "sha256": "cc630644d35b9dd09531a76588cbe1abc87b0844d9030ce4301b774da02d480b"
     },
     {
@@ -364,7 +364,7 @@
       "sha256": "ec0e8a8a55b2fe04feea8be9f48c9ef26c2f1cb850ebd456f38f20313e91e20a"
     },
     {
-      "path": "integrations/cursor/scripts/sweep-run-warpspeed.sh",
+      "path": "integrations/cursor/scripts/sweep-run-milo.sh",
       "sha256": "643540fdc4d7df9d7a2565998ebd92890d7fef2b65123a4e9a716081fd4ccd92"
     },
     {
@@ -380,7 +380,7 @@
       "sha256": "9a4a5574e4a292845d80039414f1334499ff564a133569f866c606e34115be3d"
     },
     {
-      "path": "integrations/cursor/rules/warpspeed-sweep-noninteractive.mdc",
+      "path": "integrations/cursor/rules/milo-sweep-noninteractive.mdc",
       "sha256": "e5f598479ad10bbaaa525f23dcd547059054f25d6eb5bc76837cc52ad57ade1e"
     },
     {

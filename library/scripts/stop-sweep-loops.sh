@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.milo"
 PID_FILE="$STATE/sweep-loop.pid"
 
 if [[ -f "$PID_FILE" ]]; then

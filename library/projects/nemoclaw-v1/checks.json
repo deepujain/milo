@@ -101,9 +101,9 @@
     {
       "id": "live-docker",
       "name": "Authorized local Docker engine with the containerd image store",
-      "run": "test \"$WARPSPEED_NEMOCLAW_LIVE_DOCKER\" = 1 && docker context inspect --format '{{.Endpoints.docker.Host}}' | grep -q '^unix://' && docker info --format '{{json .DriverStatus}}' | grep -Fq '\"io.containerd.snapshotter.v1\"'",
+      "run": "test \"$MILO_NEMOCLAW_LIVE_DOCKER\" = 1 && docker context inspect --format '{{.Endpoints.docker.Host}}' | grep -q '^unix://' && docker info --format '{{json .DriverStatus}}' | grep -Fq '\"io.containerd.snapshotter.v1\"'",
       "optional": true,
-      "hint": "Set WARPSPEED_NEMOCLAW_LIVE_DOCKER=1 only on an authorized runner with local Docker and the containerd image store."
+      "hint": "Set MILO_NEMOCLAW_LIVE_DOCKER=1 only on an authorized runner with local Docker and the containerd image store."
     }
   ]
 }

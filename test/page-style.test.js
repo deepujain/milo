@@ -33,22 +33,22 @@ function boot(stored={},{dark=false}={}){
   const context={localStorage,matchMedia:()=>({matches:dark}),document:{documentElement:root,querySelector:()=>meta}};
   context.window=context;
   vm.runInNewContext(THEME_JS,context);
-  return {root,meta,store,writes,context,api:context.warpspeedStyle,stored:()=>Object.fromEntries(store)};
+  return {root,meta,store,writes,context,api:context.miloStyle,stored:()=>Object.fromEntries(store)};
 }
 
 test('retired style values migrate to Normal under the same key',()=>{
-  const off=boot({'warpspeed-style':'classic'});
+  const off=boot({'milo-style':'classic'});
   assert.equal(off.root.dataset.style,undefined,'classic paints as Normal');
-  assert.equal(off.store.get('warpspeed-style'),'normal','and is saved again as normal');
+  assert.equal(off.store.get('milo-style'),'normal','and is saved again as normal');
 
-  const on=boot({'warpspeed-style':'crayon'});
+  const on=boot({'milo-style':'crayon'});
   assert.equal(on.root.dataset.style,'crayon');
   assert.deepEqual(on.writes,[],'a current value is not rewritten');
 
   for(const [value,style] of [['halloween','normal'],['varsity','normal'],['on','normal'],['true','normal'],['off','normal'],['false','normal'],['fancy','normal']]){
-    const b=boot({'warpspeed-style':value});
+    const b=boot({'milo-style':value});
     assert.equal(b.api.get(),style,`${value} reads as ${style}`);
-    assert.equal(b.store.get('warpspeed-style'),style);
+    assert.equal(b.store.get('milo-style'),style);
   }
 });
 
@@ -58,12 +58,12 @@ test('Normal stays the default and nothing is written until a style is chosen',(
   assert.equal(b.root.dataset.style,undefined);
   assert.deepEqual(b.writes,[]);
   assert.equal(b.root.dataset.themeMode,'auto','with nothing saved the theme follows the time of day');
-  assert.equal(b.root.dataset.theme,b.context.warpspeedTheme.byClock());
+  assert.equal(b.root.dataset.theme,b.context.miloTheme.byClock());
   assert.equal(b.meta.content,b.root.dataset.theme==='dark'?'#0b0d14':'#f6f5fb');
 });
 
 test('a chosen style persists and is applied before first paint on the next load, in light and dark',()=>{
-  const first=boot({'warpspeed-theme':'dark'});
+  const first=boot({'milo-theme':'dark'});
   assert.equal(first.api.set('crayon'),'crayon');
   assert.equal(first.root.dataset.style,'crayon');
   assert.equal(first.meta.content,'#1c3a2f');
@@ -71,7 +71,7 @@ test('a chosen style persists and is applied before first paint on the next load
   assert.equal(next.root.dataset.style,'crayon');
   assert.equal(next.root.dataset.theme,'dark','appearance is kept separately');
   assert.equal(next.meta.content,'#1c3a2f');
-  assert.equal(boot({...first.stored(),'warpspeed-theme':'light'}).meta.content,'#fbf6ea');
+  assert.equal(boot({...first.stored(),'milo-theme':'light'}).meta.content,'#fbf6ea');
 
   assert.equal(next.api.set('normal'),'normal');
   assert.equal(next.root.dataset.style,undefined);
@@ -81,21 +81,21 @@ test('a chosen style persists and is applied before first paint on the next load
 });
 
 test('Crayon is paper in light and a chalkboard in dark, and persists like the others',()=>{
-  const b=boot({'warpspeed-theme':'light'});
+  const b=boot({'milo-theme':'light'});
   assert.equal(b.api.set('crayon'),'crayon');
   assert.equal(b.root.dataset.style,'crayon');
   assert.equal(b.meta.content,'#fbf6ea');
-  const next=boot({...b.stored(),'warpspeed-theme':'dark'});
+  const next=boot({...b.stored(),'milo-theme':'dark'});
   assert.equal(next.api.get(),'crayon');
   assert.equal(next.meta.content,'#1c3a2f');
   assert.deepEqual(next.writes,[]);
 });
 
 test('Record is a button, not a style: a saved Record style reads, and is saved again, as Normal',()=>{
-  const b=boot({'warpspeed-style':'record','warpspeed-theme':'dark'});
+  const b=boot({'milo-style':'record','milo-theme':'dark'});
   assert.equal(b.api.get(),'normal');
   assert.equal(b.root.dataset.style,undefined);
-  assert.equal(b.store.get('warpspeed-style'),'normal');
+  assert.equal(b.store.get('milo-style'),'normal');
   assert.equal(b.api.set('record'),'normal','it cannot be chosen as a style');
   const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.doesNotMatch(css,/data-style="record"/,'no rule changes the look');
@@ -157,8 +157,8 @@ test('the paper plane leaves the brand hidden, loops once upside down and glides
 
 test('the brand mark keeps the class its beams and rings spin around',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/<svg class="brand-mark warpspeed /);
-  assert.match(css,/\.warpspeed \*\{transform-box:view-box;transform-origin:16px 16px\}/);
+  assert.match(app,/<svg class="brand-mark milo /);
+  assert.match(css,/\.milo \*\{transform-box:view-box;transform-origin:16px 16px\}/);
 });
 
 test('Crayon comes from orbit: Milo marks its header parts and orbit draws the rest',()=>{
@@ -184,9 +184,9 @@ test('Aura is orbit\'s glass skin, loaded locally and set before first paint', (
 });
 
 test('a saved Sketchbook selection migrates to Normal',()=>{
-  const {root,store}=boot({'warpspeed-style':'sketchbook'});
+  const {root,store}=boot({'milo-style':'sketchbook'});
   assert.equal(root.dataset.style,undefined);
   assert.equal(root.dataset.orbit,undefined);
-  assert.equal(store.get('warpspeed-style'),'normal');
+  assert.equal(store.get('milo-style'),'normal');
   assert.doesNotMatch(menuMarkup('normal'),/Sketchbook/);
 });

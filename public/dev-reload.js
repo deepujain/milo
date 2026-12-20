@@ -3,9 +3,9 @@
 
 // Live reload for `npm run dev`. The server only emits dev-hello and dev-reload events in dev mode,
 // so outside dev mode these listeners never fire.
-const KEY='warpspeed-dev-scroll';
+const KEY='milo-dev-scroll';
 
-const RESUMES_KEY='warpspeed-pending-resumes';
+const RESUMES_KEY='milo-pending-resumes';
 const reloadHold=error=>error?.data?.reloading===true||/^Milo is waiting for active runs to finish before reloading\./.test(error?.message||'');
 
 // Only an explicit Resume goes here. Keep its identity across a page/server reload,

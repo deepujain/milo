@@ -29,18 +29,18 @@ if(name==='gh'){
 }else if(name==='git'){
  if(a.includes('rev-parse'))console.log(a.includes('--git-common-dir')||a.includes('--absolute-git-dir')?process.env.FIXTURE_GIT_META:'${'a'.repeat(40)}');
 }else if(a.includes('--version'))console.log('codex fixture');
-else if(a.includes('default_permissions="warpspeed-read"')){
+else if(a.includes('default_permissions="milo-read"')){
  const fs=require('node:fs');
  process.stdin.resume();
  const timer=setInterval(()=>{if(!fs.existsSync(__dirname+'/hold')){clearInterval(timer);process.exit(0);}},50);
  setTimeout(()=>process.exit(1),30000).unref();
 }
 else{if(!a.includes('sandbox_workspace_write.network_access=false')||process.env.GH_TOKEN||!a.includes('gpt-6.3-astra'))process.exit(2);
-process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`warpspeed-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
+process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'\\\`\\\`\\\`milo-apply\\n'+JSON.stringify({fixes:[1,2,3].map(n=>({n,state:'skipped',why:'The fixture already implements this correction.'})),commit:''})+'\\n\\\`\\\`\\\`'}})));}
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),script,{mode:0o755});
  const probe=net.createServer();await new Promise(ok=>probe.listen(0,'127.0.0.1',ok));const port=probe.address().port;await new Promise(ok=>probe.close(ok));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),WARPSPEED_DATA_DIR:data,WARPSPEED_FACTORY_DIR:factory,WARPSPEED_SETUP:'off',WARPSPEED_CODEX_BIN:join(bin,'codex'),FIXTURE_GIT_META:meta,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),MILO_DATA_DIR:data,MILO_FACTORY_DIR:factory,MILO_SETUP:'off',MILO_CODEX_BIN:join(bin,'codex'),FIXTURE_GIT_META:meta,PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const sleep=()=>new Promise(ok=>setTimeout(ok,50));
  try{

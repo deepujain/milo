@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$ROOT/.warpspeed"
+STATE="$ROOT/.milo"
 PROJECT="${1:?usage: sweep-tick-prompt.sh <skillspector|nemoclaw|inspect-ai|hadoop|airflow|superset>}"
 REASON="${2:-scheduled}"
 PRIVATE_GUIDANCE="$STATE/private/$PROJECT.md"
@@ -66,7 +66,7 @@ This is ONE end-to-end PR Train pass. It does not create a schedule or merge PRs
 This full-cycle prompt is not used for Repair or read-only Status.
 
 ## Read and apply (in order)
-1. ${ROOT}/warpspeed/SKILL.md and ${ROOT}/references/commands.md — command scope, router and completion gate
+1. ${ROOT}/milo/SKILL.md and ${ROOT}/references/commands.md — command scope, router and completion gate
 2. ${ROOT}/playbooks/contribution-queue.md — all steps: maintain, learn, replenish
 3. ${ROOT}/references/contribution-quality.md
 4. ${ROOT}/references/sweep-output-contract.md — reload the current canonical readiness matrix and presentation contract on every tick

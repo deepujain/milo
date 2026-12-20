@@ -50,7 +50,7 @@ Minor:
 
 ## Output
 
-The review run changes nothing. It ends with one fenced `warpspeed-lean` JSON block:
+The review run changes nothing. It ends with one fenced `milo-lean` JSON block:
 
 ```json
 {"head":"40-character head SHA","rank":"lean|fit|bloated","prod":{"actual":0,"minimal":0},"tests":{"actual":0,"minimal":0},"flags":[{"kind":"duplicate|test-hook|unrelated|scope|hot-path|hand-rolled|redundant-test|defensive|comment","serious":true,"where":"file:line","detail":"one line"}],"trims":[{"where":"file:line or file:start-end","change":"the exact change that removes the excess","saves":0}],"minimal":"two or three sentences describing the minimal fix","reason":"one plain sentence"}

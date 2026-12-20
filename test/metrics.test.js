@@ -26,7 +26,7 @@ test('a PR is measured from its first agent run to the run that reached ready fo
  assert.equal(m.hoursToRfr,20);
  assert.equal(m.roundsToRfr,2);
  assert.equal(m.agentRounds,3);
- assert.equal(m.warpspeedSteps,2);
+ assert.equal(m.miloSteps,2);
  assert.equal(m.touches,3,'a run whose agent never started is not a touch');
  assert.deepEqual(m.ends,{stuck:1,rfr:1,merged:1});
  assert.equal(prMetrics({...pr,id:'none'},runs),null);

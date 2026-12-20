@@ -104,7 +104,7 @@ test('a hanging turbo is killed at its limit with no stray child processes, and 
  await writeFile(join(bin,'turbo'),`#!/bin/sh\nexport SFMARK=${marker}\nsleep 300 &\nsleep 301\n`);await chmod(join(bin,'turbo'),0o755);
  const ix=await openManifest({dataDir,run:{id:'run-hang'},scratchRoot:join(dataDir,'scratch')});
  const shims=join(root,'shims');await mkdir(shims,{recursive:true});
- const env={...process.env,PATH:`${shims}:${bin}:${process.env.PATH}`,WARPSPEED_SHIMS:shims,WARPSPEED_MANIFEST:ix.file,WARPSPEED_RUN:'run-hang',WARPSPEED_RUN_BOUNDED:BOUNDED,WARPSPEED_BOUND_MINUTES:'3s'};
+ const env={...process.env,PATH:`${shims}:${bin}:${process.env.PATH}`,MILO_SHIMS:shims,MILO_MANIFEST:ix.file,MILO_RUN:'run-hang',MILO_RUN_BOUNDED:BOUNDED,MILO_BOUND_MINUTES:'3s'};
  const started=Date.now();
  const code=await new Promise(ok=>spawn(process.execPath,[SHIM,'turbo','run','build'],{env,stdio:'ignore'}).on('exit',ok));
  assert.equal(code,124);assert.ok(Date.now()-started<20000);
@@ -128,10 +128,10 @@ test('docker builds are labelled and recorded; a clone onto the internal drive i
  const ix=await openManifest({dataDir,run:{id:'run-shim'},scratchRoot:join(dataDir,'scratch')});
  const shims=join(root,'shims');await mkdir(shims,{recursive:true});
  const home=join(root,'worktrees','o','r');await mkdir(home,{recursive:true});
- const env={...d.env,PATH:`${shims}:${d.env.PATH}`,WARPSPEED_SHIMS:shims,WARPSPEED_MANIFEST:ix.file,WARPSPEED_RUN:'run-shim',WARPSPEED_PR:'o/r#5',WARPSPEED_CHECKOUT_HOMES:home};
+ const env={...d.env,PATH:`${shims}:${d.env.PATH}`,MILO_SHIMS:shims,MILO_MANIFEST:ix.file,MILO_RUN:'run-shim',MILO_PR:'o/r#5',MILO_CHECKOUT_HOMES:home};
  const shim=(name,args,cwd=root)=>new Promise(ok=>{let err='';const c=spawn(process.execPath,[SHIM,name,...args],{env,cwd});c.stderr.on('data',b=>err+=b);c.on('exit',code=>ok({code,err}));});
  assert.equal((await shim('docker',['build','-t','app:pr5','.'])).code,0);
- assert.ok((await d.calls()).includes('build --label warpspeed.run=run-shim --label warpspeed.pr=o/r#5 -t app:pr5 .'));
+ assert.ok((await d.calls()).includes('build --label milo.run=run-shim --label milo.pr=o/r#5 -t app:pr5 .'));
  const refused=await shim('git',['clone','https://github.com/o/r',join(root,'r-base')]);
  assert.equal(refused.code,1);assert.match(refused.err,/internal drive, which is not allowed/);
  assert.equal(existsSync(join(root,'r-base')),false);
@@ -210,10 +210,10 @@ test('a nested lint command losing the shim variable skips another generated wra
  const dir=await mkdtemp(join(tmpdir(),'ws-shim-loop-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const stub=join(dir,'git');
  await writeFile(stub,'#!/bin/sh\n# /another/scripts/agent-shim.mjs git\nexit 99\n',{mode:0o755});
- const env={...process.env,PATH:dir+':'+process.env.PATH};delete env.WARPSPEED_SHIMS;
+ const env={...process.env,PATH:dir+':'+process.env.PATH};delete env.MILO_SHIMS;
  const result=await run(process.execPath,[SHIM,'git','--version'],{env,timeout:5000});
  assert.match(result.stdout,/git version/);
- await assert.rejects(run(process.execPath,[SHIM,'git','--version'],{env:{...env,WARPSPEED_SHIM_DEPTH:'24'}}),/recursive tool dispatch/);
+ await assert.rejects(run(process.execPath,[SHIM,'git','--version'],{env:{...env,MILO_SHIM_DEPTH:'24'}}),/recursive tool dispatch/);
 });
 
 test('only a matching PR and SHA allow the managed detached publication checkout',async t=>{
@@ -222,7 +222,7 @@ test('only a matching PR and SHA allow the managed detached publication checkout
  const home=join(root,'repo'),sha='a'.repeat(40);
  await mkdir(home);
  await writeFile(join(d.bin,'git'),'#!/bin/sh\nexit 0\n',{mode:0o755});
- const env={...d.env,WARPSPEED_MANIFEST:ix.file,WARPSPEED_CHECKOUT_HOMES:home,WARPSPEED_PR:'org/repo#5'};
+ const env={...d.env,MILO_MANIFEST:ix.file,MILO_CHECKOUT_HOMES:home,MILO_PR:'org/repo#5'};
  const add=(pr,oid,flag='--detach')=>run(process.execPath,[SHIM,'git','worktree','add',flag,join(home,`pr-${pr}-publish-${sha.slice(0,12)}`),oid],{env});
  await add(5,sha);
  await assert.rejects(add(6,sha),/internal drive/);
@@ -235,9 +235,9 @@ test('Breeze checks fail fast when Docker is unavailable, while help still works
  const ix=await openManifest({dataDir,run:{id:'breeze'},scratchRoot:join(dataDir,'scratch')});
  const breeze=join(d.bin,'breeze');
  await writeFile(breeze,'#!/bin/sh\necho invoked\n',{mode:0o755});
- const call=(...args)=>run(process.execPath,[SHIM,...args],{env:{...d.env,WARPSPEED_MANIFEST:ix.file}});
+ const call=(...args)=>run(process.execPath,[SHIM,...args],{env:{...d.env,MILO_MANIFEST:ix.file}});
  await assert.rejects(call('breeze','run','pytest'),e=>e.code===75&&/prerequisite/.test(e.stderr));
- await assert.rejects(call('warpspeed-bound','30',breeze,'testing','helm-tests'),e=>e.code===75);
+ await assert.rejects(call('milo-bound','30',breeze,'testing','helm-tests'),e=>e.code===75);
  assert.match((await call('breeze','run','--help')).stdout,/invoked/);
  await writeFile(join(d.bin,'docker'),'#!/bin/sh\necho 27.0\n');
  assert.match((await call('breeze','run','pytest')).stdout,/invoked/);
@@ -249,18 +249,18 @@ test('an interrupted Git switch leaves the worker free to inspect and recover th
  const git=join(bin,'git');
  await writeFile(git,'#!/bin/sh\nsleep 60\n',{mode:0o755});
  const ix=await openManifest({dataDir,run:{id:'git-hang'},scratchRoot:join(dataDir,'scratch')});
- const env={...process.env,PATH:bin+':'+process.env.PATH,WARPSPEED_MANIFEST:ix.file,WARPSPEED_RUN_BOUNDED:BOUNDED,WARPSPEED_BOUND_MINUTES:'1s',WARPSPEED_CHECKOUT_HOMES:root};
+ const env={...process.env,PATH:bin+':'+process.env.PATH,MILO_MANIFEST:ix.file,MILO_RUN_BOUNDED:BOUNDED,MILO_BOUND_MINUTES:'1s',MILO_CHECKOUT_HOMES:root};
  const call=(...args)=>run(process.execPath,[SHIM,'git','-C',root,...args],{env,timeout:8000});
  const change=['switch','-c','repair','base'];
  await assert.rejects(call(...change),e=>e.code===124&&/Inspect HEAD/.test(e.stderr));
- await writeFile(git,'#!/bin/sh\necho "$WARPSPEED_HEAVY_HELD"\n');
+ await writeFile(git,'#!/bin/sh\necho "$MILO_HEAVY_HELD"\n');
  await assert.rejects(call(...change),e=>e.code===124&&/already timed out/.test(e.stderr));
  for(const args of [['status'],['checkout','-p'],['checkout','--pathspec-from-file=-'],['push','origin','head']])
   assert.equal((await call(...args)).stdout.trim(),'');
- env.WARPSPEED_BOUND_MINUTES='30';
+ env.MILO_BOUND_MINUTES='30';
  const wrapper=join(bin,'limit');
  await writeFile(wrapper,'#!/bin/sh\necho "$1"\n',{mode:0o755});
- env.WARPSPEED_RUN_BOUNDED=wrapper;
+ env.MILO_RUN_BOUNDED=wrapper;
  assert.equal((await call('checkout','other')).stdout.trim(),'15');
  assert.equal((await call('worktree','add','pr-7','HEAD')).stdout.trim(),'15');
  assert.equal((await readEntries(ix.file)).filter(e=>e.kind==='commandTimeout').length,1);

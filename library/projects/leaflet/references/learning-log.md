@@ -50,7 +50,7 @@ Sources: [#10369 run](https://github.com/Leaflet/Leaflet/actions/runs/3441769254
 - Maintainer feedback on PR #10373 explicitly connected five PRs submitted in
   a short period, each with the same two-paragraph narrative shape, to an
   authenticity concern. Superseded on 2026-09-14: retain the distinct-evidence
-  and prose-authenticity checks, but do not impose a warpspeed-created time
+  and prose-authenticity checks, but do not impose a milo-created time
   throttle. Publish qualified, non-overlapping work up to the live project
   maximum.
 - Do not respond by cosmetically varying paragraph counts. Compare prospective

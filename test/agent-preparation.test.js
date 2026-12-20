@@ -51,7 +51,7 @@ import {existsSync,utimesSync} from 'node:fs';
 const exec=promisify(execFile);
 
 test('an index lock a dead git left hours ago is removed; a recent one stays',async()=>{
- const common=await mkdtemp(join(tmpdir(),'warpspeed-locks-'));
+ const common=await mkdtemp(join(tmpdir(),'milo-locks-'));
  try{
   await mkdir(join(common,'worktrees','old'),{recursive:true});await mkdir(join(common,'worktrees','busy'),{recursive:true});
   const old=join(common,'worktrees','old','index.lock'),busy=join(common,'worktrees','busy','index.lock'),root=join(common,'index.lock');
@@ -67,7 +67,7 @@ test('an index lock a dead git left hours ago is removed; a recent one stays',as
 });
 
 test('an empty index lock a sandboxed git left behind is removed after the slowest git allowed; a written one waits hours',async()=>{
- const common=await mkdtemp(join(tmpdir(),'warpspeed-locks-'));
+ const common=await mkdtemp(join(tmpdir(),'milo-locks-'));
  try{
   for(const n of ['empty','written','fresh'])await mkdir(join(common,'worktrees',n),{recursive:true});
   const [empty,written,fresh]=['empty','written','fresh'].map(n=>join(common,'worktrees',n,'index.lock'));

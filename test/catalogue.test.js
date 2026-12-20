@@ -40,14 +40,14 @@ test('triage reads every page of the catalogue and leaves out solved, held and a
 
 test('a catalogue project shortlists catalogue items, never its GitHub issues',()=>{
  registerCatalogues([{repo:'o/math',catalogue:cat},{repo:'o/plain'}]);
- const text='```warpspeed-issues\n'+JSON.stringify({summary:'s',issues:[
+ const text='```milo-issues\n'+JSON.stringify({summary:'s',issues:[
   {url:'https://cat.example/p/A.b_c',id:'A.b_c',title:'A',status:'ready',reason:'r'},
   {url:'https://github.com/o/math/issues/7',title:'infra',status:'ready',reason:'r'},
   {url:'https://cat.example/p/A.b_c',status:'blocked',reason:'dup'}]})+'\n```';
  const s=parseShortlist(text,'o/math');
  assert.deepEqual(s.issues.map(i=>[i.url,i.id,i.number,i.status]),[['https://cat.example/p/A.b_c','A.b_c',undefined,'ready']]);
  assert.equal(parseShortlist(text.replaceAll('o/math/issues','o/plain/issues'),'o/plain').issues[0].number,7,'a project without a catalogue keeps its issues');
- const live=liveShortlist('[WARPSPEED_ISSUE] {"url":"https://cat.example/p/D.e","title":"D","status":"blocked","reason":"lease"}\n[WARPSPEED_ISSUE] {"url":"https://github.com/o/math/issues/9","status":"ready","reason":"r"}','o/math');
+ const live=liveShortlist('[MILO_ISSUE] {"url":"https://cat.example/p/D.e","title":"D","status":"blocked","reason":"lease"}\n[MILO_ISSUE] {"url":"https://github.com/o/math/issues/9","status":"ready","reason":"r"}','o/math');
  assert.deepEqual(live.issues.map(i=>i.id),['D.e']);
  registerCatalogues([]);
 });

@@ -39,8 +39,8 @@ Git safety, project validation, or external-write verification.
 
 ## Graph control boundary
 
-When a sweep is run through `workflows/warpspeed-delivery.json`, the adapter treats
-`scripts/warpspeed-graph.py ready` as the source of executable work. It may run
+When a sweep is run through `workflows/milo-delivery.json`, the adapter treats
+`scripts/milo-graph.py ready` as the source of executable work. It may run
 independent ready nodes concurrently, but it must claim each node, return a
 schema-valid result, and let the shared runtime advance joins and routers.
 Platform-specific state must not select routes, mark joins complete, or create

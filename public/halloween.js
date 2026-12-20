@@ -34,7 +34,7 @@ export function batFrames({cx,cy,w,h},dir=1){
 export function startHalloween({doc=document,win=window,reducedMotion=()=>false,active=()=>false,letter=()=>doc.querySelector('.brand .bl-1')}={}){
  const root=doc.documentElement,flights=new Set();
  const bat=doc.createElement('i');
- bat.className='warpspeed-bat';bat.setAttribute('aria-hidden','true');bat.innerHTML=BAT_SVG;
+ bat.className='milo-bat';bat.setAttribute('aria-hidden','true');bat.innerHTML=BAT_SVG;
  doc.body.append(bat);
  const spooky=()=>!doc.hidden&&!reducedMotion()&&active();
  function flicker(force=false){
@@ -61,12 +61,12 @@ export function startHalloween({doc=document,win=window,reducedMotion=()=>false,
  const bats=(wait=10000+Math.random()*10000)=>win.setTimeout(()=>{flyBat();bats();},wait);
  flickers();bats(3000+Math.random()*3000);
  doc.addEventListener('visibilitychange',()=>{for(const a of flights)doc.hidden?a.pause():a.play();});
- win.warpspeedHalloween={
+ win.miloHalloween={
   bat:()=>Boolean(flyBat(true)),
   flicker:()=>flicker(true),
   seek:ms=>{for(const a of flights){a.pause();a.currentTime=ms;}return flights.size;},
   play:()=>{for(const a of flights)a.play();},
   flights:()=>flights.size
  };
- return win.warpspeedHalloween;
+ return win.miloHalloween;
 }

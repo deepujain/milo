@@ -20,7 +20,7 @@ export function currentExecution(pr){
 }
 export function executionStep(pr){
  const e=currentExecution(pr);if(!e)return null;
- const owner={warpspeed:'Milo',ci:'CI',reviewer:'Reviewer',maintainer:'Maintainer',upstream:'Upstream',author:'You',external:'External owner',none:'None'}[e.owner]||'Milo';
+ const owner={milo:'Milo',ci:'CI',reviewer:'Reviewer',maintainer:'Maintainer',upstream:'Upstream',author:'You',external:'External owner',none:'None'}[e.owner]||'Milo';
  return {owner,label:e.label,detail:e.reason,action:e.uiAction||null,...(e.evidence?{url:e.evidence}:{}),fromExecution:true,...(e.state==='ready'?{fromReadiness:true}:{}),retryAt:e.retryAt||undefined,runId:e.runId||undefined};
 }
 
@@ -255,8 +255,8 @@ export function currentAgentNext(pr){
 const ACCESS=/\b(?:SAML|SSO|single sign-on|unauthori[sz]ed|forbidden|HTTP 40[13]|bad credentials|authentication (?:failed|required|error)|authori[sz]ation (?:error|required|failed)|access (?:error|denied|problem)|permission denied|lacks? (?:the )?[\w:]+ scope|requires? (?:the )?[\w:]+ scope)/i;
 export const accessError=text=>ACCESS.test(String(text||''));
 // In a project that lets Milo leave draft, Milo promotes a green draft itself on its next pass.
-const WARPSPEED_EXIT={owner:'Milo',label:'Milo takes it out of draft',action:null};
-const draftExit=detail=>({...WARPSPEED_EXIT,detail:`${detail} This project lets Milo leave draft, so Milo checks the draft-exit gates on GitHub again and marks it ready for review within a few minutes, then tracks the checks that start after.`});
+const MILO_EXIT={owner:'Milo',label:'Milo takes it out of draft',action:null};
+const draftExit=detail=>({...MILO_EXIT,detail:`${detail} This project lets Milo leave draft, so Milo checks the draft-exit gates on GitHub again and marks it ready for review within a few minutes, then tracks the checks that start after.`});
 const AGENT_STEPS={
  'retry-repair':a=>a.outcome==='tooling'&&accessError(a.reason)?{owner:'You',label:'Fix GitHub access, then retry',detail:a.reason,action:'repair'}:{owner:'You',label:'Retry Repair',detail:a.reason||'The last run found a fix it could not apply.',action:'repair'},
  // An outside blocker (a host, a gate, another team), or a repair saved but barred from publishing, is not something a
@@ -687,7 +687,7 @@ function linkedIssuesOf(pr){
 // A comment you could post to nudge a maintainer or reviewer leaves the PR with them: only your own step is Needs you.
 export function prGroup(next){
  if(next?.watching)return 'watching';
- if(next?.running||next?.owner==='warpspeed')return 'motion';
+ if(next?.running||next?.owner==='milo')return 'motion';
  if(next?.owner==='You')return 'you';
  if(next?.owner==='CI')return 'motion';
  return 'waiting';
