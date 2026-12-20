@@ -1615,6 +1615,10 @@ function drawWorkspace(main,next,previous){
 }
 function workspaceTabs(prCount,p=null){
  const shown=liveTargets(p,true),live=shown.filter(e=>e.motion).length,landed=shown.filter(e=>e.landing).length;
+ // Older launches could record an ownership rejection as a validation timeout.
+ // Reuse the workspace's cached triage check for visible recovery rows only.
+ if(p?.provider==='github'&&!p.catalogue)recheckIssues(p,shown.filter(e=>e.url&&e.run.validationTimeout&&e.halted)
+  .slice(0,20).map(e=>({url:e.url,number:e.pr.number})));
  // The issue's own path first (Triage hands a candidate to Launch, Launch hands its PR to Live and Pull requests), then
  // the two views that stand apart from it.
  const merged=mergedWeekCount(p);
@@ -2628,7 +2632,7 @@ async function recheckIssues(p,list){
  try{const {issues}=await api('/api/issues/recheck',p.catalogue?{project:p.id,ids:due.map(i=>i.id)}:{project:p.id,numbers:due.map(i=>i.number)}),at=Date.now();
   for(const i of due){const c=issues.find(x=>p.catalogue?x.id===i.id:x.number===Number(i.number));issueChecks.set(i.url,{at,taken:c?.taken||'',error:c?.error||(c?'':`${p.catalogue?'The catalogue':'GitHub'} did not answer for this ${p.catalogue?'item':'issue'}.`)});}}
  catch(e){const at=Date.now();due.forEach(i=>issueChecks.set(i.url,{at,taken:'',error:e.message}));}
- finally{due.forEach(i=>issueChecking.delete(i.url));render();}
+ finally{due.forEach(i=>issueChecking.delete(i.url));liveMemo.map.clear();render();}
 }
 function goodToLaunch(p){const all=launchCandidates(p);recheckIssues(p,all);return {checking:all.some(i=>!issueCheck(i.url)),good:all.filter(i=>issueCheck(i.url)&&!issueCheck(i.url).taken)};}
 /* Triage screens issues; its candidate list is the one place to launch what it found: one issue from its own row, the
@@ -2753,6 +2757,7 @@ function ijFrames(url,runs,p){
  const scripts=[...new Set(tests.flatMap(rjScripts))],work=[cmds.some(c=>/\bgit (worktree|checkout|switch)\b/.test(c))&&'Built in an isolated worktree',tests.length&&`ran ${scripts.slice(0,3).join(', ')||plural(tests.length,'check')}`].filter(Boolean).join(', ');
  const pr=issuePR(url,p.repo);
  if(pr)return [...f,[IJ_PR,`PR #${pr.number} launched to Live`,landed(pr)?'Merged. Its journey to main is in Live.':`${work?`${work}. `:''}Opened${pr.isDraft?' as a draft':''}. CI, review and merge continue in Live and Pull requests.`,landed(pr)?'merged':'launched','emerald',pr.url]];
+ if(launch.ruledOut?.[url])return [...f,[IJ_PR,'Ruled out',launch.ruledOut[url],'ruled out','muted']];
  if(launch.status==='running')return [...f,[IJ_PR,'Launching…',rjBrief(said(launch))||work||'Building in an isolated worktree','now','amethyst']];
  if(launch.savedWork&&!launch.abandonedAt)return [...f,[IJ_PR,'Launched to Live','Built and checked locally. Publishing continues in Live.','in Live','emerald']];
  if(launch.status!=='completed')return [...f,[IJ_PR,'Launch failed',launch.error||entry(launch)?.reason||'','blocked','ruby']];
@@ -2945,6 +2950,7 @@ function issueLine(run,u,p){
  if(run.issueTask==='assess')return i?.brief&&i.status==='ready'?{label:'Brief ready',tone:'green',note:i.brief.explain,cat:'you'}:i?.status==='blocked'?{label:'Blocked',tone:'amber',note:why,cat:'blocked'}:run.status==='failed'?{label:'Failed',tone:'red',note:run.error,cat:'blocked'}:{label:i?'No brief':'Not checked',tone:'muted',cat:'blocked'};
  const done=commitRunFor(run,u),pr=launchPRFor(run,u,p)||(done&&launchPRFor(done,u,p));
  if(pr)return {label:`PR #${pr.number} ${landed(pr)?'merged':pr.isDraft?'draft':'open'}`,tone:'green',href:pr.url,cat:'done'};
+ if(run.ruledOut?.[u])return {label:'Ruled out',tone:'muted',note:run.ruledOut[u],cat:'blocked'};
  if(commitHandover(run,u)){const busy=state.runs.find(x=>x.resumeRunId===run.id&&x.userCommitMessage&&x.status==='running'),off=busy?`disabled title="${esc(`Milo is committing ${busy.commitIssueUrl?'#'+busy.commitIssueUrl.split('/').pop():'another issue'}. Wait for it to finish.`)}"`:isBusy()?'disabled':'';
   const last=lastTry(run,u);
   return {label:last?'Not committed':'Your turn',tone:last?'amber':'blue',note:busy?'Waits until the other commit finishes.':last?`Not committed: ${last.why} Your message is kept.`:'Built and checked. Write the commit message in your own words.',cat:'you',act:{kind:'commit',retry:Boolean(last),off}};}
@@ -3072,11 +3078,11 @@ function launchRows(runs,p){
  // Finished triage and research runs can be deleted; a launch only while no PR or kept work in Live depends on it.
  const canDelete=r=>r.status!=='running'&&(r.issueTask==='discover'||r.issueTask==='assess'||r.issueTask==='implement'&&!(r.savedWork&&!r.abandonedAt)&&!launchPRs(r,p).length);
  const canRetry=r=>r.issueTask==='assess'&&r.status!=='running'&&r.issueUrls?.length,hold=issueBlocker(p.repo,'','assess')||issueLaunchBlock(p);
- const canRelaunch=r=>r.issueTask==='implement'&&!(r.launchRetry?.until>Date.now())&&r.status!=='running'&&r.issueUrls?.length&&!launchPRs(r,p).length&&!(r.savedWork&&!r.abandonedAt)&&(['failed','stopped','interrupted'].includes(r.status)||launchBlocked(r)&&launchNews.get(r.id)?.data?.comments>0);
+ const canRelaunch=r=>r.issueTask==='implement'&&!r.abandonedAt&&!(r.launchRetry?.until>Date.now())&&r.status!=='running'&&r.issueUrls?.length&&!launchPRs(r,p).length&&!(r.savedWork&&!r.abandonedAt)&&(['failed','stopped','interrupted'].includes(r.status)||launchBlocked(r)&&launchNews.get(r.id)?.data?.comments>0);
  for(const r of own)for(const u of r.issueUrls||[]){
   if(seen.has(u))continue;seen.add(u);
   const s=issueLine(r,u,p),live=r.status==='running'?r:state.runs.find(x=>x.resumeRunId===r.id&&x.userCommitMessage&&x.status==='running'&&(!x.commitIssueUrl||x.commitIssueUrl===u));
-  const can={stop:live?.id,retry:canRetry(r)&&u,relaunch:canRelaunch(r)&&r.id,commit:s.act?.kind==='commit'&&u,live:s.act?.kind==='live'&&u,drop:canDelete(r)&&r.id};
+  const can={stop:live?.id,retry:canRetry(r)&&u,relaunch:!r.ruledOut?.[u]&&canRelaunch(r)&&r.id,commit:s.act?.kind==='commit'&&u,live:s.act?.kind==='live'&&u,drop:canDelete(r)&&r.id};
   rows.push({key:`${r.id}|${u}`,run:r,url:u,s,live,can,tickable:Object.values(can).some(Boolean),first:!rows.some(x=>x.run===r),earlier:own.filter(x=>x!==r&&x.issueUrls?.includes(u))});
  }
  return {rows,hold};
@@ -3126,6 +3132,7 @@ function issueLaunchState(i,plan,p){
  const blocked=i.status==='blocked'?'Research found a blocker. Resolve it on GitHub, then research again.':'';
  if(!run)return {badge:blocked?'':badge('Your turn','amber'),note:blocked};
  if(run.status==='running')return {badge:'<span class="run-status-running" role="status"><i aria-hidden="true"></i>Launching</span>'};
+ if(run.ruledOut?.[i.url])return {badge:badge('Ruled out','muted'),note:run.ruledOut[i.url]};
  if(run.savedWork&&!run.abandonedAt)return {badge:badge('Succeeded · in Live','green')};
  const result=(run.issueShortlist?.issues||[]).find(x=>x.url===i.url);
  if(run.launchRetry?.until>Date.now())return {badge:badge('Retry queued','amber'),note:run.launchRetry.reason};
@@ -3153,7 +3160,8 @@ function gateChecks(i,repo){
 function issueStage(p,url){
  const r=issueWork(p,url)[0];if(!r)return ['Handed on','muted'];
  if(r.status==='running')return [r.issueTask==='implement'?'Launching':'Researching','purple'];
- if(r.issueTask==='implement')return ['Launched','purple'];
+ if(r.ruledOut?.[url])return [`Ruled out · ${triageReasonLabel(r.ruledOut[url])}`,'muted'];
+ if(r.issueTask==='implement')return r.status==='blocked'?['Launch blocked','amber']:['Launched','purple'];
  const v=(r.issueShortlist?.issues||[]).find(i=>i.url===url);
  return v?.status==='ready'?['Researched · good to launch','green']:v?.status==='blocked'?[`Researched · ${failedGate(v,p.repo)||triageReasonLabel(v.reason)}`,'muted']:['Researched','muted'];
 }
@@ -5521,7 +5529,8 @@ function readLiveTargets(p,all){
   if(run.abandonedAt||run.status!=='running'&&!saved&&!halted)continue;
   if(p?!runInProject(run,p):!projectByRepo(repo))continue;
   if(runsThere(p||projectByRepo(repo)))continue;
-  for(const url of urls)if(!issuePR(url,repo)){
+  for(const url of urls)if(!run.ruledOut?.[url]&&!state.droppedIssues?.[url]&&!issuePR(url,repo)){
+   if(halted&&run.validationTimeout&&/^(?:closed|assigned to another contributor|PR #\d+ is open for it)$/.test(issueCheck(url)?.taken))continue;
    const motion=!saved&&!halted;
    out.push({pr:{id:`issue:${url}`,repo,number:Number(url.split('/').pop())||0},run,url,motion,running:motion,saved,halted});
   }
@@ -8697,7 +8706,7 @@ function workerPoolPanel(){
   ${row(`Night agents (${hourLabel(p.nightStartHour)} – ${hourLabel(p.dayStartHour)})`,'Max concurrent agents overnight when this machine is unattended.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="poolNightAgents" value="${p.nightAgents}" aria-label="Night agents">`)}
   ${row('Reserved launch slots (Day / Night)','Slots held for new PR launches so repair waves cannot starve them. Borrowed by repairs when no launch is waiting.',`<span class="herdr-actions"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveDay" value="${p.reservedLaunchDay}" aria-label="Day reserved launch slots"><input class="field narrow" type="number" min="0" max="10" step="1" data-change="poolReserveNight" value="${p.reservedLaunchNight}" aria-label="Night reserved launch slots"></span>`)}
   ${row('PR loop breaker','After this many unsuccessful attempts in 24 hours, watch for changed code, checks or reviews before retrying. Manual Repair stays available (0 = off).',`<input class="field narrow" type="number" min="0" max="12" step="1" data-change="poolLoopBreaker" value="${p.loopBreakerLimit}" aria-label="PR loop breaker">`)}
-  <label class="setting-row switch-setting"><span><strong>Repair paused projects when idle</strong><small>Shepherd rotates through local projects set to Repair only, one project at a time. It restores the pause when repairs finish. Projects with both modes off stay paused.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+  <label class="setting-row switch-setting"><span><strong>Repair paused projects when idle</strong><small>Shepherd rotates through local projects set to Repair only, one project at a time. When you start a run, Milo stops borrowed repairs and pauses the project again. Borrowing resumes after your runs finish. Projects with both modes off stay paused.${Object.keys(state.borrowedPaused||{}).length?` Currently borrowed: ${Object.keys(state.borrowedPaused).map(id=>state.projects.find(x=>x.id===id)?.name||id).join(', ')}.`:''}</small></span><input type="checkbox" role="switch" data-change="poolBorrowPaused" ${p.borrowPaused?'checked':''}><span class="switch" aria-hidden="true"></span></label>
  </section>`;
 }
 function capacityPlannerPanel(){

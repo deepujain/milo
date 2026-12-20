@@ -66,3 +66,30 @@ test('runtime queue settings override bootstrap pause prose without waiving upst
  const on=setContributionCap(old,'owner/project',5,'2026-11-22');
  assert.doesNotMatch(on,/contributions paused/i);assert.match(on,/Upstream requires assignment/);
 });
+
+test('Contribute releases a borrowed project before Resume can see the new mode', async () => {
+  const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const discovery = src.slice(src.indexOf('async function discover('), src.indexOf('// Live reads stop following'));
+  const project = {id:'a', repo:'o/a', queueTracked:true, repairOnly:true, contributionPaused:false};
+  const state = {
+    projects:[project], runs:[], monitor:{pausedProjects:['other']},
+    borrowedPaused:{a:{repairs:true, hadMonitorPaused:true}},
+  };
+  const snapshots = [];
+  const deps = {
+    root:'.', join:()=>'.', store:{state,save(){}}, libraryArrivals:()=>({}),
+    discoverProjects:async()=>[project],
+    broadcast:()=>snapshots.push(Boolean(state.borrowedPaused.a)),
+  };
+  const discover = Function(...Object.keys(deps), discovery+';return discover;')(...Object.values(deps));
+  project.contributionLimit = 5;
+  await discover();
+  assert.equal(snapshots[0], true, 'changing only the cap keeps the repair restriction');
+  project.repairOnly = false;
+  await discover();
+  assert.equal(state.catalog.error, null);
+  assert.equal(snapshots[1], false, 'a manual launch must work immediately, before the next pool tick');
+  assert.deepEqual(state.monitor.pausedProjects, ['other'], 'an independent pause is preserved');
+  await discover();
+  assert.deepEqual(state.borrowedPaused, {}, 'the next refresh cannot restore the old pause');
+});

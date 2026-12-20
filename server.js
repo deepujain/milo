@@ -80,7 +80,7 @@ import {prKey,repairLoopHold,askable,waitClock,advisorStrategyPlan,advisorStrate
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt,onboardingMode,startOnboardingTriage} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
-import {pendingLaunch,launchBranch,launchBase,launchResumes,recordLaunchBlock,validationHead,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
+import {pendingLaunch,launchBranch,launchBase,launchResumes,recordLaunchBlock,screenLaunch,validationHead,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage,manualTriage} from './lib/schedules.js';
 import {addReviewers,noReviewRights,reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
@@ -776,6 +776,12 @@ async function discover({keep}={}) {
     const found = library.filter(p=>!skip.has(p.id));
     const carriers=new Set(store.state.profile?.carriers||[]);
     store.state.projects = found.map(project=>({...store.state.projects.find(p=>p.id===project.id),...project,carrier:carriers.has(project.id)||undefined}));
+    // Contribute takes ownership from the idle repair rotation. Drop its temporary
+    // restriction before broadcasting the mode, so the next tick cannot re-pause it.
+    for(const p of store.state.projects){
+      if(p.queueTracked&&!p.repairOnly&&!p.contributionPaused&&store.state.borrowedPaused?.[p.id]?.repairs)
+        delete store.state.borrowedPaused[p.id];
+    }
     for(const p of store.state.projects)if(!p.branchOf&&p.observedAt)splitCounts(p);
     // Project policy is known only from here on, so finished launches are checked for a commit-message handover now.
     for(const r of store.state.runs)if(r.status==='completed'&&!r.abandonedAt)await noteHandover(r);
@@ -1434,7 +1440,8 @@ async function startRun(pr, action) {
   setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
   try{assertRunStartAllowed(true);assertAgentSlot([pr.repo],[pr.id]);}catch(e){diskAdmission.release(run.id);throw e;}
   // Reserve the worker while preparation is asynchronous.
-  processes.set(run.id, null);run.agentExecuting=false; store.state.runs.unshift(run); store.save();
+  run.origin='page';
+  processes.set(run.id, null);run.agentExecuting=false; store.state.runs.unshift(run); registerPoolWork(run); store.save();
   event('agent', `${action === 'deep' ? 'Deep review' : action === 'fix' ? 'Local fix' : 'Review'} started for #${pr.number} at ${run.head.slice(0,7)}.`,pr.id);
   (async()=>{
     let timer,release;
@@ -1848,10 +1855,42 @@ function manualBorrowOverride(id,paused){
  m.borrowExcluded=[...excluded];
  if(store.state.borrowedPaused)delete store.state.borrowedPaused[id];
 }
+// Only stop automatic work started during this project’s current turn. Other
+// repairs, including earlier work in the same repository, keep running.
+function userWork(run){
+ return run.origin==='page'||run.userRequested||run.notes?.some(n=>n.by==='page');
+}
+function pauseBorrowedRepairs(){
+ const state=store.state,m=monitorState();
+ for(const [id,record] of Object.entries(state.borrowedPaused||{})){
+  if(!record.repairs)continue;
+  delete state.borrowedPaused[id];
+  if(record.hadMonitorPaused)m.pausedProjects=[...new Set([...(m.pausedProjects||[]),id])];
+  for(const r of state.runs){
+   if(r.status!=='running'||r.borrowedAt!==record.at||r.borrowedProject!==id||userWork(r))continue;
+   r.status='stopped';r.phase='Paused for user-requested work';
+   builds.cancel(r.id);
+   processes.get(r.id)?.kill('SIGTERM');
+  }
+  event('pool',`Paused idle repairs for ${state.projects.find(p=>p.id===id)?.name||id} while your work runs.`);
+ }
+}
+function registerPoolWork(run,id){
+ delete run.borrowedProject;delete run.borrowedAt;
+ if(userWork(run)){pauseBorrowedRepairs();return;}
+ const record=store.state.borrowedPaused?.[id];
+ if(record?.repairs){run.borrowedProject=id;run.borrowedAt=record.at;}
+}
 // A rotation changes only the Shepherd pause. Project contribution modes and
 // remote assignments are never switched to create work for idle agents.
 async function borrowPausedTick(){
- if(shuttingDown||activeBatch||devDraining())return;
+ if(shuttingDown)return;
+ const requested=store.state.runs.find(r=>r.status==='running'&&userWork(r));
+ if(requested){
+  if(Object.keys(store.state.borrowedPaused||{}).length){pauseBorrowedRepairs();store.save();broadcast();}
+  return;
+ }
+ if(activeBatch||devDraining())return;
  const state=store.state,m=monitorState(),paused=new Set(m.pausedProjects||[]);
  const borrowed=state.borrowedPaused||={},retry=m.borrowRetry||={};
  const on=enabled('shepherd')&&enabled('repairs')&&state.settings.workerPool?.borrowPaused&&!state.settings.priorityRepairOnly;
@@ -2174,6 +2213,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    if(why)data={...data,commitOverride:String(why).slice(0,600)};
   }
   data={...data,command:'launch',issueTask:'implement',issueUrls:handover?[handover.issueUrl]:previous.issueUrls,prIds:[],publish:commitMessage?data.publish===true:Boolean(previous.permissions?.publish),merge:false,fullAccess:data.fullAccess??previous.permissions?.fullAccess,prBody:prBody||undefined,commitMessage:commitMessage||undefined,commitIssueUrl:handover?.issueUrl,commitPath:handover?.path};
+  if(await screenProjectLaunch(previous,project,true)){store.save();broadcast();}
+  if(previous.abandonedAt)throw new Error(`Launch ruled out. ${Object.values(previous.ruledOut)[0]}.`);
+  data.issueUrls=data.issueUrls.filter(url=>!previous.ruledOut?.[url]);
+  if(!data.issueUrls.length)throw new Error('This issue was ruled out during launch.');
  }
  // While a head ranked Bloated has slim-down rounds left, every automatic Repair on it, a retry included, slims it with the Lean review as input.
  if(data.origin!=='page'&&!savedPublication&&!data.leanTrim&&!data.intent&&['goal','repair'].includes(data.command)&&data.publish&&(data.prIds||[]).length===1){
@@ -2297,6 +2340,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     throw busyError('The PR changed or reached handoff before Lean started.');
   }
   assertAutomation(spec);
+  // A user run can restore the project's pause during disk or GitHub checks.
+  if(data.origin!=='page'&&spec.scope.some(p=>store.state.monitor?.pausedProjects?.includes(p.id)&&!(data.intent==='testing'&&store.state.testsHere?.includes(p.id))))
+   throw busyError('This project is paused.');
   // Repeat the singleton check after all awaits, immediately before claiming the run.
   if(spec.command==='bootstrap')assertOnboarding();
   else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'',rsiWorker);
@@ -2331,6 +2377,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  addProgress(run,waited?'checks':'prepare',waited?waited.resumeNote||'Milo restarted. Repair carries on where it was waiting.':'Preparing project guidance and finding the checkout.');if(waited)delete run.resumeNote;
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  // Who started it: a request from the page or a batch you ran there is yours; everything else Milo started itself.
+ if(fromQueue||(waited&&userWork(waited))||(previous&&userWork(previous)))run.userRequested=true;
  run.origin=data.origin==='page'?'page':'auto';
  if(!waited&&['repair','goal'].includes(run.action)&&run.prIds?.length===1){
   const pr=store.state.prs.find(p=>p.id===run.prIds[0]);
@@ -2339,7 +2386,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  const priorWorker=waited||previous||timeoutRecovery||(selected&&store.state.runs.find(r=>r.checkpoint&&r.prIds?.includes(selected.id)&&r.prHeads?.[selected.id]===selected.headRefOid));
  const ticket=supervised?beginDispatch(run,priorWorker):null;
  const owns=()=>!ticket||ownsDispatch(run,ticket);
- processes.set(run.id,null);run.agentExecuting=false;if(!waited)store.state.runs.unshift(run);store.save();broadcast();
+ processes.set(run.id,null);run.agentExecuting=false;if(!waited)store.state.runs.unshift(run);
+ registerPoolWork(run,spec.scope.length===1?spec.scope[0].id:null);
+ store.save();broadcast();
   (async()=>{let timer,tPr=null,tDir='';try{
    if(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask){
     if(batchId)for(const p of spec.scope){const synced=await syncProject(p);if(synced.error)throw new Error(synced.error);}
@@ -2726,12 +2775,17 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    if(code!==0&&run.screenEnough)run.error=undefined;else if(code!==0)throw new Error(run.error||cleanDiagnostic(run.diagnostics?.trim()||`${worker.label} exited with code ${code}. No startup diagnostics were returned.`));
    if(spec.reviewTask){run.reviewResults=parseReviews(run.output,spec.scope[0].repo);if(!run.reviewResults)throw new Error(stillMissing?finalMissingError(stillMissing,worker.label,finalBacks):'The agent did not return review results. Open the agent log for details.');if(run.reviewResults.error)throw new Error(run.reviewResults.error);}
    const issueRepo=spec.issueTask?await repoNames(spec.scope[0].repo):null;
-   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,issueRepo)||(run.screenEnough||/\[MILO_ISSUE\]\s*\{/.test(run.output||'')?liveShortlist(run.output,issueRepo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error(stillMissing?finalMissingError(stillMissing,worker.label,finalBacks):'The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){let sent=spec.publish&&run.handoff?.length?await publishHandoff(run,spec):0;
-    for(let back=0;!sent&&run.handoffFailure&&run.threadId&&back<HANDOFF_BACKS&&run.status!=='stopped'&&!shuttingDown;back++){
+   if(spec.issueTask){run.issueShortlist=parseShortlist(run.output,issueRepo)||(run.screenEnough||/\[MILO_ISSUE\]\s*\{/.test(run.output||'')?liveShortlist(run.output,issueRepo,screenedText(run)):null);if(spec.issueTask==='discover'&&!run.issueShortlist?.error)run.issueShortlist=withSkipped(withBlank(run.issueShortlist,run.issuePool?.blank,spec.scope[0].repo),run.issuePool?.skipped,spec.scope[0].repo);if(!run.issueShortlist)throw new Error(stillMissing?finalMissingError(stillMissing,worker.label,finalBacks):'The agent did not return an issue shortlist. Open the report for details.');if(run.issueShortlist.error)throw new Error(run.issueShortlist.error);if(spec.issueTask==='implement'){
+    await screenProjectLaunch(run,spec.scope[0]);
+    if(run.status==='stopped')return;
+    let sent=spec.publish&&run.handoff?.length&&!run.abandonedAt?await publishHandoff(run,spec):0;
+    for(let back=0;!run.abandonedAt&&!sent&&run.handoffFailure&&run.threadId&&back<HANDOFF_BACKS&&run.status!=='stopped'&&!shuttingDown;back++){
      const c=agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:handoffBackPrompt(run.handoffFailure)});
      if(await once(c,`Resumed ${worker.label} to fix what stopped Milo's push (${back+1} of ${HANDOFF_BACKS})`)!==0)break;
-     run.issueShortlist=parseShortlist(run.output,issueRepo)||run.issueShortlist;sent=await publishHandoff(run,spec);}
-    if(!sent)await noteSavedWork(run);await noteHandover(run);}}
+     run.issueShortlist=parseShortlist(run.output,issueRepo)||run.issueShortlist;
+     await screenProjectLaunch(run,spec.scope[0]);
+     if(!run.abandonedAt&&run.status!=='stopped')sent=await publishHandoff(run,spec);}
+    if(!sent)await noteSavedWork(run);if(!run.abandonedAt)await noteHandover(run);}}
    if(batchId&&projectReport)run.projectResult=projectResult(run.output)||{outcome:'blocked',summary:'Agent ended without a structured result. Inspect the project report before retrying.'};
    const launched=await launchedGoal(run,spec).catch(error=>launchHandoffFailed(run,error));
    if(spec.command==='bootstrap'){const asked=spec.repository.replace('https://github.com/','').replace(/\/$/,'').toLowerCase();
@@ -2763,7 +2817,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    // session archival must not delay or lose application receipts.
    if(run.improvementKeys?.length&&run.status!=='stopped')
     run.improvementResults=await verifyApplication({run,report:runReportText(run),root,exec});
-   if(!goalRun&&run.status!=='stopped'){run.status='completed';recordLaunchBlock(run);}
+   if(!goalRun&&run.status!=='stopped'){run.status=run.abandonedAt?'blocked':'completed';recordLaunchBlock(run);}
    if(!run.output)run.output='Agent exited without a report. Delivery has not been verified.';
    if(spec.reviewTask||spec.selfApply){store.save();broadcast();return;}
    if(spec.decide){
@@ -3082,6 +3136,7 @@ async function publishHandoff(run,spec){
  try{await restoreHookTools(checkouts,{exec,say:t=>{addProgress(run,'delivery',t);store.save();broadcast();}});}
  catch(e){addProgress(run,'delivery',`Milo could not reinstall the Node dependencies the Git hooks need: ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`);}
  for(const h of run.handoff||[]){
+  if(run.issueUrls?.some(url=>run.ruledOut?.[url]&&issueNumber(url,repo)===h.number))continue;
   const say=t=>{addProgress(run,'delivery',t);store.save();broadcast();},fail=(t,detail='')=>{say(t);run.handoffFailure+=`${t}${detail?`\n${detail}`:''}\n`;};
   const checks=spec.scope[0].checks,policy=checks?.openingReport;
   let prepared;
@@ -5111,6 +5166,23 @@ server.on('request',async(req,res)=>{
         try{issues.push({number:n,taken:await issueTaken(p.repo,n,me)});}
         catch(e){issues.push({number:n,error:`GitHub could not read #${n}. ${cleanDiagnostic(e.stderr||e.message).split('\n')[0]}`});}
       }
+      // Reuse this read to clear stale saved launches without a startup scan.
+      if(me){
+       const checked=new Map(issues.filter(i=>i.taken).map(i=>[i.number,i.taken]));
+       let changed=false;
+       for(const run of store.state.runs){
+        if(!checked.size)break;
+        if(run.issueTask!=='implement'||run.scope?.[0]!==p.repo||!sameLine(run,p))continue;
+        const reasons=new Map();
+        for(const url of run.issueUrls||[]){
+         const n=issueNumber(url,p.repo);
+         if(checked.has(n)){reasons.set(url,checked.get(n));checked.delete(n);}
+        }
+        if(reasons.size&&['completed','blocked'].includes(run.status))
+         changed=await screenLaunch(run,async url=>reasons.get(url))||changed;
+       }
+       if(changed){store.save();broadcast();}
+      }
       return json(res,200,{issues});
     }
     // Dropping is local: the issue leaves Research and later triage, and nothing on GitHub changes. undo brings it back.
@@ -5954,8 +6026,18 @@ function reviewNote(rule,entry){
 }
 // Start the next issue for the rule: the latest fresh triage's next ready issue, or a triage first when there is none.
 // Why an issue is no longer free on GitHub: closed, a PR is open for it, or someone else is assigned; '' when free.
+async function screenProjectLaunch(run,project,resume=false){
+ if(project?.provider!=='github'||project.catalogue)return false;
+ return screenLaunch(run,async url=>{
+  const n=issueNumber(url,project.repo);
+  if(!n)return '';
+  const login=await githubIdentity();
+  return login?issueTaken(project.repo,n,login):'';
+ },{resume});
+}
 async function issueTaken(repo,n,me,project=null){
  const i=JSON.parse(await gh(['issue','view',String(n),'-R',repo,'--json',`state,labels,assignees,closedByPullRequestsReferences${project?.planFit?',milestone,projectItems,comments':''}`]));
+ if(!['OPEN','CLOSED'].includes(i.state))throw new Error('GitHub did not return an issue state.');
  const pr=(i.closedByPullRequestsReferences||[]).find(x=>!x.repository||`${x.repository.owner?.login}/${x.repository.name}`.toLowerCase()===repo.toLowerCase());
  const assignmentRequired=project?.assignmentRequired===true;
  const blocker=issueBlocker(i,me,{assignmentRequired});
@@ -6614,6 +6696,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       catch(err){if(!err.diskHold)throw err;setDiskHold(pr,e,err);continue;}
       // Another tick may have started this PR's diagnosis during the awaits above; the claim below is synchronous with this check.
       if(!enabled('shepherd')||!enabled('repairs'))break;
+      if(held(pr))continue;
       if(e.diagnosing)continue;
       if(!only||recovery){const cap=lookHold(e,pr.headRefOid,now,cls.key,lookContext);if(cap){e.hold=cap.reason;e.retryAt=cap.retryAt;e.state='held';continue;}}
       const look={at:new Date(now).toISOString(),head:pr.headRefOid,key:cls.key,context:lookContext};e.looks=[...(e.looks||[]),look].slice(-20);
@@ -6624,7 +6707,8 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       let d=deferredDirection(e,{pr,cls,context:lookContext,parent:last?.id}),weak='';
       delete e.pendingRepair;
       const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Milo nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(undefined,'shepherd',prProject(pr)?.id).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
-      look.runId=diag.id;store.state.runs.unshift(diag);store.save();broadcast();
+      diag.origin=only&&!recovery?'page':'auto';
+      look.runId=diag.id;store.state.runs.unshift(diag);registerPoolWork(diag,prProject(pr)?.id);store.save();broadcast();
       try{
         if(failedChecks(pr).length&&!pendingChecks(pr).length)await refreshFailures(pr,gh).catch(()=>{});
         const failures=pr.goalFailures?.head===pr.headRefOid?pr.goalFailures.items||[]:[];
@@ -6634,7 +6718,11 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
       if(!diag.error&&cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Shepherd looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
-      if(diag.status==='stopped'||!enabled('shepherd')||!enabled('repairs')){closeDiag(['Shepherd stopped in global settings.'],'stopped');break;}
+      if(diag.status==='stopped'){
+       e.looks=e.looks.filter(l=>l!==look);delete diag.error;
+       closeDiag(['Diagnosis stopped before dispatch.'],'stopped');continue;
+      }
+      if(!enabled('shepherd')||!enabled('repairs')){closeDiag(['Shepherd stopped in global settings.'],'stopped');break;}
       if(diag.error){e.looks=e.looks.filter(l=>l!==look);e.error=diag.error;closeDiag([`**Diagnosis failed:** ${diag.error}`],'failed');monitorLog(m,`Could not diagnose #${pr.number}: ${diag.error}`,pr);const health=agentHealth([diag],diag.agent);if(health){m.error=health.message;break;}continue;}
       if(shuttingDown){e.looks=e.looks.filter(l=>l!==look);diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
       if(pr.state!=='OPEN'||pr.watch||pr.signalPending||prKey(pr)!==signal||held(pr)){

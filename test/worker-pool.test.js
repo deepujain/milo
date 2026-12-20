@@ -256,3 +256,39 @@ test('repair focus frees launch reservations and model-free waits while keeping 
  assert.equal(occupiesWorker({...run,providerRetryAt:'later'}),false);
  assert.equal(occupiesWorker({...run,agentExecuting:true,goal:{state:'waiting'}}),true);
 });
+
+test('manual runs interrupt only borrowed work and prevent rotation until the last user run finishes',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
+ const body=src.slice(src.indexOf('function manualBorrowOverride('),src.indexOf('let sweeping=null'));
+ const p={id:'borrowed',repo:'org/project',provider:'github',repairOnly:true};
+ const m={pausedProjects:[p.id],prs:{}},state={projects:[p],settings:{workerPool:{borrowPaused:true}},assignments:{},monitor:m,
+  prs:[{repo:p.repo,state:'OPEN',mergeable:'CONFLICTING'}],runs:[]};
+ const stopped=[],cancelled=[],processes=new Map();
+ const deps={enabled:()=>true,shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes,
+  builds:{cancel:id=>cancelled.push(id)},devDraining:()=>false,event(){},broadcast(){},you:{},inProject:()=>true,
+  projectAutomationHold:()=>null,selectedAgent:()=>'',repairDemand,backgroundReads:()=>1,workerCount:()=>0,
+  repairSlots:()=>10,spareForTesting:()=>true,launchesWaiting:()=>false,pickBorrowCandidate,orderProjects:p=>p,
+  executionRecoveryTick:async()=>{}};
+ const [tick,register]=Function(...Object.keys(deps),body+';return [borrowPausedTick,registerPoolWork];')(...Object.values(deps));
+ await tick();
+ const start=(id,project,extra={})=>{
+  const r={id,status:'running',origin:'auto',...extra};
+  state.runs.push(r);processes.set(id,{kill:signal=>stopped.push([id,signal])});register(r,project);return r;
+ };
+ const repair=start('repair',p.id),diagnosis=start('diagnosis',p.id,{action:'nudge'});
+ const regular=start('regular','different');
+ const old=start('old',p.id);old.borrowedAt='previous';
+ const launch=start('launch','different',{origin:'page'});
+ assert.deepEqual(stopped,[['repair','SIGTERM'],['diagnosis','SIGTERM']]);
+ assert.deepEqual(cancelled,['repair','diagnosis']);
+ assert.equal(repair.status,'stopped');assert.equal(diagnosis.status,'stopped');
+ assert.equal(regular.status,'running');assert.equal(old.status,'running');assert.equal(launch.status,'running');
+ assert.deepEqual(m.pausedProjects,[p.id]);assert.deepEqual(state.borrowedPaused,{});
+ const resumed=start('resumed','different',{userRequested:true});
+ launch.status='completed';await tick();
+ assert.deepEqual(state.borrowedPaused,{},'spare capacity does not override a user request');
+ resumed.status='completed';await tick();
+ assert.ok(state.borrowedPaused[p.id]?.repairs,'a temporary pause must not exclude the project permanently');
+ assert.equal(stopped.length,2);
+});

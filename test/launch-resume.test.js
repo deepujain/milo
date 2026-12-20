@@ -106,3 +106,50 @@ test('Live distinguishes validation timeouts from a silent agent and shows the q
  run.launchRetry={reason:'Waiting for a worker',until:Date.now()+60000};
  assert.equal(frame().status,'Retry queued');assert.match(frame().caption,/automatically/);
 });
+
+test('confirmed issue ineligibility outranks validation timeouts and keeps saved work',async()=>{
+ const {screenLaunch,recordLaunchBlock,pendingLaunch}=await import('../lib/launch-handoff.js');
+ const url='https://github.com/org/repo/issues/11';
+ const make=()=>({issueTask:'implement',issueUrls:[url],status:'completed',permissions:{publish:true},
+  issueShortlist:{issues:[{url,number:11,status:'blocked',reason:'Assigned elsewhere. Validation timed out. Signed commit abcdef1234'}]}});
+ for(const reason of ['assigned to another contributor','closed','PR #12 is open for it']){
+  const r=make();r.savedWork={commit:'abcdef1234'};r.validationTimeout=true;r.launchRetry={until:Date.now()+100000};
+  assert.ok(await screenLaunch(r,async()=>reason));
+  assert.equal(recordLaunchBlock(r),false);
+  assert.ok(r.abandonedAt);assert.equal(r.ruledOut[url],reason);assert.equal(r.status,'blocked');
+  assert.equal(r.savedWork.commit,'abcdef1234');assert.equal(r.validationTimeout,undefined);assert.equal(pendingLaunch(r),false);
+  assert.ok(!await screenLaunch(r,async()=>reason));
+ }
+ for(const check of [async()=>'',async()=>'waiting for assignment',async()=>{throw Error('network');}]){
+  const r=make();assert.ok(!await screenLaunch(r,check));recordLaunchBlock(r);
+  assert.equal(r.validationTimeout,true);assert.equal(r.abandonedAt,undefined);
+ }
+ for(const patch of [{openedPRs:[13]},{prIds:['real']},{goal:{}}]){
+  const r={...make(),...patch};assert.ok(!await screenLaunch(r,async()=>'closed'));assert.equal(r.abandonedAt,undefined);
+ }
+ const stopped={...make(),status:'stopped',issueShortlist:undefined};
+ assert.ok(await screenLaunch(stopped,async()=>'assigned to another contributor',{resume:true}));
+ assert.ok(stopped.abandonedAt);
+});
+
+test('Journey suppresses only ruled-out issues, including older attempts, while keeping real PRs',async()=>{
+ const {screenLaunch}=await import('../lib/launch-handoff.js');
+ const [a,b,c]=[1,2,3].map(n=>'https://github.com/o/r/issues/'+n);
+ const run={id:'latest',scope:['o/r'],issueTask:'implement',issueUrls:[a,b,c],savedWork:{path:'kept'},status:'completed',
+  issueShortlist:{issues:[{url:a,status:'blocked',gates:{competing:'fail'}},{url:b,status:'ready'}]}};
+ assert.ok(await screenLaunch(run,async()=>''));assert.equal(run.abandonedAt,undefined);
+ const pr={id:'real',state:'OPEN',repo:'o/r',number:42};
+ const deps={renderReads:{},liveLocal:{items:[]},state:{prs:[pr],runs:[run,{...run,id:'old',issueUrls:[a],ruledOut:undefined}],droppedIssues:{[c]:{}}},
+  inProject:()=>true,prRun:()=>null,landedThisWeek:()=>false,localInMotion:()=>false,runInProject:()=>true,runsThere:()=>false,issuePR:()=>null};
+ const read=Function(...Object.keys(deps),app.match(/const launchHalted=[^\n]+/)[0]+'\n'+app.slice(app.indexOf('function readLiveTargets('),app.indexOf('function liveList('))+';return readLiveTargets;')(...Object.values(deps));
+ const show=()=>read({id:'p'},true).map(t=>t.pr.id);
+ assert.deepEqual(show(),['real','issue:'+b]);
+ deps.state.runs.unshift({issueTask:'implement',scope:['o/r'],issueUrls:[b],status:'blocked',validationTimeout:true});
+ const legacy=taken=>{
+  deps.renderReads.liveTargets.clear();
+  return Function(...Object.keys(deps),'issueCheck',app.match(/const launchHalted=[^\n]+/)[0]+'\n'+app.slice(app.indexOf('function readLiveTargets('),app.indexOf('function liveList('))+';return readLiveTargets;')(...Object.values(deps),()=>({taken}))({id:'p'},true).map(t=>t.pr.id);
+ };
+ assert.deepEqual(legacy('assigned to another contributor'),['real']);
+ assert.deepEqual(legacy('waiting for assignment'),['real','issue:'+b]);
+ assert.deepEqual(legacy(''),['real','issue:'+b]);
+});
