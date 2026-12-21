@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {linkedIssues} from './pr-status.js';
+
 /* Open issues assigned to you or addressed by your PRs, each with the PR that addresses it and where that PR stands. GitHub links a PR to an
    issue through a closing keyword or the Development sidebar; both appear as closedByPullRequestsReferences. A PR that
    only mentions the issue ("Part of #12589") is not linked, so your own PRs that mention it count too, marked as
@@ -51,15 +53,41 @@ const ci=p=>String(p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state||'').
 const pr=(p,mentioned)=>({number:p.number,title:String(p.title||''),url:p.url,repo:p.repository?.nameWithOwner||'',
  state:p.mergedAt?'MERGED':String(p.state||'').toUpperCase(),draft:Boolean(p.isDraft),author:p.author?.login||null,review:p.reviewDecision||null,ci:ci(p),updatedAt:p.updatedAt||null,
  ...(mentioned?{mentioned:true}:{})});
+// GitHub sometimes returns an empty issue timeline even when a PR says
+// "Fixes #N". Use the same repository-scoped links as the Pull requests tab.
+export function withIssuePRs(items,pulls,login){
+ const me=login?.toLowerCase();
+ if(!me||!items.length)return items;
+ const byURL=new Map(items.map(i=>[i.url.toLowerCase(),i])),updates=new Map();
+ for(const pull of pulls){
+  if(!pull?.url||pull.author?.login?.toLowerCase()!==me||pull.state==='CLOSED'&&!pull.mergedAt)continue;
+  const repo=pull.repo||pull.repository?.nameWithOwner;
+  if(!repo)continue;
+  const refs=pull.closingIssuesReferences;
+  const tracked=pull.repo&&Array.isArray(refs)?pull:{...pull,repo,closingIssuesReferences:refs?.nodes||[]};
+  for(const link of linkedIssues(tracked)){
+   const home=link.repository?.nameWithOwner||repo;
+   const item=byURL.get((link.url||`https://github.com/${home}/issues/${link.number}`).toLowerCase());
+   if(!item)continue;
+   const prs=updates.get(item)||item.prs||[],url=pull.url.toLowerCase();
+   const old=prs.find(p=>p.url.toLowerCase()===url);
+   if(old&&(!old.mentioned||link.kind!=='closes'))continue;
+   const row={...pr(pull,link.kind!=='closes'),repo};
+   updates.set(item,[...prs.filter(p=>p!==old),row]);
+  }
+ }
+ return updates.size?items.map(i=>updates.has(i)?{...i,prs:updates.get(i)}:i):items;
+}
 export function normalizeAssigned(data,{login,extra=[]}={}){
  const s=data?.search||{},me=String(login||'').toLowerCase(),assignedUrls=new Set((s.nodes||[]).map(i=>i?.url));
  const fromPRs=extra.filter(i=>i?.url&&!assignedUrls.has(i.url));
- const items=[...(s.nodes||[]),...fromPRs].filter(i=>i&&i.number&&i.url).map(i=>{
+ const listed=[...(s.nodes||[]),...fromPRs].filter(i=>i&&i.number&&i.url).map(i=>{
   const linked=(i.closedByPullRequestsReferences?.nodes||[]).filter(p=>p&&p.url).map(p=>pr(p,false)),seen=new Set(linked.map(p=>p.url));
   const mentioned=me?[...(i.timelineItems?.nodes||[]).map(n=>n?.source),i.via].filter(p=>p?.url&&String(p.author?.login||'').toLowerCase()===me&&!seen.has(p.url)&&seen.add(p.url)).map(p=>pr(p,true)):[];
   return {repo:i.repository?.nameWithOwner||'',number:i.number,title:String(i.title||''),url:i.url,updatedAt:i.updatedAt||null,createdAt:i.createdAt||null,
    labels:(i.labels?.nodes||[]).map(l=>l.name).filter(Boolean),prs:[...linked,...mentioned],...(assignedUrls.has(i.url)?{}:{assigned:false})};
  });
+ const items=withIssuePRs(listed,data?.mine?.nodes||[],login);
  // One PR often mentions several sibling issues ("Slice 3, follows #12589"). It belongs most to the issue it alone mentions.
  const reach=new Map();for(const i of items)for(const p of i.prs)if(p.mentioned)reach.set(p.url,(reach.get(p.url)||0)+1);
  for(const i of items)for(const p of i.prs)if(p.mentioned)p.reach=reach.get(p.url);

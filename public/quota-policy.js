@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {repairCampaignHold} from './pr-status.js';
-import {agentHealth} from './agent-health.js';
+import {accountHealth} from './agent-health.js';
 import {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
 import {projectPriority} from './project-priority.js';
 export {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
@@ -43,8 +43,11 @@ export function quotaProtection(state,agent,now=Date.now()){
   return {active:true,agent,until:nextQuotaMonth(now),reason:`${observation.remainingPercent}% of the reported allowance remains.`,source:'provider'};
  }
  // A subsequent successful run supersedes the historical error in both the UI and scheduling.
- const failure=agentHealth(state.runs,agent,now);
- if(failure?.kind==='quota')return {active:true,agent,until:nextQuotaMonth(now),reason:'The provider reported exhausted quota.',source:'provider-error'};
+ const failure=accountHealth(state,agent,now);
+ if(failure?.kind==='quota'){
+  const reason=failure.unverified?failure.message:failure.model?`The provider reported exhausted quota while using ${failure.model}.`:'The provider reported exhausted quota.';
+  return {active:true,agent,until:nextQuotaMonth(now),reason,source:'provider-error'};
+ }
  return {active:false,agent};
 }
 export function quotaBlock(state,projects,agent,now=Date.now()){

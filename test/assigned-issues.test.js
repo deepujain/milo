@@ -3,7 +3,7 @@
 
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {assignedQuery,normalizeAssigned,mainPR,assignedStatus,mentionedRefs,refsQuery,onLine,refIssues} from '../public/assigned-issues.js';
+import {assignedQuery,normalizeAssigned,withIssuePRs,mainPR,assignedStatus,mentionedRefs,refsQuery,onLine,refIssues} from '../public/assigned-issues.js';
 
 const pr=(number,o={})=>({number,title:`PR ${number}`,url:`https://github.com/o/r/pull/${number}`,state:'OPEN',isDraft:false,mergedAt:null,updatedAt:'2026-10-05T00:00:00Z',author:{login:'me'},reviewDecision:null,repository:{nameWithOwner:'o/r'},commits:{nodes:[{commit:{statusCheckRollup:{state:'SUCCESS'}}}]},...o});
 const issue=(number,prs=[])=>({number,title:`Issue ${number}`,url:`https://github.com/o/r/issues/${number}`,updatedAt:'2026-10-06T00:00:00Z',repository:{nameWithOwner:'o/r'},labels:{nodes:[{name:'bug'}]},closedByPullRequestsReferences:{nodes:prs}});
@@ -92,4 +92,18 @@ test('issues from your PRs join the list after assigned ones and say they are no
  assert.equal(total,3);
  assert.equal(mainPR(items[1]).number,3);
  assert.deepEqual(items[2].prs.map(p=>[p.number,p.mentioned]),[[5,true]],'the PR that named it shows even when its history is too long to reach');
+});
+
+test('assigned issues match Fixes references when both GitHub link fields are empty',()=>{
+ const mine=pr(42,{body:'Fixes #8',closingIssuesReferences:{nodes:[]}});
+ const {items}=normalizeAssigned({search:{nodes:[issue(8),issue(9)]},mine:{nodes:[mine]}},{login:'me'});
+ assert.equal(mainPR(items[0]).number,42);
+ assert.equal(mainPR(items[0]).mentioned,undefined);
+ const tracked={...pr(43),repo:'o/r',body:'Fixes #9',closingIssuesReferences:[]};
+ const merged=withIssuePRs(items,[{...mine,repo:'o/r'},tracked],'ME');
+ assert.deepEqual(merged.map(i=>i.prs.length),[1,1]);
+ assert.equal(mainPR(merged[1]).number,43);
+ assert.equal(items[1].prs.length,0);
+ for(const patch of [{repo:'different/project'},{author:{login:'someone'}},{state:'CLOSED'},{body:'<!-- Fixes #9 -->'}])
+  assert.equal(withIssuePRs(items,[{...tracked,...patch}],'me'),items);
 });

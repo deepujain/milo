@@ -21,13 +21,13 @@
    "effort": "high"
   },
   "triage": {
-   "cursorModel": "composer-2.5"
+   "cursorModel": "cursor-grok-4.6-medium"
   },
   "build": {
-   "cursorModel": "composer-2.5"
+   "cursorModel": "cursor-grok-4.6-xhigh"
   },
   "repair": {
-   "cursorModel": "composer-2.5"
+   "cursorModel": "cursor-grok-4.6-xhigh"
   }
  },
  "compute": {

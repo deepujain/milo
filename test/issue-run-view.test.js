@@ -128,7 +128,7 @@ test('a triage row says where a handed-on issue went instead of a blanket In Lau
   assert.match(app,/`Researched · \$\{failedGate\(v,p\.repo\)\|\|triageReasonLabel\(v\.reason\)\}`/);
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(server,/url\.pathname==='\/api\/issues\/recheck'/);
-  assert.match(server,/return i\.state!=='OPEN'\?'closed':pr\?`PR #\$\{pr\.number\} is open for it`/);
+  assert.match(server,/const blocker=issueBlocker\(i,me,\{assignmentRequired\}\);\s*return blocker\|\| \(pr\?`PR #\$\{pr\.number\} is open for it`/);
   assert.match(server,/issues\.push\(\{number:n,taken:await issueTaken\(p\.repo,n,me\)\}\)/);
 });
 
@@ -168,4 +168,28 @@ test('a project another place runs shows none of its triage, research or launche
  assert.equal(issueRuns('')({id:'apache--iceberg'}).length,3,'the place that runs it shows them');
  assert.deepEqual(issueRuns('cloud-nemoclaw-v1')({id:'apache--iceberg'}),[],'another place shows none');
  assert.match(source,/if\(runsThere\(p\|\|projectByRepo\(repo\)\)\)continue;/,'stopped launches leave the live track too');
+});
+
+test('a later triage shows current launch outcomes without claiming the same issues are ready again',()=>{
+ const view=source.slice(source.indexOf('function triageWithLaunches('),source.indexOf('function triageWorkspace('));
+ const group=source.slice(source.indexOf('function issueGroups('),source.indexOf('// A ruled-out issue is named'));
+ const summary=source.slice(source.indexOf('function issueRunResult('),source.indexOf('// The PRs a launch opened'));
+ const [project,groups,result]=new Function('issueLine','issuePR','triageLeft','landed',view+group+summary+'return [triageWithLaunches,issueGroups,issueRunResult];')(
+  r=>({label:r.status,note:r.error}),url=>url==='published'?{number:11,execution:{label:'Maintainer Approval Required'}}:null,()=>0,()=>false);
+ const launch=(url,status,startedAt,error)=>({issueTask:'implement',issueUrls:[url],status,startedAt,error});
+ const triage={issueTask:'discover',status:'completed',issueShortlist:{issues:['blocked','published','fresh'].map(url=>({url,status:'ready',gates:{upstream:'pass'}}))}};
+ const [run]=project([triage,launch('blocked','blocked','2026-01-02','Prerequisite still open'),launch('blocked','failed','2026-01-01','older'),launch('published','completed','2026-01-02')],{repo:'o/r'});
+ const rows=run.issueShortlist.issues;
+ assert.equal(rows[0].launchOutcome.note,'Prerequisite still open');
+ assert.equal(rows[0].gates,undefined);
+ assert.equal(rows[1].launchOutcome.note,'Maintainer Approval Required');
+ assert.deepEqual(groups(rows).map(([k,list])=>[k,list.length]),[['Shortlisted',1],['Sent to Launch',2]]);
+ assert.equal(result(run),'1 shortlisted · 2 sent to Launch · 0 ruled out');
+ assert.equal(triage.issueShortlist.issues[0].gates.upstream,'pass');
+});
+
+test('assigned issues skipped at scan do not consume remaining screening slots',()=>{
+ const left=new Function(source.match(/const triageLeft=[^\n]+/)[0]+'return triageLeft;')();
+ const issues=[...Array(110).fill({skipped:true}),...Array(3).fill({status:'ready'})];
+ assert.equal(left({issuePool:{candidates:124},issueShortlist:{issues}}),121);
 });

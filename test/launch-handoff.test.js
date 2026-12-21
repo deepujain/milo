@@ -35,7 +35,7 @@ test('the agent commits in the prepared worktree and leaves the push and the PR 
 test('the server prepares Cursor launches before the prompt and publishes them before the Goal carries on',()=>{
  const s=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(s,/prompt\+=LAUNCH_GOAL;[\s\S]*?const policy=spec\.scope\[0\]\.checks\?\.openingReport;\n    const handoff=handoffPrompt\(await prepareLaunch\(run,spec,dirs\[0\],placed\),spec\.publish,policy\);/,'after the launch goal, so it overrides its push step');
- assert.match(s,/prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+[^\n]*\+resumeOpening/,'a saved conversation receives the current report requirements');
+ assert.match(s,/prompt:withYou\(resumeLaunchPrompt\(resumed,run\.issueUrls\)\)\+[^\n]*\+resumeOpening/,'a saved conversation receives the current report requirements');
  assert.match(handoffPrompt([{path:'/w/issue-7',prFile:'/w/issue-7.pr.md'}],true,{}),/separate authoring-session opening report.*\/w\/issue-7\.opening-report\.md/);
  assert.match(s,/let sent=spec\.publish&&run\.handoff\?\.length&&!run\.abandonedAt\?await publishHandoff\(run,spec\):0;[\s\S]*?if\(!sent\)await noteSavedWork\(run\);/,'a published branch is not also saved work, which would stop the Goal');
  const pub=/async function publishHandoff[\s\S]*?\n}\n/.exec(s)[0];
@@ -158,4 +158,15 @@ test('a Milo restart does not use up a launch\'s automatic resumes',()=>{
  assert.equal(launchResumes({autoResumes:2,error:'Local service stopped.'}),2);
  assert.equal(launchResumes({autoResumes:1,error:'Run timed out after 4h.'}),2);
  assert.equal(launchResumes({}),1);
+});
+
+test('manual validation resume finds the signed candidate only through the same issue and repo',async()=>{
+ const {validationSource}=await import('../lib/launch-handoff.js');
+ const start={id:'start',scope:['o/r'],issueTask:'implement',issueUrls:['https://github.com/o/r/issues/7'],validationCommit:'b'.repeat(40)};
+ const retry={...start,id:'retry',resumeRunId:'start',validationCommit:undefined,validationRecovery:true};
+ const latest={...retry,id:'latest',resumeRunId:'retry'};
+ assert.equal(validationSource(latest,[latest,retry,start]),start);
+ for(const patch of [{scope:['a/b']},{issueUrls:['https://github.com/o/r/issues/8']},{issueTask:'discover'}])
+  assert.equal(validationSource(latest,[latest,retry,{...start,...patch}]),null);
+ assert.equal(validationSource(latest,[latest,{...retry,resumeRunId:'latest'}]),null);
 });

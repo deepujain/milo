@@ -8,7 +8,7 @@ import {forgetStorage,storageLocation,storageTotals,storageMoveStatus} from './s
 import {providerBudgetCards} from './provider-budget.js';
 import {quotaSettings,quotaProtection,quotaBlock,quotaPriority,repairFocusLabel} from './quota-policy.js';
 import {improvementTrends,shepherdEntry,repairExecution,agentExecuting,repairStorageMessage,occupiesWorker} from './shepherd-state.js';
-import {agentHealth,providerFailure} from './agent-health.js';
+import {accountHealth,providerFailure,failureModel} from './agent-health.js';
 import {modelRows,modelRow,modelShown,stageModelGroups} from './model-catalog.js';
 import * as projectLines from './project-lines.js';
 // Icons adapted from Lucide and Feather. See lucide-LICENSE.txt.
@@ -20,7 +20,7 @@ import {e2eCovered,e2eScenarios,testingCovered,reviewGate,CHECK_CATEGORIES,categ
 import {publicOnly,testingComment} from './public-text.js';
 import {commitMessageProblems,commitMessageChecks} from './commit-message.js';
 import {outcomes,contradictions,findingHistory,OPEN_STATES,FINDING_WORD,approveAnywayText} from './review-evidence.js';
-import {assignedStatus,mainPR} from './assigned-issues.js';
+import {assignedStatus,mainPR,withIssuePRs} from './assigned-issues.js';
 import {plainDashes,withNotVerified,rjTally,rjCoverage,rjAreas,rjProofSteps,rjChecks,rjCodeReview,rjCodeRows,rjGates,launchStop,rjMatrix,rjCheckIcon,rjScripts,RJ_VALIDATE,TJ_STATIONS,TJ_RULED,triageFrames,triageLanes,triageReasonLabel,TRIAGE_GATES,liveIssues,dependencyLabel,skippedEntries} from './review-journey.js';
 import {createStyleMenu,toggleLabel,STYLE_NAMES} from './style-menu.js';
 import {CAT_OPTIONS} from './cat-scenes.js';
@@ -672,13 +672,17 @@ function errorKeys(next){
  // These were controller interruptions. Keep the command in its run log,
  // never use a shell transcript or local path as a page-wide notification.
  const timedOut=r=>r?.boundStop?.kind==='timeout';
- const message=text=>String(text).replace(/\s+/g,' ').trim().slice(0,180);
+ const message=(text,run)=>{
+  const model=run&&providerFailure(text)&&failureModel(run);
+  const prefix=model&&!String(text).includes(model)?model+' · ':'';
+  return prefix+String(text).replace(/\s+/g,' ').trim().slice(0,180);
+ };
  for(const b of next.batches||[])for(const item of b.projects||[]){
   const run=byId.get(item.runId);
   if(item.status==='failed'&&item.reason&&!timedOut(run)&&relevant(item.agent||run?.agent,item.reason))
-   keys.push([`b:${b.id}:${item.projectId}:${item.reason}`,`${item.name}: ${message(item.reason)}`,item.projectId]);
+   keys.push([`b:${b.id}:${item.projectId}:${item.reason}`,`${item.name}: ${message(item.reason,run)}`,item.projectId]);
  }
- for(const r of runs)if(r.error&&!r.abandonedAt&&!timedOut(r)&&relevant(r.agent,r.error))keys.push([`r:${r.id}:${r.error}`,message(r.error),null,r]);
+ for(const r of runs)if(r.error&&!r.abandonedAt&&!timedOut(r)&&relevant(r.agent,r.error))keys.push([`r:${r.id}:${r.error}`,message(r.error,r),null,r]);
  for(const p of next.projects||[])if(p.error&&!/rate limit|secondary limit|abuse detection/i.test(p.error))keys.push([`p:${p.id}:${p.error}`,message(p.error),p.id]);
  return keys;
 }
@@ -964,12 +968,18 @@ function quotaBanner(){
  return `<div class="callout topaz" role="status">${icon('shield')}<div><strong>Quota protection: priority projects only</strong><p>${esc(h.reason)} Other projects have no new work or repairs until ${esc(new Date(h.until).toLocaleDateString())}.</p><button class="button small" data-do="nav" data-page="settings">Manage priorities</button></div></div>`;
 }
 function agentFailureBanner(){
- const agent=selectedAgent(),c=connections[agent],h=agentHealth(state.runs,agent,Date.now(),{verifiedAt:c?.connected&&c.verified!==false&&c.verifiedAt});
+ const agent=selectedAgent(),c=connections[agent],h=accountHealth(state,agent,Date.now(),{verifiedAt:c?.connected&&c.verified!==false&&c.verifiedAt});
  if(!h)return '';
  const cmd=h.kind==='authentication'?(c?.loginCommand||({cursor:'cursor-agent login',codex:'codex login',claude:'claude auth login'}[agent])):'';
- const message=h.kind==='quota'?'Usage limit reported on '+new Date(h.at).toLocaleDateString()+'. Milo paused new runs on this account. Sign-in checks cannot verify quota.':h.message;
+ const canCheck=agent==='cursor'&&h.kind==='quota'&&state.settings?.model!==undefined;
+ const current=canCheck?(modelLabel(state.settings.model)||'Auto'):'';
+ const date=new Date(h.at).toLocaleDateString();
+ let message=h.message;
+ if(h.unverified)message=`${current} is selected. Grok Build reported a usage limit on ${date} with a different model. Runs are paused until access is verified.`;
+ else if(h.kind==='quota')message=`Usage limit reported on ${date}${h.model?' while using '+(canCheck?modelLabel(h.model):h.model):''}. Milo paused new runs on this account.`;
+ const check=canCheck?`<button type="button" class="button small" data-do="checkModel" title="Send one short read-only request to Grok Build">${icon('refresh')}Check ${esc(current)}</button>`:`<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}${h.kind==='quota'?'Check sign-in':'Check again'}</button>`;
  const how=cmd?` Run <code>${esc(cmd)}</code> in Terminal, then click Check again.`:'';
- return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(message)}${how}</p><div class="callout-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}${h.kind==='quota'?'Check sign-in':'Check again'}</button>${ui.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
+ return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(message)}${how}</p><div class="callout-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}${check}${ui.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
@@ -1680,7 +1690,7 @@ function assignedWorkspace(p=null){
  if(p&&p.provider!=='github')return emptyState('inbox','GitHub only','Your issues are read from GitHub. GitLab tracking is not connected for this project.');
  const scope=receiptScope(p),cur=assigned.get(scope);loadAssigned(scope);
  if(!cur?.data)return cur?.error?emptyState('alert','Could not load your issues',esc(cur.error),'<button class="button ghost" data-do="assignedRefresh">'+icon('refresh')+'Try again</button>'):loadingBlock('Reading your issues from GitHub…');
- const items=cur.data.items,withPR=items.filter(i=>mainPR(i)),without=items.filter(i=>!mainPR(i));
+ const items=withIssuePRs(cur.data.items,p?projectPRs(p):state.prs,cur.data.login),withPR=items.filter(i=>mainPR(i)),without=items.filter(i=>!mainPR(i));
  const rows=ui.assignedFilter==='no-pr'?without:ui.assignedFilter==='pr'?withPR:items;
  const more=cur.data.total>items.length?`<p class="hint pad">Showing the ${items.length} most recently updated of ${cur.data.total}.</p>`:'';
  return `<section class="panel pr-panel">
@@ -2682,8 +2692,31 @@ async function startTriage(button){
 const launchTicks=new Map();
 // The candidates a Launch button names, or every one when it names none.
 const launchPick=(good,urls)=>{const want=String(urls||'').split(' ').filter(Boolean);return want.length?good.filter(i=>want.includes(i.url)):good;};
+// Keep the original triage report intact. An issue already handed to Launch
+// gets its latest outcome instead of a second set of green readiness checks.
+function triageWithLaunches(runs,p){
+ const latest=new Map();
+ for(const r of runs)if(r.issueTask==='implement')for(const url of r.issueUrls||[]){
+  if(!latest.has(url)||r.startedAt>latest.get(url).startedAt)latest.set(url,r);
+ }
+ const outcomes=new Map();
+ return runs.filter(r=>r.issueTask==='discover').map(r=>{
+  if(!r.issueShortlist?.issues||!latest.size)return r;
+  const issues=r.issueShortlist.issues.map(i=>{
+   const launch=latest.get(i.url);
+   if(!launch||i.status==='blocked')return i;
+   if(!outcomes.has(i.url)){
+    const pr=issuePR(i.url,p.repo);
+    const outcome=pr?{label:'PR #'+pr.number,tone:'green',note:landed(pr)?'Merged':pr.execution?.label||'Open',href:pr.url}:issueLine(launch,i.url,p);
+    outcomes.set(i.url,outcome);
+   }
+   return {...i,status:'handed',gates:undefined,launchOutcome:outcomes.get(i.url)};
+  });
+  return {...r,issueShortlist:{...r.issueShortlist,issues}};
+ });
+}
 function triageWorkspace(p){
- const runs=issueRuns(p),triage=runs.filter(r=>r.issueTask==='discover'),busy=issueBlocker(p.repo,'','discover',false),block=issueLaunchBlock(p);
+ const runs=issueRuns(p),triage=triageWithLaunches(runs,p),busy=issueBlocker(p.repo,'','discover',false),block=issueLaunchBlock(p);
  const lastTriage=triage[0],more=lastTriage?.status==='completed'&&triageLeft(lastTriage)?lastTriage:null,{good}=goodToLaunch(p);
  const waiting=launchCandidates(p).filter(i=>!issueCheck(i.url)),research=researchableIssues(p);
  const ticks=new Set([...(launchTicks.get(p.id)||[])].filter(u=>good.some(i=>i.url===u)));launchTicks.set(p.id,ticks);
@@ -2767,7 +2800,7 @@ function ijFrames(url,runs,p){
  if(launch.ruledOut?.[url])return [...f,[IJ_PR,'Ruled out',launch.ruledOut[url],'ruled out','muted']];
  if(launch.status==='running')return [...f,[IJ_PR,'Launching…',rjBrief(said(launch))||work||'Building in an isolated worktree','now','amethyst']];
  if(launch.savedWork&&!launch.abandonedAt)return [...f,[IJ_PR,'Launched to Live','Built and checked locally. Publishing continues in Live.','in Live','emerald']];
- if(launch.status!=='completed')return [...f,[IJ_PR,'Launch failed',launch.error||entry(launch)?.reason||'','blocked','ruby']];
+ if(!['completed','blocked'].includes(launch.status))return [...f,[IJ_PR,'Launch failed',launch.error||entry(launch)?.reason||'','blocked','ruby']];
  const stop=launchStop(entry(launch)?.reason,url.split('/').pop());
  return [...f,[IJ_PR,stop.caption,stop.text,stop.claim?'claim it':'blocked',stop.claim?'topaz':'ruby']];
 }
@@ -2927,7 +2960,7 @@ function screeningLine(pool,own,issues,done){
  const picked=issues.filter(i=>i.status==='ready'||done&&i.status==='needs-assessment').length;
  return [`${done?'Scanned':'Screening'} ${plural(pool?.listed||own.length,'issue')}`,ruled?`${ruled} ruled out as taken`:'',`${deep} checked in depth, ${picked} of ${TRIAGE_READY} ${done?'shortlisted':'ready'}`].filter(Boolean).join(' · ');
 }
-const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).length):0;
+const triageLeft=run=>run.issuePool?Math.max(0,run.issuePool.candidates-(run.issueShortlist?.issues||[]).filter(i=>!i.skipped).length):0;
 function issueRunResult(run){
  if(run.launchRetry?.until>Date.now())return 'Retry queued';
  if(run.status==='running')return 'In progress';
@@ -2942,8 +2975,8 @@ function issueRunResult(run){
  const pool=run.issuePool,rest=triageLeft(run);
  // Every listed issue is shortlisted or ruled out; issues assigned to others or covered by their PR count as ruled out.
  // Runs before skipped issues were kept list them only as counts.
- const short=issues.filter(i=>i.status!=='blocked').length,unlisted=issues.some(i=>i.skipped)?0:(pool?.assigned||0)+(pool?.hasPR||0),out=issues.length-short+unlisted;
- return [pool?.listed&&`${pool.listed} listed`,`${short} shortlisted`,`${out} ruled out`,pool?.checkedBefore&&`${pool.checkedBefore} unchanged since an earlier triage`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
+ const handed=issues.filter(i=>i.launchOutcome).length,short=issues.filter(i=>i.status!=='blocked'&&!i.launchOutcome).length,unlisted=issues.some(i=>i.skipped)?0:(pool?.assigned||0)+(pool?.hasPR||0),out=issues.length-short-handed+unlisted;
+ return [pool?.listed&&`${pool.listed} listed`,`${short} shortlisted`,handed&&`${handed} sent to Launch`,`${out} ruled out`,pool?.checkedBefore&&`${pool.checkedBefore} unchanged since an earlier triage`,rest&&`${rest} not reached`].filter(Boolean).join(' · ');
 }
 // The PRs a launch opened or continued: named by it or linked to its issues, and never one that predates it.
 const launchPRs=(run,p)=>{const told=launchPRNumbers(run);return state.prs.filter(x=>x.repo.toLowerCase()===p.repo.toLowerCase()&&(told.includes(x.number)||(run.issueUrls||[]).some(u=>issueLink(x,u,p.repo)))&&launchOwnsPR(run,x));};
@@ -3147,8 +3180,8 @@ function issueLaunchState(i,plan,p){
 }
 // Same counts as the triage journey: this run's shortlisted and ruled-out issues; ready ones carried from earlier triage apart.
 function issueGroups(issues){
- const own=issues.filter(i=>!i.carried),handed=own.filter(i=>i.status!=='blocked').sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
- return [['Shortlisted',handed],['Ruled out',own.filter(i=>i.status==='blocked')],['Ready from earlier triage',issues.filter(i=>i.carried)]].filter(([,l])=>l.length);
+ const own=issues.filter(i=>!i.carried),handed=own.filter(i=>i.status!=='blocked'&&!i.launchOutcome).sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready'));
+ return [['Shortlisted',handed],['Sent to Launch',own.filter(i=>i.launchOutcome)],['Ruled out',own.filter(i=>i.status==='blocked')],['Ready from earlier triage',issues.filter(i=>i.carried)]].filter(([,l])=>l.length);
 }
 // A ruled-out issue is named by the first gate it failed, in the skill's order; older runs fall back to the reason text.
 const failedGate=(i,repo)=>{const g=i.gates&&TRIAGE_GATES.find(([k])=>i.gates[k]==='fail');return !g?'':g[0]==='fits'&&!i.gates.upstream?legacyFits(i,repo):g[0]==='upstream'?dependencyLabel(i.reason,repo)||g[3]:g[0]==='ownership'&&i.who?.length?claimedBy(i):g[3];};
@@ -3191,7 +3224,12 @@ function issueRunDetails(run,p,{ruled=false}={}){
   if(listed.some(c=>c.url===i.url))return `<button type="button" class="button primary small" disabled>${icon('rocket')}Launch</button>`;
   return researchable.some(r=>r.url===i.url)?`<button type="button" class="button ghost small" data-do="ijStart" data-url="${esc(i.url)}" ${dis}>${icon('book')}Research</button>`:'';};
  // One row per issue: what it is, where it stands and the one next step; the reasoning opens on request.
- const row=i=>{const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),[label,tone]=handed?(linked?[`PR #${linked.number} · ${landed(linked)?'merged':'in Live'}`,'green']:issueStage(p,i.url)):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
+ const row=i=>{
+  if(discover&&i.launchOutcome){
+   const {label,tone,note,href,running}=i.launchOutcome,chip=badge(label,tone||(running?'purple':'muted'));
+   return `<tr class="issue-row"><td class="issue-tick">${gemDot(tone||'muted')}</td><td class="issue-num"><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(issueRef(i))}</a></td><td class="issue-name">${esc(i.title)}</td><td class="issue-gates">${esc(note||(running?'Launch in progress':'See Research and launches'))}</td><td>${href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${chip}</a>`:chip}</td><td></td></tr>`;
+  }
+  const handed=discover&&i.status!=='blocked'&&handedOff(p,i.url),linked=handed&&issuePR(i.url,p.repo),[label,tone]=handed?(linked?[`PR #${linked.number} · ${landed(linked)?'merged':'in Live'}`,'green']:issueStage(p,i.url)):i.carried?['Available · earlier triage','green']:discover&&i.status==='blocked'?[`Ruled out · ${failedGate(i,p.repo)||triageReasonLabel(i.reason)}`,'muted']:STATUS[i.status]||['Needs assessment','muted'];
   const launch=launchRun||research&&i.brief?issueLaunchState(i,run,p):null,go=discover&&!handed?startButton(i):'';
   // A triage row says it all in its checks and status, and a skipped issue's reason is its failed gate again, so
   // neither has anything to open.
@@ -9591,6 +9629,15 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  storageRefresh:()=>{storageAsked=false;render();},
  storageConnect:async t=>{const volume=document.querySelector('#external-volume')?.value;if(!volume)return;try{await api('/api/storage/external',{volume});storageAsked=false;render();toast('External storage connected.');}catch(e){toast(e.message,'error');}},
  quotaRefresh:async t=>{t.disabled=true;try{const quota=await api('/api/quota?refresh=1');factoryCache.set('/api/quota',{data:quota,at:Date.now()});await load();render();toast('Quota checked.');}catch(e){toast(e.message,'error');}finally{t.disabled=false;}},
+ checkModel:async t=>{
+  const model=state.settings.model,label=modelLabel(model)||'Auto';
+  t.disabled=true;t.textContent='Checking '+label+'…';
+  try{
+   const result=await api('/api/quota/check-model',{model});
+   factoryCache.delete('/api/quota');await load();render();
+   toast(result.ok?label+' responded. Grok Build access verified.':result.message,result.ok?'success':'error');
+  }catch(e){toast(e.message,'error');}finally{t.disabled=false;render();}
+ },
  checkConnection:async t=>{t.disabled=true;try{connections=await api('/api/connections');render();toast('Connections checked.');}catch{toast('Could not reach Milo. Check that the local server is running.','error');}finally{t.disabled=false;}},
  openConnections:()=>{ui.settingsTab='agents';go('settings');requestAnimationFrame(()=>document.getElementById('settings-connections')?.scrollIntoView({behavior:'smooth',block:'start'}));},
  poolMode:t=>{

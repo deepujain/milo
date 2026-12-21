@@ -27,7 +27,8 @@ test('every agent run is told what each placeholder means and never to write one
   const note=profileNote({name:'Octo Cat',email:'octo@example.com',github:'octo',checkouts:'/src',home});
   for(const line of ['{{you.name}} = Octo Cat','{{you.email}} = octo@example.com','{{you.github}} = octo','{{you.checkouts}} = /src'])assert.ok(note.includes(line),line);
   assert.match(note,/Never write a placeholder into a commit, PR or comment/);
-  assert.match(profileNote({}),/\{\{you.name\}\} = \(not set: ask before relying on it\)/);
+  assert.match(profileNote({}),/check Git in the working checkout first/);
+  assert.match(profileNote({}),/git config --get user.name and git config --get user.email/);
 });
 
 test('setup answers are checked before they are saved',()=>{

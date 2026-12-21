@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CODEX_RECOMMENDED,codexChoices,updateCodexModels,cursorChoice,updateCursorModels} from '../lib/agent-models.js';
-import {agentHealth,providerFailure} from '../public/agent-health.js';
+import {agentHealth,accountHealth,providerFailure,failureModel} from '../public/agent-health.js';
 import {readAgentReply} from '../lib/read-only-agent.js';
 import {agentCommand,agentResumeCommand} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
@@ -13,7 +13,7 @@ test('provider warnings render on every page, including their own settings tab',
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const source=/function agentFailureBanner\(\)\{[\s\S]*?\n\}/.exec(app)[0];
  const ui={page:'projects',settingsTab:'agents'},state={runs:[]},connections={};let selected='cursor';
- const banner=new Function('state','connections','selectedAgent','agentHealth','ui','AGENT_NAMES','icon','esc',source+'return agentFailureBanner;')(state,connections,()=>selected,agentHealth,ui,{cursor:'Cursor',codex:'Codex'},()=>'',s=>String(s));
+ const banner=new Function('state','connections','selectedAgent','accountHealth','modelLabel','ui','AGENT_NAMES','icon','esc',source+'return agentFailureBanner;')(state,connections,()=>selected,accountHealth,id=>id==='composer-2.5'?'Composer 2.5':id,ui,{cursor:'Grok Build',codex:'Codex'},()=>'',s=>String(s));
  for(const agent of ['cursor','codex'])for(const error of ['Monthly usage limit reached','Authentication required']){
   selected=agent;state.runs=[{id:'failed',agent,status:'failed',finishedAt:new Date().toISOString(),error}];
   for(const page of ['projects','workspace','activity','settings']){
@@ -24,6 +24,15 @@ test('provider warnings render on every page, including their own settings tab',
    assert.equal(html.includes('Open Connections'),page!=='settings');
   }
  }
+ selected='cursor';state.settings={model:'composer-2.5'};
+ state.runs=[{agent:'cursor',error:'Monthly usage limit reached',model:'gemini-4-neon-xhigh',agentModel:'Gemini 4 Neon',finishedAt:new Date().toISOString()}];
+ assert.match(banner(),/Composer 2.5 is selected/);
+ assert.match(banner(),/Check Composer 2.5/);
+ assert.doesNotMatch(banner(),/Gemini|Check sign-in/);
+ state.settings.model='gemini-4-neon-xhigh';
+ assert.match(banner(),/while using Gemini 4 Neon/);
+ state.runs[0].error='Authentication required';
+ assert.match(banner(),/sign-in needs attention .*Gemini 4 Neon/);
  state.runs=[];assert.equal(banner(),'');
 });
 
@@ -128,14 +137,17 @@ test('every Codex stage defaults to 6.3 and saved 6.2 choices cannot execute',as
 
 test('delayed account alerts follow the incoming provider, overrides and active runs',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const alerts=new Function('providerFailure',/const PROVIDERS=[^\n]+/.exec(app)[0]+'\n'+/function errorKeys\(next\)\{[\s\S]*?\n\}/.exec(app)[0]+'return errorKeys;')(providerFailure);
- const old={id:'old',agent:'cursor',status:'failed',error:'Cursor usage limit reached.'};
+ const alerts=new Function('providerFailure','failureModel',/const PROVIDERS=[^\n]+/.exec(app)[0]+'\n'+/function errorKeys\(next\)\{[\s\S]*?\n\}/.exec(app)[0]+'return errorKeys;')(providerFailure,failureModel);
+ const old={id:'old',agent:'cursor',model:'composer-2.5',agentModel:'Composer 2.5',status:'failed',error:'Cursor usage limit reached.'};
  const state={settings:{agent:'codex'},runs:[old,{id:'github',agent:'cursor',error:'GitHub connection failed: authentication required'},{id:'codex',agent:'codex',error:'Authentication required'}],
   batches:[{id:'b',projects:[{runId:old.id,projectId:'p',status:'failed',reason:old.error}]}]};
  assert.deepEqual(alerts(state).map(a=>a[1]),[state.runs[1].error,state.runs[2].error]);
  state.settings.projectProviders={p:'grok'};assert.equal(alerts(state).length,4);
  state.settings.projectProviders={};state.runs.push({status:'running',agent:'cursor'});assert.equal(alerts(state).length,4);
  state.runs.pop();state.settings.agent='cursor';assert.equal(alerts(state).length,3);
+ for(const [,text] of alerts(state).slice(0,2))assert.match(text,/Composer 2.5 · Cursor usage limit/);
+ old.error='Composer 2.5 usage limit reached.';
+ assert.equal(alerts(state)[1][1],old.error);
 });
 
 test('a recovered Goal or test keeps saved work but never inherits another provider’s thread or quota',async()=>{
@@ -159,8 +171,8 @@ test('a server failure is shown once without being logged again as a UI failure'
   app.slice(app.indexOf('function toast('),app.indexOf('function celebrate('));
  const logs=[],shown=[];
  const el={classList:{toggle(){},add(){}},setAttribute(){},querySelector:()=>({}),set innerHTML(value){shown.push(value);}};
- const {notifyErrors,toast}=new Function('document','serverLog','console','setTimeout','clearTimeout','icon','esc',
-  'let toastTimer;const ui={};'+source+'return {notifyErrors,toast};')({querySelector:()=>el},(...args)=>logs.push(args),{error(){}},()=>0,()=>{},()=>'',s=>s);
+ const {notifyErrors,toast}=new Function('failureModel','providerFailure','document','serverLog','console','setTimeout','clearTimeout','icon','esc',
+  'let toastTimer;const ui={};'+source+'return {notifyErrors,toast};')(failureModel,providerFailure,{querySelector:()=>el},(...args)=>logs.push(args),{error(){}},()=>0,()=>{},()=>'',s=>s);
  const failed={runs:[{id:'run',error:'The local check timed out.'}]};
  notifyErrors({});notifyErrors(failed);notifyErrors(failed);
  assert.equal(shown.length,1);assert.match(shown[0],/local check timed out/);
@@ -173,7 +185,7 @@ test('Iceberg PRs only shows errors from its own work, never a controller timeou
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const source=app.slice(app.indexOf('const notified=new Set()'),app.indexOf('const seenPRState='));
  const ui={page:'workspace',projectId:'ice'},shown=[];
- const notify=new Function('ui','projectLines','toast',source+'return notifyErrors;')(ui,await import('../public/project-lines.js'),text=>shown.push(text));
+ const notify=new Function('failureModel','providerFailure','ui','projectLines','toast',source+'return notifyErrors;')(failureModel,providerFailure,ui,await import('../public/project-lines.js'),text=>shown.push(text));
  const projects=[{id:'ice',repo:'apache/iceberg'},{id:'super',repo:'apache/superset'}];
  const runs=[{id:'a',scope:['apache/superset'],error:'prek /private/file',boundStop:{kind:'timeout'}},
   {id:'b',scope:['apache/airflow'],error:'zsh -c ...',boundStop:{kind:'timeout'}},
@@ -203,4 +215,15 @@ test('a read-only turn limit counts silence from the claim, and a turn still wor
  assert.equal(await run(lines(msg,4,100),250),'ok','progress past the limit keeps a turn going');
  await assert.rejects(run(lines(msg,20,100),250),/timed out/,'a turn still talking ends at twice the limit');
  await assert.rejects(run('setTimeout(()=>{},2000)',200),/timed out/,'a silent turn ends at the limit');
+});
+
+test('provider messages identify the failed model and omit placeholders',()=>{
+ for(const agent of ['cursor','codex','claude','perplexity']){
+  const run={agent,finishedAt:new Date().toISOString(),error:'Authentication required',agentModel:'Auto',model:'requested-model'};
+  assert.match(agentHealth([run],agent).message,/requested-model/);
+  run.agentModel='Reported Model';
+  assert.match(agentHealth([run],agent).message,/Reported Model/);
+  run.agentModel='unknown';run.model='default';
+  assert.doesNotMatch(agentHealth([run],agent).message,/model|unknown|default/);
+ }
 });

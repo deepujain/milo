@@ -292,3 +292,13 @@ test('an interrupted Git switch leaves the worker free to inspect and recover th
  assert.equal((await call('worktree','add','pr-7','HEAD')).stdout.trim(),'15');
  assert.equal((await readEntries(ix.file)).filter(e=>e.kind==='commandTimeout').length,1);
 });
+
+test('legacy temporary worktree entries cannot remove a numbered launch checkout',async t=>{
+ const {root,dataDir}=await fixture(t),d=await fakeDocker(root);
+ const ix=await openManifest({dataDir,run:{id:'retry-work'},scratchRoot:join(dataDir,'scratch')});
+ const tree=join(root,'issue-42-2');
+ await mkdir(tree);await writeFile(join(tree,'pending'),'reviewed change');
+ await recordEntry(ix.file,{kind:'worktree',path:tree});
+ await closeManifest({dataDir,id:ix.run,exec:d.exec,cleanupScript:CLEANUP});
+ assert.equal(await readFile(join(tree,'pending'),'utf8'),'reviewed change');
+});

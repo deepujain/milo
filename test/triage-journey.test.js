@@ -91,11 +91,11 @@ test('the triage table groups issues the way the journey counts them, and says w
  assert.equal(triageReasonLabel('The docs require coordinating the publisher first.'),'Other');
  assert.equal(triageReasonLabel('Current docs requires coordinating main first.'),'Needs a decision');
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/\['Shortlisted',handed\],\['Ruled out',own\.filter\(i=>i\.status==='blocked'\)\]/);
+ assert.match(app,/\['Shortlisted',handed\],\['Sent to Launch',own\.filter\(i=>i\.launchOutcome\)\],\['Ruled out',own\.filter\(i=>i\.status==='blocked'\)\]/);
  assert.match(app,/`Ruled out · \$\{failedGate\(i,p\.repo\)\|\|triageReasonLabel\(i\.reason\)\}`/);
  assert.match(app,/'needs-assessment':\['To research','amber'\]/);
  assert.match(app,/handed=discover&&i\.status!=='blocked'&&handedOff/,'a ruled-out issue says why, even when a PR mentions it');
- assert.match(app,/linked\.state==='MERGED'\?'merged':'in Live'/);
+ assert.match(app,/landed\(linked\)\?'merged':'in Live'/);
  assert.match(app,/landed\(pr\)\?'merged':'launched','emerald'/,'the Launch station says launched once its PR is out');
  assert.match(app,/r\.issueTask!=='discover'&&!\(r\.issueTask==='implement'&&r\.prIds\?\.length\)/,'a Launch with its PR out no longer marks Research launching');
 });
@@ -145,7 +145,7 @@ test('while triage runs, each issue appears as the agent reports it, with its ga
 
 test('a triage result reads in screening order: listed, screened, shortlisted, ruled out, skipped',async()=>{
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/`\$\{short\} shortlisted`,`\$\{out\} ruled out`/);
+ assert.match(app,/`\$\{short\} shortlisted`,handed&&`\$\{handed\} sent to Launch`,`\$\{out\} ruled out`/);
 });
 
 test('the triage gates leave the open-PR limit to Launch and name upstream blockers on their own',()=>{
@@ -180,7 +180,7 @@ test('issues skipped before screening still get a ruled-out row that says who ha
  const merged=withSkipped({summary:'',issues:[{number:4,url:'https://github.com/o/r/issues/4',status:'blocked'}]},pool.skipped,'o/r');
  assert.deepEqual(merged.issues.map(i=>i.number),[4,2,3]);
  const app=await readSource(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/return \[pool\?\.listed&&`\$\{pool\.listed\} listed`,`\$\{short\} shortlisted`,`\$\{out\} ruled out`/);
+ assert.match(app,/return \[pool\?\.listed&&`\$\{pool\.listed\} listed`,`\$\{short\} shortlisted`,handed&&`\$\{handed\} sent to Launch`,`\$\{out\} ruled out`/);
  const server=await readSource(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/withSkipped\(withBlank\(/);assert.match(server,/skipped:pool\.skipped/);
 });

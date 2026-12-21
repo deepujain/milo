@@ -94,6 +94,17 @@ test('monthly exhaustion holds only its provider and stops counting after the ne
  const run={agent:'cursor',finishedAt:at,error:"You've reached your monthly usage limit"},s={settings:{},runs:[run]};
  assert.equal(quotaProtection(s,'cursor',now).active,true);
  assert.equal(quotaProtection(s,'codex',now).active,false);
+ run.model='gemini';run.agentModel='Gemini 4 Neon';
+ assert.match(quotaProtection(s,'cursor',now).reason,/Gemini 4 Neon/);
+ s.settings.model='composer-2.5';
+ assert.match(quotaProtection(s,'cursor',now).reason,/Check composer-2.5/);
+ const modelCheck={agent:'cursor',model:'composer-2.5',status:'completed',finishedAt:new Date(Date.parse(at)+1).toISOString()};
+ s.quotaBudget={cursor:{modelCheck}};
+ assert.equal(quotaProtection(s,'cursor',now+2).active,false);
+ modelCheck.status='failed';modelCheck.error=run.error;
+ assert.match(quotaProtection(s,'cursor',now+2).reason,/composer-2.5/);
+ modelCheck.finishedAt=new Date(Date.parse(at)-1).toISOString();
+ assert.match(quotaProtection(s,'cursor',now).reason,/Check composer-2.5/);
  const reset=Date.parse(nextQuotaMonth(now));
  assert.equal(quotaProtection(s,'cursor',reset).active,false);
  assert.equal(agentHealth([run],'cursor',reset),null);

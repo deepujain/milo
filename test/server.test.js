@@ -36,6 +36,10 @@ if(name==='ps')process.exit(0);
 appendFileSync(process.env.CALL_LOG||join(dirname(process.argv[1]),'..','calls.jsonl'),JSON.stringify({name,args:a,envKeys:Object.keys(process.env)})+'\\n');
 if(name==='cursor-agent'){
  if(existsSync(join(dirname(process.argv[1]),'quota'))){console.error("ActionRequiredError: You've reached your monthly usage limit Request higher limits to continue using Cursor");process.exit(1);}
+ if(a.at(-1)?.includes('Reply only OK.')){
+  const result=existsSync(join(dirname(process.argv[1]),'uncertain'))?'No answer':'OK';
+  console.log(JSON.stringify({type:'result',subtype:'success',result}));process.exit(0);
+ }
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:'s1',model:'Fixture Opus'}));
  console.log(JSON.stringify({type:'assistant',message:{role:'assistant',content:[{type:'text',text:'Fixture report from Cursor.'}]}}));
  console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:'done'}));
@@ -152,7 +156,20 @@ if(name==='gh') {
  let afterNudge=(await request('/api/state')).data;
  assert.equal(afterNudge.runs.length,beforeNudge+1,'a failed diagnosis starts no repair agent');
  assert.match(afterNudge.monitor.error,/Grok Build usage limit reached/);
+ const checkModel=model=>request('/api/quota/check-model',{model});
+ await request('/api/settings',{model:'composer-2.5'});
+ assert.equal((await checkModel('old-model')).status,400);
+ const blocked=await checkModel('composer-2.5');
+ assert.equal(blocked.data.ok,false);assert.match(blocked.data.message,/composer-2.5/);
  await rm(join(bin,'quota'));
+ await writeFile(join(bin,'uncertain'),'unknown');
+ assert.equal((await checkModel('composer-2.5')).status,400);
+ assert.equal((await request('/api/quota')).data.active,true);
+ await rm(join(bin,'uncertain'));
+ assert.equal((await checkModel('composer-2.5')).data.ok,true);
+ assert.equal((await request('/api/quota')).data.active,false);
+ assert.equal((await request('/api/state')).data.runs.length,beforeNudge+1);
+ await request('/api/settings',{model:'claude-opus-5-5-high'});
  const switched=(await request('/api/settings',{agent:'codex'})).data;
  assert.equal(switched.model,'claude-opus-5-5-high','Cursor choice is kept for switching back');
  assert.equal(switched.codexModels.repair,'gpt-6.3-astra');
@@ -198,7 +215,15 @@ if(name==='gh') {
 
  assert.ok(workers[0].args.includes('default_permissions="milo-read"'));
  assert.equal(workers[2].args[workers[2].args.indexOf('-s')+1],'workspace-write');
- const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,3);
+ const turns=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');
+ const checks=turns.filter(c=>c.args.at(-1).includes('Reply only OK.'));
+ assert.equal(checks.length,3);
+ for(const check of checks){
+  assert.equal(check.args[check.args.indexOf('--model')+1],'composer-2.5');
+  assert.ok(check.args.includes('ask')&&!check.args.includes('--force'));
+  assert.ok(!check.envKeys.includes('GH_TOKEN'));
+ }
+ const cursors=turns.filter(c=>!checks.includes(c));assert.equal(cursors.length,3);
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
  assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
  assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5-5-xhigh');

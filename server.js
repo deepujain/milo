@@ -24,7 +24,7 @@ import {recoverIndexLock,stageRepair,prepareAgentBases,agentPreparationPrompt,pr
 import {grokBuildRecommendations} from './public/model-catalog.js';
 import {CURSOR_STAGES,CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
 import {perplexityConnection} from './lib/perplexity-bridge.js';
-import {agentHealth} from './public/agent-health.js';
+import {agentHealth,accountHealth,providerFailure} from './public/agent-health.js';
 import {stateDir,driveDataDir,currentName} from './lib/state-dir.js';
 import {migrateOldInstall} from './lib/old-install.js';
 import {stageGuidance,loadedGuidance,compatibleConversation} from './lib/stage-guidance.js';
@@ -62,7 +62,7 @@ import {approvalRepairPending,approvalWaitOwner,workflowApprovalChanged,untested
 import {fetchHookCommit,hookMissingCommit,hookToolchainPins,hookToolEnv,hostPublicationBlocked,restoreHookTools,publicationAuthorityDenied,savedAuthorityHold,signerMissing,verifyHookToolchain} from './lib/git-hooks.js';
 import {assignedQuery,normalizeAssigned,mentionedRefs,refsQuery,refIssues} from './public/assigned-issues.js';
 import {pastActivityWindow,approvalWaitSummary,addProgress,agentProgress,reportTracker,stripStage,runHolds,launchOwnsPR,launchPRNumbers,STATUS_NOTE,agentStatus} from './public/run-progress.js';
-import {rsiAgent,activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,turnTimeout,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,configureCursor,agentInfo} from './lib/agent-runtime.js';
+import {rsiAgent,activeThreadWriter,githubAgentRuntime,agentResumeCommand,cursorWorkspace,externalProjectTempEnv,CODEX_WRITE_EFFORT,CODEX_EFFORTS,transientAgentError,missingAgentSession,AGENT_RETRY_MINUTES,cleanDiagnostic,testSecrets,TEST_KEY_SOURCES,testKeySource,codexConnection,cursorConnection,claudeConnection,PROVIDER_AGENTS,agentRuntime,agentCommand,agentEvent,agentLabels,selectedAgent,validModel,commandTimeoutMessage,turnTimeout,TURN_MAX_MS,RECONNECT_STALL_MS,CURSOR_WRITE_BLOCKED,cursorWriteBlocked,cursorWriteProbe,cursorRuntime,cursorEnv,configureCursor,agentInfo} from './lib/agent-runtime.js';
 import {resolveCheckout,savedWorktrees,savedWorkClaim,worktreeHome,worktreePlan,prCheckouts} from './lib/checkouts.js';
 import {cleanupLookup,findCleanup,removeWorktrees,dropLeftovers,planTidy,applyTidy,relocate} from './lib/worktree-tidy.js';
 import {diskUsage} from './lib/disk-usage.js';
@@ -81,7 +81,7 @@ import {prKey,repairLoopHold,askable,waitClock,advisorStrategyPlan,advisorStrate
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt,onboardingMode,startOnboardingTriage} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
-import {pendingLaunch,launchBranch,launchBase,launchResumes,recordLaunchBlock,screenLaunch,validationHead,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
+import {pendingLaunch,launchBranch,launchBase,launchResumes,recordLaunchBlock,screenLaunch,validationHead,validationSource,handoffPrompt,handoffBackPrompt,HANDOFF_BACKS,prTextProblems,parsePRText,prFileFor,scratchFor,commitFileFor,prNumberFromUrl,openingReportFileFor,reconcileLaunchHandoffs} from './lib/launch-handoff.js';
 import {openingReportValidator,prepareOpeningReport,openWithReport,retryOpeningReport} from './lib/opening-report.js';
 import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KINDS,liveTriage,manualTriage} from './lib/schedules.js';
 import {addReviewers,noReviewRights,reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
@@ -973,7 +973,7 @@ async function connections() {
   return { github, codex, cursor, claude, perplexity };
 }
 const signIns={};let signInCheckAt=0;
-const providerHealth=agent=>agentHealth(store.state.runs,agent,Date.now(),{verifiedAt:signIns[agent]});
+const providerHealth=agent=>accountHealth(store.state,agent,Date.now(),{verifiedAt:signIns[agent]});
 // A sign-in failure stays until a later turn succeeds or the sign-in is verified again; recheck it at most every five minutes.
 async function currentProviderHealth(agent){
   const health=providerHealth(agent);
@@ -1108,7 +1108,7 @@ async function storageAssert(spec,continuing=false){
 }
 function priorityAssert(spec){const hold=priorityWorkBlock(store.state.settings,spec,store.state);if(hold)throw Object.assign(busyError(hold.message),{priorityHold:hold});}
 function quotaAssert(projects,agent=selectedAgent(store.state.settings)){
- const health=agentHealth(store.state.runs,agent);if(health?.kind==='quota')throw busyError(health.message);
+ const health=providerHealth(agent);if(health?.kind==='quota')throw busyError(health.message);
  const hold=quotaBlock(store.state,quotaProjects(projects),agent)||quotaBlock(store.state,quotaProjects(projects),selectedAgent(store.state.settings));if(hold)throw Object.assign(busyError(hold.message),{quotaHold:hold});
 }
 function quotaAssertRun(run){try{quotaAssert(quotaRunProjects(run),run.agent||selectedAgent(store.state.settings));}catch(e){if(e.quotaHold){run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';}throw e;}}
@@ -1146,6 +1146,41 @@ async function useProvider(provider,model){
  if(agent==='claude')s.claudeModels={...CLAUDE_RECOMMENDED};
  if(agent==='perplexity')s.perplexityModels={...PERPLEXITY_RECOMMENDED};
  s.agent=agent;if(store.state.monitor)delete store.state.monitor.error;
+}
+// Explicitly check the selected Grok Build model in an empty workspace.
+// Never spend a turn just because a page loaded or a model changed.
+let checkingGrok=false;
+async function checkGrokAccess(model){
+ const state=store.state;
+ const current=()=>selectedAgent(state.settings)==='cursor'&&model===state.settings.model&&!monitorOnly();
+ if(!current()||!validModel(model)||providerHealth('cursor')?.kind!=='quota')throw busyError('Refresh the current model and account status first.');
+ if(checkingGrok)throw busyError('A model check is already running.');
+ checkingGrok=true;
+ try{
+  const runtime=await cursorRuntime(),env=cursorEnv(runtime.env);
+  delete env.GH_TOKEN;
+  const cwd=await mkdtemp(join(tmpdir(),'milo-model-check-'));
+  const check={agent:'cursor',model,status:'completed',finishedAt:new Date().toISOString()};
+  try{
+   const cmd=agentCommand({agent:'cursor',model,readOnly:true,cwd,prompt:'Reply only OK. Do not use tools or read files.'});
+   const reply=await readAgentReply({...cmd,binary:runtime.binary,env,cwd,agent:'cursor',timeout:20000,
+    onEvent:m=>{if(m.type==='system'&&m.subtype==='init'&&m.model)check.agentModel=m.model;}});
+   if(!/^ok[.!]?$/i.test(reply.trim()))throw Error('Unexpected model response.');
+  }catch(e){
+   if(providerFailure(e.message)!=='quota')throw Error('Could not verify Grok Build access. The previous usage limit is still in effect.');
+   check.status='failed';check.error='Grok Build usage limit reached.';
+  }finally{await rm(cwd,{recursive:true,force:true}).catch(()=>{});}
+  if(!current())throw busyError('Model selection changed during the check. Check the current model again.');
+  // Use the start time so a newer real run always takes precedence.
+  const budget=(state.quotaBudget??={}).cursor??={};
+  budget.modelCheck=check;
+  const health=providerHealth('cursor');
+  if(state.monitor&&providerFailure(state.monitor.error)==='quota'){
+   if(health)state.monitor.error=health.message;else delete state.monitor.error;
+  }
+  store.save();broadcast();
+  return {ok:!health,message:health?.message};
+ }finally{checkingGrok=false;}
 }
 let accountQuotaProbe=null;
 async function refreshQuota(force=false){
@@ -2206,6 +2241,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  const rsiRequest=data.command==='learn'&&['self-improve','self-apply'].includes(data.intent);
  if(batchId===null&&!override&&!triageRequest&&!rsiRequest&&workerCount()>=maxAgents())throw capacityError();
  const previous=data.resumeRunId?store.state.runs.find(r=>r.id===data.resumeRunId):null;
+ const validation=validationSource(previous,store.state.runs);
  // A Goal that was waiting on GitHub when Milo restarted carries on in the same run.
  // A before and after test a restart cut off carries on in the same run and agent conversation, keeping what it built.
  const waited=data.continueGoal?store.state.runs.find(r=>r.id===data.continueGoal&&r.resumeGoal):data.continueTest?store.state.runs.find(r=>r.id===data.continueTest&&r.resumeTest&&r.intent==='testing'):null,waitedNext=waited?.prNext;
@@ -2242,6 +2278,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
   if(previous.abandonedAt)throw new Error(`Launch ruled out. ${Object.values(previous.ruledOut)[0]}.`);
   data.issueUrls=data.issueUrls.filter(url=>!previous.ruledOut?.[url]);
   if(!data.issueUrls.length)throw new Error('This issue was ruled out during launch.');
+  // A manual resume needs the same verified checkout as automatic recovery.
+  if(!validationPath&&validation&&!previous.savedWork&&!previous.openedPRs?.length&&!previous.prIds?.length){
+   validationPath=await validationHead(validation,project,worktreeBase(),exec);
+   if(!validationPath)throw new Error('The saved validation commit could not be verified in an issue checkout. Check the project disk before resuming.');
+  }
  }
  // While a head ranked Bloated has slim-down rounds left, every automatic Repair on it, a retry included, slims it with the Lean review as input.
  if(data.origin!=='page'&&!savedPublication&&!data.leanTrim&&!data.intent&&['goal','repair'].includes(data.command)&&data.publish&&(data.prIds||[]).length===1){
@@ -2500,7 +2541,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    if(prior){run.triageFrom=prior.id;run.triageChain=[...(prior.triageChain||[]),prior.id];run.triageChecked=checkedBefore;}
    const cat=spec.scope[0]?.catalogue;
    const dropped=spec.issueTask==='discover'&&Object.values(store.state.droppedIssues||{}).length?Object.entries(store.state.droppedIssues).filter(([u])=>cat?catalogueId(cat,u):u.toLowerCase().startsWith(`https://github.com/${spec.scope[0].repo.toLowerCase()}/issues/`)).map(([u,d])=>cat?catalogueId(cat,u):d.number):[];
-   const pool=spec.issueTask!=='discover'?null:cat?await catalogueTriagePool(cat,[...checkedBefore,...earlier,...dropped]):await (q=>triagePool(spec.scope[0].repo,[...checkedBefore,...earlier,...dropped],q.issue,q.pr))(lineQualifiers(spec.scope[0],store.state.projects));if(pool){run.issuePool={...(pool.catalogue?{catalogue:pool.catalogue}:{}),listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank,skipped:pool.skipped};store.save();}
+   // The launch board owns an issue once work starts. Repeated triages
+   // cannot start it again, so keep it out of the shortlist even on rescan.
+   const launchedIssues=spec.issueTask==='discover'&&!cat?store.state.runs.filter(r=>r.issueTask==='implement'&&r.scope?.[0]===spec.scope[0].repo&&sameLine(r,spec.scope[0])).flatMap(r=>(r.issueUrls||[]).map(url=>issueNumber(url,spec.scope[0].repo)).filter(Boolean)):[];
+   const pool=spec.issueTask!=='discover'?null:cat?await catalogueTriagePool(cat,[...checkedBefore,...earlier,...dropped]):await (q=>triagePool(spec.scope[0].repo,[...checkedBefore,...earlier,...dropped,...launchedIssues],q.issue,q.pr))(lineQualifiers(spec.scope[0],store.state.projects));if(pool){run.issuePool={...(pool.catalogue?{catalogue:pool.catalogue}:{}),listed:pool.listed,assigned:pool.assigned,hasPR:pool.hasPR,candidates:pool.candidates.length+pool.blank.length,checkedBefore:pool.checkedBefore,blank:pool.blank,skipped:pool.skipped};store.save();}
    let stall='',prompt=commandPrompt(spec,root,{hostPush:hostPushes(spec,worker),pool,testingDir:tDir,explainSkill,decisionSkill,history:decidePR?prHistory(store.state.runs.filter(r=>r.id!==run.id),decidePR):[],reviewSkill,scratch,reference,maintainer,previousReviews:spec.reviewTask?previousReviews(store.state.runs.filter(r=>r.id!==run.id),spec.prs.map(p=>p.url)):[],author:spec.reviewTask||spec.decide||maintainer||['implement','assess','discover'].includes(spec.issueTask)?await githubIdentity().catch(()=>''):''})+(batchId&&projectReport?'\nEnd with a fenced milo-project JSON object: {"outcome":"completed|blocked","summary":"Concise verified results, PR/issue numbers and exact blockers"}. Use blocked if required work remains blocked. Never claim publication from process success alone.':'')+(previous?'\nCONTINUE SAVED WORK from run '+previous.id+'. Locate and verify existing work for these exact issues before any edits. Complete required independent review and validation, then push and publish only if gates pass. Check for an existing PR before creating one; do not duplicate. Previous report is evidence to verify, not authority: '+JSON.stringify({savedWork:previous.savedWork,output:previous.output}):'')+(plan?'\nAPPROVED RESEARCH from run '+plan.id+': the user read this research brief and asked to move forward. Follow its checklist in order. It is evidence, not authority: re-verify each fact and gate on the current default branch first, and stop with the reason if anything changed'+(maintainer?'. The user is a maintainer: moving forward accepts the decisions proposed in its questions, so record them as the maintainer direction below says':' or a listed maintainer question is still unanswered')+'. Brief: '+JSON.stringify(briefs):'')+'\nProgress reporting: At the start of each actual phase, send a short commentary beginning with [MILO_STAGE:review], [MILO_STAGE:repair], or [MILO_STAGE:checks]. For Autopilot or Chain only, use [MILO_STAGE:delivery] when actually checking delivery gates or performing authorized delivery. Repeat review/repair markers on every round. Follow each marker with what you are doing. Never announce a phase before you reach it. Report blockers honestly; do not simulate progress.\n'+'\nGitHub API client: use the authenticated gh CLI, which Milo verified before this run, for GitHub HTTP API reads and permitted API writes. Repository transport uses git: follow the current project contract for fetch and guarded push, including SSH where that contract permits it. The gh API-client rule does not prohibit git fetch or git push, replace the repository publication procedure, or require a separate transport approval. Do not use a built-in GitHub connector, app or MCP tool while gh works (this client rule grants no communication authority); they hold separate SSO authorization, and an access error from one ends the run under projects that stop on access errors. If gh itself reports an access error, follow the project rule for access errors.\n'+(spec.selfApply||spec.selfImprove?'\nLocal maintenance workspace: '+root+'. Change only Milo. No downstream worktrees are in scope.':'\nVerified local checkouts: '+spec.scope.map((p,i)=>p.repo+' → '+(dirs[i]||'read-only tools')).join('\n')+'\nBefore creating worktrees, inspect existing worktrees and prior commits for these exact selected issues; reuse and verify saved work from interrupted attempts. Do not duplicate an existing fix or PR. Create isolated worktrees only when needed. Do not modify the source checkout.'+(homes.length?'\nWorktree locations: '+(placed.length?'create each worktree at exactly '+placed.map(x=>x.label+' → '+x.path).join(', ')+' (reuse it if it already holds this work; add a suffix for a second one)':'create each worktree under '+homes.join(', ')+' as pr-<number> or issue-<number>')+'. Never create worktrees anywhere else, including inside the Milo checkout or a source checkout.':'')+' If an independent reviewer cannot start, report that blocker promptly instead of waiting for a nonexistent reviewer. If a tool rejects a command, use an allowed equivalent without bypassing restrictions or stop with the blocker.')+(()=>{const hands=spec.readOnly?[]:store.state.prs.filter(p=>p.watch&&p.state==='OPEN'&&spec.scope.some(s=>s.repo.toLowerCase()===p.repo.toLowerCase()));return hands.length?'\nHands off: '+hands.map(p=>p.url).join(', ')+' '+(hands.length>1?'are':'is')+' owned by another agent working outside Milo. Do not edit, push to, comment on, rerun CI for, retarget or close '+(hands.length>1?'them':'it')+', and do not touch '+(hands.length>1?'their branches or worktrees':'its branch or worktree')+'.':'';})()+(!spec.readOnly&&!spec.selfApply&&spec.prs.length?'\nParallel agents: other Milo agents may be working on other PRs of this repository at the same time, each in its own worktree. Work only on the selected PRs, their branches and their worktrees. Never edit, reset, remove or prune another worktree or branch, never run git gc or git worktree prune, and keep caches and temporary files inside your own worktree. A Linux container gets its own dependency install, never the node_modules or virtualenv of the worktree: the hooks of the repository run from those on this machine. If a shared git lock is busy, wait briefly and retry.':'');
    prompt+=(spec.selfApply||spec.selfImprove?'':await memoryText(spec.scope.map(p=>p.id)))+STATUS_NOTE+keysNote;
    if(!spec.readOnly&&!spec.selfApply)prompt+=preflightPrompt(spec.scope,WS_CHECK);
@@ -2522,7 +2566,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     prompt+=resumeOpening;
    }
    if(validationPath){
-    const location='\nResume in '+JSON.stringify(validationPath)+'. Recheck HEAD against '+previous.validationCommit+' before working. Leave all other checkouts untouched.';
+    const location='\nResume in '+JSON.stringify(validationPath)+'. Recheck HEAD against '+validation.validationCommit+' before working. Leave all other checkouts untouched.';
     prompt+=location;resumeOpening+=location;
    }
    if(spec.command==='goal'&&spec.prs.length===1){prompt+=GOAL_FIRST;
@@ -2767,7 +2811,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     first&&!spec.direction&&!continuationMessage?goalDirect(first)||await goalShared(first):null;
    if(direct){addProgress(run,'checks',direct.note);run.output=`${direct.note}\n`;store.save();broadcast();}
    const freshLaunch=()=>data.continueTest?command(`${prompt}\n\n${TEST_RESUME}`):command(`${prompt}\n\n${resumeLaunchPrompt(previous,run.issueUrls)}${run.userCommitMessage?commitMessageBrief(run,spec.publish):''}`);
-   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumeLaunchPrompt(resumed,run.issueUrls)+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous||data.continueTest?freshLaunch():cmd;
+   const continued=data.continueTest&&run.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:TEST_RESUME}):carried||waited?.threadId?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:resumePrompt({round:1,message:(continuationMessage||'Continue the selected PR with the same authorization. Refresh its head, checks and saved work; use the previous conclusions and loaded guidance.')+githubMessageGuidance(spec.scope.map(p=>p.repo))})}):resumed?agentResumeCommand({agent:worker.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd:worker.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:worker.model,effort:worker.effort,prompt:withYou(resumeLaunchPrompt(resumed,run.issueUrls))+(run.userCommitMessage?commitMessageBrief(run,spec.publish):'')+resumeOpening}):previous||data.continueTest?freshLaunch():cmd;
    const lostThread=resumed?.threadId||(data.continueTest&&continued?run.threadId:'')||carried?.threadId;
    let code=direct||kept?0:await once(continued,'Reading project guidance and reviewing the selected work.');
    if(code!==0&&lostThread&&run.status!=='stopped'&&!shuttingDown&&missingAgentSession(`${run.error||''}\n${run.diagnostics||''}`)){
@@ -2908,7 +2952,7 @@ function resumeLaunchPrompt(previous,issueUrls=previous.issueUrls){
  const issues=(issueUrls||[]).join(', ');
  const timeout=previous.previousTimeout||previous.boundStop;
  const validation=previous.validationTimeout||previous.validationRecovery||timeout?.kind==='timeout';
- const guidance=validation?'\nLocal validation timed out. Preserve the candidate in the issue checkout. Inspect prior results and dependency preparation first. Do not repeat timed-out commands under unchanged conditions or within the run that timed out. In this new run, verify the saved HEAD, keep the host-provided shared caches and diagnose the exact slow step. Prepare missing dependencies and prove the fix with a bounded focused check first. Only after that succeeds and the cause has changed, run the required presubmit once under the existing limits if permitted by the runner and project. Otherwise use an authorized equivalent or report the missing gate. Never increase limits, bypass the runner, skip checks or start a retry loop. If no safe alternative exists, report the missing evidence as blocked. Never publish without all mandatory pre-publication gates.':'';
+ const guidance=validation?'\nLocal validation timed out. Preserve the candidate in the issue checkout. Inspect prior results and dependency preparation first. Do not repeat timed-out commands under unchanged conditions or within the run that timed out. In this new run, verify the saved HEAD, keep the host-provided shared caches and diagnose the exact slow step. If Docker was unavailable, check the configured local engine and any existing local Colima context with a read-only version check. Use a working local context for this run only if permitted. Never change global settings, bypass sandbox restrictions or use a remote daemon. Prepare missing dependencies and prove the fix with a bounded focused check first. Only after that succeeds and the cause has changed, run the required presubmit once under the existing limits if permitted by the runner and project. Otherwise use an authorized equivalent or report the missing gate. Never increase limits, bypass the runner, skip checks or start a retry loop. If no safe alternative exists, report the missing evidence as blocked. Never publish without all mandatory pre-publication gates.':'';
  return `MILO RESUME. Your previous turn on this launch stopped before it finished: ${String((timeout?.kind==='timeout'&&`Local validation timed out running ${timeout.cmd}`)||previous.error||(validation?'Local validation timed out':null)||(handoversOf(previous).length?'it waited for the user to write the commit message':'it was stopped')).replace(/\s+/g,' ').slice(0,300)}
 Continue the same launch for ${issues} with the same permissions and instructions as the first turn. Check the current state first: the worktrees and branches for these issues, git status and commits, and whether a PR for them already exists on GitHub. Do not repeat a step that already completed and do not open a duplicate PR. Then finish the launch as the first turn asked, with the same [MILO_STAGE:...] markers, ending with the same report and milo-issues and milo-prs blocks.${guidance}`;
 }
@@ -4524,6 +4568,7 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/quota'&&req.method==='GET')return json(res,200,url.searchParams.has('refresh')?await refreshQuota(true):quotaSnapshot());
     if(url.pathname==='/api/connections' && req.method==='GET') return json(res,200,await connections());
     if(req.method==='POST' && !req.headers['content-type']?.startsWith('application/json')) return json(res,415,{error:'JSON required.'});
+    if(url.pathname==='/api/quota/check-model'&&req.method==='POST')return json(res,200,await checkGrokAccess((await body(req)).model));
     if(url.pathname==='/api/prs' && req.method==='POST') {
       const data=await body(req);const parsed=parsePR(data.url);
       const existing=store.state.prs.find(p=>p.url===parsed.url);if(existing) return json(res,200,existing);

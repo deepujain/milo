@@ -45,7 +45,7 @@ test('Resume continues the stopped launch\'s own agent conversation with the sam
  assert.equal(resume(data,previous,{agent:'codex'}),null,'never pass a Cursor thread to Codex');
  assert.equal(resume({},previous,{agent:'cursor'}),null);
  assert.match(server,/if\(resumed\)\{run\.threadId=resumed\.threadId;[^\n]*run\.conversationFrom=resumed\.id;/);
- assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:resumeLaunchPrompt\(resumed,run\.issueUrls\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\+resumeOpening\}\):previous\|\|data\.continueTest\?freshLaunch\(\):cmd;/);
+ assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:withYou\(resumeLaunchPrompt\(resumed,run\.issueUrls\)\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\+resumeOpening\}\):previous\|\|data\.continueTest\?freshLaunch\(\):cmd;/);
  const make=new Function(/function resumeLaunchPrompt[\s\S]*?\n}\n/.exec(server)[0]+';return resumeLaunchPrompt;')();
  const said=make({issueUrls:['https://github.com/o/r/issues/1'],error:'Run timed out after 60 minutes.'});
  assert.match(said,/stopped before it finished: Run timed out after 60 minutes\./);
