@@ -18,11 +18,25 @@ test('provider warnings render on every page, including their own settings tab',
   selected=agent;state.runs=[{id:'failed',agent,status:'failed',finishedAt:new Date().toISOString(),error}];
   for(const page of ['projects','workspace','activity','settings']){
    ui.page=page;const html=banner();
-   assert.match(html,/account needs attention/);assert.match(html,/Check again/);
+   assert.match(html,/account needs attention/);
+   if(error.startsWith('Monthly')){assert.match(html,/Usage limit reported on/);assert.match(html,/Check sign-in/);}
+   else assert.match(html,/Check again/);
    assert.equal(html.includes('Open Connections'),page!=='settings');
   }
  }
  state.runs=[];assert.equal(banner(),'');
+});
+
+test('show one warning, preferring storage and then an account failure over its priority hold',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=/function systemBanner\(\)\{[\s\S]*?\n\}/.exec(app)[0];
+ const state={settings:{automation:{}}};
+ let storage='',failure='account';
+ const banner=new Function('state','storageBanner','agentFailureBanner','quotaBanner',source+'return systemBanner;')(state,()=>storage,()=>failure,()=>'priority');
+ assert.equal(banner(),'account');
+ storage='disk';assert.equal(banner(),'disk');
+ storage=failure='';assert.equal(banner(),'priority');
+ state.settings.automation.monitorOnly=true;assert.equal(banner(),'');
 });
 
 const quota="ActionRequiredError: You've reached your monthly usage limit Request higher limits to continue using Cursor";

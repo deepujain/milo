@@ -31,6 +31,8 @@ test('local API: exact-head worker, sandbox selection, stale protection, persist
 import {basename,dirname,join} from 'node:path';
 import {mkdirSync,appendFileSync,existsSync} from 'node:fs';
 const name=basename(process.argv[1]),a=process.argv.slice(2);
+// The API fixture does not need access to the host's process table.
+if(name==='ps')process.exit(0);
 appendFileSync(process.env.CALL_LOG||join(dirname(process.argv[1]),'..','calls.jsonl'),JSON.stringify({name,args:a,envKeys:Object.keys(process.env)})+'\\n');
 if(name==='cursor-agent'){
  if(existsSync(join(dirname(process.argv[1]),'quota'))){console.error("ActionRequiredError: You've reached your monthly usage limit Request higher limits to continue using Cursor");process.exit(1);}
@@ -59,11 +61,11 @@ if(name==='gh') {
 `;
  // Node treats extensionless fixture executables as ES modules because of this nearby package.
  await writeFile(join(bin,'package.json'),'{"type":"module"}');
- for(const name of ['gh','git','codex','cursor-agent'])await writeFile(join(bin,name),tool,{mode:0o755});
+ for(const name of ['gh','git','codex','cursor-agent','ps'])await writeFile(join(bin,name),tool,{mode:0o755});
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const log=join(temp,'calls.jsonl');
  const savedReport='Historical report.\n'.repeat(2000)+'FINAL EVIDENCE';
- await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({assignments:{},projects:[{id:'example--repo',name:'Example',repo:'example/repo',provider:'github',queueTracked:true}],runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
+ await mkdir(join(temp,'data'));await writeFile(join(temp,'data','state.json'),JSON.stringify({settings:{workerPool:{schedule:false}},assignments:{},projects:[{id:'example--repo',name:'Example',repo:'example/repo',provider:'github',queueTracked:true}],runs:[{id:'history-body',status:'completed',report:savedReport,output:savedReport,progress:[{kind:'message',text:savedReport}]},{id:'triage-old',issueTask:'discover',status:'completed',action:'command',startedAt:'2026-01-01T00:00:00.000Z',output:''}]}));
  const child=spawn(process.execPath,['--import',new URL('./helpers/available-disk.mjs',import.meta.url).href,'server.js'],{cwd:app,env:{...process.env,PORT:String(port),MILO_SETUP:'off',MILO_FACTORY_DIR:fixtureFactory,MILO_DATA_DIR:join(temp,'data'),PATH:bin+':'+process.env.PATH,CALL_LOG:log},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
  const base=`http://127.0.0.1:${port}`;
@@ -117,13 +119,28 @@ if(name==='gh') {
  const left=(await request('/api/state')).data.runs;assert.ok(!left.some(r=>r.id==='triage-old'));assert.ok(left.some(r=>r.id===done.id));
  assert.equal((await request('/api/settings',{agent:'other'})).status,400);
  assert.equal((await request('/api/settings',{model:'bad model; rm'})).status,400);
- const saved=(await request('/api/settings',{agent:'cursor',model:'claude-opus-5.5'})).data;assert.equal(saved.agent,'cursor');assert.equal(saved.model,'claude-opus-5.5');
+ const routes=async()=>JSON.parse(await readFile(join(fixtureFactory,'default.json'),'utf8')).routing;
+ for(const [payload,model,write,testing] of [
+  [{provider:'grok'},'cursor-grok-4.6-high','cursor-grok-4.6-xhigh','cursor-grok-4.6-high'],
+  [{model:'gemini-4-carbon-high'},'gemini-4-carbon-high','gemini-4-neon-xhigh','gemini-4-neon-high'],
+  [{model:'cursor-grok-4.5-high'},'cursor-grok-4.5-high','cursor-grok-4.6-xhigh','cursor-grok-4.6-high'],
+  [{model:''},'',undefined,undefined],
+  [{agent:'cursor',model:'claude-opus-5-5-high'},'claude-opus-5-5-high','claude-opus-5-5-xhigh','claude-sonnet-5-5-high']
+ ]){
+  const saved=(await request('/api/settings',payload)).data;
+  assert.equal(saved.agent,'cursor');assert.equal(saved.model,model);
+  assert.equal(saved.cursorModels.testing,testing);
+  const routing=await routes();
+  for(const k of ['build','repair'])assert.equal(routing[k]?.cursorModel,write);
+  assert.equal(routing.default.effort,config.routing.default.effort);
+  if(testing)await request('/api/settings',{cursorModels:{testing:'composer-2.5'}});
+ }
  for(const action of ['review','fix']){
  const started=await request(`/api/prs/${pr.id}/run`,{action});assert.equal(started.status,202,started.data.error);
  let run;
  for(let i=0;i<500;i++){run=(await request('/api/state')).data.runs.find(r=>r.id===started.data.id);if(run.status!=='running')break;await sleep(100);}
  assert.equal(run.status,'completed',run.error||run.phase||run.status);assert.match(run.output,/Fixture report from Cursor/);assert.equal(run.report,'Fixture report from Cursor.');
- assert.equal(run.agent,'cursor');assert.equal(run.model,'claude-opus-5.5');assert.equal(run.agentModel,'Fixture Opus');
+ assert.equal(run.agent,'cursor');assert.equal(run.model,action==='fix'?'claude-opus-5-5-xhigh':'claude-opus-5-5-high');assert.equal(run.agentModel,'Fixture Opus');
  }
  await writeFile(join(bin,'quota'),'blocked');
  const beforeNudge=(await request('/api/state')).data.runs.length;
@@ -134,10 +151,10 @@ if(name==='gh') {
  assert.match(diagnosed.error,/monthly usage limit/);
  let afterNudge=(await request('/api/state')).data;
  assert.equal(afterNudge.runs.length,beforeNudge+1,'a failed diagnosis starts no repair agent');
- assert.match(afterNudge.monitor.error,/Cursor usage limit reached/);
+ assert.match(afterNudge.monitor.error,/Grok Build usage limit reached/);
  await rm(join(bin,'quota'));
  const switched=(await request('/api/settings',{agent:'codex'})).data;
- assert.equal(switched.model,'claude-opus-5.5','Cursor choice is kept for switching back');
+ assert.equal(switched.model,'claude-opus-5-5-high','Cursor choice is kept for switching back');
  assert.equal(switched.codexModels.repair,'gpt-6.3-astra');
  assert.equal(switched.codexModels.shepherd,'gpt-6.3-astra');
  assert.equal((await request('/api/settings',{codexModels:{repair:'claude-opus-5.5'}})).status,400);
@@ -184,7 +201,7 @@ if(name==='gh') {
  const cursors=calls.filter(c=>c.name==='cursor-agent'&&c.args[0]==='-p');assert.equal(cursors.length,3);
  assert.deepEqual(cursors[0].args.slice(0,9),['-p','--output-format','stream-json','--trust','--sandbox','enabled','--mode','ask','--model']);
  assert.ok(!cursors[0].args.includes('--force'));assert.ok(cursors[1].args.includes('--force'));assert.ok(!cursors[1].args.includes('--mode'));
- assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5.5');
+ assert.equal(cursors[1].args[cursors[1].args.indexOf('--model')+1],'claude-opus-5-5-xhigh');
  assert.match(cursors[0].args.at(-1),/Milo review worker/);
  assert.ok(cursors[0].envKeys.includes('GH_TOKEN'));assert.ok(!cursors[0].envKeys.includes('CALL_LOG'),'Cursor child gets only the allowlisted environment');
  assert.equal(calls.some(c=>c.args.includes('push')||c.args.includes('merge')),false);

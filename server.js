@@ -21,7 +21,8 @@ import {draftExitFailure,draftExitNote} from './lib/draft-exit.js';
 import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprovalPause,authorshipAuthority,authorshipAuthorityPrompt} from './lib/repair-authority.js';
 import {authorshipHolds} from './public/authorship.js';
 import {recoverIndexLock,stageRepair,prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,publicationTarget,publicationBranch,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
-import {CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
+import {grokBuildRecommendations} from './public/model-catalog.js';
+import {CURSOR_STAGES,CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
 import {perplexityConnection} from './lib/perplexity-bridge.js';
 import {agentHealth} from './public/agent-health.js';
 import {stateDir,driveDataDir,currentName} from './lib/state-dir.js';
@@ -959,10 +960,12 @@ async function syncProject(project) {
 }
 
 const knownGithub={};
+let grokCatalog;
 async function connections() {
   let codex = { connected: false };
   const github=await githubSignIn(()=>connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))),knownGithub);
   const [codexState, cursor, claudeState, perplexityState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec), perplexityConnection()]);
+  if(cursor.modelSource==='cli')grokCatalog=cursor.models;
   const perplexity = { ...perplexityState, models: PERPLEXITY_MODELS, recommended: PERPLEXITY_RECOMMENDED };
   const claude = { ...claudeState, efforts: CLAUDE_EFFORTS, models: CLAUDE_MODELS, recommended: CLAUDE_RECOMMENDED };
   codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS, models: CODEX_MODELS, recommended: CODEX_RECOMMENDED };
@@ -1064,7 +1067,7 @@ function runAgent(chosen,stage='default',projectId=''){
  const agent=Object.hasOwn(agentLabels,chosen)?chosen:projectAgent(projectId);
  if(agent==='claude'){const c=claudeChoice(store.state.settings,stage);return {agent,label:agentLabels[agent],model:c.model,effort:c.effort};}
  if(agent==='perplexity')return {agent,label:agentLabels[agent],model:perplexityChoice(store.state.settings,stage),effort:''};
- return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage)||GROK_RECOMMENDED[stage]||GROK_DEFAULT:codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
+ return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage)||(store.state.settings.model===''?'':GROK_RECOMMENDED[stage]||GROK_DEFAULT):codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
 }
 function quotaProjects(scopes=[]){return scopes.map(p=>typeof p==='string'?store.state.projects.find(q=>q.id===p)||store.state.projects.find(q=>q.repo?.toLowerCase()===p.toLowerCase()&&!q.branchOf)||{repo:p}:p);}
 function quotaRunProjects(run){
@@ -1113,21 +1116,36 @@ function quotaSnapshot(){
  const agent=selectedAgent(store.state.settings),providers=Object.fromEntries(['codex','cursor','claude'].map(id=>[id,{...quotaProtection(store.state,id),observation:store.state.quotaBudget?.[id]?.observation||null,checkedAt:store.state.quotaBudget?.[id]?.checkedAt||null}]));
  return {...providers[agent],agent,settings:quotaSettings(store.state.settings),providers};
 }
-/* One provider for every stage: its agent, and each stage on that provider's recommended model, extra high for Build and
-   Repair. Grok Build keeps Triage, Build and Repair in the shared factory file. */
-async function useProvider(provider){
- const agent=PROVIDER_AGENTS[provider];if(!agent)throw new Error('Choose OpenAI, Anthropic, Grok or Perplexity.');
- const s=store.state.settings;s.agent=agent;if(store.state.monitor)delete store.state.monitor.error;
+const routingFile=()=>join(process.env.MILO_FACTORY_DIR||join(root,'factory'),'default.json');
+// Save the shared routes before changing the in-memory selection. A bad
+// factory file must leave the current provider and stage choices intact.
+async function setGrokDefault(model){
+ if(!validModel(model))throw new Error('Invalid model name.');
+ if(model==='auto')model='';
+ const picks=grokBuildRecommendations(model,grokCatalog);
+ const file=routingFile(),data=JSON.parse(await readFile(file,'utf8'));
+ data.routing||={};
+ for(const stage of ['triage','build','repair']){
+  const route=data.routing[stage]||={};
+  if(picks[stage])route.cursorModel=picks[stage];else delete route.cursorModel;
+  if(!Object.keys(route).length)delete data.routing[stage];
+ }
+ const problems=checkFactory(data);if(problems.length)throw new Error(problems[0]);
+ await writeFile(file,JSON.stringify(data,null,1)+'\n');
+ const cursorModels=Object.fromEntries(CURSOR_STAGES.filter(k=>picks[k]).map(k=>[k,picks[k]]));
+ Object.assign(store.state.settings,{model,cursorModels});
+}
+async function useProvider(provider,model){
+ if(!Object.hasOwn(PROVIDER_AGENTS,provider))throw new Error('Choose OpenAI, Anthropic, Grok or Perplexity.');
+ const agent=PROVIDER_AGENTS[provider],s=store.state.settings;
+ if(agent==='cursor'){
+  const initial=grokCatalog&&!grokCatalog.some(m=>m.id===GROK_DEFAULT)?grokCatalog.find(m=>/^(cursor-)?grok-.*-high$/.test(m.id))?.id||'':GROK_DEFAULT;
+  await setGrokDefault(model??initial);
+ }
  if(agent==='codex'){s.codexModels={...CODEX_RECOMMENDED};s.codexEffort=CODEX_WRITE_EFFORT;}
  if(agent==='claude')s.claudeModels={...CLAUDE_RECOMMENDED};
  if(agent==='perplexity')s.perplexityModels={...PERPLEXITY_RECOMMENDED};
- if(agent==='cursor'){
-  s.model=GROK_DEFAULT;s.cursorModels=Object.fromEntries(['research','shepherd','learn','testing'].map(k=>[k,GROK_RECOMMENDED[k]]));
-  const file=join(root,'factory','default.json'),data=JSON.parse(await readFile(file,'utf8'));
-  for(const k of ['triage','build','repair'])data.routing={...(data.routing||{}),[k]:{...(data.routing?.[k]||{}),cursorModel:GROK_RECOMMENDED[k]}};
-  const problems=checkFactory(data);if(problems.length)throw new Error(problems[0]);
-  await writeFile(file,`${JSON.stringify(data,null,1)}\n`);
- }
+ s.agent=agent;if(store.state.monitor)delete store.state.monitor.error;
 }
 let accountQuotaProbe=null;
 async function refreshQuota(force=false){
@@ -1173,13 +1191,10 @@ setInterval(()=>{void refreshQuota().catch(()=>{});void resumeQuotaRuns().catch(
 setTimeout(()=>{if(!process.env.MILO_DATA_DIR)void refreshQuota().catch(()=>{});},5000).unref();
 configureCursor({runEverything:()=>!store.state.settings.cursorWriteBlocked});
 configureAuthorship(()=>authorshipAuthority(store.state.settings),repo=>authorshipHolds(repoProject(repo)?.policy,store.state.settings).some(l=>l.id==='ai-no-replies'));
-// Before and after tests and gathered evidence run the product on this machine (Docker, ps, kill, local ports), which
-// Cursor's sandbox refuses while the team keeps Run Everything off, so they run on Codex with full access instead.
-// Repairs and launches stay on Cursor: its sandbox commits, and Milo pushes with every hook outside it.
-const hostRun=spec=>Boolean((spec.testing||spec.evidence)&&spec.fullAccess&&store.state.settings.cursorWriteBlocked&&projectAgent(spec.scope?.[0]?.id)==='cursor');
-const agentStage=spec=>spec.testing?'testing':spec.reviewTask||spec.lean?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default';
+// Testing uses the selected agent's permitted sandbox, even when full access was requested.
+const agentStage=spec=>spec.testing||spec.evidence?'testing':spec.reviewTask||spec.lean?'review':spec.issueTask==='discover'?'triage':spec.issueTask==='assess'?'research':spec.command==='launch'?'build':['goal','repair'].includes(spec.command)?'repair':spec.command==='learn'?'learn':'default';
 // A signed-in agent with allowance left takes over work another provider's filter refused. A test that needs full access
-// skips Grok Build while its team blocks Run Everything, as hostRun does.
+// skips Grok Build while its team blocks Run Everything, during a fallback.
 async function refusalFallback(refused,spec,run){
  const connected={claude:claudeConnection,codex:codexConnection,cursor:cursorConnection};
  for(const agent of REFUSAL_ORDER){
@@ -1441,7 +1456,11 @@ async function startRun(pr, action) {
   updatePR(pr,latest);
   assertAgentSlot([pr.repo],[pr.id]);
   const worker=runAgent(undefined,action==='fix'?'repair':'review',prProject(pr)?.id);
-  const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
+  if(worker.agent==='cursor'&&action==='fix'){
+  const factory=await loadFactory(root,prProject(pr)?.id);
+  worker.model=startModel(factory.config,{kind:'repair'}).model||worker.model;
+ }
+ const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   await diskAdmission.reserve(run.id,diskSpec({command:action,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));
   setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
   try{assertRunStartAllowed(true);assertAgentSlot([pr.repo],[pr.id]);}catch(e){diskAdmission.release(run.id);throw e;}
@@ -2275,7 +2294,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  spec.continuation=Boolean(previous&&data.origin==='page');
  priorityAssert(spec);await storageAssert(spec);
  // Resolve once. A saved conversation cannot override the provider we admitted.
- const worker=runAgent(hostRun(spec)?'codex':data.agent,agentStage(spec),spec.scope[0]?.id);
+ const worker=runAgent(data.agent,agentStage(spec),spec.scope[0]?.id);
  if(worker.agent==='codex')worker.model=automaticRSI?HOURLY_MODEL:codexExecutionModel(worker.model);
  const resumed=data.resumeConversation&&previous?.threadId&&previous.agent===worker.agent?previous:null;
  if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,worker.agent);
@@ -2456,7 +2475,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    let runtime=await runtimeFor(worker.agent);
    if(!waited&&!resumed&&worker.agent==='cursor'){
     const pr=spec.command==='goal'&&spec.prs.length===1?store.state.prs.find(p=>p.url===spec.prs[0].url):null;
-    const kind=spec.issueTask==='discover'?'triage':spec.command==='launch'?'build':spec.command==='goal'||spec.command==='repair'&&!spec.testing?'repair':'';
+    const stage=agentStage(spec),kind=['triage','build','repair'].includes(stage)?stage:'';
     const trouble=pr?.mergeable==='CONFLICTING'||pr?.mergeStateStatus==='DIRTY'?'conflict':pr&&failedChecks(pr).length?'ci':'';
     const s=kind?startModel((await loadFactory(root,spec.scope[0]?.id||'')).config,{kind,trouble,runId:run.id}):{};
     if(s.model)worker.model=s.model;if(s.trial)run.trial={...s.trial,base:s.trial.arm==='base'?worker.model:''};
@@ -4543,7 +4562,7 @@ server.on('request',async(req,res)=>{
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build or Perplexity.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.claudeModels!==undefined)store.state.settings.claudeModels=updateClaudeModels(store.state.settings,data.claudeModels);
       if(data.perplexityModels!==undefined)store.state.settings.perplexityModels=updatePerplexityModels(store.state.settings,data.perplexityModels);
-      if(data.provider!==undefined)await useProvider(data.provider);
+      if(data.provider!==undefined)await useProvider(data.provider,data.model);
       if(data.projectProvider!==undefined){
        const {project,provider}=data.projectProvider||{};
        if(!store.state.projects.some(p=>p.id===project))throw new Error('Choose a project.');
@@ -4551,7 +4570,7 @@ server.on('request',async(req,res)=>{
        const next={...(store.state.settings.projectProviders||{})};if(provider)next[project]=provider;else delete next[project];
        store.state.settings.projectProviders=next;
       }
-      if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
+      if(data.model!==undefined&&data.provider===undefined)await setGrokDefault(data.model);
       if(data.codexEffort!==undefined){if(!CODEX_EFFORTS.includes(data.codexEffort))throw new Error(`Choose ${CODEX_EFFORTS.join(', ')}.`);store.state.settings.codexEffort=data.codexEffort;}
       if(data.maxAgents!==undefined){const n=Number(data.maxAgents);if(!Number.isInteger(n)||n<AGENT_LIMITS.min||n>AGENT_LIMITS.max)throw new Error(`Choose ${AGENT_LIMITS.min} to ${AGENT_LIMITS.max} agents.`);store.state.settings.maxAgents=n;}
       if(data.workerPool!==undefined){
@@ -4817,7 +4836,7 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/factory/routing' && req.method==='POST'){
       const {stage,cursorModel}=await body(req);
       if(!['triage','build','repair'].includes(stage))return json(res,400,{error:'Choose Triage, Build or Repair.'});
-      const file=join(root,'factory','default.json'),data=JSON.parse(await readFile(file,'utf8')),r={...(data.routing?.[stage]||{})};
+      const file=routingFile(),data=JSON.parse(await readFile(file,'utf8')),r={...(data.routing?.[stage]||{})};
       if(cursorModel)r.cursorModel=String(cursorModel);else delete r.cursorModel;
       data.routing={...(data.routing||{}),[stage]:r};if(!Object.keys(r).length)delete data.routing[stage];
       const problems=checkFactory(data);if(problems.length)return json(res,400,{error:problems[0]});
@@ -5030,7 +5049,7 @@ server.on('request',async(req,res)=>{
       if(profile.checkouts&&!await stat(profile.checkouts).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${profile.checkouts} does not exist. Create it first, or pick another.`);
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build or Perplexity.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
-      if(data.model!==undefined){if(!validModel(data.model))throw new Error('Invalid model name.');store.state.settings.model=data.model;}
+      if(data.model!==undefined&&data.provider===undefined)await setGrokDefault(data.model);
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
         const picks=setupPicks(await discoverProjects(join(root,'library')),data.projects);saved.skip=picks.skip;saved.carriers=picks.paused;saved.known=picks.known;

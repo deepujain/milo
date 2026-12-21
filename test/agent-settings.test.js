@@ -36,17 +36,17 @@ test('each provider runs its own agent and puts every stage on its recommended m
  assert.deepEqual(PROVIDER_AGENTS,{openai:'codex',anthropic:'claude',grok:'cursor',perplexity:'perplexity'});
  for(const stage of ['build','repair']){
   assert.match(CLAUDE_RECOMMENDED[stage],/^claude-opus-5-5-xhigh$/);
-  assert.match(GROK_RECOMMENDED[stage],/^gemini-4-neon-xhigh$/);
+  assert.match(GROK_RECOMMENDED[stage],/^cursor-grok-4\.6-xhigh$/);
   assert.ok(CODEX_RECOMMENDED[stage]);
  }
- for(const id of Object.values(GROK_RECOMMENDED))assert.match(id,/^gemini-/);
+ for(const id of Object.values(GROK_RECOMMENDED))assert.match(id,/^cursor-grok-/);
  assert.deepEqual(claudeChoice({},'repair'),{model:'claude-opus-5-5',effort:'xhigh'});
  assert.deepEqual(claudeChoice({claudeModels:{triage:'claude-opus-5-5-low'}},'triage'),{model:'claude-opus-5-5',effort:'low'});
  assert.equal(claudeModel('claude-opus-5-5-ultra'),null);
  assert.throws(()=>updateClaudeModels({},{build:'gpt-6.2-sol'}),/supported Claude model/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(agent==='codex'\)\{s\.codexModels=\{\.\.\.CODEX_RECOMMENDED\};s\.codexEffort=CODEX_WRITE_EFFORT;\}/);
- assert.match(server,/cursorModel:GROK_RECOMMENDED\[k\]/);
+ assert.match(server,/await setGrokDefault/);
 });
 
 test('a project override runs that project on its own provider, for every run that knows its project',()=>{
@@ -55,7 +55,7 @@ test('a project override runs that project on its own provider, for every run th
  const store={state:{settings:{agent:'claude',projectProviders:{'nvidia--nemoclaw':'grok','nvidia--nemoclaw--v1':'grok'}}}};
  const pick=new Function('store','PROVIDER_AGENTS','selectedAgent',`${projectAgent};return projectAgent;`)(store,{openai:'codex',anthropic:'claude',grok:'cursor'},s=>s.agent);
  assert.equal(pick('nvidia--nemoclaw'),'cursor');assert.equal(pick('nvidia--nemoclaw--v1'),'cursor');assert.equal(pick('pytorch--pytorch'),'claude');assert.equal(pick(''),'claude');
- for(const call of [/runAgent\(hostRun\(spec\)\?'codex':data\.agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\);/,/return runAgent\(agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\);/,/runAgent\(undefined,action==='fix'\?'repair':'review',prProject\(pr\)\?\.id\)/,/runAgent\(undefined,'shepherd',prProject\(pr\)\?\.id\),dir=/,/projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'/])assert.match(server,call);
+ for(const call of [/runAgent\(data\.agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\);/,/return runAgent\(agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\);/,/runAgent\(undefined,action==='fix'\?'repair':'review',prProject\(pr\)\?\.id\)/,/runAgent\(undefined,'shepherd',prProject\(pr\)\?\.id\),dir=/])assert.match(server,call);
  assert.match(server,/store\.state\.settings\.projectProviders=next;/);
 });
 
@@ -76,7 +76,7 @@ function settingsFixture(){
  let change,draws=0;
  const dialog={setAttribute(){},querySelectorAll:()=>[cancel,apply],showModal(){this.open=true;},close(){this.open=false;},remove(){}};
  const document={createElement:()=>dialog,body:{append(){}},addEventListener:(event,fn)=>{if(event==='change')change=fn;}};
- const deps={state,document,esc:String,render:()=>draws++,toast:(...args)=>messages.push(args),factoryCache:new Map(),
+ const deps={state,document,changeAutomation(){},changeRSISetting(){},esc:String,render:()=>draws++,toast:(...args)=>messages.push(args),factoryCache:new Map(),
   api:(path,data)=>{requests.push({path,data});return pending.promise;}};
  const actions=Function(...Object.keys(deps),source)(...Object.values(deps));
  const input=(name,props)=>change({target:{dataset:{change:name},getAttribute:()=>null,closest:selector=>({querySelector:()=>({textContent:selector==='.setting-row'?'Alpha':'Anthropic'})}),...props}});
@@ -115,10 +115,12 @@ test('schedule and model inputs display saved values while awaiting confirmation
   ['poolSchedule',{type:'checkbox',checked:false},{workerPool:{schedule:false}}],
   ['poolDayAgents',{type:'number',value:'5',validity:{valid:true}},{workerPool:{dayAgents:5}}],
   ['projectProvider',{id:'project-provider-a',value:'anthropic'},{projectProvider:{project:'a',provider:'anthropic'}}],
+  ['agentModel',{id:'agent-model',value:'cursor-grok-4.6-high'},{model:'cursor-grok-4.6-high'}],
   ['codexStageModel',{id:'codex-model-repair',value:'m'},{codexModels:{repair:'m'}}]
  ]){
   const f=settingsFixture();f.input(name,props);
   assert.ok(f.dialog.open);assert.equal(f.draws(),1);
+  if(name==='agentModel')assert.match(f.dialog.innerHTML,/every stage.*Testing/s);
   if(name==='projectProvider')assert.match(f.dialog.innerHTML,/Alpha.*Anthropic/);
   f.cancel.onclick();assert.deepEqual(f.requests,[]);
   f.input(name,props);const save=f.apply.onclick();

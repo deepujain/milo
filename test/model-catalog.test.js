@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {modelRow,modelRows,modelShown,FEATURED,STAGE_MODELS,stageModelGroups} from '../public/model-catalog.js';
+import {modelRow,modelRows,modelShown,FEATURED,STAGE_MODELS,stageModelGroups,grokBuildRecommendations} from '../public/model-catalog.js';
 
 const cli=[['auto','Auto (default)'],['claude-opus-5-5-medium','Claude Opus 5.5 1M'],['claude-opus-5-5-high','Claude Opus 5.5 1M High'],['claude-opus-5-5-high-fast','Claude Opus 5.5 1M High Fast'],
  ['claude-sonnet-5-5-high','Claude Sonnet 5.5  High'],['gpt-5.6-sol-medium','GPT-5.6 Sol 1M'],['cursor-grok-4.6-xhigh','Grok 4.6 Extra High'],['composer-2.5','Composer 2.5'],['gpt-5.2','GPT-5.2']]
@@ -48,6 +48,24 @@ test('each stage offers only the models that suit its work, the default model\'s
  assert.equal(repair[0].group,'Anthropic');
  for(const stage of Object.keys(STAGE_MODELS))assert.ok(!stageModelGroups(models,stage).some(o=>/argon|gpt-5\.1|composer/.test(o.value)),stage);
  assert.deepEqual(stageModelGroups(models.filter(m=>!m.id.startsWith('gemini-4-hydrogen')),'learn','gemini-4-neon-high').map(o=>o.value),['gemini-4-neon-medium','claude-sonnet-5-5-medium']);
+});
+
+test('a Grok Build default resets every stage to its own family, even Testing and Review',()=>{
+ const models=[...new Set(Object.values(STAGE_MODELS).flat())].map(id=>({id,label:id}));
+ for(const [model,family] of [['cursor-grok-4.6-high','cursor-grok-'],['gemini-4-carbon-high','gemini-'],['claude-sonnet-5-5-high','claude-'],['gpt-6.3-astra-high','gpt-6.3-astra-']]){
+  const picks=grokBuildRecommendations(model,models);
+  for(const stage of ['triage','research','build','repair','review','shepherd','learn','testing']){
+   assert.ok(picks[stage].startsWith(family),stage);
+   const options=stageModelGroups(models,stage,model);
+   assert.equal(options[0].value,picks[stage]);
+   assert.deepEqual(options.filter(o=>o.label.endsWith('· recommended')).map(o=>o.value),[picks[stage]]);
+  }
+  assert.match(picks.build,/-xhigh$/);assert.match(picks.repair,/-xhigh$/);
+ }
+ for(const id of ['cursor-grok-4.5-high','composer-2.5','custom-one','']){
+  const available=[{id},...models.filter(m=>m.id.startsWith('gemini'))];
+  assert.ok(Object.values(grokBuildRecommendations(id,available)).every(v=>v===id));
+ }
 });
 
 test('a page redraw keeps the open model menu settled, scrolled and focused instead of replaying it', ()=>{

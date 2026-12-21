@@ -8,14 +8,14 @@ import {mkdtemp,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_RECOMMENDED,perplexityChoice,perplexityModelId,updatePerplexityModels} from '../lib/agent-models.js';
+import {PERPLEXITY_RECOMMENDED,perplexityChoice,perplexityModelId,updatePerplexityModels} from '../lib/agent-models.js';
 import {agentCommand,agentResumeCommand,agentEvent,agentAccess,agentLabels,PROVIDER_AGENTS} from '../lib/agent-runtime.js';
 import {fileJob,listJobs,claimJob,appendEvent,finishJob,textEvent,commandEvent,beat,perplexityConnection,bridgeDir} from '../lib/perplexity-bridge.js';
 const script=fileURLToPath(new URL('../scripts/perplexity-agent.mjs',import.meta.url));
 const until=async f=>{for(let i=0;i<200;i++){const v=await f();if(v)return v;await new Promise(r=>setTimeout(r,25));}throw Error('timed out');};
 
-test('Perplexity is a fourth provider whose stages default to the Gemini models Grok Build uses',()=>{
- for(const [stage,id] of Object.entries(PERPLEXITY_RECOMMENDED))assert.equal(id,/neon/.test(GROK_RECOMMENDED[stage]??GROK_DEFAULT)?'gemini-neon':'gemini-4-carbon',stage);
+test('Perplexity is a fourth provider with its own Gemini defaults',()=>{
+ for(const [stage,id] of Object.entries(PERPLEXITY_RECOMMENDED))assert.equal(id,['triage','shepherd','learn'].includes(stage)?'gemini-4-carbon':'gemini-neon',stage);
  assert.equal(PROVIDER_AGENTS.perplexity,'perplexity');assert.equal(agentLabels.perplexity,'Perplexity');
  assert.equal(perplexityChoice({},'build'),PERPLEXITY_RECOMMENDED.build);
  assert.equal(perplexityChoice({perplexityModels:{default:'grok-4-7'}},'nope'),'grok-4-7');

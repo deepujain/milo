@@ -97,6 +97,8 @@ test('monthly exhaustion holds only its provider and stops counting after the ne
  const reset=Date.parse(nextQuotaMonth(now));
  assert.equal(quotaProtection(s,'cursor',reset).active,false);
  assert.equal(agentHealth([run],'cursor',reset),null);
+ s.runs.push({agent:'cursor',status:'completed',finishedAt:new Date(Date.parse(at)+1).toISOString()});
+ assert.equal(quotaProtection(s,'cursor',now+2).active,false,'a later successful run clears the historical error');
 });
 test('Codex normalizer uses the tightest live account window and preserves unknown',()=>{
  assert.equal(codexQuota({rateLimits:{primary:{usedPercent:80,windowDurationMins:300,resetsAt:now/1000+3600},secondary:{usedPercent:92,windowDurationMins:10080}}},now).remainingPercent,8);

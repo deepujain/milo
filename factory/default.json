@@ -21,13 +21,13 @@
    "effort": "high"
   },
   "triage": {
-   "cursorModel": "gemini-4-hydrogen-high"
+   "cursorModel": "composer-2.5"
   },
   "build": {
-   "cursorModel": "gemini-4-neon-xhigh"
+   "cursorModel": "composer-2.5"
   },
   "repair": {
-   "cursorModel": "gemini-4-neon-xhigh"
+   "cursorModel": "composer-2.5"
   }
  },
  "compute": {

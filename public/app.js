@@ -933,7 +933,7 @@ function shell(){
  const improving=runs.some(isImproving);
  const navItems=cls=>NAV.map(([id,ic,label])=>`<button class="${cls} ${ui.page===id?'active':''}" data-do="nav" data-page="${id}" ${ui.page===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='activity'&&(run||batch)?'<i class="nav-live" aria-label="A run is active"></i>':id==='improve'&&improving?'<i class="nav-live" aria-label="Self-improvement running"></i>':''}</button>`).join('');
  const login=connections.github?.login;
- const banners=storageBanner()+(state.settings?.automation?.monitorOnly?'':quotaBanner()+agentFailureBanner()),page=pageBody();
+ const banners=systemBanner(),page=pageBody();
  return {header:`<header class="topbar" data-topbar><div class="topbar-inner">
   <a class="brand" data-brand href="/" data-do="nav" data-page="projects" aria-label="Milo home, Software Factory">${brandMarkup(Boolean(run||batch))}<span class="brand-text"><span class="brand-word" data-wordmark>${[...'Milo'].map((c,i)=>`<b class="bl bl-${i}">${c===' '?'&nbsp;':c}${i===1?JACK_SVG:''}</b>`).join('')}</span><small class="brand-tag">Software Factory</small></span></a>
   <div class="top-actions">
@@ -950,6 +950,10 @@ function shell(){
   workspace:typeof page==='string'?null:{...page,header:banners+page.header},
   nav:`<nav class="bottom-nav" data-nav aria-label="Main" style="--nav-n:${NAV.length}">${navItems('bottom-item')}</nav>`};
 }
+// A provider failure stops even priority work. Show the actionable cause once.
+function systemBanner(){
+ return storageBanner()||(state.settings?.automation?.monitorOnly?'':agentFailureBanner()||quotaBanner());
+}
 function storageBanner(){
  if(state.storageWarning)return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>Milo cannot save yet</strong><p>${esc(state.storageWarning)}</p></div></div>`;
  if(!state.diskPressure?.blocked)return '';
@@ -962,9 +966,10 @@ function quotaBanner(){
 function agentFailureBanner(){
  const agent=selectedAgent(),c=connections[agent],h=agentHealth(state.runs,agent,Date.now(),{verifiedAt:c?.connected&&c.verified!==false&&c.verifiedAt});
  if(!h)return '';
- const cmd=h.kind==='authentication'?(c?.loginCommand||(h.agent==='cursor'?'cursor-agent login':'codex login')):'';
+ const cmd=h.kind==='authentication'?(c?.loginCommand||({cursor:'cursor-agent login',codex:'codex login',claude:'claude auth login'}[agent])):'';
+ const message=h.kind==='quota'?'Usage limit reported on '+new Date(h.at).toLocaleDateString()+'. Milo paused new runs on this account. Sign-in checks cannot verify quota.':h.message;
  const how=cmd?` Run <code>${esc(cmd)}</code> in Terminal, then click Check again.`:'';
- return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(h.message)}${how}</p><div class="herdr-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}Check again</button>${ui.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
+ return `<div class="callout topaz" role="alert">${icon('alert')}<div><strong>${esc(AGENT_NAMES[h.agent])} account needs attention</strong><p>${esc(message)}${how}</p><div class="callout-actions">${cmd?`<button type="button" class="button small" data-do="copy" data-text="${esc(cmd)}">${icon('copy')}Copy <code>${esc(cmd)}</code></button>`:''}<button type="button" class="button small" data-do="checkConnection">${icon('refresh')}${h.kind==='quota'?'Check sign-in':'Check again'}</button>${ui.page==='settings'&&ui.settingsTab==='agents'?'':`<button type="button" class="button ghost small" data-do="openConnections">Open Connections</button>`}</div></div></div>`;
 }
 const SPIDER_SVG='<svg viewBox="0 0 24 22" aria-hidden="true" focusable="false"><g class="sp-legs"><path d="M9 9 4 5 1 7M9 11 3 10 0 13M9.5 13 4 15 2 19M10.5 14.5 7 18 6 22M15 9l5-4 3 2M15 11l6-1 3 3M14.5 13l5.5 2 2 4M13.5 14.5 17 18l1 4"/></g><ellipse class="sp-body" cx="12" cy="13" rx="4.2" ry="5"/><circle class="sp-body" cx="12" cy="7.2" r="2.8"/><circle class="sp-eye" cx="11" cy="7" r=".7"/><circle class="sp-eye" cx="13" cy="7" r=".7"/></svg>';
 const SPIDERS=`<div class="hw-spiders" aria-hidden="true">${[[14,3,5,0],[47,30,20,2.6],[80,3,5,1.2]].map(([x,len,drop,d])=>`<i class="hw-spider" style="--x:${x}%;--len:${len}px;--drop:${drop}px;--d:-${d}s"><i class="hw-thread"></i>${SPIDER_SVG}</i>`).join('')}</div>`;
@@ -1053,7 +1058,7 @@ document.addEventListener('click',e=>{
  for(const o of box.querySelectorAll('[data-pick-value]'))o.setAttribute('aria-selected',String(o===opt));
  const name=opt.querySelector('.pick-name');if(name)box.querySelector('.pick-label').innerHTML=name.innerHTML;else box.querySelector('.pick-label').textContent=opt.textContent;
  tpickSet(box,false);box.querySelector('[data-tpick-toggle]').focus();
- if(input.value!==opt.dataset.pickValue){input.value=opt.dataset.pickValue;input.dispatchEvent(new Event('change',{bubbles:true}));}
+ if(input.value!==opt.dataset.pickValue||input.dataset.change==='agentModel'){input.value=opt.dataset.pickValue;input.dispatchEvent(new Event('change',{bubbles:true}));}
 },true);
 document.addEventListener('keydown',e=>{
  const box=e.target.closest?.('[data-tpick]');if(!box)return;
@@ -1400,18 +1405,20 @@ const pickable=p=>p.queueTracked!==false&&dashboardVisible(p);
 const MODEL_MARKS={
  openai:['OpenAI models','<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'],
  anthropic:['Claude models','<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></g>'],
- grok:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>'],
+ grok:['Grok models','<path d="M4 20L20 4M17 4H9a6 6 0 0 0-5 9M7 20h8a6 6 0 0 0 5-9" fill="none" stroke="currentColor" stroke-width="2"/>'],
+ gemini:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>'],
  perplexity:['Perplexity models','<path d="M12 2v20M5 6l7 6 7-6M5 18l7-6 7 6M5 6v12M19 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>']};
 // Which model family a project's runs use: its own override, or the provider chosen in Settings.
 // It moves while an agent is working in the project.
+const buildMark=model=>/claude|opus|sonnet|haiku/i.test(model)?'anthropic':/gemini/i.test(model)?'gemini':/gpt|codex/i.test(model)?'openai':'grok';
 function modelMark(p,working=false){
- const own=state.settings?.projectProviders?.[p.id],id=own||PROVIDERS.find(x=>x[2]===selectedAgent())?.[0],m=MODEL_MARKS[id];if(!m)return '';
- const agent=PROVIDERS.find(x=>x[0]===id)[2];
+ const own=state.settings?.projectProviders?.[p.id],provider=own||PROVIDERS.find(x=>x[2]===selectedAgent())?.[0],id=provider==='grok'?buildMark(state.settings?.model):provider,m=MODEL_MARKS[id];if(!m)return '';
+ const agent=PROVIDERS.find(x=>x[0]===provider)[2];
  return `<span class="model-mark mark-${id}${working?' is-working':''}" title="${esc(`Agents use ${m[0]} through ${AGENT_NAMES[agent]}.${working?' One is working now.':''}`)}" aria-label="${esc(`${m[0]}${working?', working':''}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${m[1]}</svg></span>`;
 }
 // A run's mark follows the model it ran, since Grok Build can run Claude or GPT models as well as Gemini.
 function runMark(run){
- const m=String(run.agentModel||run.model||''),id=run.agent==='perplexity'?'perplexity':/claude|opus|sonnet|haiku/i.test(m)?'anthropic':/gemini/i.test(m)?'grok':/gpt|codex/i.test(m)?'openai':PROVIDERS.find(x=>x[2]===run.agent)?.[0],mark=MODEL_MARKS[id];
+ const m=String(run.agentModel||run.model||''),id=run.agent==='cursor'?buildMark(m):PROVIDERS.find(x=>x[2]===run.agent)?.[0],mark=MODEL_MARKS[id];
  return mark?`<span class="model-mark mark-${id}" title="${esc(`This agent uses ${mark[0]} through ${AGENT_NAMES[run.agent]||run.agent}.`)}" aria-label="${esc(mark[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${mark[1]}</svg></span>`:'';
 }
 function projectCard(p){
@@ -6272,7 +6279,7 @@ async function startTesting(pr,gpu){const p=pr&&projectOf(pr);if(!p||evidenceRun
  const pending={id:`starting-${pr.id}`,kind:'command',action:'repair',intent:'testing',status:'queued',prIds:[pr.id],projectIds:[p.id],startedAt:new Date().toISOString(),phase:'Starting the before and after test',progress:[]};
  state.runs=[pending,...state.runs];render();
  const drop=()=>{state.runs=state.runs.filter(r=>r!==pending);};
- try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu}),...(state.settings?.cursorWriteBlocked&&{agent:'codex'})});drop();state.runs=[run,...state.runs.filter(r=>r.id!==run.id)];testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}.`);render();}catch(e){drop();render();toast(e.message,'error');}}
+ try{const run=await api('/api/commands',{command:'repair',intent:'testing',target:p.id,prIds:[pr.id],prUrls:'',publish:false,fullAccess:true,workspace:'',...(gpu&&{gpu})});drop();state.runs=[run,...state.runs.filter(r=>r.id!==run.id)];testingCache.delete(pr.id);toast(`Testing #${pr.number} before and after${gpu?` on ${(g=>g?.type===gpu?gpuText(g):`one Brev ${gpu}`)(gpuProposal(pr,testingFor(pr)))}, deleted when the test ends`:''}.`);render();}catch(e){drop();render();toast(e.message,'error');}}
 async function testSelected(){const p=project();if(!p)return;const all=projectPRs(p);
  for(const pr of ui.selectedPRs.map(id=>all.find(x=>x.id===id)).filter(pr=>pr?.state==='OPEN'&&!evidenceRun(pr)))await startTesting(pr);}
 function testingLane(pr){
@@ -8301,7 +8308,7 @@ if(window.webkit?.messageHandlers?.milo){
 
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
 const AGENT_NAMES={codex:'Codex',claude:'Claude Code',cursor:'Grok Build',perplexity:'Perplexity'};
-// Settings picks a provider; each runs its own agent. Grok Build runs Google's Gemini models.
+// Settings picks a provider; each runs its own agent. Grok Build can run several model families.
 const PROVIDERS=[['openai','OpenAI','codex'],['anthropic','Anthropic','claude'],['grok','Grok','cursor'],['perplexity','Perplexity','perplexity']];
 const selectedAgent=()=>Object.hasOwn(AGENT_NAMES,state.settings?.agent)?state.settings.agent:'codex';
 const EFFORT_NAMES={low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'};
@@ -8419,6 +8426,8 @@ function confirmInput(t,save){
  }
  if(name==='poolBorrowPaused')return confirmSetting(input.checked?'Rotate paused projects for repairs?':'Stop borrowing paused projects?',
   input.checked?'Shepherd can resume one paused Repair only project at a time. No new PRs will be opened there.':'Idle workers will leave paused projects alone.',input.checked?'Allow borrowing':'Stop borrowing',apply);
+ if(name==='agentModel')return confirmSetting(input.value?'Apply '+value+' to every stage?':'Use Auto for every stage?',
+  input.value?'This replaces individual stage choices with recommendations from the selected model family, including Review and Testing. Running agents keep their models.':'This clears all stage choices, including Testing. Grok Build will choose the model for new runs.','Apply to all stages',apply);
  if(name==='projectProvider')return confirmSetting(`Change provider for ${label}?`,input.value?`New runs for this project will use ${value}.`:'New runs for this project will follow the default provider.','Change provider',apply);
  if(name==='repairFocus')return confirmSetting('Change repair focus?',`Use “${value}” for future work.`,'Change focus',apply);
  if(t.type==='number')return confirmSetting(`Set ${label} to ${value}?`,name==='maxAgents'&&workerPool().schedule?'This fixed limit applies when the Day / Night schedule is off.':'Running agents will continue.','Save limit',apply);
@@ -8426,19 +8435,16 @@ function confirmInput(t,save){
  return confirmSetting(`Change ${subject}?`,`New runs will use ${value}.`,'Save change',apply);
 }
 
-async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Milo now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Milo now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':data.perplexityModels?'Perplexity stage models updated. New runs use these choices.':`Grok Build now uses ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
+async function saveAgent(data){try{state.settings=await api('/api/settings',data);factoryCache.delete('/api/factory');render();const p=PROVIDERS.find(x=>x[0]===data.provider);toast(p?`Milo now runs ${p[1]} through ${AGENT_NAMES[p[2]]}, every stage on its recommended model. New runs use it.`:data.agent?`Milo now runs with ${AGENT_NAMES[data.agent]}.`:data.codexEffort?`Codex repairs now reason at ${data.codexEffort}.`:data.codexModels?'Codex stage models updated. New runs use these choices.':data.claudeModels?'Claude stage models updated. New runs use these choices.':data.perplexityModels?'Perplexity stage models updated. New runs use these choices.':`Grok Build updated all stages, including Testing, for ${data.model&&data.model!=='auto'?modelLabel(data.model):'its default model'}.`);}catch(e){toast(e.message,'error');}}
 const testKeys=()=>state.settings?.testKeys||(/Mac/i.test(navigator.platform)?'keychain':'environment');
-/* The agent, its default model, and the model each stage starts on, every stage chosen the same way. Testing runs the
-   product, so it goes to Codex while Grok Build cannot have full access; repairs stay on Grok Build and Milo pushes them.
-   Codex keeps its own stage choices, separate from Grok Build's. */
 function agentRows(){
  const routing=factoryData('/api/factory')?.data?.config?.routing||{},cursor=selectedAgent()==='cursor',blocked=Boolean(state.settings?.cursorWriteBlocked);
  const base=state.settings?.model&&state.settings.model!=='auto'?modelLabel(state.settings.model):'Grok Build default';
  const row=(t,h,c)=>`<div class="setting-row"><span><strong>${t}</strong><small>${h}</small></span>${c}</div>`;
  const choice=([id,name,agent])=>`<button type="button" data-do="providerChoice" data-value="${id}" aria-pressed="${selectedAgent()===agent}" title="${esc(`${name} runs through ${AGENT_NAMES[agent]}`)}">${name}</button>`;
  const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'],agent=selectedAgent();
- const head=[row('Provider','OpenAI runs Codex, Anthropic runs Claude Code, Grok runs Grok Build with Google\'s Gemini models, and Perplexity runs Claude, GPT, Gemini and Grok models through a Perplexity Computer session. Choosing one puts every stage on its recommended model, Build and Repair at extra high. A change applies to new runs.',`<div class="segmented" role="group" aria-label="Provider Milo runs">${PROVIDERS.map(choice).join('')}</div>`),
-  agent==='claude'||agent==='perplexity'?'':cursor?row('Default model','Every stage below without its own model uses this.',modelPick())
+ const head=[row('Provider','Switching provider applies its recommended models to every stage, including Testing. Running agents keep their models.',`<div class="segmented" role="group" aria-label="Provider Milo runs">${PROVIDERS.map(choice).join('')}</div>`),
+  agent==='claude'||agent==='perplexity'?'':cursor?row('Default model','Choose Grok, Gemini, Claude or another family to reset every stage to its recommended model. You can then customize individual stages.',modelPick())
    :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
  if(agent==='claude')return claudeAgentRows(head);
  if(agent==='perplexity')return perplexityAgentRows(head);
@@ -8448,11 +8454,11 @@ function agentRows(){
  const pick=stage=>{const v=chosen(stage),opts=[{value:'',label:`Default · ${base}`},...stageModelGroups(cursorModels(),stage,state.settings?.model||'')];
   if(v&&!opts.some(o=>o.value===v))opts.push({value:v,label:modelLabel(v),group:'Other'});
   return themedPick({id:`stage-model-${stage}`,change:routed.includes(stage)?'stageModel':'cursorStageModel',label:`${stage} model`,value:v,options:opts});};
- const codexModels=connections.codex?.models||[],codexPick=stage=>themedPick({id:`codex-model-${stage}`,change:'codexStageModel',label:`Codex ${stage} model`,value:codexSelectedModel(stage),options:codexModels.map(m=>({value:m.id,label:`Codex · ${m.label}`}))});
  const rows=[['Triage','Screens issues for ones worth a PR.',pick('triage')],['Research','Checks one issue before Build.',pick('research')],
   ['Build','Opens the PR: writes the change and its tests.',pick('build')],['Repair',`Fixes review comments, conflicts and CI, including the Repair agents Shepherd starts.${blocked?' Milo pushes its commits, since Grok Build\'s sandbox cannot.':''}`,pick('repair')],
+  ['Review','Reviews code and checks evidence.',pick('review')],
   ['Shepherd','Reads stalled PRs and writes the next step. It does not write code.',pick('shepherd')],['Learn and Memory','Improves Milo\'s guidance from finished runs.',pick('learn')],
-  ['Testing',blocked?'Runs the product on this machine for before-and-after pictures and evidence. Full access is off for Grok Build on your team, so testing runs on Codex.':'Runs the product on this machine for before-and-after pictures and evidence.',blocked?codexPick('testing'):pick('testing')]];
+  ['Testing',blocked?'Runs in the Grok Build sandbox. Tests that need full machine access may be blocked.':'Runs the product on this machine for before-and-after pictures and evidence.',pick('testing')]];
  return `${head}<div class="setting-group">${rows.map(([t,h,c])=>row(t,h,c)).join('')}</div>`;
 }
 // A project can run on its own provider, with that provider's model choices; the rest follow the provider above.
@@ -9527,7 +9533,7 @@ batchClear:()=>{ui.batch.ids=new Set();render();}, hideProjects:()=>{const chose
  providerChoice:t=>{
   const [provider,name,agent]=PROVIDERS.find(p=>p[0]===t.dataset.value);
   if(agent===selectedAgent())return;
-  confirmSetting(`Switch to ${name}?`,`New runs will use ${AGENT_NAMES[agent]}. This restores the recommended models for ${name}. Project overrides stay in place.`,'Switch provider',()=>saveAgent({provider}));
+  confirmSetting(`Switch to ${name}?`,`New runs will use ${AGENT_NAMES[agent]}. This restores the recommended models for ${name} across all stages, including Testing. Project overrides stay in place.`,'Switch provider',()=>saveAgent({provider}));
  },
  useCodex:()=>confirmSetting('Switch to Codex?','New runs will use Codex as the default agent.','Switch agent',async()=>{
   const f=document.getElementById('action-form');if(!f)return;

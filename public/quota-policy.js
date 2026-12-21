@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {repairCampaignHold} from './pr-status.js';
-import {providerFailure} from './agent-health.js';
+import {agentHealth} from './agent-health.js';
 import {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
 import {projectPriority} from './project-priority.js';
 export {DEFAULT_PRIORITY_PROJECTS,quotaSettings,quotaPriority} from './project-home.js';
@@ -42,8 +42,9 @@ export function quotaProtection(state,agent,now=Date.now()){
  if(observation&&Date.parse(observation.at)>=month.getTime()&&now-Date.parse(observation.at)<10*60000&&(!observation.resetsAt||Date.parse(observation.resetsAt)>now)&&Number.isFinite(observation.remainingPercent)&&observation.remainingPercent<=q.threshold){
   return {active:true,agent,until:nextQuotaMonth(now),reason:`${observation.remainingPercent}% of the reported allowance remains.`,source:'provider'};
  }
- const failure=(state.runs||[]).filter(r=>r.agent===agent&&Date.parse(r.finishedAt)>=month.getTime()&&providerFailure(r.error||r.diagnostics)==='quota').sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
- if(failure)return {active:true,agent,until:nextQuotaMonth(Date.parse(failure.finishedAt)),reason:'The provider reported exhausted quota.',source:'provider-error'};
+ // A subsequent successful run supersedes the historical error in both the UI and scheduling.
+ const failure=agentHealth(state.runs,agent,now);
+ if(failure?.kind==='quota')return {active:true,agent,until:nextQuotaMonth(now),reason:'The provider reported exhausted quota.',source:'provider-error'};
  return {active:false,agent};
 }
 export function quotaBlock(state,projects,agent,now=Date.now()){

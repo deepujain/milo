@@ -54,7 +54,7 @@ test('a test installs a missing pinned tool and blames its own sandbox, not the 
   const cmd=readFileSync(new URL('../lib/commands.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(cmd,/Only the operating system, the CPU architecture or a GPU make a machine unable\./);
   assert.match(cmd,/your own sandbox is blocking it, not the machine/);
-  assert.match(app,/cursorWriteBlocked&&\{agent:'codex'\}/,'Start testing goes to Codex while Cursor is sandboxed');
+  assert.doesNotMatch(app,/cursorWriteBlocked&&\{agent:'codex'\}/,'Testing follows the selected agent even when Grok Build is sandboxed');
 });
 
 test('the open-PR sync rereads comments only for PRs GitHub updated since their comments were read', ()=>{
@@ -111,10 +111,12 @@ test('a test the turn time limit cut off carries on once in its conversation', (
   assert.match(server,/setInterval\(\(\) => \{ adoptCutTests\(\); void resumeTests\(\); \}, GOAL_POLL_MS\)/);
 });
 
-test('while Cursor cannot write, only runs that run the product go to Codex; Cursor repairs are told Milo pushes', async()=>{
+test('sandboxed testing keeps the selected agent and model, while Milo still pushes repairs', async()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/const hostRun=spec=>Boolean\(\(spec\.testing\|\|spec\.evidence\)&&spec\.fullAccess&&store\.state\.settings\.cursorWriteBlocked&&projectAgent\(spec\.scope\?\.\[0\]\?\.id\)==='cursor'\);/);
-  assert.match(server,/const worker=runAgent\(hostRun\(spec\)\?'codex':data\.agent,/);
+  const stage=Function(server.match(/const agentStage=[^\n]+/)[0]+'return agentStage;')();
+  for(const kind of ['testing','evidence'])assert.equal(stage({command:'repair',[kind]:true,fullAccess:true}),'testing');
+  assert.match(server,/const worker=runAgent\(data\.agent,agentStage\(spec\),spec\.scope\[0\]\?\.id\)/);
+  assert.doesNotMatch(server,/hostRun\(spec\)/);
   assert.match(server,/commandPrompt\(spec,root,\{hostPush:hostPushes\(spec,worker\),/);
   const {commandSpec,commandPrompt}=await import('../lib/commands.js');
   const projects=[{id:'a',name:'A',repo:'owner/a'}],pr={id:'x',repo:'owner/a',url:'https://github.com/owner/a/pull/5',state:'OPEN'};
@@ -130,7 +132,7 @@ test('while Cursor cannot write, Milo validates and pushes a saved commit itself
   assert.match(server,/const hostTree=tree=>tree\.branch\|\|hostPush&&prWorktree\(tree,pr\);/);
   assert.match(server,/const paths=saved\?byCommit\.filter\(hostTree\)/);
   assert.match(server,/if\(verifiedBase&&!hostPush&&await readBase\(\)!==verifiedBase\)/);
-  assert.match(server,/if\(finalBase!==verifiedBase&&!hostPush\)return verify\(d,head\);/);
+  assert.match(server,/if\(finalBase!==verifiedBase&&\(!hostPush\|\|requiresCurrentBase\(pr\)\)\)return verify\(d,head\);/);
 });
 
 test('before pushing, Milo lists the base\'s review-gate rule files itself and skips the review when there are none', ()=>{
@@ -142,7 +144,7 @@ test('before pushing, Milo lists the base\'s review-gate rule files itself and s
 
 test('a Goal that stopped on what this machine could not run is carried on once per head, since CI decides now', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/const toolingStop = r => r\?\.goal\?\.end\?\.kind === 'blocked' && r\.prNext\?\.\[pr\.number\]\?\.outcome === 'tooling';/);
+  assert.match(server,/const toolingStop = r => r\?\.goal\?\.end\?\.kind === 'blocked' && r\.prNext\?\.\[pr\.number\]\?\.outcome === 'tooling' && !signerMissing\.test\(r\.goal\.end\.reason \|\| ''\);/);
   assert.match(server,/const atTooling = toolingStop\(last\) && last\.permissions\?\.publish && last\.goal\.end\.head === pr\.headRefOid/);
   assert.match(server,/atSandbox \|\| atTooling \|\| atReview/);
 });

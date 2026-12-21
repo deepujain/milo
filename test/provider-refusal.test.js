@@ -29,8 +29,8 @@ test('the takeover and the final failure say what happened in plain words, witho
 test('a refused turn runs again on the next agent, fresh, and ends plainly when none is left',async()=>{
  const body=server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
  const {transientAgentError,activeThreadWriter}=await import('../lib/agent-runtime.js');
- const build=(turn,run,worker,fallback,notes)=>new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','spec','pendingNotes','providerRefusal','refused','refusalFallback','useAgent','refusalSwitchNote','refusalError','command','prompt','REFUSAL_HANDOFF','activeThreadWriter',body+'return once;')(
-  turn,run,false,transientAgentError,[1],(r,s,t)=>notes.push(t),worker,{save(){}},()=>{},{},()=>[],providerRefusal,[],fallback,async next=>Object.assign(worker,next),refusalSwitchNote,refusalError,p=>({input:p,agent:worker.agent}),'TASK',REFUSAL_HANDOFF,activeThreadWriter);
+ const build=(turn,run,worker,fallback,notes)=>new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','spec','pendingNotes','providerRefusal','refused','refusalFallback','useAgent','refusalSwitchNote','refusalError','command','prompt','REFUSAL_HANDOFF','activeThreadWriter','automaticRSI',body+'return once;')(
+  turn,run,false,transientAgentError,[1],(r,s,t)=>notes.push(t),worker,{save(){}},()=>{},{},()=>[],providerRefusal,[],fallback,async next=>Object.assign(worker,next),refusalSwitchNote,refusalError,p=>({input:p,agent:worker.agent}),'TASK',REFUSAL_HANDOFF,activeThreadWriter,false);
  {const run={threadId:'codex-thread',stageManifest:{},status:'running'},worker={...codex},calls=[],labels=[],notes=[];
   const once=build(async(c,l)=>{calls.push(c);labels.push(l);if(calls.length===1){run.error=OPENAI;return 1;}return 0;},run,worker,async tried=>tried.has('claude')?null:claude,notes);
   assert.equal(await once({input:'first'},'start'),0);
