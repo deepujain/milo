@@ -381,3 +381,27 @@ test('a local registration upgrade releases only an old registration loop and pr
   assert.equal(repairLoopHold({...args,runs:[other]}).loopBroken,true);
  }
 });
+
+test('a verified read-only repair gets one timely retry without resetting loop or daily limits',async()=>{
+ const {prKey,repairLoopHold,nudgePlan,NUDGES_PER_DAY}=await import('../lib/monitor.js');
+ const p={...pr(),mergeable:'CONFLICTING'},key=prKey(p),finishedAt=new Date(now-5000).toISOString();
+ const blocked={...run(),status:'completed',repairKey:key,finishedAt,commandMailboxVersion:2,
+  permissions:{fullAccess:true,publish:true},codexSandbox:'read-only',
+  goal:{end:{kind:'blocked',head,reason:'Git could not create index.lock: operation not permitted'}}};
+ const nudge={key,runId:blocked.id,at:finishedAt};
+ const entry={nudges:[nudge],retryAt:new Date(now+3600000).toISOString()};
+ const args={pr:p,runs:[blocked],entry,loopLimit:1,now,cls:{key,last:blocked,state:'stalled'}};
+ assert.equal(repairLoopHold(args),undefined);
+ assert.equal(nudgePlan(args).act,'diagnose');
+ const old=executionRecord({...args,runs:[{...blocked,codexSandbox:undefined}],loopLimit:0});
+ assert.ok(Date.parse(old.retryAt)>now);
+ const next=executionRecord({...args,pr:{...p,execution:old}});
+ assert.equal(next.state,'scheduled');
+ assert.equal(Date.parse(next.retryAt),now);
+ assert.equal(nudgePlan({...args,entry:{nudges:Array(NUDGES_PER_DAY).fill(nudge)}}).act,'skip');
+ assert.equal(nudgePlan({...args,cls:{...args.cls,state:'waiting',approval:true}}).act,'skip');
+ const retry={...blocked,id:'next',codexSandbox:undefined,permissions:{fullAccess:false}};
+ assert.equal(repairLoopHold({...args,runs:[retry,blocked],loopLimit:2}).loopBroken,true);
+ const other={...blocked,goal:{end:{kind:'blocked',head,reason:'CI failed'}}};
+ assert.equal(repairLoopHold({...args,runs:[other]}).loopBroken,true);
+});

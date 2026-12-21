@@ -55,7 +55,14 @@ test('HTTP recovery persists its queue, refreshes unchanged GitHub facts, respec
  await Promise.all([data,bin,workspace].map(p=>mkdir(p)));
  const head='a'.repeat(40),base='b'.repeat(40),project={id:'example--repo',repo:'example/repo',name:'Fixture',provider:'github',queueTracked:true};
  const pr={id:'p',repo:project.repo,number:7,url:'https://github.com/example/repo/pull/7',title:'Fixture',state:'OPEN',headRefOid:head,baseRefOid:base,baseRefName:'main',headRefName:'feature',author:{login:'fixture'},mergeable:'MERGEABLE',isDraft:true,statusCheckRollup:[]};
- await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[project],prs:[pr],runs:[],settings:{agent:'codex',maxAgents:2,workspaces:{[project.repo]:workspace}},monitor:{pausedProjects:[project.id],prs:{}}}));
+ // A previous local writer was downgraded by the host. The next automatic
+ // repair must retain publication rights and use a writable sandbox.
+ const timestamp=new Date(),stamp=timestamp.toISOString();
+ const day=join(dir,'sessions',String(timestamp.getFullYear()),String(timestamp.getMonth()+1).padStart(2,'0'),String(timestamp.getDate()).padStart(2,'0'));
+ await mkdir(day,{recursive:true});
+ await writeFile(join(day,'rollout-prior.jsonl'),JSON.stringify({timestamp:stamp,type:'turn_context',payload:{sandbox_policy:{type:'read-only'}}}));
+ const prior={id:'prior',status:'completed',kind:'command',action:'repair',agent:'codex',threadId:'prior',permissions:{fullAccess:true},startedAt:stamp,finishedAt:stamp,scope:[],prIds:[]};
+ await writeFile(join(data,'state.json'),JSON.stringify({assignments:{},projects:[project],prs:[pr],runs:[prior],settings:{agent:'codex',maxAgents:2,workspaces:{[project.repo]:workspace}},monitor:{pausedProjects:[project.id],prs:{}}}));
  await writeFile(join(bin,'package.json'),'{}');
  const tool=`#!/usr/bin/env node
 const fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),name=path.basename(process.argv[1]);
@@ -77,7 +84,7 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
 `;
  for(const name of ['gh','git','codex'])await writeFile(join(bin,name),tool,{mode:0o755});
  const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
- const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),MILO_DATA_DIR:data,MILO_SETUP:'off',MILO_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,FIXTURE_GIT_META:join(dir,'gitmeta'),PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.js'],{cwd:resolve('.'),env:{...process.env,PORT:String(port),CODEX_HOME:dir,MILO_DATA_DIR:data,MILO_SETUP:'off',MILO_CODEX_BIN:join(bin,'codex'),CALL_LOG:calls,FIXTURE_GIT_META:join(dir,'gitmeta'),PATH:bin+':'+process.env.PATH},stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  const request=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}${path}`,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,data:await r.json(),headers:r.headers};};
  try{
@@ -85,7 +92,7 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
   let state=(await request('/api/state')).data;assert.equal(state.prs[0].execution.state,'paused');
   assert.equal((await fetch(`http://127.0.0.1:${port}/pr-execution.js`)).status,200);
   await Promise.all([request('/api/execution/reconcile',{}),request('/api/execution/reconcile',{})]);
-  assert.equal((await request('/api/state')).data.runs.length,0,'a paused project is not diagnosed');
+  assert.equal((await request('/api/state')).data.runs.filter(r=>r.id!==prior.id).length,0,'a paused project is not diagnosed');
   const released=await request('/api/monitor',{pause:project.id,paused:false});
   // Use the same project pause endpoint as the UI.
   assert.equal(released.status,200,JSON.stringify(released));
@@ -114,6 +121,9 @@ else {process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.l
   }while(!owner&&Date.now()<deadline);
   assert.ok(saved.prs[0].execution,'the next action survives server restart');
   assert.equal(owner?.checkpoint?.dispatch,dispatch);
+  assert.equal(owner.requestedFullAccess,true);
+  assert.equal(owner.permissions.fullAccess,false);
+  assert.equal(owner.permissions.publish,true);
  }finally{
   if(child.exitCode===null&&child.signalCode===null){const end=once(child,'close');child.kill('SIGTERM');await end;}
   await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});

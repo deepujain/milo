@@ -34,7 +34,7 @@ import {queuePlan,enqueue,drainQueue,stopQueue} from './lib/pr-queue.js';
 import {plainDashes} from './public/review-journey.js';
 import {appendRunLog,runLogText,runReportText,runLogPath,goalTurns,turnAsks} from './lib/run-log.js';
 import {herdrOpen,herdrDone,herdrStatus,herdrShow} from './lib/herdr.js';
-import {runContext,findSession} from './lib/run-context.js';
+import {runContext,findSession,observeCodexAccess,recentCodexAccess} from './lib/run-context.js';
 import {prSpend,spendRecord,recordUSD,usageSummary,trialSummary} from './lib/cost.js';
 import {loadFactory,roundsMax,roundKind,routedWorker,ROUND_KINDS,startModel,checkFactory} from './lib/factory.js';
 import {priorityCommand,remoteExecutor} from './lib/compute.js';
@@ -174,6 +174,7 @@ const store = createStore(dataDir,{onStorageChange(warning){
   else console.info('Milo saved its pending changes.');
   queueMicrotask(broadcast);
 }});
+let localCodexAccess=await recentCodexAccess(store.state.runs);
 if(store.state.settings.workerPool)delete store.state.settings.workerPool.heavySlots;
 const monitorOnly=()=>store.state.settings.automation?.monitorOnly===true;
 const enabled=key=>!monitorOnly()&&store.state.settings.automation?.[key]!==false;
@@ -2345,7 +2346,13 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  // Resolve once. A saved conversation cannot override the provider we admitted.
  const worker=runAgent(data.agent,agentStage(spec),spec.scope[0]?.id);
  if(worker.agent==='codex')worker.model=automaticRSI?HOURLY_MODEL:codexExecutionModel(worker.model);
- const resumed=data.resumeConversation&&previous?.threadId&&previous.agent===worker.agent?previous:null;
+ // Use the normal writable sandbox when this host downgraded full access.
+ // Decide before choosing a conversation so a read-only thread is not carried.
+ const scopedCodex=worker.agent==='codex'&&spec.fullAccess&&!spec.readOnly&&!spec.reviewTask&&
+  localCodexAccess==='read-only'&&!waited?.remote&&
+  !(spec.prs.length===1&&(await loadFactory(root,spec.scope.length===1?spec.scope[0].id:'')).config.compute?.remote?.enabled);
+ if(scopedCodex)spec.fullAccess=false;
+ const resumed=!scopedCodex&&data.resumeConversation&&previous?.threadId&&previous.agent===worker.agent?previous:null;
  if(!(spec.command==='status'&&!spec.issueTask&&!spec.explain&&!spec.decide&&!spec.reviewTask))quotaAssert(spec.scope,worker.agent);
  // An automatic test waits while its agent's sign-in needs attention: started now it would fail at once and wait for a manual start.
  if(spec.testing&&data.origin!=='page'){const sick=await currentProviderHealth(worker.agent);if(sick?.kind==='authentication')throw busyError(sick.message);}
@@ -2426,6 +2433,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:hourly?'hourly':(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
  if(waited)bindContinuation(run,worker);
+ if(scopedCodex)useCodexWorkspace(run,spec);
  if(timeoutRecovery){run.carriedFrom=timeoutRecovery.id;run.previousTimeout=timeoutRecovery.boundStop;run.validationRecovery=true;}
  if(previous?.boundStop?.kind==='timeout'||previous?.previousTimeout)run.previousTimeout=previous.previousTimeout||previous.boundStop;
  if(previous?.validationTimeout||previous?.validationRecovery||run.previousTimeout)run.validationRecovery=true;
@@ -2812,6 +2820,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     catch(e){run.error=`Could not bring the turn back from ${remote.host}: ${cleanDiagnostic(e.message)}`;processes.set(run.id,null);return 1;}}
    if(code===0){run.stageManifest=await loadedGuidance({manifest:guidance.manifest,commands:policyReads});store.save();}
    if(ticket){await ticket.sampling;await snapshot(false);if(!currentTurn())throw Error('Worker dispatch superseded.');pulse(run,ticket,'checking');store.save();}
+   if(!remote&&worker.agent==='codex'&&spec.fullAccess&&!spec.readOnly&&!scratch){
+    const mode=await observeCodexAccess(run);
+    if(mode)localCodexAccess=mode;
+   }
    processes.set(run.id,null);return code;
    };
    const kept=waited?.goalStage==='rounds';
@@ -3937,7 +3949,23 @@ async function lastTouched(run,pr,gates){
  try{run.goal.touched={from,to,files:touchedLines(JSON.parse(await gh(['api',`repos/${pr.repo}/compare/${from}...${to}`,'--jq','[.files[]?|{filename,patch}]'])))};return run.goal.touched.files;}
  catch{return null;}
 }
+function useCodexWorkspace(run,spec){
+ spec.fullAccess=false;
+ run.requestedFullAccess=true;
+ run.permissions.fullAccess=false;
+ delete run.codexSandbox;
+ delete run.threadId;
+ delete run.conversationFrom;
+ delete run.stageManifest;
+ if(run.agentInfo)run.agentInfo.access='Codex workspace write access requested for this repair.';
+ addProgress(run,'prepare','Codex restricted full access to read only. Using workspace write access for the checkout, Git and run folders.');
+}
 async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dirs,gitDirs}){
+ // A host restriction may first become visible during this goal. Switch
+ // before its next authorized turn, without replaying a completed command.
+ const prepareTurn=()=>{
+  if(fresh&&worker.agent==='codex'&&spec.fullAccess&&!spec.readOnly&&!run.remote&&run.codexSandbox==='read-only')useCodexWorkspace(run,spec);
+ };
  let pr=store.state.prs.find(p=>p.url===spec.prs[0].url);if(!pr)return;
  const me=await githubIdentity().catch(()=>'');
  const factory=(await loadFactory(root,prProject(pr)?.id||'')).config;
@@ -4012,6 +4040,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   }
   if(local?.findings||local?.tests||local?.pushFailed||local?.preflight||local?.lean){
    if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
+   prepareTurn();
    const lw=routedWorker(worker,factory,'local',{resumed:threadRoute(run)}),sig=`local ${local.pushFailed?'push':local.preflight?'preflight':local.tests?'tests':local.lean?'lean':'review'} of ${(local.commit||local.pushFailed.commit).slice(0,7)}`;
    const onHead=headLocalRounds(run.goal.rounds,pr.headRefOid);
    if(sameLocalRounds(run.goal.rounds,sig)>=LOCAL_REPEAT_MAX||onHead>=LOCAL_HEAD_MAX){
@@ -4101,6 +4130,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    return;
   }
   if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
+  prepareTurn();
   const rw=routedWorker(worker,factory,roundKind(d.signature),{resumed:threadRoute(run)});
   const round={round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),...(d.publication?{publication:d.publication}:{}),route:rw.route,at:new Date().toISOString()};
   const beforePublication=run.prNext?.[pr.number]?.reason;

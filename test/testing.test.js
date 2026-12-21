@@ -17,6 +17,9 @@ test('a previous sandbox failure can retry evidence once after registration chan
  const retry={...run,commandMailboxVersion:2};
  assert.equal(retryAutoTest(pr,[retry]),false);
  assert.equal(testedHead(pr,[retry]),retry);
+ const restricted={...retry,permissions:{fullAccess:true},codexSandbox:'read-only'};
+ assert.equal(retryAutoTest(pr,[restricted]),true);
+ assert.equal(testedHead(pr,[restricted]),null);
 });
 
 test('a failed test waits for a new head or a manual start; only a test a restart cut short starts again',()=>{

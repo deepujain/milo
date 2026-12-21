@@ -3,7 +3,10 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {measureContext,classify} from '../lib/run-context.js';
+import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {measureContext,classify,recentCodexAccess,observeCodexAccess} from '../lib/run-context.js';
 import {contextHealth,contextSeries,contextView} from '../public/run-context-view.js';
 
 let n=0;
@@ -65,4 +68,28 @@ test('the view draws one column per request and flags a cut output',()=>{
  assert.equal((html.match(/class="ctx-col"/g)||[]).length,c.steps.length);
  assert.doesNotMatch(html,/\u2014/);
  assert.match(contextView({error:'Only Codex runs record a context log.'}),/Only Codex runs/);
+});
+
+test('only actual, recent local Codex write turns inform the full access fallback',async t=>{
+ const base=await mkdtemp(join(tmpdir(),'milo-access-'));
+ t.after(()=>rm(base,{recursive:true,force:true}));
+ const dir=join(base,'2026','12','21');
+ await mkdir(dir,{recursive:true});
+ const now=new Date(2026,11,21,12).getTime(),startedAt=new Date(now-1000).toISOString();
+ const run={agent:'codex',permissions:{fullAccess:true,publish:true},threadId:'abc',startedAt,agentInfo:{}};
+ const line=(type,mode,time=now)=>JSON.stringify({type,timestamp:new Date(time).toISOString(),payload:{sandbox_policy:{type:mode}}});
+ const path=join(dir,'rollout-abc.jsonl');
+ await writeFile(path,[line('response_item','read-only'),line('turn_context','read-only',now-5000),'incomplete'].join('\n'));
+ assert.equal(await observeCodexAccess(run,base),undefined);
+ await writeFile(path,line('turn_context','read-only'));
+ for(const patch of [{readOnly:true},{agent:'cursor'},{remote:{}},{permissions:{fullAccess:false}},{threadId:'absent'}]){
+  assert.equal(await observeCodexAccess({...run,...patch},base),undefined);
+ }
+ assert.equal(await recentCodexAccess([run],base,now),'read-only');
+ assert.match(run.agentInfo.access,/Read only/);
+ assert.equal(run.permissions.publish,true);
+ assert.equal(await recentCodexAccess([run],base,now+86400000),undefined);
+ await writeFile(join(dir,'rollout-new.jsonl'),line('turn_context','danger-full-access'));
+ const newer={...run,threadId:'new',codexSandbox:undefined};
+ assert.equal(await recentCodexAccess([newer,run],base,now),'danger-full-access');
 });
