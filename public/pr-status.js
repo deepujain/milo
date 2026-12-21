@@ -509,13 +509,16 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
  if(live&&run.intent==='testing-proof')return make('testing',run.phase||'Updating before and after evidence.');
  if(live&&run.kind!=='nudge'){
   if(run.goal?.state==='waiting'&&run.agentExecuting!==true)return approval?make('approval',approval.detail,approval.owner):make('checks',run.goal.waitingFor||run.phase,'GitHub');
-  if(run.agentExecuting===false&&(!run.agentStartedAt||/Starting|Preparing|Checkout/i.test(run.phase||'')))return make('queued',run.phase||'Preparing the worker.');
+  // A repair owns its PR during checkout, validation and publication too.
+  // A provider retry has released the worker and is still queued.
+  const preparing=run.agentExecuting===false&&(!run.agentStartedAt||/Starting|Preparing|Checkout/i.test(run.phase||''));
+  if((run.agentExecuting===false&&run.providerRetryAt)||(preparing&&!['goal','repair','autopilot','chain','fix'].includes(run.action)))return make('queued',run.phase||'Preparing the worker.');
   const first=run.issueTask==='implement'&&Date.parse(pr.createdAt)>=Date.parse(run.startedAt)&&
    !run.issueShortlist?.issues?.some(i=>i.pr?.number===pr.number&&i.pr.action==='continued');
   if(run.intent==='testing')return make('testing',run.phase||'Running the before and after test.');
   return make(first?'building':'repairing',run.phase||'Working on this PR.');
  }
- if(execution?.state==='running'&&!live)return make(execution.label==='Testing'?'testing':/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
+ if(execution?.state==='running'&&!live)return make(execution.label==='Testing'?'testing':execution.label==='Repairing'?'repairing':/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
  if(paused||execution?.state==='paused')return make('paused',execution?.reason||entry?.reason||'Work is deliberately paused.');
  if(approval)return make('approval',approval.detail,approval.owner);
  if(execution?.blocker==='repair-loop')return make('paused',execution.reason);

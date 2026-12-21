@@ -77,3 +77,43 @@ test('real bounded commands run alongside other commands and nested tools inheri
  await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===75&&/turn is ending/.test(e.stderr));
  await until(()=>pool.status().busy===0);
 });
+
+test('denied loopback registers against the same run, duplicate guard and cancellation clock',async t=>{
+ const {commandMailbox}=await import('../lib/command-mailbox.js');
+ const scratch=await mkdtemp(join(tmpdir(),'milo-pool-')),pool=localCommands(),clock=pool.track('run');
+ const box=await commandMailbox({scratch,run:'run',ticket:'fixture',claim:pool.claim,active:()=>true});
+ t.after(async()=>{box.close();clock.close();await rm(scratch,{recursive:true,force:true});});
+ const env={MILO_POOL_DIR:box.dir,MILO_RUN:'run',MILO_POOL_TICKET:'fixture'};
+ const key='a'.repeat(64);
+ const denied=()=>{throw Object.assign(Error('connect EPERM'),{code:'EPERM'});};
+ let lost=0;
+ const start=()=>registerCommand(env,()=>lost++,key,denied);
+ const release=await start();
+ assert.equal(clock.read().building,true);
+ assert.equal(pool.claim('run',key,()=>{}),null);
+ await assert.rejects(start(),/already running/);
+ assert.equal(pool.status().busy,1);
+ release();await until(()=>!pool.running('run'));
+ assert.equal(lost,0);
+ assert.ok(clock.read().lastBuild>0);
+ await start();pool.cancel('run');
+ await until(()=>lost===1);
+ assert.equal(pool.running('run'),false);
+ await assert.rejects(registerCommand(env,()=>{},key,()=>{throw Error('Command registration refused');}),/refused/);
+ assert.equal(pool.running('run'),false);
+});
+
+test('a stale ticket or inactive run cannot start a command over the scratch channel',async t=>{
+ const {commandMailbox}=await import('../lib/command-mailbox.js');
+ const scratch=await mkdtemp(join(tmpdir(),'milo-closed-')),pool=localCommands();
+ let active=true;
+ const box=await commandMailbox({scratch,run:'run',ticket:'fixture',claim:pool.claim,active:()=>active});
+ t.after(async()=>{box.close();await rm(scratch,{recursive:true,force:true});});
+ const denied=()=>{throw Object.assign(Error('connect EACCES'),{code:'EACCES'});};
+ const attempt=ticket=>registerCommand({MILO_POOL_DIR:box.dir,MILO_RUN:'run',MILO_POOL_TICKET:ticket},()=>{},'b'.repeat(64),denied);
+ const bad=assert.rejects(attempt('bad'),/did not confirm/);
+ await sleep(750);
+ active=false;
+ await Promise.all([bad,assert.rejects(attempt('fixture'),/did not confirm/)]);
+ assert.equal(pool.status().busy,0);
+});

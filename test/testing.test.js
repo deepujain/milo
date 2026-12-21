@@ -9,6 +9,16 @@ import {join} from 'node:path';
 import vm from 'node:vm';
 import {autoTestIdle,pngSize,readTesting,retryAutoTest,savedTestingComparison,savedTestingPlan,settleTesting,testedHead,testingDir,TESTING_IMAGE} from '../lib/testing.js';
 
+test('a previous sandbox failure can retry evidence once after registration changes',()=>{
+ const head='b'.repeat(40),pr={id:'pr',number:8,headRefOid:head,autoTest:{head,runId:'t'}};
+ const run={id:'t',intent:'testing',prIds:['pr'],head,status:'completed',prNext:{8:{outcome:'tooling',reason:'Sandbox blocked worker registration'}}};
+ assert.equal(retryAutoTest(pr,[run]),true);
+ assert.equal(testedHead(pr,[run]),null);
+ const retry={...run,commandMailboxVersion:2};
+ assert.equal(retryAutoTest(pr,[retry]),false);
+ assert.equal(testedHead(pr,[retry]),retry);
+});
+
 test('a failed test waits for a new head or a manual start; only a test a restart cut short starts again',()=>{
  const now=Date.parse('2026-11-26T18:00:00Z'),head='a'.repeat(40);
  const pr={id:'pr',headRefOid:head,autoTest:{head,runId:'failed'}};

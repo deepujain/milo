@@ -88,6 +88,7 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_
  if(bound){
   childEnv.MILO_HEAVY_HELD='1';
   delete childEnv.MILO_POOL_TICKET;
+  delete childEnv.MILO_POOL_DIR;
  }
  child=spawn(file,list,{stdio:'inherit',env:childEnv});
  if(bound)record({kind:'heavy',pid:child.pid,cmd});

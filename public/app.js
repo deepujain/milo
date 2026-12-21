@@ -769,7 +769,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!['SELECT'
 
 /* ───────────────────────── Routing ───────────────────────── */
 
-const PR_FILTERS=['open','you','stalled','waiting','closed'];
+const PR_FILTERS=['open','you','repairing','paused','stalled','waiting','ready','closed'];
 const PAGES=['projects','mission','workspace','prs','activity','nudge','factory','resources','improve','skills','guide','settings'];
 const WORKSPACE_SCOPE_KEY='milo-workspace-scope';
 const allWorkspaceTab=tab=>tab==='triage'?'issues':['assigned','issues','prs','live','receipt'].includes(tab)?tab:'prs';
@@ -1303,7 +1303,7 @@ const goalOwner=p=>{const r=state.runs.filter(r=>r.goal?.end&&(r.prIds||[]).incl
 const shepherdOwner=p=>{const e=shepherdView(p);return e?.state==='waiting'?e.owner||goalOwner(p):'';};
 // A launch that opened the PR is still its run; other issue tasks cover only the PRs they name.
 const isRunningPR=p=>activeRuns().some(r=>(r.issueTask&&r.issueTask!=='implement'?r.prId===p.id||(r.prIds||[]).includes(p.id):runCoversPR(r,p)));
-const isRepairingPR=p=>activeRuns().some(r=>agentExecuting(r)&&repairExecution(r)&&runCoversPR(r,p));
+const isRepairingPR=p=>activeRuns().some(r=>occupiesWorker(r)&&repairExecution(r)&&runCoversPR(r,p));
 const shepherdView=pr=>shepherdEntry(state,pr,{project:projectOf(pr),running:isRepairingPR(pr),runs:runsForPR(pr)});
 const isReadyNow=p=>workflowOf(p).key==='ready';
 /* Shepherd at a glance: every open PR it watches, the PRs a Shepherd-started agent took to ready for review, those of
@@ -1311,7 +1311,8 @@ const isReadyNow=p=>workflowOf(p).key==='ready';
 // A PR that is not ready and whose next step is a maintainer's or reviewer's (approving CI, a rerun, a required approval).
 function workflowOf(pr){
  const cached=renderReads?.workflow?.get(pr);if(cached)return cached;
- const runs=runsForPR(pr),run=runs.find(r=>r.status==='running'&&(repairExecution(r)||r.kind==='nudge'||['testing','testing-proof'].includes(r.intent)));
+ const runs=runsForPR(pr),run=runs.find(r=>r.status==='running'&&repairExecution(r))||
+  runs.find(r=>r.status==='running'&&(r.kind==='nudge'||['testing','testing-proof'].includes(r.intent)));
  const entry=shepherdView(pr),paused=entry.state==='held'&&!entry.retryAt&&!entry.diskHold&&!pr.executionHold;
  const workflow=prWorkflowStatus(pr,{run,entry,paused});
  if(renderReads)(renderReads.workflow||=new WeakMap()).set(pr,workflow);
@@ -2043,8 +2044,10 @@ function prWorkspace(p){
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
  const closedReady=closedLoaded(p);
  const groups=groupPRs(open,{next:prNext});
- const mineNow=open.filter(needsYou),waiting=open.filter(pr=>tableStatus(pr).key==='approval'),ready=open.filter(pr=>tableStatus(pr).key==='ready'),stalled=open.filter(pr=>tableStatus(pr).key==='queued');
- const rows=ui.prFilter==='you'?mineNow:ui.prFilter==='stalled'?stalled:ui.prFilter==='waiting'?waiting:ui.prFilter==='ready'?ready:ui.prFilter==='closed'?closed:groups.flatMap(g=>g.rows.map(r=>r.pr));
+ const mineNow=open.filter(needsYou),repairing=[],paused=[],waiting=[],ready=[],stalled=[];
+ const byStatus={repairing,paused,approval:waiting,ready,queued:stalled};
+ for(const pr of open)byStatus[tableStatus(pr).key]?.push(pr);
+ const rows=({you:mineNow,repairing,paused,stalled,waiting,ready,closed})[ui.prFilter]??groups.flatMap(g=>g.rows.map(r=>r.pr));
  // Open PRs share one table; the group a PR falls in is its Next column and the default order.
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=rows.length>0;
  let items=rows.map((pr,i)=>{const at=place.get(pr.id)||{gid:'',order:1e9+i};return {pr,order:at.order,c:prTableCells(pr,{gid:at.gid,order:at.order,cols:WS_COLS})};});
@@ -2063,7 +2066,7 @@ function prWorkspace(p){
  return `<section class="panel pr-panel">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
-   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',waiting.length],['ready','Ready for review',ready.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
+   ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['repairing','Repairing',repairing.length],...(paused.length||ui.prFilter==='paused'?[['paused','Repair paused',paused.length]]:[]),['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',waiting.length],['ready','Ready for review',ready.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
    <span class="toolbar-spacer"></span>
    ${!selected.length&&rows.length?`<span class="hint select-hint">${icon('check')}Tick PRs to repair or explain them</span>`:''}
    ${rows.length?SHOT_BUTTON:''}
@@ -2080,6 +2083,8 @@ function prListEmpty(p){
  if(ui.prFilter==='closed')return emptyState('merge',ui.historyLoading?'Loading closed PRs…':closedLoaded(p)?`Nothing closed since ${shortDay(closedSince())}`:'No closed PRs loaded',closedLoaded(p)?`Show last ${plural(ui.closedWeeks+1,'week')} to look further back.`:'Load your recent closed PRs to learn from them.');
  if(ui.prFilter==='you')return emptyState('check','Nothing needs you','Every open PR is waiting on someone else, or on checks.');
  if(ui.prFilter==='waiting')return emptyState('check','No maintainer approval required','No open PR currently needs a verified maintainer approval or permission.');
+ if(ui.prFilter==='repairing')return emptyState('wrench','No repairs in progress','PRs appear here as soon as a repair worker takes them.');
+ if(ui.prFilter==='paused')return emptyState('pause','No paused repairs','Repairs put on hold after repeated attempts appear here.');
  if(ui.prFilter==='stalled')return emptyState('check','Nothing queued','Every open PR is being worked on or has a verified next owner.');
  if(ui.prFilter==='ready')return emptyState('check','No PRs ready for review','Ready PRs will appear here.');
  const building=liveTargets(p,true).filter(item=>item.url&&item.running).length;
@@ -7732,9 +7737,13 @@ const PR_COLS={pr:['Pull request'],project:['Project'],status:['Status'],station
 const PRS_COLS=['pr','project','status','station','round','time','updated','test'],WS_COLS=PRS_COLS.filter(k=>k!=='project');
 function tableStatus(pr){
  const st=workflowOf(pr);
- if(['building','repairing','testing'].includes(st.key))return {key:st.key,label:st.label,tone:st.tone,rank:6.5,detail:st.detail};
+ if(['building','repairing','testing'].includes(st.key))return {...st,rank:6.5};
+ if(st.key==='paused'&&currentExecution(pr)?.blocker==='repair-loop'){
+  const issue=prStatus(pr);
+  return {...st,label:'Repair paused',tone:'amber',rank:4.5,secondary:issue.label,detail:st.detail};
+ }
  const lean=pr.state==='OPEN'&&pr.lean?.head===pr.headRefOid?pr.lean:null;
- if(lean?.rank==='bloated'&&!lean.asked)return {key:'bloated',label:lean.slimRunId?'Slimming':'Bloated',tone:lean.slimRunId?'purple':'red',rank:4.5,detail:lean.reason||'Lean ranked this PR Bloated.'};
+ if(!['approval','ready'].includes(st.key)&&lean?.rank==='bloated'&&!lean.asked)return {key:'bloated',label:lean.slimRunId?'Slimming':'Bloated',tone:lean.slimRunId?'purple':'red',rank:4.5,detail:lean.reason||'Lean ranked this PR Bloated.'};
  return prStatus(pr);
 }
 function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
@@ -7746,7 +7755,7 @@ function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
   round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:known(c?c.keys.test:pastTest.rank),next:order};
  const cell={
   project:`<div class="mc mc-project" data-k="Project">${home?`${projectLogo(home,'sm')}<span>${esc(home.name)}</span>`:`<span>${esc(pr.repo)}</span>`}</div>`,
-  status:`<div class="mc mc-status" data-k="Status" title="${esc(ps.detail)}">${badge(ps.label,ps.tone)}</div>`,
+  status:`<div class="mc mc-status" data-k="Status" title="${esc(ps.detail)}">${badge(ps.label,ps.tone)}${ps.secondary?`<small class="round-dep">${esc(ps.secondary)}</small>`:''}</div>`,
   station:`<div class="mc mc-station" data-k="Station">${c?c.cells.station:none}</div>`,
   round:`<div class="mc mc-no num" data-k="Rounds">${c?c.cells.round:done?`<b>${done}</b>`:none}</div>`,
   time:`<div class="mc mc-time num ${c?.cells.live?'running':''}" data-k="Duration">${c?c.cells.time:none}</div>`,

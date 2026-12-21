@@ -6,6 +6,7 @@ import {hostBlocker,issueBlocker,screenedLaunch} from './lib/automation-precheck
 import {cacheEnv,compatibleInstall,safeModulePair,selectWorkspace} from './lib/worker-workspace.js';
 import {beginDispatch,ownsDispatch,pulse,checkpointTrees} from './lib/worker-checkpoint.js';
 import {localCommands} from './lib/heavy-slots.js';
+import {commandMailbox,COMMAND_MAILBOX_VERSION} from './lib/command-mailbox.js';
 import {landed,landedAt as landingTime,handoffClear,updateRepairCampaign} from './public/pr-status.js';
 import {restoredInternalCheckout,movingPath,storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
@@ -1796,14 +1797,21 @@ async function openRunManifest(run,{scope=[],homes=[],prs=[]}={}){
   // run-bounded ends the command group. Keep the worker alive to inspect
   // the result, preserve work and try a distinct, permitted check.
   if(run.previousTimeout)await recordEntry(index.file,run.previousTimeout);
-  runManifests.set(run.id,{index,ticket:crypto.randomUUID(),homes:homes.filter(Boolean),bound:nvidia?BOUND_NVIDIA_MINUTES:BOUND_EXTERNAL_MINUTES,externalRoot:ext?.connected?ext.root:'',pr:keys.length===1?keys[0]:''});
+  const ticket=crypto.randomUUID();
+  // Only registration markers belong on the host. Keep the checkout,
+  // caches and build output on the project's selected volume.
+  const mailbox=await commandMailbox({scratch:dataDir,run:run.id,ticket,claim:builds.claim,
+   active:()=>!shuttingDown&&run.status==='running'&&processes.has(run.id)&&runManifests.get(run.id)?.ticket===ticket
+  }).catch(e=>{addProgress(run,'prepare','Local registration unavailable: '+e.message);return null;});
+  runManifests.get(run.id)?.mailbox?.close();
+  runManifests.set(run.id,{index,ticket,mailbox,homes:homes.filter(Boolean),bound:nvidia?BOUND_NVIDIA_MINUTES:BOUND_EXTERNAL_MINUTES,externalRoot:ext?.connected?ext.root:'',pr:keys.length===1?keys[0]:''});
   return index;
  }catch(e){addProgress(run,'prepare',`The run's cleanup manifest could not be opened: ${e.message}`);return null;}
 }
 function manifestEnv(run,env){
  const m=runManifests.get(run.id);if(!m)throw Error('Cannot start a local agent without its build and cleanup guards.');
  return {...env,PATH:`${shimDir}:${env.PATH||process.env.PATH||''}`,MILO_SHIMS:shimDir,ZDOTDIR:shellDir,MILO_MANIFEST:m.index.file,MILO_RUN:run.id,
-  MILO_POOL_PORT:String(port),MILO_POOL_TICKET:m.ticket,MILO_HEAVY_RUNNER:join(shimDir,'milo-bound'),
+  MILO_POOL_PORT:String(port),MILO_POOL_TICKET:m.ticket,...(m.mailbox&&{MILO_POOL_DIR:m.mailbox.dir}),MILO_HEAVY_RUNNER:join(shimDir,'milo-bound'),
   MILO_BOUND_MINUTES:String(m.bound),MILO_RUN_BOUNDED:RUN_BOUNDED,MILO_DISK_FLOOR_GB:String(DISK_FLOOR_GB),MILO_CHECKOUT_HOMES:m.homes.join(':'),
   ...(m.pr?{MILO_PR:m.pr}:{}),...(m.externalRoot?{MILO_EXTERNAL_ROOT:m.externalRoot}:{}),TMPDIR:m.index.scratch,TMP:m.index.scratch,TEMP:m.index.scratch};
 }
@@ -1862,7 +1870,7 @@ const dockerImageIds=()=>tidyExec('docker',['images','-q','--no-trunc'],{timeout
 const cleanupSummary=c=>({line:c.line,icon:c.icon,bytes:c.bytes,freeBytes:c.freeBytes,removed:c.removed.length,left:c.left,closedAt:c.closedAt});
 async function closeRun(run){
  builds.cancel(run.id);
- const m=runManifests.get(run.id);runManifests.delete(run.id);
+ const m=runManifests.get(run.id);runManifests.delete(run.id);m?.mailbox?.close();
  try{
   if(m?.homes.length){
    const own=(m.index.prs||[]).map(k=>String(k).split('#')[1]).filter(Boolean),othersBusy=[...runManifests.keys()].some(id=>processes.has(id));
@@ -1903,7 +1911,7 @@ function schedulePoolRefill(){
   if(workerCount()<maxAgents()&&store.state.runs.some(r=>pendingLaunch(r)))
    await carryOnLaunches().catch(e=>logError('launch',cleanDiagnostic(e.message)));
   if(shuttingDown||devDraining())return;
-  if(existingPRsOnly()&&!process.env.MILO_DATA_DIR&&workerCount()<repairSlots())
+  if((enabled('shepherd')||existingPRsOnly())&&enabled('repairs')&&!process.env.MILO_DATA_DIR&&workerCount()<repairSlots())
    void executionRecoveryTick({refill:true}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
   void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
  },1500);
@@ -1982,7 +1990,7 @@ async function borrowPausedTick(){
   store.save();broadcast();
  }
  if(!on||Object.keys(borrowed).length||!state.assignments||!backgroundReads(state.rateLimit)||
-    workerCount()>=repairSlots()||!spareForTesting()||launchesWaiting())return;
+    workerCount()>=repairSlots()||!spareForTesting())return;
  const demand=pr=>{
   const score=repairDemand(pr);
   if(!score||!pr.headRefOid)return score;
@@ -2444,7 +2452,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  {const note=sandboxNote(worker,spec.readOnly&&!spec.reviewTask,spec.fullAccess);if(note)addProgress(run,'prepare',note);}
  // Who started it: a request from the page or a batch you ran there is yours; everything else Milo started itself.
  if(fromQueue||(waited&&userWork(waited))||(previous&&userWork(previous)))run.userRequested=true;
- run.origin=data.origin==='page'?'page':'auto';
+ run.origin=data.origin==='page'||waited?.origin==='page'?'page':'auto';
  if(!waited&&['repair','goal'].includes(run.action)&&run.prIds?.length===1){
   const pr=store.state.prs.find(p=>p.id===run.prIds[0]);
   if(pr?.headRefOid)run.repairKey=prKey(pr);
@@ -2485,6 +2493,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    await openRunManifest(run,{scope:spec.scope.map(p=>p.repo),homes,prs:spec.prs.map(p=>store.state.prs.find(x=>x.url===p.url)||p).filter(p=>p.repo&&p.number)});
    tPr=spec.testing?store.state.prs.find(p=>p.url===spec.prs[0]?.url)||null:null;tDir=tPr?testingNextDir(prDataDir(tPr),tPr,store.state.projects):'';const outs=tDir?[tDir]:[];
    if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
+   const manifest=runManifests.get(run.id);
+   if(manifest&&!spec.readOnly&&worker.agent==='codex'){
+    outs.push(manifest.index.scratch);
+    if(manifest.mailbox)outs.push(manifest.mailbox.dir);
+   }
    if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>p.catalogue?catalogueId(p.catalogue,u):u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)).map(u=>p.catalogue?`item/${catalogueId(p.catalogue,u)}`:u)})):[];
    if(validationPath&&placed.length===1)placed[0].path=validationPath;
@@ -2760,6 +2773,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    const currentTurn=()=>owns()&&processes.get(run.id)===child;
    if(c.publicationRound)child.once('spawn',()=>{if(!currentTurn())return;c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
    run.agentPathVersion=1;
+   if(!remote&&!spec.readOnly)run.commandMailboxVersion=COMMAND_MAILBOX_VERSION;
    child.once('close',()=>{if(!currentTurn())return;run.agentExecuting=false;store.save();broadcast();});
    child.once('spawn',()=>{if(!currentTurn())return;if(ticket)pulse(run,ticket,'executing');run.phase='Agent running';run.agentStartedAt||=new Date().toISOString();addProgress(run,'review',label);store.save();broadcast();});
    /* A turn ends when the agent goes silent, not while it is still working: a launch that builds, tests and opens PRs for
@@ -4190,7 +4204,10 @@ async function runExecution({pr,action}){
    const fresh=mergePR(pr,patch);
    if(fresh===pr)return;
    const evidence=fresh.state==='OPEN'?await fetchEvidence(fresh,gh):null;
-   if(current())updatePR(pr,{...patch,observedAt:new Date().toISOString()},{evidence});
+   if(current()){
+    updatePR(pr,{...patch,observedAt:new Date().toISOString()},{evidence});
+    if(repairDemand(pr))wakeExecutions();
+   }
   }else if(action.action==='recover'){
    const previous=store.state.runs.find(r=>r.id===action.runId);
    const run=await recoverTimedOutRepair({pr,action,previous,runs:store.state.runs,project:prProject(pr),start:startCommand});
@@ -4202,12 +4219,17 @@ async function runExecution({pr,action}){
   if(current())deferExecution(pr,{key:action.key,reason:cleanDiagnostic(error.message)});
  }finally{reconcilePRExecutions();store.save();broadcast();}
 }
-let wakeTimer;
-function wakeExecutions(){
- if(wakeTimer||!executionReady||shuttingDown||process.env.MILO_DATA_DIR||!enabled('repairs')||!enabled('shepherd'))return;
+let wakeTimer,refreshOnWake=false;
+function wakeExecutions({refresh=false}={}){
+ if(!executionReady||shuttingDown||process.env.MILO_DATA_DIR||!enabled('repairs')||!enabled('shepherd'))return;
+ // A resumed project may have hours-old observations. Refill-only
+ // passes cannot read GitHub, so preserve a refresh across coalesced wakes.
+ refreshOnWake||=refresh;
+ if(wakeTimer)return;
  wakeTimer=setTimeout(()=>{
   wakeTimer=null;
-  if(enabled('shepherd'))void executionRecoveryTick({refill:true}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
+  const refill=!refreshOnWake;refreshOnWake=false;
+  if(enabled('shepherd')&&enabled('repairs'))void executionRecoveryTick({refill}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
  },1000).unref();
 }
 function pollExecutions(){
@@ -4484,6 +4506,7 @@ server.on('request',async(req,res)=>{
       const updated=await saveProjectMode(project,{mode,cap:n});
       if(updated===null)return json(res,409,{error:`${project.name} has no row in the project list, so its settings cannot be changed here.`});
       event('project',`${project.name}: ${mode==='paused'?'contributions paused':mode==='repair'?'repair only':`contributing, ${n} open PR slot${n===1?'':'s'}`}.`);
+      if(mode!=='paused')wakeExecutions({refresh:true});
       return json(res,200,updated||{});
     }
     /* One instruction for several projects. Stop holds Shepherd and launches there and stops the agents running there now;
@@ -4513,7 +4536,7 @@ server.on('request',async(req,res)=>{
       event('project',`${names}: ${{halt:'stopped running agents',stop:'paused',start:'resumed',repair:'contributions paused',contribute:'contributions resumed'}[act]}${stopped?`; ${stopped} running agent${stopped===1?'':'s'} stopped`:''}.`);
       if(['stop','start'].includes(act))monitorLog(m,`Shepherd ${act==='stop'?'paused':'resumed'} for ${names}.`);
       store.save();broadcast();
-      if(act==='start')void monitorTick({retry:true}).catch(err=>console.error('Shepherd:',err.message));
+      if(['start','repair','contribute'].includes(act))wakeExecutions({refresh:true});
       return json(res,200,{stopped,skipped});
     }
     const onePRMatch=/^\/api\/projects\/([\w.-]+)\/one-pr$/.exec(url.pathname);
@@ -5336,6 +5359,7 @@ server.on('request',async(req,res)=>{
         const s=new Set(m.pausedProjects||[]);if(data.paused===false)s.delete(q.id);else s.add(q.id);m.pausedProjects=[...s];
         monitorLog(m,`Shepherd ${data.paused===false?'resumed':'paused'} for ${q.name}.`);logInfo('shepherd',`${data.paused===false?'resumed':'paused'} for ${q.name}.`);}
       store.save();broadcast();
+      if(data.pause&&data.paused===false)wakeExecutions({refresh:true});
       if(data.check||data.restart===true)void monitorTick({only:data.check?String(data.check):null,retry:true}).catch(err=>console.error('Shepherd:',err.message));
       return json(res,200,{monitor:{on:enabled('shepherd')&&enabled('repairs')}});
     }

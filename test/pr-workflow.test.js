@@ -27,6 +27,10 @@ test('initial Build, later Repair and model-free preparation are accurately dist
  assert.equal(prWorkflowStatus(p,{run}).key,'building');
  assert.equal(prWorkflowStatus({...p,createdAt:'2026-11-30T00:00:00Z'},{run}).key,'repairing');
  assert.equal(prWorkflowStatus(p,{run:{...run,agentExecuting:false,phase:'Starting Codex'}}).key,'queued');
+ const repair={status:'running',action:'goal',agentExecuting:false,phase:'Starting Codex'};
+ assert.equal(prWorkflowStatus(p,{run:repair}).key,'repairing');
+ assert.equal(prWorkflowStatus(held(),{run:repair}).key,'repairing');
+ assert.equal(prWorkflowStatus(p,{run:{...repair,providerRetryAt:new Date(now+60000).toISOString()}}).key,'queued');
  assert.equal(prWorkflowStatus(p,{run:{...run,agentExecuting:false,goal:{state:'waiting',waitingFor:'CI build is running'}}}).key,'checks');
  assert.equal(prWorkflowStatus(p,{run:{...run,kind:'nudge'},entry:{state:'stalled',reason:'Shepherd is diagnosing'}}).key,'queued');
  assert.equal(prWorkflowStatus(p,{paused:true}).key,'paused');
@@ -97,4 +101,20 @@ test('dashboard, Shepherd, PR rows and native status all use the shared state re
  assert.match(app,/const statuses=new Map\([\s\S]*?workflowOf\(p\).key/);
  assert.match(app,/const MONITOR_STATES=Object.fromEntries\(PR_WORKFLOW/);
  assert.match(app,/status:workflowOf\(pr\).label/);
+});
+
+test('workspace distinguishes active repair from a paused repair on the same conflicting head',async()=>{
+ const {prStatus,currentExecution}=await import('../public/pr-status.js');
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('function tableStatus('),app.indexOf('function prTableCells('));
+ const status=Function('workflowOf','prStatus','currentExecution',source+';return tableStatus;');
+ const pr={...base(),mergeable:'CONFLICTING'};
+ pr.execution={...executionRecord({pr,now}),state:'waiting',blocker:'repair-loop',reason:'No progress on this head.'};
+ const row=run=>status(p=>prWorkflowStatus(p,{run}),prStatus,currentExecution)(pr);
+ assert.equal(row().label,'Repair paused');
+ assert.equal(row().secondary,'Merge conflict');
+ const run={action:'goal',status:'running',agentExecuting:false,phase:'Starting Codex'};
+ assert.equal(row(run).key,'repairing');
+ assert.equal(row({...run,agentExecuting:true}).label,'Repairing');
+ assert.match(app,/\['repairing','Repairing',repairing.length\]/);
 });

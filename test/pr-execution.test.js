@@ -358,3 +358,26 @@ test('scheduled repair continuations count even when they bypassed Shepherd diag
  reconcileExecutions({state,now});
  assert.equal(p.execution.action,'diagnose','a manual retry starts a fresh streak');
 });
+
+test('a local registration upgrade releases only an old registration loop and preserves ordinary holds',async()=>{
+ const {prKey,repairLoopHold}=await import('../lib/monitor.js');
+ const p={...pr(),mergeable:'CONFLICTING'},key=prKey(p);
+ const finishedAt=new Date(now-3600000).toISOString();
+ const blocked={...run(),status:'completed',repairKey:key,finishedAt,
+  goal:{end:{kind:'blocked',head,reason:'Milo worker registration failed with EPERM before tests ran.'}}};
+ const entry={key,hold:'Auto-repair paused (loop breaker): 1 attempt',retryAt:new Date(now+3600000).toISOString()};
+ const args={pr:p,runs:[blocked],entry,loopLimit:1,now};
+ assert.equal(repairLoopHold(args),undefined);
+ const resumed=executionRecord(args);
+ assert.equal(resumed.state,'scheduled');
+ assert.equal(Date.parse(resumed.retryAt),now);
+ const external={...blocked,commandMailboxVersion:1};
+ assert.equal(repairLoopHold({...args,runs:[external]}),undefined);
+ const tried={...external,commandMailboxVersion:2};
+ assert.equal(executionRecord({...args,runs:[tried]}).blocker,'repair-loop');
+ assert.equal(repairLoopHold({...args,loopLimit:2,runs:[tried,blocked]}).loopBroken,true);
+ for(const reason of ['CI failed','Git push failed with EPERM','Worker registration failed']){
+  const other={...blocked,goal:{end:{...blocked.goal.end,reason}}};
+  assert.equal(repairLoopHold({...args,runs:[other]}).loopBroken,true);
+ }
+});
