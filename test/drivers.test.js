@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runsOn,unreadRunsOn,checkedIn,checkIn,assign,applyRunsOn,placeName,mergeAssignments,DRIVERS_FILE,DRIVER_FRESH_MS} from '../lib/drivers.js';
+import {driverFenced,runsOn,unreadRunsOn,checkedIn,checkIn,assign,applyRunsOn,placeName,mergeAssignments,DRIVERS_FILE,DRIVER_FRESH_MS} from '../lib/drivers.js';
 import {watchReport} from '../public/pr-status.js';
 
 const now=Date.parse('2026-12-09T03:00:00Z'),ago=m=>new Date(now-m*60000).toISOString(),iso=t=>new Date(t).toISOString();
@@ -224,4 +224,86 @@ test('a hands-off driver assigned as its own tester tests its project instead of
  assert.deepEqual(out.tests,['v0']);
  const off=checkedIn(record,'me',{place:'cloud-a',active:['v0'],handsOff:true,testing:{v0:false},now});
  assert.match(off.noTester.v0,/No tester available/,'with Tests here off it still says why nobody tests');
+});
+
+const primary={place:'cloud',active:['v1'],recoverable:['v1'],now:now-45*60000};
+const backup={place:'local',active:['v1'],recoverable:['v1'],capacity:{free:1,total:4},now};
+const recoverableAssignment={...v1,at:ago(60),standby:'local'};
+const fencedState=(out,machineId,place)=>({assignments:out.assignments,machineId,drivers:{place,machines:out.machines}});
+async function recoveryFixture(){
+ const g=fakeGist({assignments:{v1:recoverableAssignment}});
+ const first=await checkIn(g.gh,'owner',primary);
+ const owner=await checkIn(g.gh,'owner',{...primary,now:primary.now+5*60000});
+ return {g,first,owner};
+}
+
+test('standby takes ownership only after the primary lease expires and the safety interval passes',async()=>{
+ const {g,first,owner}=await recoveryFixture();
+ const old=fencedState(owner,'owner','cloud');
+ assert.equal(driverFenced(fencedState(first,'owner','cloud'),'v1',primary.now),true);
+ assert.equal(driverFenced(old,'v1',primary.now+6*60000),false);
+ assert.equal(driverFenced(old,'v1',now),true);
+ assert.equal((await checkIn(g.gh,'mac',{...backup,now:now-6*60000})).runsOn.v1,'cloud');
+ const out=await checkIn(g.gh,'mac',backup);
+ const next={driver:'local',by:'local',recoveredFrom:'cloud',tester:'local',at:iso(now),machine:'mac'};
+ assert.deepEqual(g.record().assignments.v1,next);
+ assert.deepEqual(out.assignments.v1,next);
+ assert.deepEqual(out.runsOn,{});
+ assert.equal(driverFenced(fencedState(out,'mac','local'),'v1',now),false);
+ assert.equal(driverFenced(fencedState(out,'copy','local'),'v1',now),true);
+ assert.equal(driverFenced(fencedState(out,'mac','local'),'v1',now+DRIVER_FRESH_MS),true);
+ assert.equal((await checkIn(g.gh,'owner',{...primary,now:now+3600000,assignments:owner.assignments})).runsOn.v1,'local');
+ assert.deepEqual(unreadRunsOn({assignments:{v1:next}},['v1'],'local'),{v1:'unknown'});
+ assert.deepEqual(g.record().assignments.v1,next,'a returning owner never reclaims the recovered project');
+});
+
+test('unknown, paused, busy and unapproved machines cannot take over',async()=>{
+ const {g,owner}=await recoveryFixture();
+ const paused=fencedState(owner,'owner','cloud');
+ paused.drivers.error={message:'offline'};
+ assert.equal(driverFenced(paused,'v1',primary.now+6*60000),true);
+ for(const options of [{monitorOnly:true},{active:[]},{recoverable:[]},{capacity:undefined},
+  {capacity:{free:2,total:1}},{capacity:{free:0,total:2}},{place:'cloud-another'}]){
+  assert.equal((await checkIn(g.gh,'mac',{...backup,...options})).runsOn.v1,'cloud');
+ }
+ for(const machine of [{place:'cloud',at:ago(50)},{...owner.machines.owner,at:'bad'},
+  {...owner.machines.owner,at:ago(2)},{...owner.machines.owner,recoverable:[]},undefined]){
+  const missing=fakeGist({assignments:owner.assignments,machines:{owner:machine}});
+  assert.equal((await checkIn(missing.gh,'mac',backup)).runsOn.v1,'cloud');
+ }
+ await assert.rejects(assign(g.gh,'mac',backup,{project:'v1',driver:'local',standby:'local'}),/different standby/);
+});
+
+test('ordinary projects publish no recovery telemetry and an explicit reassignment fences the old machine',()=>{
+ const options={...backup,place:'local'};
+ const {record}=checkedIn({},'mac',options);
+ assert.equal(record.machines.mac.capacity,undefined);
+ assert.equal(record.machines.mac.recoverable,undefined);
+ const state={assignments:{v1:{driver:'cloud',at:iso(now)}},drivers:{place:'local'}};
+ assert.equal(driverFenced(state,'v1',now),true);
+ state.assignments.v1.driver='local';
+ assert.equal(driverFenced(state,'v1',now),false);
+});
+
+test('standby honors available capacity and a heartbeat racing with takeover',async()=>{
+ const {g}=await recoveryFixture();
+ const record=g.record();
+ record.assignments.two=record.assignments.v1;
+ record.machines.owner.leases.two=record.assignments.v1.at;
+ record.machines.owner.recoverable.push('two');
+ const options={...backup,active:['v1','two'],recoverable:['two','v1']};
+ const limited=fakeGist(record);
+ assert.deepEqual((await checkIn(limited.gh,'mac',options)).runsOn,{v1:'cloud'});
+ assert.deepEqual(limited.record().machines.mac.capacity,backup.capacity);
+ let reads=0;
+ const racing=async args=>{
+  if(args[1]==='gists/g1'&&++reads===2){
+   const fresh=g.record();fresh.machines.owner.at=ago(1);g.content=JSON.stringify(fresh);
+  }
+  return g.gh(args);
+ };
+ assert.equal((await checkIn(racing,'mac',backup)).runsOn.v1,'cloud');
+ const missing=fakeGist({});
+ await assert.rejects(checkIn(missing.gh,'mac',{...backup,assignments:{v1:recoverableAssignment}}),/Refresh/);
+ assert.ok(!missing.calls.some(a=>a[1]==='-X'));
 });

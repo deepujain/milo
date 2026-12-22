@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {missionAnswer,missionCommand,missionSnapshot,roleOf,briefing} from '../public/mission.js';
+import {missionGraph,missionAnswer,missionCommand,missionSnapshot,roleOf,briefing} from '../public/mission.js';
 import {createMission} from '../public/mission-view.js';
 import {missionPrompt,missionArgs,setPriorities} from '../lib/mission.js';
 
@@ -111,4 +111,54 @@ test('analysis respects capacity, runs read-only in a disposable directory and a
  full=false;assert.equal((await ask()).text,'answer');assert.equal(releases,1);assert.equal(active.size,0);
  ctx.readAgentReply=async()=>{throw Error('offline');};await assert.rejects(ask(),/offline/);
  assert.equal(active.size,0);assert.equal(releases,2);assert.equal(s.runs[0].status,'failed');
+});
+
+test('the agent graph separates local work, confirmed pushes and current hosted checks',()=>{
+ const s=fixture(),pr=s.prs[0];
+ const run={id:'worker',prIds:[pr.id],action:'goal',status:'running',startedAt:at,spendMeter:{tokens:178},
+  permissions:{publish:true},evidence:{old:{repo:pr.repo,pr:pr.number,pushed:at},head:{repo:'other',pr:pr.number,pushed:at}},
+  goal:{round:4,rounds:[{head:'old'},{head:'head'},{head:'head',interrupted:true},{head:'head'}],savedPublication:{head:'head',commit:'abc1234'}},
+  progress:[{kind:'command',text:'$ go test ./...\nExit: 1'},{kind:'command',text:'$ go test ./...\nExit: 0'}]};
+ const commands={checkCommands:()=>[{cmd:'go test ./...',exit:'1'},{cmd:'go test ./...',exit:'0'},{cmd:'git push',exit:'0'}],
+  localKinds:cmd=>[[cmd==='git push'?'l-push':'l-tests']]};
+ pr.statusCheckRollup=[{name:'Unit',conclusion:'FAILURE'},{name:'Unit',conclusion:'SUCCESS'}];
+ const read=()=>missionGraph(s,pr,[run],commands,now);
+ const g=read();
+ assert.equal(g.push.sha,'old');
+ assert.equal(g.local,'abc1234');
+ assert.equal(g.commands,2);
+ assert.equal(g.rounds,2);
+ assert.equal(g.elapsed,300000);
+ assert.equal(g.tokens,178);
+ assert.equal(g.validations.passed,1);
+ assert.equal(g.validations.failed,0);
+ assert.equal(g.validations.repeats,1);
+ assert.equal(g.ci.label,'Passed');
+ run.prIds.push('other');
+ delete run.evidence.old;
+ pr.headRefOid='new';
+ assert.equal(read().tokens,null);
+ assert.equal(read().push,undefined);
+ assert.equal(read().local,'');
+ assert.equal(read().rounds,0);
+});
+
+test('selecting a PR replaces the chat with a live graph and preserves the draft and details link',()=>{
+ const s=fixture(),pr=s.prs[0];
+ const run={id:'worker',action:'goal',status:'running',prIds:[pr.id],phase:'<script>not markup</script>'};
+ const view=createMission({...helpers,getState:()=>s,render(){},runsForPR:()=>[run],checkCommands:()=>[],localKinds:()=>[],
+  icon:()=>'',esc:x=>String(x??'').replaceAll('<','&lt;'),pageHeader:()=>'',relative:()=>''});
+ view.draft('Keep this');
+ assert.match(view.page(),/data-do="missionGraph" data-id="0"/);
+ view.actions.missionGraph({dataset:{id:pr.id}});
+ const html=view.page();
+ assert.match(html,/Agent graph/);
+ assert.match(html,/data-do="prDetail" data-id="0"/);
+ assert.match(html,/data-do="missionRun" data-id="worker"/);
+ assert.match(html,/&lt;script>/);
+ assert.doesNotMatch(html,/<script>|Merged on GitHub/);
+ pr.statusCheckRollup=[{name:'Unit',conclusion:'FAILURE'}];
+ assert.match(view.page(),/1 failed/);
+ view.actions.missionBack();
+ assert.match(view.page(),/value="Keep this"/);
 });

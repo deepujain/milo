@@ -405,3 +405,41 @@ test('a verified read-only repair gets one timely retry without resetting loop o
  const other={...blocked,goal:{end:{kind:'blocked',head,reason:'CI failed'}}};
  assert.equal(repairLoopHold({...args,runs:[other]}).loopBroken,true);
 });
+
+test('automatic publication counts real attempts across local rewrites, new bases and successive Goals',async()=>{
+ const {publicationProgressKey,publicationLoopHold,repairLoopHold}=await import('../lib/monitor.js');
+ const p=pr(),progressKey=publicationProgressKey(p);
+ const turn=i=>({head,progressKey,signature:'publish saved repair '+i,publicationStarted:new Date(now-i*60000).toISOString(),
+  publication:{head,repo:p.repo,number:p.number,commit:String(i).repeat(40),base:'main-'+i}});
+ const prior=(id,rounds)=>({...run(),id,status:'completed',finishedAt:new Date(now-1000).toISOString(),
+  goal:{rounds,end:{kind:'blocked',publication:'saved',head}}});
+ const a=prior('one',[turn(3)]),b=prior('two',[turn(2),turn(1)]);
+ const args={pr:{...p,baseRefOid:'new-base'},runs:[b,a],loopLimit:3,now};
+ assert.equal(repairLoopHold(args).loopBroken,true);
+ assert.equal(executionRecord(args).blocker,'repair-loop');
+ assert.equal(publicationLoopHold({...args,active:b}).loopBroken,true);
+ assert.equal(publicationLoopHold({...args,active:{...b,origin:'page'}}),undefined);
+ assert.equal(publicationLoopHold({...args,loopLimit:0}),undefined);
+ assert.equal(publicationLoopHold({...args,now:now+86400000}),undefined);
+ for(const patch of [{headRefOid:'published'},{statusCheckRollup:[{...p.statusCheckRollup[0],conclusion:'SUCCESS'}]},
+  {comments:[{author:{login:'member'},createdAt:new Date(now).toISOString(),body:'Please fix the parser.'}]}])
+  assert.equal(publicationLoopHold({...args,pr:{...p,...patch}}),undefined);
+ for(const patch of [{interrupted:true},{publicationStarted:undefined},{local:true},{by:'milo'}]){
+  const inactive=prior('two',[{...turn(2),...patch},turn(1)]);
+  assert.equal(publicationLoopHold({...args,runs:[inactive,a]}),undefined);
+ }
+});
+
+test('Stop pauses an active repair immediately and across restart while cleanup is still running',async()=>{
+ const {classify,STOP_HOLD_MS}=await import('../lib/monitor.js');
+ const p={...pr(),observedAt:null},stoppedAt=new Date(now-2000).toISOString();
+ const r={...run(),status:'stopped',stoppedAt,startedAt:new Date(now-86400000).toISOString()};
+ const record=(current,extra={})=>executionRecord({pr:p,runs:[current],now,...extra});
+ assert.equal(record(r,{live:new Set([r.id])}).label,'Repair paused');
+ assert.equal(record({...r,finishedAt:new Date(now).toISOString()}).retryAt,new Date(Date.parse(stoppedAt)+STOP_HOLD_MS).toISOString());
+ assert.equal(record({...r,stoppedAt:undefined,lastActivityAt:stoppedAt}).state,'paused');
+ assert.equal(classify({pr:p,runs:[r],now}).state,'held');
+ assert.equal(record(r,{now:now+STOP_HOLD_MS}).action,'refresh');
+ const retry={...run(),id:'manual',origin:'page'};
+ assert.equal(record(r,{runs:[retry,r],live:new Set([retry.id])}).state,'running');
+});

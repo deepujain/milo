@@ -44,7 +44,7 @@ test('live feed coalesces updates and demands complete evidence after a comment'
  const context={store:{state:{prs:[p]},save(){},event(){}},broadcast(){},prKey,mergePR,summarizePR,recentClosures:new Set(),
   canCelebrate:()=>false,process:{env:{}},executionReady:true,shuttingDown:false,enabled:()=>true,
   setTimeout:fn=>{ticks.push(fn);return {unref(){return this;}};},executionRecoveryTick:async()=>calls.push(1)};
- const source=['const liveNames=','function updatePR(','function applyLiveStatus(','let wakeTimer;'].map((start,i)=>{
+ const source=['const liveNames=','function updatePR(','function applyLiveStatus(','let wakeTimer,'].map((start,i)=>{
   const a=s.indexOf(start),b=s.indexOf(['function updatePR(','// A PR closed without','/* The latest selected-PR','function pollExecutions()'][i],a);
   assert.ok(a>=0&&b>a);
   return s.slice(a,b);

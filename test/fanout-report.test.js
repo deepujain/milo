@@ -57,7 +57,7 @@ test('the report is kept current as PRs move on and announced once when the batc
  await noteQueueReport();await noteQueueReport();
  assert.deepEqual(events,['PR batch finished. 1 PR: 1 ready for review.'],'once');
  assert.match(server,/save:\(\)=>\{store\.save\(\);broadcast\(\);void noteQueueReport\(\)\.catch\(\(\)=>\{\}\);\}/,'after each queue step');
- assert.match(server,/function archive\(run\)\{\n if\(store\.state\.prQueue\?\.items\?\.some\(i=>i\.runId===run\.id\)\)void noteQueueReport\(\)/,'and when a queued run ends');
+ assert.match(server,/function archive\(run\)\{\n if\(run\.historyExpired\)return Promise\.resolve\(\[\]\);\n if\(store\.state\.prQueue\?\.items\?\.some\(i=>i\.runId===run\.id\)\)void noteQueueReport\(\)/,'and when a queued run ends');
  assert.match(server,/'\/api\/pr-queue\/report\.txt'&&req\.method==='GET'/);
 });
 

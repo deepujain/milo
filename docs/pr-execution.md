@@ -6,6 +6,10 @@ An execution record names its state, next owner, next action and retry time. It 
 
 States are `running`, `waiting`, `scheduled`, `external`, `paused`, `ready` and `done`. A project pause prevents new dispatch while retaining truthful ownership of a worker already executing. Resource and provider delays retain an automatic retry. External waits require current evidence from the existing readiness and workflow classifiers. An agent's unsupported hand-back alone cannot establish an external blocker or RFR.
 
+The repair loop breaker counts publication attempts against the commit on GitHub. Changing a local commit, checkout or upstream base alone does not reset the count. At the configured limit, Milo preserves the candidate and watches for changed checks, reviews or a new published commit. Attempts expire after 24 hours. A manual Repair starts a fresh attempt.
+
+Shepherd ignores standalone acknowledgements and review scheduling messages. If a project prohibits automated replies, Milo leaves personal questions to the contributor. Technical requests, conflicts and failed checks remain eligible for repair.
+
 The watchdog reconciles records on startup and once per minute. Each pass handles at most the existing Shepherd per-tick limit, ordered by project priority. Refreshes and hosted waits read GitHub; saved Goals and publication attempts use their existing recovery controllers; other actionable PRs enter Shepherd diagnosis. Recovery reserves its retry before awaiting I/O. Repeated state reads do not move the deadline. The existing PR ownership, project pause, spending, provider quota, disk, publication and signature guards still apply. The normal Shepherd sweep remains responsible for review follow-up.
 
 `GET /api/execution` reads current records. `POST /api/execution/reconcile` runs a bounded recovery pass. State and delta responses include the same records for both clients. Fixture servers using `MILO_DATA_DIR` require the explicit POST instead of automatic watchdog dispatch.

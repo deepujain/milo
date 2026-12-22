@@ -70,7 +70,7 @@ test('Milo records preflight, tests, review and the push for each commit, asks a
  assert.match(server,/spec\.publish&&!spec\.readOnly&&\(spec\.issueTask==='implement'\|\|\['goal','repair'\]\.includes\(spec\.command\)\)\)prompt\+=EVIDENCE_PROMPT/);
  assert.match(server,/url\.pathname==='\/api\/evidence\/shot'/);
  assert.match(EVIDENCE_PROMPT,/milo-evidence/);assert.match(EVIDENCE_PROMPT,/Playwright/);assert.match(EVIDENCE_PROMPT,/\.ws-tmp\/evidence\//);
- assert.match(app,/\$\{doneCard\(run\)\}\$\{evidenceCard\(run\)\}/);
+ assert.match(app,/\$\{statusPin\(run\)\}\$\{evidenceCard\(run\)\}/);
  assert.doesNotMatch(app,/onerror=/,'the page policy blocks inline handlers');
  assert.match(app,/themedPick\(\{id:`evidence-\$\{run\.id\}`,change:'evidencePick'/);
 });

@@ -1,0 +1,9 @@
+{
+ "name":"Milo mobile",
+ "short_name":"Milo",
+ "display":"standalone",
+ "start_url":"/",
+ "background_color":"#121122",
+ "theme_color":"#17152a",
+ "icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]
+}

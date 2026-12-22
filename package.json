@@ -15,9 +15,17 @@
     "rebrand": "node scripts/rebrand.js",
     "release:check": "node --test release/*.test.js",
     "release:export": "node release/public-tree.mjs export",
-    "check": "node --check server.js && node --check scripts/dev.js && node --check public/app.js && node --check public/dev-reload.js && node --check public/theme.js && node --check public/style-menu.js && node --check public/halloween.js && node --check public/music.js && node --test test/*.test.js"
+    "check": "node --check server.js && node --check scripts/dev.js && node --check public/app.js && node --check public/dev-reload.js && node --check public/theme.js && node --check public/style-menu.js && node --check public/halloween.js && node --check public/music.js && node --test test/*.test.js",
+    "mobile": "node scripts/mobile.mjs"
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "bin": {
+    "milo": "scripts/install.mjs"
+  },
+  "files": [
+    "scripts/install.mjs",
+    "NOTICE"
+  ]
 }

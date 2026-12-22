@@ -4,10 +4,13 @@
 import './lib/brand.js';
 import {hostBlocker,issueBlocker,screenedLaunch} from './lib/automation-precheck.js';
 import {cacheEnv,compatibleInstall,safeModulePair,selectWorkspace} from './lib/worker-workspace.js';
+import {normalizeRouting} from './lib/agent-routing.js';
+import {createRouter,quotaFailure,recordHandoff,routingAllowed} from './lib/dispatch-routing.js';
+import {handoffPrompt as checkpointPrompt} from './lib/worker-handoff.js';
 import {beginDispatch,ownsDispatch,pulse,checkpointTrees} from './lib/worker-checkpoint.js';
 import {localCommands} from './lib/heavy-slots.js';
 import {commandMailbox,COMMAND_MAILBOX_VERSION} from './lib/command-mailbox.js';
-import {landed,landedAt as landingTime,handoffClear,verificationPending,updateRepairCampaign} from './public/pr-status.js';
+import {landed,landedAt as landingTime,handoffClear,updateRepairCampaign} from './public/pr-status.js';
 import {restoredInternalCheckout,movingPath,storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota} from './lib/provider-quota.js';
@@ -44,6 +47,8 @@ import {factoryMetrics,revertedFrom} from './lib/metrics.js';
 import {scoreRuns,judgeSampled,JUDGE_BRIEF,parseJudge,SCORERS} from './lib/scorers.js';
 import {landedForImprove,landedAt} from './lib/improve.js';
 import {AUTO_APPLY_MAX,HOURLY_MODEL,rsiControls,updateRSIControls,improvementTrends,hourlyScan,hourlyPlan,hourlyPrompt,improvementQueue,improvementPlan,verifyApplication} from './lib/auto-improve.js';
+import {mobileSnapshot} from './lib/mobile.js';
+import {awakeRepairTargets,snoozePR,reconcileSnooze} from './lib/pr-snooze.js';
 import {reconcileExecutions,recoverTimedOutRepair,claimExecutions,executionBatch,deferExecution,EXECUTION_POLL_MS} from './lib/pr-execution.js';
 import {currentExecution} from './public/pr-execution.js';
 import {PRUNE_MIN_RUNS,PRUNE_WINDOW_DAYS,pruneDue,pruneFix,pruneReport} from './lib/prune.js';
@@ -71,7 +76,7 @@ import {diskUsage} from './lib/disk-usage.js';
 import {refreshableProjects} from './lib/sync-scope.js';
 import {findIdleProjects,findBuildCaches,removeIdleResources,pruneIdleProjects} from './lib/idle-projects.js';
 import {forgetStorage} from './public/storage-usage.js';
-import {checkIn,assign,applyRunsOn,unreadRunsOn,placeName,placeLabel,handsOffTesting,isPlace} from './lib/drivers.js';
+import {driverFenced,checkIn,assign,applyRunsOn,unreadRunsOn,placeName,placeLabel,handsOffTesting,isPlace} from './lib/drivers.js';
 import {createDiskAdmission,diskRequest,setDiskHold,DISK_RESERVE_BYTES,DISK_STOP_BYTES} from './lib/disk-admission.js';
 import {tidyPrompt,lightEdit,cleanTidy,TIDY_LIMIT} from './lib/text-tidy.js';
 import {localActivity,parseWorktrees,prWorktree,prNamedCheckout} from './lib/local-activity.js';
@@ -79,7 +84,7 @@ import {turnUsage,addUsage,daySpend,overBudget,nextTurnOver,spendLine,spendMeter
 import {fanoutReport,fanoutText} from './lib/fanout-report.js';
 import {ignoreScratch,SCRATCH_PROMPT} from './lib/scratch-ignore.js';
 import {uncertainPush,isRepoRemote,pushTarget,fetchedPrompt,ownFork,baseRemote,requiresCurrentBase,verifySavedCandidate} from './lib/push-target.js';
-import {prKey,repairLoopHold,askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
+import {prKey,publicationProgressKey,publicationLoopHold,repairLoopHold,askable,waitClock,advisorStrategyPlan,advisorStrategyDirection,savedRepairContext,groundedFallback,nudgeExperience,classify as monitorClassify,deferredDirection,nudgePlan,monitorWait,shepherdDependency,reconcileMonitorLooks,sameKey,lookHold,monitorPrompt,parseMonitor,weakDirection,nudgeOutcome,correctedNudgeOutcome,nudgeFacts,reviewPing,reviewPingComment,reviewNoteHeld,REVIEW_PING_AFTER_MS,answerDirection,MONITOR_EVERY_MS,NUDGES_PER_TICK,RECHECK_WAIT_MS as NUDGE_RECHECK_MS} from './lib/monitor.js';
 import {onboardingOverride,BOOTSTRAP_BACKS,bootstrapBackPrompt,onboardingMode,startOnboardingTriage} from './lib/bootstrap-resume.js';
 import {FINAL_BACKS,missingFinal,finalBackPrompt,finalMissingError} from './lib/final-resume.js';
 import {providerRefusal,REFUSAL_ORDER,refusalSwitchNote,refusalError,REFUSAL_HANDOFF} from './lib/provider-refusal.js';
@@ -90,8 +95,7 @@ import {addReviewers,noReviewRights,reviewSteps,reviewersFor,launchCandidates,ma
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
 import {MEMORY_PER_RUN,memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
-import {prepareVerification,needsDiagnosis,verificationPlan,gradeKey,qualitySignals,qualityFacts} from './lib/quality.js';
-import {doneRubric,gradeEvidence,evidenceCurrent,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
+import {qualitySignals,qualityFacts} from './lib/quality.js';
 import {PREFLIGHT_TRIES,bodyProblem,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,stationHints,titlePlan,titleProblem} from './lib/preflight.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
 import {createLiveStatus,memo,githubSignIn} from './lib/github-live.js';
@@ -185,6 +189,10 @@ if(process.env.MILO_DEVIN_INSTANCE==='1'){
  process.env.MILO_PLACE||='cloud-devin';
  store.state.settings.agent='devin';
  store.state.settings.maxAgents??=1;
+}
+// A saved heartbeat is not proof of ownership after a restart.
+if(Object.values(store.state.assignments||{}).some(a=>a.standby||a.recoveredFrom)){
+ store.state.drivers={...store.state.drivers,error:{message:'Checking machine ownership.'}};
 }
 let localCodexAccess=await recentCodexAccess(store.state.runs);
 if(store.state.settings.workerPool)delete store.state.settings.workerPool.heavySlots;
@@ -319,11 +327,12 @@ function updatePR(pr,patch,extra={},{history=false}={}){
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr,next=mergePR(latest,patch),was=latest.state;
   const hadCredit=!!latest.acceptance;
   if(next!==latest){
-    for(const key of ['acceptance','landingCheckedAt','creditCheckedFor','qualityGate'])if(!(key in next)){delete latest[key];delete pr[key];}
+    for(const key of ['acceptance','landingCheckedAt','creditCheckedFor'])if(!(key in next)){delete latest[key];delete pr[key];}
     const signal=!history&&was==='OPEN'&&next.state==='OPEN'&&(latest.signalPending&&'evidence' in extra||prKey(latest)!==prKey({...next,...extra}));
     Object.assign(latest,next,extra,{summary:summarizePR(next)});
     if('evidence' in extra||latest.state!=='OPEN')delete latest.signalPending;
-    if(signal&&!latest.watch)wakeExecutions();
+    const waking=latest.snooze&&reconcileSnooze(latest)&&!latest.snooze;
+    if((signal||waking)&&!latest.watch)wakeExecutions({refresh:Boolean(waking)});
     // Live polling can observe a close long before the next project sync.
     if(was!==latest.state||hadCredit!==!!latest.acceptance){
       const project=repoProject(latest.repo);
@@ -1092,7 +1101,24 @@ function quotaRunProjects(run){
  const prs=runPRIds(run).map(id=>store.state.prs.find(p=>p.id===id)).filter(Boolean),projects=prs.map(prProject).filter(Boolean);
  return projects.length?projects:quotaProjects(run.scope||[]);
 }
-function projectAutomationHeld(project){return Boolean(projectAutomationHold(store.state,project,selectedAgent(store.state.settings)));}
+const routes=createRouter({
+ state:()=>store.state,primary:()=>selectedAgent(store.state.settings),worker:runAgent,health:providerHealth,
+ connected:id=>({codex:codexConnection,claude:claudeConnection,cursor:cursorConnection})[id](exec)
+});
+function dispatchHold(state,project){
+ if(driverFenced(state,project.id))return {kind:'driver',message:'Waiting for a confirmed machine assignment.'};
+ const hold=projectAutomationHold(state,project,selectedAgent(state.settings));
+ return hold?.kind==='quota'&&routes.alternative([project])?null:hold;
+}
+function projectAutomationHeld(project){return Boolean(dispatchHold(store.state,project));}
+function driverHeld(state,id,testing){
+ const assignedTest=testing&&state.testsHere?.includes(id)&&state.runsOn?.[id]&&state.runsOn[id]!=='unknown';
+ return !assignedTest&&driverFenced(state,id);
+}
+function assertDriver(projects,testing=false){
+ for(const p of projects)if(driverHeld(store.state,p.id,testing))
+  throw busyError('Waiting for a confirmed machine assignment for '+(p.name||p.repo)+'.');
+}
 // The first writer sets up the alias before disk admission, clone and scratch
 // allocation. Every branch of a repository shares the same placement.
 const preparingHomes=new Map();
@@ -1125,10 +1151,12 @@ async function storageAssert(spec,continuing=false){
 }
 function priorityAssert(spec){const hold=priorityWorkBlock(store.state.settings,spec,store.state);if(hold)throw Object.assign(busyError(hold.message),{priorityHold:hold});}
 function quotaAssert(projects,agent=selectedAgent(store.state.settings)){
- const health=providerHealth(agent);if(health?.kind==='quota')throw busyError(health.message);
- const hold=quotaBlock(store.state,quotaProjects(projects),agent)||quotaBlock(store.state,quotaProjects(projects),selectedAgent(store.state.settings));if(hold)throw Object.assign(busyError(hold.message),{quotaHold:hold});
+ const health=providerHealth(agent);if(health?.kind==='quota')throw Object.assign(busyError(health.message),{providerQuota:true});
+ const scope=quotaProjects(projects),primary=selectedAgent(store.state.settings);
+ const hold=quotaBlock(store.state,scope,agent)||(agent!==primary&&routes.permitted(agent,scope)?null:quotaBlock(store.state,scope,primary));
+ if(hold)throw Object.assign(busyError(hold.message),{quotaHold:hold});
 }
-function quotaAssertRun(run){try{quotaAssert(quotaRunProjects(run),run.agent||selectedAgent(store.state.settings));}catch(e){if(e.quotaHold){run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';}throw e;}}
+function quotaAssertRun(run){try{const projects=quotaRunProjects(run);assertDriver(projects,run.intent==='testing');quotaAssert(projects,run.agent||selectedAgent(store.state.settings));}catch(e){if(e.quotaHold){run.quotaHold=e.quotaHold;run.phase='Paused for priority projects';}throw e;}}
 function quotaSnapshot(){
  const agent=selectedAgent(store.state.settings),providers=Object.fromEntries(['codex','cursor','claude'].map(id=>[id,{...quotaProtection(store.state,id),observation:store.state.quotaBudget?.[id]?.observation||null,checkedAt:store.state.quotaBudget?.[id]?.checkedAt||null}]));
  return {...providers[agent],agent,settings:quotaSettings(store.state.settings),providers};
@@ -1224,7 +1252,7 @@ async function resumeQuotaRuns(){
  if(quotaResumeBusy)return;quotaResumeBusy=true;try{
  for(const run of store.state.runs.filter(r=>r.quotaResumeData&&r.status!=='running')){
   if(shuttingDown)return;
-  const projects=quotaRunProjects(run);if(projects.some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id))||quotaBlock(store.state,projects,run.agent))continue;
+  const projects=quotaRunProjects(run);if(projects.some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id))||quotaBlock(store.state,projects,run.agent)&&!routes.alternative(projects))continue;
   try{const next=await startCommand(run.quotaResumeData);run.resumedQuotaRun=next.id;delete run.quotaResumeData;delete run.quotaHold;store.save();broadcast();}catch(e){if(!e.busy)run.error=e.message;}
  }
  for(const batch of (store.state.batches||[]).filter(b=>b.status==='paused')){
@@ -1497,6 +1525,8 @@ async function startRun(pr, action) {
  quotaAssert([prProject(pr)||{repo:pr.repo}]);
  {const b=batchHolding({repo:pr.repo});if(b)throw new Error(batchHeldMessage(b));}
   if (!['review','deep','fix'].includes(action)) throw new Error('Unknown action.');
+  if(pr.snooze)throw busyError('Wake this PR before starting work.');
+  assertDriver([prProject(pr)||{repo:pr.repo}]);
   if (pr.watch) throw new Error(`#${pr.number} is watched: an agent outside Milo owns it. Stop watching first to let Milo work on it.`);
   priorityAssert({command:action,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]});
   await storageAssert({scope:[prProject(pr)||{repo:pr.repo}]});
@@ -1516,7 +1546,7 @@ async function startRun(pr, action) {
  const run = { id: crypto.randomUUID(), prId: pr.id, scope:[pr.repo], action, head: latest.headRefOid, status:'running', startedAt:new Date().toISOString(), output:'', workspace:null, agent:worker.agent, model:worker.model };
   await diskAdmission.reserve(run.id,diskSpec({command:action,scope:[prProject(pr)||{repo:pr.repo}],prs:[pr]}));
   setDiskHold(pr,store.state.monitor?.prs?.[pr.id]||{});
-  try{assertRunStartAllowed(true);assertAgentSlot([pr.repo],[pr.id]);}catch(e){diskAdmission.release(run.id);throw e;}
+  try{assertRunStartAllowed(true);assertDriver([prProject(pr)||{repo:pr.repo}]);if(pr.snooze)throw busyError('Wake this PR before starting work.');assertAgentSlot([pr.repo],[pr.id]);}catch(e){diskAdmission.release(run.id);throw e;}
   // Reserve the worker while preparation is asynchronous.
   run.origin='page';
   processes.set(run.id, null);run.agentExecuting=false; store.state.runs.unshift(run); registerPoolWork(run); store.save();
@@ -1593,7 +1623,7 @@ async function postAsk(pr,{key,text,close=false}){
   if(!head||key!=='testing:'+head.slice(0,12)||!await testingCommentAllowed(pr)||githubCommentProblem(pr.repo,text))
    throw refuse(409,'Testing comments are unavailable for this revision.');
   const me=await githubIdentity();
-  const result=await publishTestingComment({pr,head,text,me,gh,allowed:()=>!monitorOnly()&&!shuttingDown&&!pr.watch});
+  const result=await publishTestingComment({pr,head,text,me,gh,allowed:()=>!monitorOnly()&&!shuttingDown&&!pr.watch&&!pr.snooze});
   pr.asks={...pr.asks,[key]:{at:result.at,url:result.url}};
   store.save();broadcast();
   return {number:pr.number,url:result.url};
@@ -1632,6 +1662,7 @@ async function closeUnanswered(data){
   const pr=store.state.prs.find(p=>p.id===id);
   const skip=reason=>skipped.push({number:pr?.number,repo:pr?.repo,reason});
   if(!pr||pr.state!=='OPEN'){skip('No longer open.');continue;}
+  if(pr.snooze){skip('This PR is snoozed.');continue;}
   if(pr.watch){skip('Watched: an agent outside Milo owns it.');continue;}
   if(!me||String(pr.author?.login||'').toLowerCase()!==me){skip('Not your PR.');continue;}
   if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id))){skip('An agent is working on it.');continue;}
@@ -1663,7 +1694,7 @@ function drainPRQueue(){
  if(prQueueDrain||!queue||monitorOnly())return;
  prQueueDrain=drainQueue(queue,{
   start:item=>startCommand({command:item.command,target:item.projectId,prIds:[item.prId],prUrls:'',publish:item.publish,fullAccess:item.fullAccess,standing:item.standing,next:true},null,{fromQueue:true}),
-  held:item=>{const project=store.state.projects.find(p=>p.id===item.projectId)||{repo:item.repo};const hold=quotaBlock(store.state,[project],selectedAgent(store.state.settings));if(hold)item.reason=hold.message;else if(item.reason?.startsWith('Quota protection:'))delete item.reason;return projectAutomationHeld(project);},
+  held:item=>{const project=store.state.projects.find(p=>p.id===item.projectId)||{repo:item.repo};const hold=dispatchHold(store.state,project);if(hold?.kind==='quota')item.reason=hold.message;else if(item.reason?.startsWith('Quota protection:'))delete item.reason;return Boolean(hold);},
   post:postQueuedAsk,finished:item=>store.state.runs.find(r=>r.id===item.runId)?.status!=='running',
   full:()=>workerCount()>=repairSlots(),save:()=>{store.save();broadcast();void noteQueueReport().catch(()=>{});},
   wait:()=>new Promise(r=>setTimeout(r,4000)),stopping:()=>shuttingDown||monitorOnly()||store.state.prQueue!==queue,
@@ -1856,7 +1887,9 @@ function endTimedOutTurn(child){
 }
 function trackGroup(run,child){
  const m=runManifests.get(run.id);if(!m||!child?.pid)return;
- void exec('ps',['-o','lstart=','-p',String(child.pid)]).then(r=>r.stdout.trim(),()=>'').then(started=>recordEntry(m.index.file,{kind:'pgroup',pgid:child.pid,started})).catch(()=>{});
+ // A sandbox may reject ps synchronously after the agent has already started.
+ // Keep watching that child even when process metadata is unavailable.
+ void Promise.resolve().then(()=>exec('ps',['-o','lstart=','-p',String(child.pid)])).then(r=>r.stdout.trim(),()=>'').then(started=>recordEntry(m.index.file,{kind:'pgroup',pgid:child.pid,started})).catch(()=>{});
 }
 const PROTECTED_DIRS=[join(homedir(),'.colima'),join(homedir(),'.lima'),join(homedir(),'Library','Application Support','Cursor'),join(homedir(),'Library','Containers','com.docker.docker')];
 async function deployableImages(){
@@ -1982,8 +2015,8 @@ async function borrowPausedTick(){
  if(!on&&!Object.keys(borrowed).length)return;
  const mine=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&!pr.issue&&(!you.github||pr.author?.login?.toLowerCase()===you.github.toLowerCase()));
  const open=p=>mine.filter(pr=>inProject(pr,p));
- const blocked=p=>Boolean(state.runsOn?.[p.id]||m.borrowExcluded?.includes(p.id)||projectAutomationHold(
-  {...state,monitor:{...m,pausedProjects:[]}},p,selectedAgent(state.settings)));
+ const blocked=p=>Boolean(state.runsOn?.[p.id]||m.borrowExcluded?.includes(p.id)||dispatchHold(
+  {...state,monitor:{...m,pausedProjects:[]}},p));
  for(const [id,record] of Object.entries(borrowed)){
   const p=state.projects.find(x=>x.id===id);
   const active=p&&state.runs.some(r=>r.status==='running'&&processes.has(r.id)&&r.scope?.includes(p.repo)&&sameLine(r,p));
@@ -2317,9 +2350,16 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  const registry=await readFile(join(root,'library/references/project-contribution-limits.md'),'utf8');
  // Only the internal scheduler can supply this option. No downstream
  // project, credentials, PR selection or publication permission is needed.
- const spec=hourly?{command:'learn',selfApply:true,fixes:hourly.fixes,display:'Milo platform self-improvement',
+ let spec=hourly?{command:'learn',selfApply:true,fixes:hourly.fixes,display:'Milo platform self-improvement',
   scope:[],prs:[],readOnly:false,publish:false,merge:false,markReady:false,fullAccess:false}:
   commandSpec(data,store.state.projects,registry,store.state.prs,{testsHere:store.state.testsHere||[]});
+ if(spec.command==='repair'&&!spec.prs.length&&store.state.prs.some(p=>p.snooze)){
+  const targets=awakeRepairTargets(store.state.prs.filter(p=>spec.scope.some(project=>inProject(p,project))),you.github);
+  if(targets){
+   if(!targets.length)throw busyError('No other verified PRs to repair while Snooze is active.');
+   spec=commandSpec({...data,prUrls:targets.join(' '),markReady:false},store.state.projects,registry,store.state.prs);
+  }
+ }
  const previousProjects=spec.command==='bootstrap'?new Set(store.state.projects.map(p=>p.id)):null;
  let onboardedId;
  // A fresh UI Goal opts into publishing and draft exit. An automated Advisor follow-up inherits both grants.
@@ -2361,6 +2401,18 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  priorityAssert(spec);await storageAssert(spec);
  // Resolve once. A saved conversation cannot override the provider we admitted.
  const worker=runAgent(data.agent,agentStage(spec),spec.scope[0]?.id);
+ const stage=agentStage(spec),preferred={...worker};
+ const allowRouting=!data.agent&&!rsiWorker&&!spec.selfApply&&!spec.selfImprove&&!spec.gpu&&!spec.brev&&!waited?.remote&&
+  ['triage','research','build','repair','testing','review'].includes(stage)&&
+  routingAllowed(store.state.settings,spec.scope,preferred.agent)&&
+  !(spec.prs.length===1&&(await loadFactory(root,spec.scope[0]?.id||'')).config.compute?.remote?.enabled);
+ const routeRequest={projects:spec.scope,stage,preferred,previous:interrupted,fullAccess:spec.fullAccess};
+ if(allowRouting){
+  const choice=await routes.select(routeRequest);
+  if(!choice)throw busyError('No authorized provider has a verified sign-in and available allowance for '+stage+'.');
+  Object.assign(worker,choice);
+ }
+ assertDriver(spec.scope,spec.testing);
  if(worker.agent==='codex')worker.model=automaticRSI?HOURLY_MODEL:codexExecutionModel(worker.model);
  // Use the normal writable sandbox when this host downgraded full access.
  // Decide before choosing a conversation so a read-only thread is not carried.
@@ -2378,7 +2430,13 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  const plan=data.planRunId&&spec.issueTask==='implement'?store.state.runs.find(r=>r.id===data.planRunId&&r.issueTask==='assess'&&r.status==='completed'&&r.scope?.[0]===spec.scope[0]?.repo&&sameLine(r,spec.scope[0])):null;
  if(data.planRunId&&(!plan||!spec.issueUrls.every(u=>plan.issueUrls?.includes(u))))throw new Error('Choose a finished research run for these issues.');
  const briefs=plan?(plan.issueShortlist?.issues||[]).filter(i=>spec.issueUrls.includes(i.url)).map(i=>({url:i.url,status:i.status,reason:i.reason,brief:i.brief})):[];
- const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url===p.url)).map(p=>p.id):[];
+ const specPRIds=spec.prs.length?store.state.prs.filter(p=>spec.prs.some(q=>q.url.toLowerCase()===p.url?.toLowerCase()||q.number===p.number&&q.repo.toLowerCase()===p.repo.toLowerCase())).map(p=>p.id):[];
+ const assertAwake=()=>{
+  const held=store.state.prs.find(p=>p.snooze&&(specPRIds.includes(p.id)||
+   !spec.prs.length&&!spec.issueTask&&['repair','train','goal','autopilot'].includes(spec.command)&&spec.scope.some(project=>inProject(p,project))));
+  if(held)throw busyError('PR #'+held.number+' is snoozed. Wake it or select other PRs.');
+ };
+ assertAwake();
  // A PR another machine drives gets no agent here, a read-only one included.
  const there=store.state.prs.find(p=>p.watch?.runsOn&&specPRIds.includes(p.id)&&!(spec.testing&&testsHere(p)));
  if(there)throw new Error(`#${there.number} runs on ${placeLabel(there.watch.runsOn).toLowerCase()}: Milo there runs its agents, so this one only shows its status.`);
@@ -2440,6 +2498,9 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
   // A user run can restore the project's pause during disk or GitHub checks.
   if(data.origin!=='page'&&spec.scope.some(p=>store.state.monitor?.pausedProjects?.includes(p.id)&&!(data.intent==='testing'&&store.state.testsHere?.includes(p.id))))
    throw busyError('This project is paused.');
+  assertAwake();
+  assertDriver(spec.scope,spec.testing);
+  if(allowRouting&&!routes.permitted(worker.agent,spec.scope))throw busyError('Provider availability changed during admission.');
   // Repeat the singleton check after all awaits, immediately before claiming the run.
   if(spec.command==='bootstrap')assertOnboarding();
   else if(!spec.readOnly)assertAgentSlot(spec.scope.map(p=>p.repo),specPRIds.length===spec.prs.length?specPRIds:[],spec.issueTask?spec.issueUrls||[]:[],spec.issueTask||'',rsiWorker);
@@ -2448,7 +2509,10 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  catch(e){diskAdmission.release(diskRunId);throw e;}
  const made=waited?null:{id:diskRunId,agent:worker.agent,model:worker.model,effort:worker.effort,kind:spec.reviewTask?'review':'command',readOnly:spec.readOnly||undefined,intent:spec.explain?'explain':spec.decide?'decide':spec.evidence?'evidence':spec.lean?'lean':spec.testing?'testing':spec.selfImprove?'self-improve':spec.selfApply?'self-apply':undefined,direction:spec.direction||undefined,standing:spec.standing?.id,resumeRunId:previous?.id,resumeRequestId:previous&&data.resumeRequestId||undefined,userPRBody:previous&&data.prBody||undefined,userCommitMessage:previous&&data.commitMessage||undefined,commitIssueUrl:previous&&data.commitMessage&&data.commitIssueUrl||undefined,commitPath:previous&&data.commitMessage&&data.commitPath||undefined,commitOverride:previous&&data.commitMessage&&data.commitOverride||undefined,planRunId:plan?.id,reviewTask:spec.reviewTask,requestedBy:spec.reviewTask?requestersFor(spec.prs):undefined,autoReview:spec.reviewTask&&['copilot','autopilot'].includes(data.auto)?spec.privateReview?'copilot':data.auto:undefined,autoImprove:hourly?'hourly':(spec.selfImprove||spec.selfApply)&&['land','weekly','prune','project'].includes(data.autoImprove)?data.autoImprove:undefined,...(improvementKeys.length?{improvementKeys,improvementProject}:{}),reviewUrls:spec.reviewTask?spec.prs.map(p=>p.url):undefined,issueTask:spec.issueTask,issueUrls:spec.issueUrls,action:spec.command,command:spec.display,repository:spec.repository,branch:spec.branch,scope:spec.scope.map(p=>p.repo),projectIds:spec.scope.some(p=>p.branch||store.state.projects.some(b=>b.branchOf===p.id))?spec.scope.map(p=>p.id):undefined,prIds:specPRIds.length?specPRIds:data.prIds||[],permissions:{publish:spec.publish,postReviews:spec.postReviews||undefined,merge:spec.merge,markReady:spec.markReady,fullAccess:spec.fullAccess},status:'running',startedAt:new Date().toISOString(),output:'',head:''};
  const run=made||Object.assign(waited,{status:'running',error:undefined,finishedAt:undefined,resumeGoal:undefined,resumeTest:undefined,quotaHold:undefined,quotaResumeData:undefined});
+ if(waited&&waited.agent!==worker.agent)recordHandoff(run,{...waited},worker,'Resume on another provider');
  if(waited)bindContinuation(run,worker);
+ run.routingStage=stage;
+ if(worker.routingReason)run.routingReason=worker.routingReason;
  if(scopedCodex)useCodexWorkspace(run,spec);
  if(timeoutRecovery){run.carriedFrom=timeoutRecovery.id;run.previousTimeout=timeoutRecovery.boundStop;run.validationRecovery=true;}
  if(previous?.boundStop?.kind==='timeout'||previous?.previousTimeout)run.previousTimeout=previous.previousTimeout||previous.boundStop;
@@ -2525,7 +2589,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    if(spec.testing&&!spec.gpu)spec.brevCatalog=brevCatalog((await brevSearch()).json,BREV_AUTO_MAX);
    const placed=homes.length?spec.scope.flatMap(p=>worktreePlan(worktreeBase(),{repo:p.repo,prs:spec.prs.filter(x=>x.url.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)),issueUrls:(spec.issueUrls||[]).filter(u=>p.catalogue?catalogueId(p.catalogue,u):u.toLowerCase().includes(`/${p.repo.toLowerCase()}/`)).map(u=>p.catalogue?`item/${catalogueId(p.catalogue,u)}`:u)})):[];
    if(validationPath&&placed.length===1)placed[0].path=validationPath;
-   const snapshot=restore=>ticket&&homes.length===1?checkpointTrees({run,ticket,home:homes[0],repo:spec.scope[0].repo,tasks:placed,exec,restore}):'';
+   const snapshot=restore=>ticket&&homes.length===1?checkpointTrees({run,ticket,home:homes[0],repo:spec.scope[0].repo,tasks:placed,exec,restore,prs:store.state.prs}):'';
    const recovered=ticket?.prior&&!validationPath?await snapshot(true):'';
    if(recovered)addProgress(run,'prepare',recovered.trim());
    if(ticket&&!validationPath)for(const [i,home] of homes.entries()){
@@ -2710,7 +2774,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
      const writer=code!==0&&worker.agent==='codex'&&run.threadId&&activeThreadWriter(`${run.error||''}\n${run.diagnostics||''}`);
      if(writer)run.error=`Codex thread ${run.threadId} already has an active writer. Waiting for it to finish.`;
      const why=String(run.error||run.diagnostics||'');
-     if(worker.agent!=='devin'&&code!==0&&!run.screenEnough&&run.status!=='stopped'&&!shuttingDown&&providerRefusal(`${run.error||''}\n${run.diagnostics||''}`)){
+     if(!allowRouting&&worker.agent!=='devin'&&code!==0&&!run.screenEnough&&run.status!=='stopped'&&!shuttingDown&&providerRefusal(`${run.error||''}\n${run.diagnostics||''}`)){
       refused.push({...worker});
       const next=await refusalFallback(new Set(refused.map(w=>w.agent)),spec,run);
       if(!next||run.status==='stopped'||shuttingDown){run.error=refusalError(refused);return code;}
@@ -2733,7 +2797,45 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
      label=`Resumed ${worker.label} after a model error`;
     }
    };
+   const attempted=new Set();
    const turn=async(c,label)=>{
+    for(;;){
+     let code;
+     try{code=await providerTurn(c,label);}
+     catch(error){
+      if(!allowRouting||!error.providerQuota)throw error;
+      run.error=error.message;code=1;
+     }
+     if(!allowRouting||shuttingDown||run.status==='stopped'||!owns()||!quotaFailure(run))return code;
+     // Some CLI versions report a structured quota error with process exit 0.
+     if(code===0&&!run.error)return code;
+     code=code||1;
+     attempted.add(worker.agent);
+     routes.exhaust(worker.agent);store.save();
+     const next=await routes.select({...routeRequest,attempted:[...attempted]});
+     if(!next||shuttingDown||run.status==='stopped'||run.spendStop||!owns())return code;
+     assertAutomation(spec);assertDriver(spec.scope,spec.testing);assertAwake();
+     if(spec.scope.some(p=>store.state.runsOn?.[p.id]&&!spec.testing||store.state.monitor?.pausedProjects?.includes(p.id)))return code;
+     if(next.agent==='codex'&&spec.fullAccess&&localCodexAccess==='read-only')useCodexWorkspace(run,spec);
+     const note=checkpointPrompt(run);
+     const transfer=worker.label+' reached its quota. '+next.label+' takes over '+stage+' on the same checkout.';
+     recordHandoff(run,worker,next,'Provider quota');
+     bindContinuation(run,next);
+     delete run.error;delete run.trial;
+     run.output='';
+     await useAgent(next);
+     addProgress(run,'prepare',transfer);store.save();broadcast();
+     const instructions=transfer+note+'\nInspect the current checkout, GitHub head and existing PRs. Continue only unfinished work under the original permissions. Do not repeat a push or comment.';
+     // Preserve the current goal and its publication checks across providers.
+     // Never replay a provider-specific resume command or conversation id.
+     const {roundTask,publicationRound}=c;
+     c=roundTask?fresh(roundTask.prompt+'\n\n'+instructions,next,roundTask):command(prompt+'\n\n'+instructions);
+     if(roundTask)c.roundTask=roundTask;
+     if(publicationRound)c.publicationRound=publicationRound;
+     label=transfer;
+    }
+   };
+   const providerTurn=async(c,label)=>{
     if(run.status==='stopped'||shuttingDown)return 0;
     const compute=(await loadFactory(root,spec.scope?.length===1?spec.scope[0].id:'')).config.compute||{};
     // The PR's own worktree, once the first turn has made it; until then the turn runs here.
@@ -2771,7 +2873,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
     const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.MILO_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. Run the shortest relevant regression first. Use the remaining turn time to finish required checks and record the exact signed candidate, completed checks and missing evidence. If the runner reports that the turn is ending, save progress and return the report immediately. Never treat an incomplete check as a pass. Reuse verified results for this exact candidate. Preserve mandatory gates. Do not bypass the worker pool.\n`;
-    const runtimeContext=(remote?'':recovered)+commandPolicy+agentPreparationPrompt({...prepared,repo:spec.scope.length===1?spec.scope[0].repo:'',external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
+    const runtimeContext=(remote||run.handoffs?.length?'':recovered)+commandPolicy+agentPreparationPrompt({...prepared,repo:spec.scope.length===1?spec.scope[0].repo:'',external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
     appendRunLog(dataDir,run.id,'prompt',runtimeContext);
     const notes=takeNotes(run);
@@ -2793,6 +2895,12 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    if(!remote&&!spec.readOnly)env.MILO_TURN_DEADLINE_MS=String(Date.now()+TURN_MAX_MS);
    if(run.status==='stopped')return 0;
    assertAutomation(run);
+   assertDriver(spec.scope,spec.testing);
+   if(allowRouting&&worker.agent!==preferred.agent){
+    assertAwake();
+    if(!routes.permitted(worker.agent,spec.scope)||spec.scope.some(p=>store.state.monitor?.pausedProjects?.includes(p.id)))
+     throw busyError('The backup provider or project is no longer available.');
+   }
    const child=spawn(launch.binary,launch.args,{env,stdio:['pipe','pipe','pipe'],detached:true,...(c.cwd&&!remote?{cwd:c.cwd}:{})});processes.set(run.id,child);trackGroup(run,child);run.agentExecuting=true;
    const currentTurn=()=>owns()&&processes.get(run.id)===child;
    if(c.publicationRound)child.once('spawn',()=>{if(!currentTurn())return;c.publicationRound.publicationStarted||=new Date().toISOString();store.save();});
@@ -3749,7 +3857,7 @@ function explainTesting(pr,problem){
  if(pr.testingWhy?.head===pr.headRefOid&&Date.now()-(Date.parse(pr.testingWhy.at)||0)<3600000)return false;
  if(!spareForTesting(pr.id))return false;
  const project=prProject(pr);
- if(!project||!testsHere(pr)&&(pr.watch||projectAutomationHeld(project)||store.state.testedBy?.[project.id]))return false;
+ if(!project||pr.snooze||!testsHere(pr)&&(pr.watch||projectAutomationHeld(project)||store.state.testedBy?.[project.id]))return false;
  if(store.state.runs.some(r=>processes.has(r.id)&&r.prIds?.includes(pr.id)))return false;
  explaining.add(pr.id);
  const head=pr.headRefOid,groups=e2eScenarios(cov.names);
@@ -3770,6 +3878,27 @@ function explainTesting(pr,problem){
  })();
  return true;
 }
+async function diagnoseWithBackup({run,worker,dir,projects,preferred,pr,prompt}){
+ const attempted=[],stage='shepherd';
+ const stopped=()=>shuttingDown||run.status!=='running'||pr.snooze||pr.watch||!enabled('shepherd')||!enabled('repairs')||projectAutomationHeld(projects[0]||{repo:pr.repo});
+ while(!stopped()){
+  if(worker.agent!==preferred.agent&&!routes.permitted(worker.agent,projects))return null;
+  let result;
+  try{result=await readOnlyTurn({run,worker,dir,prompt,stopped});}
+  catch(error){
+   if(!error.providerQuota)throw error;
+   run.error=error.message;result=null;
+  }
+  if(result||stopped()||!quotaFailure(run)||!routingAllowed(store.state.settings,projects,preferred.agent))return result;
+  attempted.push(worker.agent);routes.exhaust(worker.agent);
+  const next=await routes.select({projects,stage,preferred,attempted});
+  if(!next||run.spendStop||stopped())return null;
+  recordHandoff(run,worker,next,'Shepherd quota');
+  delete run.error;delete run.diagnostics;
+  worker=next;store.save();broadcast();
+ }
+ return null;
+}
 async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
  quotaAssertRun({...run,agent:worker.agent});
  try{
@@ -3786,75 +3915,6 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
   try{return await readAgentReply({binary:local.binary,args:local.args,env:runtime.env,cwd:dir,input:cmd.input,agent:worker.agent,timeout:LOCAL_REVIEW_MS,stopped,onStart:child=>{run.agentStartedAt||=new Date().toISOString();helper=child;processes.set(run.id,child);broadcast();},onEvent:(m,child)=>countTurn(run,worker,m,child)});}
   finally{if(processes.get(run.id)===helper){if(held)processes.set(run.id,previous);else processes.delete(run.id);}run.agentExecuting=false;store.save();broadcast();}
  }catch(e){run.error=cleanDiagnostic(e.message);appendRunLog(dataDir,run.id,'error',run.error);store.save();broadcast();return null;}
-}
-/* Before a Goal stops as ready for review, a separate read-only agent grades the PR head against the project's
-   definition of done. Returns the decision to use instead, or null when the project has none or this head passed. */
-async function gradeDone({run,pr,factory,worker,dir,stopped,diagnostic}){
- const plan=verificationPlan(pr,run,store.state.runs,factory,doneRubric(factory));
- if(!plan)return null;
- const {rubric,tries}=plan,head=pr.headRefOid,base=pr.baseRefOid,key=gradeKey(pr,rubric);
- const grades=run.goal.grades||=[];
- const current=()=>store.state.prs.find(p=>p.id===pr.id)||pr;
- const hold=why=>{
-  const latest=current();
-  if(diagnostic)return null;
-  if(run.goal.done)run.goal.done.error=why;
-  if(latest.headRefOid===head&&latest.baseRefOid===base)latest.qualityGate={head,base,reason:why};
-  return {stop:'unmet',reason:why};
- };
- if(grades.at(-1)?.met&&!grades.at(-1).diagnostic&&grades.at(-1).key===key)return null;
- const used=grades.filter(g=>!g.met&&!g.diagnostic).length;
- if(used>=tries)return hold('Independent verification reached its retry limit.');
- hold('Checking the current change against its requirements.');
- if(diagnostic)plan.reason='Repeated repair diagnosis';
- run.goal.done={...plan,grading:true};
- run.phase='Independent verification';
- addProgress(run,'delivery',plan.reason+'. Checking '+head.slice(0,7)+' against '+rubric.length+' criteria with a separate read-only agent.');
- store.save();broadcast();
- try{
-  const evidence=await gradeEvidence({gh,repo:pr.repo,number:pr.number,threads:()=>reviewThreads(gh,pr.repo,pr.number),verify:true}).catch(()=>null);
-  if(stopped())return null;
-  if(!evidence||!evidence.diff?.trim()||evidence.incomplete||!evidence.threads)
-   return hold('Independent verification could not read the diff, review threads or requirements. Refresh GitHub evidence before retrying.');
-  if(evidence.head!==head||evidence.base!==base||gradeKey(current(),rubric)!==key)
-   return hold('The PR changed before verification. Refresh the current commit.');
-  const release=await agentSlot(run,stopped);
-  if(!release)return hold('Independent verification was interrupted.');
-  let text;
-  try{
-   const {preflight,tests,review,repro}=run.evidence?.[head]||{};
-   text=await readOnlyTurn({run,worker,dir,stopped,localOnly:true,prompt:gradePrompt({url:pr.url,repo:pr.repo,number:pr.number,head,base:pr.baseRefName||'main',rubric,evidence,diagnostic,regression:{preflight,tests,review,repro}})});
-  }finally{release();}
-  if(stopped())return null;
-  const fresh=await evidenceCurrent(gh,pr,evidence).catch(()=>false);
-  if(stopped())return null;
-  if(!fresh||gradeKey(current(),rubric)!==key)
-   return hold('GitHub evidence changed or could not be refreshed. Discarded the stale verdict.');
-  const grade=parseGrade(text,rubric,{strict:true});
-  const d=gradeDecision({grade,head,used,tries});
-  grades.push({head,key,...(diagnostic&&{diagnostic:true}),at:new Date().toISOString(),valid:Boolean(grade),met:Boolean(grade?.met),criteria:grade?.criteria||[],fix:grade?.fix||''});
-  run.verifiedFeedback=evidence.feedback;
-  if(diagnostic){
-   const summary=grade?.criteria.filter(c=>!c.met).map(c=>c.criterion).join(' ')||'No specific failing criterion identified.';
-   addProgress(run,'delivery','Independent diagnosis. '+summary);
-   return {summary};
-  }
-  if(d.pass){
-   const latest=current();
-   delete latest.qualityGate;
-   if(recordReadyHead(latest,head,false)){
-    logInfo('rfr',latest.repo+'#'+latest.number+' reached RFR ('+head.slice(0,7)+')');
-    setTimeout(()=>{void autoTest();},2000).unref();
-   }
-  }
-  else hold(d.reason||d.signature);
-  addProgress(run,'delivery',d.note||d.reason||d.message);
-  if(!d.stop&&!d.pass&&(!run.permissions?.publish||run.goal.round>=run.goal.max))
-   return hold('Independent verification found an issue. No further publishing round is authorized.');
-  return d.pass?null:d;
- }finally{
-  delete run.goal.done.grading;store.save();broadcast();
- }
 }
 // A final Goal verdict supersedes the agent's earlier waiting observation before the report is saved or archived.
 function finalizeGoalReport(run,pr){
@@ -3888,12 +3948,11 @@ async function rememberRun(run){
  if(run.remembered||!['completed','failed','stopped'].includes(run.status)||run.intent==='memory')return false;
  run.remembered=true;
  let facts=memoryBlocks(`${run.output||''}\n${run.agentReport||''}\n${run.report||''}`),p=memoryProject(runProjectId(run));
- // Keep only fixed, non-executable lesson categories. One review or one
- // failed criterion on the same commit is one observation across retries.
+ // Remember each maintainer request once across retries, using only fixed lesson categories.
  if(!run.readOnly&&!run.intent&&['launch','repair','goal'].includes(run.action)&&run.prIds?.length===1){
   const pr=store.state.prs.find(x=>x.id===run.prIds[0]);
   if(pr&&p?.repo===pr.repo){
-   const signals=qualitySignals(pr,run.goal?.grades,[...(pr.readinessFacts?.threads?.feedback||[]),...(run.verifiedFeedback||[])]);
+   const signals=qualitySignals(pr,pr.readinessFacts?.threads?.feedback||[]);
    if(signals.length){
     const seen=new Set(store.state.runs.filter(r=>r!==run&&r.qualitySignals&&r.prIds?.includes(pr.id)).flatMap(r=>r.qualitySignals.map(s=>s.id)));
     run.qualitySignals=signals.filter(s=>!seen.has(s.id));
@@ -4051,10 +4110,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const me=await githubIdentity().catch(()=>'');
  const factory=(await loadFactory(root,prProject(pr)?.id||'')).config;
  run.goal=run.goalStage==='rounds'&&run.goal?{...run.goal,state:'working'}:{round:1,max:roundsMax(factory,GOAL_MAX_ROUNDS),state:'working',rounds:[]};run.goalStage='rounds';
- run.goal.verification=factory.done||{};
  const releasedApproval=run.goal.approvalWait;
  if(run.goal.approvalWait?.released){delete run.goal.approvalWait;goalReads.delete(run.id);}
- {const rubric=doneRubric(factory);if(rubric.length)run.goal.done={rubric,tries:factory.done.tries||DONE_TRIES};else delete run.goal.done;}
  const cap=run.goal.max||GOAL_MAX_ROUNDS;
  let since=new Date().toISOString(),waitedFrom=0;
  const stopped=()=>run.status==='stopped'||shuttingDown;
@@ -4070,7 +4127,6 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // while waiting, such as the dispatched E2E and its jobs, then reaches the page.
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
   if(['MERGED','CLOSED'].includes(pr.state)){finishClosedGoal(run,pr);store.save();broadcast();return;}
-  prepareVerification(pr,run,store.state.runs,run.goal.verification);
   const activity=await goalActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   const read=goalReads.get(run.id)||{};
@@ -4167,7 +4223,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(stopped())return;
   if(publication&&pr.headRefOid!==localHead)continue;
   const authority=publication?.code==='publication-authority'||publication?.base&&savedPublicationHold(run.prNext?.[pr.number],pr)?.owner==='maintainer';
-  let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap}):metadata||goalDecision({prerequisite,prerequisitesAllowed:Boolean(!existingPRsOnly(prProject(pr)?.id)&&prerequisite&&await maintainerRole(pr.repo)),prerequisiteRounds:prerequisite?store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)).flatMap(r=>r.goal?.rounds||[]):[],rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,openingReportJob:openingPolicy?.job,expected:expectedGates(store.state.prs,pr),
+  const loopHold=publication&&publicationLoopHold({pr,runs:store.state.runs,active:run,loopLimit:loopBreakerLimit(store.state.settings)});
+  let d=publication?savedPublicationDecision(run,pr,publication,{canResume:Boolean(run.threadId||fresh),cap,loopHold,earlier:earlierRounds(run,pr),dayStart:dayStart(),perDay:factory.rounds?.perDay}):metadata||goalDecision({prerequisite,prerequisitesAllowed:Boolean(!existingPRsOnly(prProject(pr)?.id)&&prerequisite&&await maintainerRole(pr.repo)),prerequisiteRounds:prerequisite?store.state.runs.filter(r=>r.id!==run.id&&r.prIds?.includes(pr.id)).flatMap(r=>r.goal?.rounds||[]):[],rabbitChallenge:Boolean(prProject(pr)?.rabbitChallenge),waitingOn,shared,openThreads,reviewRepliesAllowed,rabbitSettle:Boolean(prProject(pr)?.rabbitSettle),earlier:earlierRounds(run,pr),dayStart:dayStart(),past:pastRounds(run,pr),entry:run.prNext?.[pr.number]||null,pr,round:run.goal.round,max:cap,...(factory.rounds?.perDay?{perDay:factory.rounds.perDay}:{}),rounds:[...(run.retryHistory||[]),...run.goal.rounds],activity,publish:Boolean(run.permissions?.publish),settling:Date.now()-Date.parse(since)<GOAL_SETTLE_MS,gates,openingReportJob:openingPolicy?.job,expected:expectedGates(store.state.prs,pr),
    qualification,markReady,promotedAt:run.goal.promotedAt||0,
    e2e,awaitingDispatchedE2E:run.goal.dispatchedWait,advisorStrategyGate:run.advisorStrategy?.head===pr.headRefOid&&run.advisorStrategy.base===(pr.baseRefOid||'')?run.advisorStrategy.attempts[0][0]:'',
    baseE2E:e2e?.state==='failed'?await baseE2ERun(pr).catch(()=>null):null,e2eFailedJobs:e2e?.state==='failed'?headE2EFailedJobs(pr):[],canDispatch:advisorMayWrite&&Boolean((await repoPermissions(pr.repo)).push),settled:Boolean(run.goal.settled),pushed:await branchHead(pr,run.goal),touched:await lastTouched(run,pr,gates),startSize:run.prSize?.[pr.id]?.additions??null});
@@ -4182,14 +4239,6 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
   }
   if(d.promote&&maintainerApprovalRequired(pr))d={stop:'blocked',owner:'maintainer',reason:maintainerApprovalRequired(pr).detail};
-  if(d.promote||DONE_STOPS.includes(d.stop)){
-   if(run.goal.done&&!d.approvalWait&&!maintainerApprovalRequired(pr)&&await spent())return;
-  }
-  if(d.promote){
-   const grade=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});
-   if(stopped())return;
-   if(grade)d=grade;
-  }
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);delete pr.draftExitTried;updatePR(pr,await fetchPR(pr));}catch(e){pr.draftExitTried=draftExitFailure(pr,e);d={stop:'blocked',owner:pr.draftExitTried.permissionDenied?'maintainer':'milo',reason:pr.draftExitTried.reason};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
@@ -4211,17 +4260,9 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    run.resumeGoal=true;run.status='interrupted';addProgress(run,'checks',`${d.reason}. The polling window ended; its continuation is saved.`);store.save();broadcast();return;
   }
   delete run.goal.waitingFor;
-  if(!d.approvalWait&&!maintainerApprovalRequired(pr)&&DONE_STOPS.includes(d.stop)){const g=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});if(stopped())return;if(g)d=g;}
-  // Diagnose a stuck loop once per commit. Never override the loop breaker
-  // or turn this diagnostic into a promotion or another writing round.
-  if(d.stop==='stuck'&&!publication&&!prerequisite&&factory.done?.selective&&needsDiagnosis(pr,run,store.state.runs)&&!run.spendStop&&!await spendingLimit(run,'',{ahead:true})){
-   const result=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped,diagnostic:d.reason});
-   if(stopped())return;
-   if(result?.summary)d.reason+=' Independent diagnosis. '+result.summary;
-  }
   if(d.stop){
    if(d.approvalWait)run.goal.approvalWait={...d.approvalWait,markReady:spec.markReady===true};
-   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,deniedReruns:d.deniedReruns,head:publication?publicationHead:pr.headRefOid,base:publication?.base,...(authority&&{baseRepo:pr.repo,baseBranch:pr.baseRefName||'main'}),dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci,publication:publication?.commit,publicationCode:authority?'publication-authority':publication?.code,reviewGate:d.reviewGate};
+   run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,deniedReruns:d.deniedReruns,head:publication?publicationHead:pr.headRefOid,base:publication?.base,...(authority&&{baseRepo:pr.repo,baseBranch:pr.baseRefName||'main'}),dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci,publication:publication?.commit,...(d.publicationPause&&{publicationPause:d.publicationPause}),publicationCode:authority?'publication-authority':publication?.code,reviewGate:d.reviewGate};
    finalizeGoalReport(run,pr);
    addProgress(run,'result',{rfr:'Ready for review',draft:'Ready for review except the draft state',merged:'Merged',closed:'Closed',blocked:'Blocked',cap:'Stopped at the round limit',budget:'Stopped at the PR round budget',stuck:'Stopped: the same problem keeps coming back',unmet:'Stopped: the definition of done is not met',spend:'Stopped at the spending limit'}[d.stop]+`. ${d.reason}`);
    store.save();broadcast();
@@ -4231,7 +4272,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(!run.threadId&&!fresh){run.goal.state='done';run.goal.end={kind:'blocked',reason:'The agent session cannot be resumed.'};store.save();broadcast();return;}
   prepareTurn();
   const rw=routedWorker(worker,factory,roundKind(d.signature),{resumed:threadRoute(run)});
-  const round={round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),...(d.publication?{publication:d.publication}:{}),route:rw.route,at:new Date().toISOString()};
+  const round={round:run.goal.round,head:pr.headRefOid,signature:d.signature,...(d.drift?{drift:d.drift}:{}),...(d.publication?{publication:d.publication,progressKey:publicationProgressKey(pr)}:{}),route:rw.route,at:new Date().toISOString()};
   const beforePublication=run.prNext?.[pr.number]?.reason;
   run.goal.rounds.push(round);
   run.goal.round++;run.goal.state='working';delete run.goal.settled;delete run.goal.dispatchedWait;store.save();broadcast();
@@ -4242,6 +4283,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   if(await spent())return;
   const newPublication=(d.prerequisite||d.publication&&d.signature.startsWith('publish saved repair '))&&fresh;
   const command=run.threadId&&!newPublication?agentResumeCommand({agent:rw.agent,threadId:run.threadId,fullAccess:spec.fullAccess,cwd,dirs,gitDirs,model:rw.model,effort:rw.effort,prompt}):fresh(prompt,rw,{publication:Boolean(publication||d.prerequisite)});
+  command.roundTask={prompt,publication:Boolean(publication||d.prerequisite)};
   if(d.publication)command.publicationRound=round;
   const code=await once(command,`Round ${run.goal.round} of ${cap}: ${run.threadId&&!newPublication?`resumed ${worker.label} in the same conversation`:`started ${worker.label}`}. ${d.message.split('\n')[0]}${(a=>a.length?` Fixing: ${a.join('; ')}.`:'')(turnAsks(d.message))}`);
   if(stopped())return;
@@ -4264,11 +4306,11 @@ function reconcilePRExecutions(){
  return reconcileExecutions({state,live:new Set(processes.keys()),context:pr=>{
   const project=prProject(pr)||{repo:pr.repo};let hold=holds.get(project.id||project.repo);
   if(!holds.has(project.id||project.repo)){
-   hold=project.contributionPaused||project.queueTracked===false?{kind:'paused',message:'This project is paused.'}:projectAutomationHold(state,project,agent);
+   hold=project.contributionPaused||project.queueTracked===false?{kind:'paused',message:'This project is paused.'}:dispatchHold(state,project);
    if(hold?.kind==='quota')hold={...hold,until:quotaBlock(state,[project],agent)?.until};
    holds.set(project.id||project.repo,hold);
   }
-  return {hold,health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',author:hostAuthor,eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
+  return {hold,health:health&&routes.alternative([project])?null:health,quiet:personalReplies(project)||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo),role:project.maintainer?'maintain':'',author:hostAuthor,eligible:!pr.watch&&(!you.github||String(pr.author?.login||'').toLowerCase()===you.github.toLowerCase())};
  }});
 }
 // A slow GitHub read or Shepherd diagnosis must not block independent
@@ -4362,6 +4404,10 @@ function wakeExecutions({refresh=false}={}){
  },1000).unref();
 }
 function pollExecutions(){
+ // Expire timers even in Monitor Only, without launching work there.
+ let changed=false;
+ for(const pr of store.state.prs)if(reconcileSnooze(pr))changed=true;
+ if(changed){reconcilePRExecutions();store.save();broadcast();}
  void checkLandings();
  if(!process.env.MILO_DATA_DIR)void borrowPausedTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
  // The cached, batched GitHub query needs neither a running agent nor an open browser.
@@ -4560,6 +4606,7 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/skills' && req.method==='GET')return json(res,200,await skillCatalog(join(root,'library'),store.state.projects));
     if(url.pathname==='/api/skills/read' && req.method==='GET'){try{const doc=await readSkill(join(root,'library'),url.searchParams.get('id'),store.state.projects);return json(res,200,{...doc,content:fillProfile(doc.content,you)});}catch{return json(res,404,{error:'Skill document not found.'});}}
     {const act=req.method==='POST'&&fromPage(req)&&/^\/api\/prs\/([\w-]+)\/(ready|request-review|rerun-gate|comment|testing|mode|watch)(?:\/|$)/.exec(url.pathname);if(act)humanTouch(act[1],act[2]);}
+    if(url.pathname==='/api/mobile/status'&&req.method==='GET')return json(res,200,mobileSnapshot(store.state));
     if(url.pathname==='/api/state' && req.method==='GET'){
       const body=stateBody();
       if(url.searchParams.has('since')){
@@ -4689,10 +4736,13 @@ server.on('request',async(req,res)=>{
         event('project',`${project.name}: tests here ${data.on?'on':'off'}.`);void driverTick();return json(res,200,{on:data.on});
       }
       const pick=v=>v===''||typeof v==='string'&&isPlace(v);
-      if(!pick(data.driver??'')||!pick(data.tester??''))return json(res,400,{error:'Choose cloud, local, another named place or unassigned.'});
-      const options=checkInOptions();
-      if(options.monitorOnly)options.saveAssignment=args=>gh(args,assignmentSave);
-      try{checkedInHere(await assign(gh,store.state.machineId,options,{project:project.id,driver:data.driver||'',tester:data.tester||'',by:options.place}),options.place);}
+      if(!pick(data.driver??'')||!pick(data.tester??'')||!pick(data.standby??'')||data.standby&&(!data.driver||data.standby===data.driver))return json(res,400,{error:'Choose cloud, local, another named place or unassigned.'});
+      try{await withDriverRecord(async()=>{
+       const options=checkInOptions();
+       if(options.monitorOnly)options.saveAssignment=args=>gh(args,assignmentSave);
+       const updated=await assign(gh,store.state.machineId,options,{project:project.id,driver:data.driver||'',tester:data.tester||'',standby:data.standby||'',by:options.place});
+       checkedInHere(updated,options.place);
+      });}
       catch(e){return json(res,502,{error:`GitHub could not confirm the assignment: ${String(e.message).split('\n')[0]}`});}
       event('project',`${project.name}: agents run on ${data.driver||'unassigned'}, testing on ${data.tester||'unassigned'}.`);
       return json(res,200,store.state.assignments[project.id]);
@@ -4731,6 +4781,15 @@ server.on('request',async(req,res)=>{
     if(url.pathname==='/api/mission/ask'&&req.method==='POST')return json(res,200,await missionAnswer(await body(req,131072),res));
     if(url.pathname==='/api/settings' && req.method==='POST') {
       const data=await body(req);
+      if(data.routing!==undefined){
+       const routing=normalizeRouting(data.routing);
+       if(routing.mode!=='off'&&!routing.agents.some(a=>a!==selectedAgent(store.state.settings)))return json(res,400,{error:'Select at least one other provider.'});
+       store.state.settings.routing=routing;
+       routes.clear();store.save();broadcast();
+       if(!store.flush())throw new Error('Could not save routing preferences.');
+       wakeExecutions({refresh:true});
+       return json(res,200,store.state.settings);
+      }
       if(data.automation!==undefined){
        const next=updateAutomation(store.state.settings.automation,data.automation);
        applyAutomation(next);
@@ -5066,7 +5125,7 @@ server.on('request',async(req,res)=>{
         const draft=!t.images.length&&!quiet?(t.comment?{head:pr.headRefOid,body:t.comment}:testingDraft({pr,runs:store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id)),explain:pr.testingWhy})):null;
         const key=draft&&`testing:${String(draft.head).slice(0,12)}`;
         const joined=testingPairs(t.images.map(f=>f.name)).length?combinedName(pr.number):'';
-        const autoImage=!!joined&&!quiet&&enabled('repairs')&&!projectAutomationHeld(prProject(pr))&&!pr.watch&&
+        const autoImage=!!joined&&!quiet&&enabled('repairs')&&!projectAutomationHeld(prProject(pr))&&!pr.watch&&!pr.snooze&&
           pr.testingPosted?.imageStatus!=='private'&&!!testingImageTarget();
         return json(res,200,{...t,joined,quiet,autoImage,draft:draft&&{...draft,key,posted:pr.testingPosted?.head===draft.head?pr.testingPosted:pr.asks?.[key]||null,explaining:Boolean(explaining)}});
       }
@@ -5098,6 +5157,7 @@ server.on('request',async(req,res)=>{
       return json(res,200,{...latest,evidence:latest.evidence||evidence});
     }
     const handsOff=req.method==='POST'&&/^\/api\/prs\/([\w-]+)\/(?:ready|request-review|rerun-gate|comment)$/.exec(url.pathname);
+    if(handsOff&&store.state.prs.find(p=>p.id===handsOff[1])?.snooze)return json(res,409,{error:'Wake this PR before taking action.'});
     if(handsOff&&store.state.prs.find(p=>p.id===handsOff[1])?.watch)return json(res,409,{error:'This PR is watched: an agent outside Milo owns it. Stop watching to act on it from Milo.'});
     const readyMatch=/^\/api\/prs\/([\w-]+)\/(readiness|ready)$/.exec(url.pathname);
     if(readyMatch&&(readyMatch[2]==='readiness'?req.method==='GET':req.method==='POST')){
@@ -5114,7 +5174,6 @@ server.on('request',async(req,res)=>{
       await body(req);
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
       const before=await live(false);
-      if(verificationPending(before.pr))return json(res,409,{error:before.pr.qualityGate.reason,...before});
       if(!before.readiness.canMarkReady)return json(res,409,{error:`Not eligible to mark ready: ${before.readiness.summary.detail}`,...before});
       await gh(['pr','ready',String(pr.number),'-R',pr.repo]);
       const after=await live(false);
@@ -5286,6 +5345,19 @@ server.on('request',async(req,res)=>{
       const items=[...receipt.items,...credited].sort((a,b)=>Date.parse(a.mergedAt)-Date.parse(b.mergedAt)||a.repo.localeCompare(b.repo)||a.number-b.number);
       return json(res,200,{...receipt,items,returned:(receipt.returned||[]).filter(i=>!moved.has(i.url)),login,repos});
     }
+    const snoozeMatch=/^\/api\/prs\/([\w-]+)\/snooze$/.exec(url.pathname);
+    if(snoozeMatch&&req.method==='POST'){
+      const data=await body(req);
+      const pr=store.state.prs.find(p=>p.id===snoozeMatch[1]);
+      if(!pr)return json(res,404,{error:'PR not found.'});
+      try{snoozePR(store.state,pr,data?.mode);}
+      catch(e){return json(res,409,{error:e.message});}
+      reconcilePRExecutions();
+      store.save();broadcast();
+      if(!store.flush())throw new Error('Could not save Snooze. Check available disk space.');
+      if(!pr.snooze)wakeExecutions({refresh:true});
+      return json(res,200,{snooze:pr.snooze||null});
+    }
     const watchMatch=/^\/api\/prs\/([\w-]+)\/watch$/.exec(url.pathname);
     if(watchMatch && req.method==='POST'){
       const pr=store.state.prs.find(p=>p.id===watchMatch[1]);if(!pr)return json(res,404,{error:'PR not found.'});
@@ -5450,7 +5522,7 @@ server.on('request',async(req,res)=>{
       if(!Number.isInteger(n)||n<1)return json(res,400,{error:'Choose an issue.'});
       if(!comment&&!assign)return json(res,400,{error:'Choose a claim comment, assigning yourself, or both.'});
       if(comment&&(!text||text.length>2000))return json(res,400,{error:'Write a claim comment of up to 2000 characters.'});
-      const policy=comment&&githubCommentProblem(p.repo,text);if(policy)return json(res,403,{error:policy});
+      const policy=comment&&githubCommentProblem(p.repo,text,{human:true});if(policy)return json(res,403,{error:policy});
       const issue=await liveIssue(p.repo,n);
       if(issue.state!=='open')return json(res,409,{error:`#${n} is closed.`});
       const others=issue.assignees.filter(a=>a.toLowerCase()!==issue.me.toLowerCase());
@@ -5534,7 +5606,7 @@ server.on('request',async(req,res)=>{
       store.save();broadcast();return json(res,200,{note,cut});
     }
     const stop=/^\/api\/runs\/([\w-]+)\/stop$/.exec(url.pathname);
-    if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
+    if(stop && req.method==='POST') {const child=processes.get(stop[1]);if(!processes.has(stop[1])) throw new Error('Run has finished.');const run=store.state.runs.find(r=>r.id===stop[1]);run.status='stopped';run.stoppedAt||=new Date().toISOString();builds.cancel(run.id);child?.kill('SIGTERM');store.save();broadcast();return json(res,200,{ok:true});}
     if(url.pathname.startsWith('/api/')) return json(res,404,{error:'Endpoint not found.'});
     const files = { '/':'index.html','/app.js':'app.js','/mission.js':'mission.js','/mission-view.js':'mission-view.js','/mission.css':'mission.css','/treemap.js':'treemap.js','/storage-usage.js':'storage-usage.js','/project-lines.js':'project-lines.js','/model-catalog.js':'model-catalog.js','/agent-health.js':'agent-health.js','/quota-policy.js':'quota-policy.js','/shepherd-state.js':'shepherd-state.js','/pr-execution.js':'pr-execution.js','/project-priority.js':'project-priority.js','/authorship.js':'authorship.js','/project-home.js':'project-home.js','/provider-budget.js':'provider-budget.js','/pr-status.js':'pr-status.js','/readiness.js':'readiness.js','/run-progress.js':'run-progress.js','/commit-message.js':'commit-message.js','/live-journey.js':'live-journey.js','/review-journey.js':'review-journey.js','/run-context-view.js':'run-context-view.js','/review-evidence.js':'review-evidence.js','/assigned-issues.js':'assigned-issues.js','/public-text.js':'public-text.js','/receipt.js':'receipt.js','/receipt-ui.js':'receipt-ui.js','/share-shot.js':'share-shot.js','/receipt.css':'receipt.css','/receipt-recorder.js':'receipt-recorder.js','/journey-record.js':'journey-record.js','/journey-frames.js':'journey-frames.js','/landing-burst.js':'landing-burst.js','/receipt-video.js':'receipt-video.js','/dev-reload.js':'dev-reload.js','/codemap.js':'codemap.js','/styles.css':'styles.css','/halloween.css':'halloween.css','/crayon.css':'crayon.css','/style-menu.js':'style-menu.js','/page-scripts.js':'page-scripts.js','/record-menu.js':'record-menu.js','/tooltip.js':'tooltip.js','/halloween.js':'halloween.js','/crayon.js':'crayon.js','/cat-scenes.js':'cat-scenes.js','/cat-game.js':'cat-game.js','/music.js':'music.js','/state-merge.js':'state-merge.js','/favicon.svg':'favicon.svg','/brand.js':'brand.js','/theme.js':'theme.js','/fonts/inter.ttf':'fonts/inter.ttf' };
     // Only serve Orbit scripts, styles and sounds.
@@ -5780,10 +5852,6 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
   const wasReady=latest.readiness?.state==='handoff'&&latest.readiness?.head===r.head&&handoffClear(latest);
   updatePR(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
-  if(r.summary.state==='handoff'){
-   const active=store.state.runs.find(run=>run.status==='running'&&run.goal?.verification&&run.goal.state!=='done'&&run.prIds?.includes(latest.id));
-   if(active)prepareVerification(latest,active,store.state.runs,active.goal.verification);
-  }
   if(recordReadyHead(latest,r.head,wasReady))logInfo('rfr',`${latest.repo}#${latest.number} reached RFR (${r.head.slice(0,7)})`);
   store.save();if(changed)broadcast();
   // Reaching ready for review starts its before and after test now, not at the next five-minute pass.
@@ -5973,7 +6041,7 @@ async function autoReview(items){
     const configured=project.reviewMode;if(configured!=='copilot'&&configured!=='autopilot')continue;
     const privateReview=manualGitHubMessages(project.repo),mode=privateReview?'copilot':configured;
     const covered=new Set(store.state.runs.filter(r=>r.kind==='review').flatMap(r=>r.reviewUrls||[]));
-    const watched=new Set(store.state.prs.filter(p=>p.watch).map(p=>p.url));
+    const watched=new Set(store.state.prs.filter(p=>p.watch||p.snooze).map(p=>p.url));
     const urls=items.filter(i=>i.projectId===project.id&&!i.isDraft&&!watched.has(i.url)&&(!covered.has(i.url)||i.reReview)).map(i=>i.url).slice(0,10);
     if(!urls.length)continue;
     try{
@@ -6082,15 +6150,61 @@ setInterval(retryGitHub,3*60000).unref();
 // A watched PR whose driver handed its before and after tests to this machine is tested and its result posted here.
 function testsHere(pr){return Boolean(pr?.watch?.runsOn&&(store.state.testsHere||[]).includes(prProject(pr)?.id));}
 const checkInOptions=()=>{const held=new Set(store.state.monitor?.pausedProjects||[]),provider=selectedAgent(store.state.settings);store.state.machineId||=crypto.randomUUID();
- return {place:placeName({provider}),monitorOnly:monitorOnly(),active:store.state.projects.filter(p=>p.provider==='github'&&!held.has(p.id)).map(p=>p.id),handsOff:handsOffTesting(provider),testing:store.state.testsSwitch||{},assignments:store.state.assignments};};
+ const state=store.state,total=maxAgents(),capacity={total,free:Math.max(0,total-workerCount())};
+ const active=state.projects.filter(p=>p.provider==='github'&&!held.has(p.id));
+ const protection=Object.values(state.assignments||{}).some(a=>a.standby||a.recoveredFrom);
+ const recoverable=protection&&enabled('repairs')&&enabled('shepherd')&&!shuttingDown?
+  active.filter(p=>p.queueTracked!==false&&!p.contributionPaused&&!state.borrowedPaused?.[p.id]&&
+   ['quota',undefined].includes(projectAutomationHold(state,p,provider)?.kind)&&
+   (!providerHealth(projectAgent(p.id))&&!quotaBlock(state,[p],provider)||routes.alternative([p])))
+   .sort((a,b)=>projectPriority(a,state).rank-projectPriority(b,state).rank).map(p=>p.id):[];
+ return {place:placeName({provider}),monitorOnly:monitorOnly(),active:active.map(p=>p.id),recoverable,capacity,handsOff:handsOffTesting(provider),testing:state.testsSwitch||{},assignments:state.assignments};
+};
+function enforceDrivers(){
+ const state=store.state;
+ if(!processes.size||!Object.keys(state.assignments||{}).length)return;
+ for(const [id,child] of processes){
+  const run=state.runs.find(r=>r.id===id);
+  if(run?.status!=='running'||!run.scope?.length)continue;
+  const projects=quotaRunProjects(run);
+  const lost=projects.find(p=>driverHeld(state,p.id,run.intent==='testing'));
+  if(!lost)continue;
+  run.status='stopped';run.error='Machine ownership lost. Recheck the project assignment before continuing.';
+  run.driverInterruptedAt=new Date().toISOString();
+  builds.cancel(id);
+  if(child)endTimedOutTurn(child);
+  event('pool',lost.name+' lost its worker lease. Milo interrupted the local run.',id);
+  store.save();broadcast();
+ }
+}
+setInterval(enforceDrivers,15000).unref();
 function checkedInHere(out,place){
+ const before=store.state.assignments||{};
  const {runsOn,tests,testedBy,noTester,offline,assignments,machines}=out,was=JSON.stringify([store.state.runsOn,store.state.testsHere,store.state.testedBy,store.state.noTester,store.state.assignments]);
  Object.assign(store.state,{runsOn,testsHere:tests,testedBy,noTester,driverOffline:offline,assignments,drivers:{place,at:new Date().toISOString(),machines,error:null}});
+ for(const [id,a] of Object.entries(assignments)){
+  if(a.driver!==place||!a.standby&&!a.recoveredFrom)continue;
+  if(driverFenced(store.state,id)){runsOn[id]='unknown';continue;}
+  if(a.recoveredFrom&&a.at!==before[id]?.at){
+   for(const pr of store.state.prs)if(pr.state==='OPEN'&&prProject(pr)?.id===id)pr.signalPending=true;
+   event('pool',id+' moved from '+a.recoveredFrom+' to '+place+' after its worker stopped checking in.');
+   wakeExecutions({refresh:true});
+  }
+ }
+ enforceDrivers();
  if(applyRunsOn(store.state.prs,prProject,runsOn,undefined,onTrackedLine)||was!==JSON.stringify([runsOn,tests,testedBy,noTester,assignments]))broadcast();
  store.save();
 }
 // Each machine checks in the projects it runs; a project whose agents run at another place is only watched here.
-async function driverTick(){
+// Keep saves and periodic check-ins ordered on this machine.
+let driverWrites=Promise.resolve();
+function withDriverRecord(action){
+ const task=driverWrites.then(action);
+ driverWrites=task.catch(()=>{});
+ return task;
+}
+function driverTick(){return withDriverRecord(refreshDriverRecord);}
+async function refreshDriverRecord(){
  const options=checkInOptions();
  try{
   const out=await checkIn(gh,store.state.machineId,options);
@@ -6100,7 +6214,7 @@ async function driverTick(){
  catch(e){
   const message=String(e.message).split('\n')[0];console.error(`Project check-in failed: ${message} ${store.state.assignments?'Keeping the last known assignments.':'Waiting for the first successful check-in.'}`);
   const runsOn=unreadRunsOn(store.state,store.state.projects.map(p=>p.id),options.place);
-  store.state.drivers={...store.state.drivers,place:options.place,error:{message,at:new Date().toISOString()}};store.state.runsOn=runsOn;
+  store.state.drivers={...store.state.drivers,place:options.place,error:{message,at:new Date().toISOString()}};store.state.runsOn=runsOn;enforceDrivers();
   applyRunsOn(store.state.prs,prProject,runsOn,undefined,onTrackedLine);store.save();broadcast();
  }
 }
@@ -6112,11 +6226,13 @@ async function resumeTests() {
     if(!spareForTesting())return;
     const pr=store.state.prs.find(p=>p.id===run.prIds?.[0]);
     const latest=pr&&store.state.runs.find(r=>r.intent==='testing'&&r.prIds?.includes(pr.id));
+    if(pr?.snooze)continue;
     delete run.pendingGpuTest;
     store.save();
     if(latest===run&&pr.state==='OPEN'&&pr.headRefOid===(run.head||run.prHeads?.[pr.id]))brevFollowUp(run,{});
   }
   for (const run of store.state.runs.filter(r => r.resumeTest && r.intent === 'testing' && r.status !== 'running')) {
+    if(store.state.prs.some(p=>p.snooze&&run.prIds?.includes(p.id)))continue;
     if(quotaRunProjects(run).some(p=>(store.state.monitor?.pausedProjects||[]).includes(p.id)&&!(store.state.testsHere||[]).includes(p.id)))continue;
     if (!spareForTesting()) return;
     const target = run.projectIds?.[0] || store.state.projects.find(p => p.repo === run.scope?.[0] && !p.branchOf)?.id;
@@ -6194,7 +6310,7 @@ async function resumeGoals({only=null}={}) {
     for(const run of parked.sort((a,b)=>(a.goal.approvalWait.checkedAt||0)-(b.goal.approvalWait.checkedAt||0))){
       if(!budget||shuttingDown)break;
       const pr=store.state.prs.find(p=>p.id===run.prIds[0]),wait=run.goal.approvalWait;
-      if(!pr||pr.state!=='OPEN'||pr.watch||supersededGoal(run)||projectAutomationHeld(prProject(pr)||{repo:pr.repo})||
+      if(!pr||pr.state!=='OPEN'||pr.watch||pr.snooze||supersededGoal(run)||projectAutomationHeld(prProject(pr)||{repo:pr.repo})||
          store.state.runs.some(r=>r.prIds?.includes(pr.id)&&['running','queued'].includes(r.status)))continue;
       if(now-(wait.checkedAt||0)<GOAL_POLL_MS)continue;
       budget--;
@@ -6228,6 +6344,7 @@ async function resumeGoals({only=null}={}) {
     if (shuttingDown) return;
     if(run.prIds?.length===1){
       const pr=store.state.prs.find(p=>p.id===run.prIds[0]);
+      if(pr?.snooze)continue;
       if(run.goal?.approvalWait&&(supersededGoal(run)||pr?.watch||projectAutomationHeld(prProject(pr)||{repo:pr?.repo})))continue;
       if(pr&&(!await verifyGoalClosure(pr)||!run.resumeGoal||pr.state!=='OPEN'))continue;
     }
@@ -6528,7 +6645,7 @@ async function carryOnGoals({only=null}={}) {
     return numbers.length?{head:pr.headRefOid,numbers,jobs:[],note:`The previous Repair stopped waiting on ${numbers.map(n=>`#${n}`).join(', ')}: ${String(wait.reason).replace(/\s+/g,' ').slice(0,400)} Do now what it waited for, then carry the PR to ready for review.`}:null;
   };
   const now = Date.now(), active = r => ['running', 'queued'].includes(r.status);
-  for (const pr of store.state.prs.filter(p => p.state === 'OPEN' && !p.watch && (!only||p.id===only))) {
+  for (const pr of store.state.prs.filter(p => p.state === 'OPEN' && !p.watch && !p.snooze && (!only||p.id===only))) {
     if(pr.closureError)continue;
     const mine = store.state.runs.filter(r => r.kind === 'command' && (r.prIds || []).includes(pr.id));
     if (mine.some(active)) continue;
@@ -6650,7 +6767,7 @@ function humanTouch(id, what) {
   pr.humanTouches = [...(pr.humanTouches || []), { at: new Date().toISOString(), what }].slice(-20);
 }
 const DRAFT_RETRY_MS = 15 * 60000;
-const autoDraftExit = (pr, me) => Boolean(pr.state === 'OPEN' && pr.isDraft && !pr.watch && prProject(pr)?.draftExitOptIn && (!me || String(pr.author?.login || '').toLowerCase() === String(me).toLowerCase()));
+const autoDraftExit = (pr, me) => Boolean(pr.state === 'OPEN' && pr.isDraft && !pr.watch && !pr.snooze && prProject(pr)?.draftExitOptIn && (!me || String(pr.author?.login || '').toLowerCase() === String(me).toLowerCase()));
 async function promoteGreenDrafts() {
  if(!enabled('repairs'))return;
   if (shuttingDown) return;
@@ -6667,7 +6784,7 @@ async function promoteGreenDrafts() {
     if (tried?.head === pr.headRefOid && now - Date.parse(tried.at || 0) < DRAFT_RETRY_MS) continue;
     try {
       const before = await liveReadiness(pr, false), latest = store.state.prs.find(p => p.id === pr.id) || pr;
-      if (!before.pr.isDraft||verificationPending(latest)) continue;
+      if (latest.snooze||!before.pr.isDraft) continue;
       if (!before.readiness.canMarkReady) { latest.draftExitTried = draftExitNote(tried, before.pr.headRefOid, before.readiness.summary.detail); store.save(); continue; }
       await gh(['pr', 'ready', String(pr.number), '-R', pr.repo]);
       const after = await liveReadiness(pr, false);
@@ -6705,7 +6822,7 @@ async function scheduleAutoTests() {
   let running = store.state.runs.filter(r => testing(r) && ['running', 'queued'].includes(r.status)).length;
   for (const pr of store.state.prs) {
     if (shuttingDown || devDraining() || running >= AUTO_TESTS_AT_ONCE) return;
-    if (pr.state !== 'OPEN' || pr.watch&&!testsHere(pr) || pr.issue || !pr.headRefOid || !prProject(pr)) continue;
+    if (pr.state !== 'OPEN' || pr.snooze || pr.watch&&!testsHere(pr) || pr.issue || !pr.headRefOid || !prProject(pr)) continue;
     // Another place runs this project's before and after tests, or none can and the Testing station says so.
     if (store.state.testedBy?.[prProject(pr).id]) continue;
     const noTester = store.state.noTester?.[prProject(pr).id];
@@ -6725,7 +6842,7 @@ async function scheduleAutoTests() {
     if (runs.some(r => ['running', 'queued'].includes(r.status))) continue;
     if(!spareForTesting(pr.id))continue;
     const head=pr.headRefOid,draft=pr.isDraft,at=new Date(now).toISOString(),saved=await savedTestingPlan(dataDir,pr,runs).catch(()=>null);
-    if(pr.headRefOid!==head||pr.state!=='OPEN'||pr.isDraft!==draft||pr.watch&&!testsHere(pr)||
+    if(pr.headRefOid!==head||pr.state!=='OPEN'||pr.isDraft!==draft||pr.snooze||pr.watch&&!testsHere(pr)||
        store.state.runs.some(r=>r.prIds?.includes(pr.id)&&['running','queued'].includes(r.status)))continue;
     if(!spareForTesting(pr.id))continue;
     if(saved?.covered){pr.autoTest={head,at,covered:true};store.save();continue;}
@@ -6761,7 +6878,7 @@ async function leanTick(){
     let running=store.state.runs.filter(r=>r.intent==='lean'&&r.status==='running').length;
     for(const pr of store.state.prs){
       const project=prProject(pr);
-      if(shuttingDown||devDraining()||pr.state!=='OPEN'||pr.watch||pr.issue||!pr.headRefOid||!project||store.state.runsOn?.[project.id]||paused.includes(project.id)||projectAutomationHeld(project))continue;
+      if(shuttingDown||devDraining()||pr.state!=='OPEN'||pr.snooze||pr.watch||pr.issue||!pr.headRefOid||!project||store.state.runsOn?.[project.id]||paused.includes(project.id)||projectAutomationHeld(project))continue;
       if(me&&String(pr.author?.login||'').toLowerCase()!==me.toLowerCase())continue;
       const runs=store.state.runs.filter(r=>(r.prIds||[]).includes(pr.id));
       if(runs.some(r=>processes.has(r.id)||['running','queued'].includes(r.status)))continue;
@@ -6790,10 +6907,12 @@ setInterval(()=>{void leanTick();},5*60000).unref();
 // authority. This never authorizes community replies.
 async function testingCommentAllowed(pr,{report=false}={}){
  const project=prProject(pr);
- if(!project||manualGitHubMessages(pr.repo)||quietKubernetes(pr.repo))return false;
- if(report?authorshipHolds(project.policy,store.state.settings).some(l=>l.id==='ai-no-replies'):personalReplies(project))return false;
+ if(!project||manualGitHubMessages(pr.repo,{standaloneReport:report})||quietKubernetes(pr.repo))return false;
  const adapter=project.adapter?await readFile(project.adapter,'utf8'):'';
- return !heldPolicy(adapter).some(l=>l.id==='ai-no-replies');
+ // A standalone test report is not a response to a reviewer. A restriction
+ // on all comments or an unspecified restriction keeps evidence local.
+ const rules=[...(project.policy||[]),...heldPolicy(adapter)].filter(l=>l.id==='ai-no-replies');
+ return rules.every(l=>report&&/\bAI-(?:generated|assisted) (?:community )?replies(?: to review comments)?[.!]?$/i.test(l.evidence||'')&&!/\b(?:communication|comments|responses)\b/i.test(l.evidence.replace(/to review comments[.!]?$/i,'')));
 }
 function testingImageTarget(){
  try{return JSON.parse(readFileSync(join(dataDir,'testing-images.json'),'utf8')).repository;}
@@ -6812,7 +6931,7 @@ async function postTesting(only=null){
   const receipt=pr.testingPosted?.head===head?pr.testingPosted:null;
   if(receipt&&!target)continue;
   const allowed=()=>!shuttingDown&&enabled('repairs')&&pr.state==='OPEN'&&!pr.isDraft&&pr.headRefOid===head&&
-   !!prProject(pr)&&(!pr.watch&&!projectAutomationHeld(prProject(pr))||testsHere(pr))&&
+   !pr.snooze&&!!prProject(pr)&&(!pr.watch&&!projectAutomationHeld(prProject(pr))||testsHere(pr))&&
    !store.state.runs.some(r=>r.prIds?.includes(pr.id)&&['running','queued'].includes(r.status));
   if(!allowed())continue;
   const tested=testedHead(pr,store.state.runs);
@@ -6824,7 +6943,7 @@ async function postTesting(only=null){
    const proof=await readTesting(dir);
    const text=testingComment(proof.comment);
    if(!text||proof.images.length<2||!(Date.parse(proof.at)>=Date.parse(tested.startedAt))||
-      githubCommentProblem(pr.repo,text)||localReference(text)||!allowed())continue;
+      githubCommentProblem(pr.repo,text,{standaloneReport:true})||localReference(text)||!allowed())continue;
    const current=()=>allowed()&&testedHead(pr,store.state.runs)?.id===tested.id;
    const imageForReport=target?()=>uploadTestingImage({pr,head,me,target,gh,allowed:current,
     render:()=>reportPng(dir,pr.number,tested)}):null;
@@ -6852,13 +6971,14 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
   monitorBusy=true;monitorBusyAt=Date.now();m.checking=true;broadcast();
   try{
     const health=await currentProviderHealth(selectedAgent(store.state.settings));
-    if(health&&!retry){m.error=health.message;return;}
+    if(health&&!retry&&!store.state.projects.some(p=>routes.alternative([p]))){m.error=health.message;return;}
     delete m.error;
     const me=await githubIdentity().catch(()=>''),now=Date.now();let nudged=0;await readHostAuthor();
     m.lastTickAt=new Date(now).toISOString();
     const mine=pr=>!pr.watch&&(!me||String(pr.author?.login||'').toLowerCase()===me.toLowerCase());
     // A project you paused on the Shepherd page is not read, restarted or pinged until you resume it.
-    const held=pr=>projectAutomationHeld(prProject(pr)||{repo:pr.repo});
+    const held=pr=>pr.snooze||projectAutomationHeld(prProject(pr)||{repo:pr.repo})||
+     Boolean(health&&!retry&&!routes.alternative([prProject(pr)]));
     for(const pr of store.state.prs.filter(p=>mine(p)&&!held(p)&&(only?p.id===only:p.state==='OPEN'||m.prs[p.id]&&!m.prs[p.id].done)).sort((a,b)=>projectPriority(prProject(a)||{repo:a.repo},store.state).rank-projectPriority(prProject(b)||{repo:b.repo},store.state).rank||(Date.parse(m.prs[a.id]?.checkedAt)||0)-(Date.parse(m.prs[b.id]?.checkedAt)||0))){
       // A tick still working through PRs is not stuck, and a PR another tick is diagnosing is not diagnosed twice.
       monitorBusyAt=Date.now();if(m.prs[pr.id]?.diagnosing)continue;
@@ -6909,7 +7029,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(!manualGitHubMessages(pr.repo)&&reviewFollowUps()&&reviewPing({pr,entry:e,cls:askCls,now})){await monitorAskReview(m,pr,e,askCls,now).catch(err=>monitorLog(m,`Could not ask for review on #${pr.number}: ${err.message}`,pr));continue;}
       const lookContext=`${selectedAgent(store.state.settings)}:${runAgent(undefined,'shepherd').model}`;
       if(e.diagnosisContext!==lookContext){delete e.ungrounded;delete e.hold;e.diagnosisContext=lookContext;}
-      const plan=only&&!recovery&&!strategy&&!cls.approval?{act:'diagnose'}:nudgePlan({entry:e,cls,pr,runs,now,loopLimit:loopBreakerLimit(store.state.settings)});
+      const plan=only&&!recovery&&!strategy&&!cls.approval&&!cls.personalReply?{act:'diagnose'}:nudgePlan({entry:e,cls,pr,runs,now,loopLimit:loopBreakerLimit(store.state.settings)});
       if(plan.externalWait)Object.assign(e,{state:'waiting',owner:e.diagnosis.owner,reason:e.diagnosis.why||e.reason});
       if(pr.signalPending){wakeExecutions();continue;}
       if(plan.retryAt)e.retryAt=plan.retryAt;else delete e.retryAt;
@@ -6964,7 +7084,7 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
         if(weak){diag.phase='Sent back for a grounded direction';broadcast();d=parseMonitor(await monitorDiagnose(diag,pr,cls,last,e,{failures,retry:weak}));if(diag.error)throw Error(diag.error);weak=weakDirection(d,{pr,failures,role,quiet});}
         const fall=groundedFallback(d,{cls,pr,quiet,entry:e,weak,retried:Boolean(weak)});if(fall){d=fall;weak=weakDirection(d,{pr,failures,role,quiet});}
       }catch(err){diag.error=String(err.message||err).slice(0,300);}finally{delete e.diagnosing;}
-      if(!diag.error&&cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
+      if(!quiet&&!diag.error&&cls.open?.length&&d?.action!=='goal'&&!shuttingDown){d={action:'goal',direction:answerDirection(cls.open),why:cls.reason};weak='';delete diag.error;}
       const closeDiag=(lines,status='completed')=>{Object.assign(diag,{status:diag.error?'failed':status,finishedAt:new Date().toISOString(),output:[`Why Shepherd looked: ${cls.reason}`,...lines].join('\n\n')});delete diag.phase;store.save();broadcast();};
       if(diag.status==='stopped'){
        e.looks=e.looks.filter(l=>l!==look);delete diag.error;
@@ -7068,7 +7188,9 @@ async function monitorReviewAction(m,pr,e,cls,d){
   const held=approval?'':reviewGate(pr)||reviewNoteHeld({pr,entry:e});if(held){monitorLog(m,`#${pr.number} is not ready for review, so Shepherd asks no one yet: ${held}`,pr);e.waitKey=cls.key;e.state='waiting';e.reason=held;return;}
   const author=String(pr.author?.login||'').toLowerCase(),asked=(pr.reviewRequests||[]).map(r=>r?.login).filter(Boolean);
   const add=(approval||reviewGate(pr)?[]:await recommendFor(pr).catch(()=>[])).filter(r=>r.toLowerCase()!==author&&!asked.includes(r));
+  if(pr.snooze)return;
   const added=await addReviewers(gh,pr,add);if(added.length<add.length)monitorLog(m,`Milo cannot request reviewers on ${pr.repo}, so only its note asks for review.`,pr);
+  if(pr.snooze)return;
   const reviewers=[...asked,...added],at=new Date().toISOString();
   if(manual){delete e.pingDraft;monitorLog(m,approval?`#${pr.number} needs a maintainer to approve its workflow runs.`:`#${pr.number} is waiting for review.`,pr);}
   else if(quiet){e.pingDraft={at,head:pr.headRefOid,reviewers,text:comment};monitorLog(m,`#${pr.number} is ready for its reviewers; your note to them is drafted on the Shepherd page.`,pr);}
@@ -7081,11 +7203,12 @@ async function monitorReviewAction(m,pr,e,cls,d){
    Where a project takes no AI-written replies, the request waits on the Shepherd page as a draft you edit and post
    yourself, so the comment on GitHub is yours. */
 async function monitorAskReview(m,pr,e,cls,now){
-  if(pr.watch||manualGitHubMessages(pr.repo)||!reviewFollowUps())return;
+  if(pr.snooze||pr.watch||manualGitHubMessages(pr.repo)||!reviewFollowUps())return;
   const project=repoProject(pr.repo),policy=heldPolicy(project?.adapter?await readFile(project.adapter,'utf8').catch(()=>''):'');
   const own=policy.some(l=>l.id==='ai-no-replies');
   if(own&&e.pingDraft?.head===pr.headRefOid)return;
   const live={...pr,...JSON.parse(await gh(['pr','view',String(pr.number),'-R',pr.repo,'--json','state,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup,reviews,reviewRequests']))};
+  if(pr.snooze)return;
   const ask=reviewPing({pr:live,entry:e,cls,now});if(!ask)return;
   // Approving fork workflow runs is how CI goes green, so only that ask goes out before the PR is ready.
   if(ask.kind!=='approval'&&reviewGate(live))return;
@@ -7099,12 +7222,16 @@ async function monitorAskReview(m,pr,e,cls,now){
 }
 async function monitorDiagnose(run,pr,cls,last,e,{failures=[],retry=''}={}){
   const role=await maintainerRole(pr.repo).catch(()=>'');
-  const worker=runAgent(undefined,'shepherd',prProject(pr)?.id),dir=join(dataDir,'monitor');
+  const project=prProject(pr),stage='shepherd',projects=project?[project]:[];
+ const preferred=runAgent(undefined,stage,project?.id),dir=join(dataDir,'monitor');
+ const worker=await routes.select({projects,stage,preferred});
+ if(!worker)throw busyError('No authorized provider available for Shepherd.');
+ run.routingStage=stage;run.routingReason=worker.routingReason;
   await mkdir(dir,{recursive:true});
   const repo=pr.repo.toLowerCase(),checkout=store.state.settings.workspaces?.[repo];
   const storage={location:store.state.settings.projectStorage?.[repo]?.location==='external'?'external drive':'configured project volume',checkout:checkout?await realpath(checkout).catch(()=>'unavailable'):''};
   const userAuthority=repairAuthorityPrompt(store.state.settings,{command:'goal',publish:true,scope:[prProject(pr)||{repo:pr.repo}]});
-  return readOnlyTurn({run,worker,dir,stopped:()=>shuttingDown,prompt:monitorPrompt({pr,cls,report:last?.agentReport||last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,storage,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})+userAuthority+(userAuthority?'\nThis Shepherd diagnosis remains read-only. The standing grant belongs to Repair. Start or continue Repair when technical work remains; do not hand back solely for the superseded author-approval pause.':'')});
+  return diagnoseWithBackup({run,worker,dir,projects,preferred,pr,prompt:monitorPrompt({pr,cls,report:last?.agentReport||last?.output||last?.result||'',rounds:(last?.goal?.rounds||[]).slice(-4).map(r=>r.signature),nudges:e.nudges||[],failures,retry,role,storage,experience:nudgeExperience(Object.values(monitorState().prs||{}),pr.repo)})+userAuthority+(userAuthority?'\nThis Shepherd diagnosis remains read-only. The standing grant belongs to Repair. Start or continue Repair when technical work remains; do not hand back solely for the superseded author-approval pause.':'')});
 }
 // Shepherd no longer hands PRs to you: lift old escalations and the waits read before it knew your role, so each is read again.
 {const m=store.state.monitor;if(m&&!m.authority){for(const e of Object.values(m.prs||{})){delete e.escalated;delete e.waitKey;if(e.state==='needs-you')e.state='stalled';}m.authority=true;store.save();}}

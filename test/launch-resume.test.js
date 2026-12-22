@@ -39,11 +39,12 @@ test('a stopped launch offers only Resume, including when its old session is mis
 });
 
 test('Resume continues the stopped launch\'s own agent conversation with the same agent',()=>{
- const resume=new Function('data','previous','worker',/const resumed=data\.resumeConversation[^\n]+/.exec(server)[0]+'return resumed;');
+ const resume=new Function('data','previous','worker','scopedCodex=false',/const resumed=!scopedCodex&&data\.resumeConversation[^\n]+/.exec(server)[0]+'return resumed;');
  const previous={agent:'cursor',threadId:'old'},data={resumeConversation:true};
  assert.equal(resume(data,previous,{agent:'cursor'}),previous);
  assert.equal(resume(data,previous,{agent:'codex'}),null,'never pass a Cursor thread to Codex');
  assert.equal(resume({},previous,{agent:'cursor'}),null);
+ assert.equal(resume(data,{agent:'codex',threadId:'old'},{agent:'codex'},true),null,'a scoped workspace starts a fresh conversation');
  assert.match(server,/if\(resumed\)\{run\.threadId=resumed\.threadId;[^\n]*run\.conversationFrom=resumed\.id;/);
  assert.match(server,/:resumed\?agentResumeCommand\(\{[^\n]*prompt:withYou\(resumeLaunchPrompt\(resumed,run\.issueUrls\)\)\+\(run\.userCommitMessage\?commitMessageBrief\(run,spec\.publish\):''\)\+resumeOpening\}\):previous\|\|data\.continueTest\?freshLaunch\(\):cmd;/);
  const make=new Function(/function resumeLaunchPrompt[\s\S]*?\n}\n/.exec(server)[0]+';return resumeLaunchPrompt;')();

@@ -39,7 +39,7 @@ test('notes are checked, kept in order, and every waiting one goes with the next
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 test('the server attaches notes to the next turn, resumes for one, and can interrupt a turn for it',()=>{
  assert.match(server,/const notes=takeNotes\(run\);\n\s+if\(notes\)\{if\(worker\.agent==='cursor'\)c\.args\[c\.args\.length-1\]\+=notes;else c\.input\+=notes;/,'every turn carries the waiting notes');
- assert.match(server,/const code=await turn\(c,label\);\n\s+if\(run\.status!=='stopped'&&!shuttingDown&&run\.threadId&&\(run\.steerCut\|\|code===0&&pendingNotes\(run\)\.length\)\)\{/,'a finished or interrupted turn resumes for a note');
+ assert.match(server,/const code=await turn\(c,label\);\n\s+\/\/[^\n]*\n\s+if\(automaticRSI\)return code;\n\s+if\(run\.status!=='stopped'&&!shuttingDown&&run\.threadId&&\(run\.steerCut\|\|code===0&&pendingNotes\(run\)\.length\)\)\{/,'a finished or interrupted turn resumes for a note');
  assert.match(server,/prompt:steerResume\(cut\)\}\);\n\s+label=`Resumed \$\{worker\.label\} in the same conversation with your note`;n--;continue;/,'and does not use up a model-error retry');
  assert.match(server,/const why=steerBlock\(run,processes\.has\(run\.id\)\);if\(why\)return json\(res,409,\{error:why\}\);/);
  assert.match(server,/if\(cut\)\{run\.steerCut=true;try\{child\.kill\('SIGTERM'\);\}catch\{\}\}/);
@@ -56,7 +56,7 @@ test('the turn loop resumes the same conversation for a note, after a finished t
    if(calls.length===1){addNote(run,'Fix lint first.',{id:'a'});return 0;}
    if(calls.length===2){takeNotes(run);addNote(run,'Now stop.',{id:'b',now:true});run.steerCut=true;run.error='killed';return null;}
    takeNotes(run);return 0;};
-  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs',body+'return once;')(
+  const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs','automaticRSI=false','allowRouting=false',body+'return once;')(
    turn,run,false,transientAgentError,[1],()=>{},{agent,label:agent},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume,'/p',[]);
   assert.equal(await once({args:['first'],input:'initial'},'start'),0);
   assert.equal(calls.length,3,`${agent}: the first turn, one for the note after it, one for the interrupting note`);
@@ -67,7 +67,7 @@ test('the turn loop resumes the same conversation for a note, after a finished t
   assert.equal(run.error,undefined,'an interrupted turn is not an error');assert.equal(run.steerCut,false);
  }
  const stopped={threadId:'s',status:'stopped',notes:[{id:'x',state:'waiting'}]};let n=0;
- const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs',body+'return once;')(
+ const once=new Function('turn','run','shuttingDown','transientAgentError','AGENT_RETRY_MINUTES','addProgress','worker','store','broadcast','Date','setTimeout','agentResumeCommand','spec','dirs','root','saved','homes','gitDirs','pendingNotes','steerResume','cursorHome','outs','automaticRSI=false','allowRouting=false',body+'return once;')(
   async()=>{n++;return 0;},stopped,false,()=>false,[1],()=>{},{agent:'codex',label:'Codex'},{save(){}},()=>{},Date,setTimeout,agentResumeCommand,{},[],'/p',[],[],[],pendingNotes,steerResume,'/p',[]);
  await once({args:[],input:''},'x');assert.equal(n,1,'a stopped run does not resume for a note');
 });

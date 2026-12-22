@@ -1,0 +1,25 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+:root {color-scheme:dark; background:#121122; color:#f8f7ff; font:16px/1.45 system-ui,sans-serif}
+main {max-width:34rem; margin:auto; padding:.8rem .5rem 2rem}
+header, .actions, #numbers, li {display:flex; align-items:center; gap:.65rem}
+header {margin-bottom:.8rem}
+h1 {font-size:1.45rem; margin:0 auto 0 0}
+h2 {font-size:1.1rem; margin:1.8rem 0 .6rem}
+p,li span,#numbers {font-size:.86rem; color:#bebad4}
+button, input {font:inherit; border:1px solid #56516e; border-radius:12px; background:#29253e; color:inherit; min-height:46px; padding:.6rem .8rem}
+button {cursor:pointer; font-weight:600; font-size:.9rem}
+input {width:100%; box-sizing:border-box; margin:.6rem auto}
+button:disabled {opacity:.52; cursor:default}
+#numbers {align-items:stretch; margin-top:1.2rem}
+.actions button,#numbers div {flex:1}
+#numbers div {padding:.6rem; border-radius:14px; background:#25223b}
+strong {display:block; font-size:1.5rem; color:#bbadff}
+#repairs,form button {background:#633ad7; border-color:#8665fb}
+ul {padding:0}
+li {list-style:none; padding:.85rem 0; border-bottom:1px solid #373353; justify-content:space-between}
+li b {font-size:.92rem; overflow-wrap:anywhere}
+li span {text-align:right; min-width:35%}
+#merged span {color:#7be2bc}

@@ -229,7 +229,7 @@ test('rotation runs with new PRs disabled, waits for work and hands off exactly 
  let starts=0;
  const deps={enabled:k=>k!=='contributions',shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes:new Set(['run']),
   sameLine:()=>true,shouldRestoreBorrow,devDraining:()=>false,event(){},broadcast(){},you:{},inProject:(pr,p)=>pr.repo===p.repo,
-  projectAutomationHold:()=>null,selectedAgent:()=>'',currentExecution:p=>p.execution,repairDemand,backgroundReads:()=>1,workerCount:()=>0,
+  dispatchHold:()=>null,selectedAgent:()=>'',currentExecution:p=>p.execution,repairDemand,backgroundReads:()=>1,workerCount:()=>0,
   repairSlots:()=>1,spareForTesting:()=>true,launchesWaiting:()=>false,pickBorrowCandidate,orderProjects:p=>p,LANE_EVERY_MS:600000,EXECUTION_POLL_MS:60000,
   executionRecoveryTick:async()=>{starts++;}};
  const [tick,manual]=Function(...Object.keys(deps),body+';return [borrowPausedTick,manualBorrowOverride];')(...Object.values(deps));
@@ -267,7 +267,7 @@ test('manual runs interrupt only borrowed work and prevent rotation until the la
  const stopped=[],cancelled=[],processes=new Map();
  const deps={enabled:()=>true,shuttingDown:false,activeBatch:null,store:{state,save(){}},monitorState:()=>m,processes,
   builds:{cancel:id=>cancelled.push(id)},devDraining:()=>false,event(){},broadcast(){},you:{},inProject:()=>true,
-  projectAutomationHold:()=>null,selectedAgent:()=>'',repairDemand,backgroundReads:()=>1,workerCount:()=>0,
+  dispatchHold:()=>null,selectedAgent:()=>'',repairDemand,backgroundReads:()=>1,workerCount:()=>0,
   repairSlots:()=>10,spareForTesting:()=>true,launchesWaiting:()=>false,pickBorrowCandidate,orderProjects:p=>p,
   executionRecoveryTick:async()=>{}};
  const [tick,register]=Function(...Object.keys(deps),body+';return [borrowPausedTick,registerPoolWork];')(...Object.values(deps));

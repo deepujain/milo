@@ -4,7 +4,7 @@
 // Provider failures affect every project using that agent, rather than a PR's readiness.
 export function providerFailure(text){
  const s=String(text||'');
- if(/monthly usage limit|usage limit.{0,40}(?:reached|exceeded)|reached.{0,40}usage limit|insufficient_quota|credit_balance_exhausted|organization_usage_limit_exceeded|out of credits/i.test(s))return 'quota';
+ if(/monthly usage limit|usage limit.{0,40}(?:reached|exceeded)|(?:reached|hit).{0,40}usage limit|insufficient_quota|credit_balance_exhausted|organization_usage_limit_exceeded|out of credits/i.test(s))return 'quota';
  // A GitHub CLI (gh) auth error is not a Cursor/Codex provider sign-in failure.
  if(/github connection failed|authentication failed for [^\n]*github\.com|\bgh\b.{0,20}not (?:logged|signed) in|sign in to github/i.test(s))return null;
  if(/not (?:logged|signed) in|authentication (?:failed|required)|sign-in needs attention|invalid api key|unauthenticated|access token could not be refreshed|refresh token (?:was |has been |has |is )?(?:already used|expired|revoked|invalid)|log out and sign in again/i.test(s))return 'authentication';

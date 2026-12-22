@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import {roles,roleOf,roleEnabled,groupNames,missionSnapshot,missionAnswer,missionCommand,briefing} from './mission.js';
+import {roles,roleOf,roleEnabled,missionGraph,groupNames,missionSnapshot,missionAnswer,missionCommand,briefing} from './mission.js';
 import {landedAt} from './pr-status.js';
 
 const prompts=['What happened overnight?','What needs me?','Why are workers idle?','Recovery status'];
@@ -8,8 +8,8 @@ const rowIcons={you:'alert',working:'activity',checks:'github',queued:'clock',re
 const chatKey='milo-mission-v1';
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 
-export function createMission({getState,workflowOf,needsYou,runsForPR,projectOf,runScopeName,esc,icon,relative,pageHeader,render,api,load,confirmSetting,focusRun,withRenderReads}){
- let role='milo',pending='',saving=false,threads={},drafts={},proposal=null;
+export function createMission({getState,workflowOf,needsYou,runsForPR,checkCommands,localKinds,projectOf,runScopeName,esc,icon,relative,pageHeader,render,api,load,confirmSetting,focusRun,withRenderReads}){
+ let selected='',role='milo',pending='',saving=false,threads={},drafts={},proposal=null;
  const expanded=new Set(['you','working','queued','ready','approval','merged']);
  try{const saved=JSON.parse(sessionStorage.getItem(chatKey));if(saved&&typeof saved==='object')threads=saved;}catch{}
  const history=id=>threads[id]||[];
@@ -19,7 +19,7 @@ export function createMission({getState,workflowOf,needsYou,runsForPR,projectOf,
  const refresh=()=>{render();const log=globalThis.document?.getElementById('mc-log');if(log)log.scrollTop=history(role).length?log.scrollHeight:0;};
  const name=id=>roles.find(x=>x[0]===id)[1];
  const mark=id=>`<span class="mc-mark mc-${id}">${icon(roles.find(x=>x[0]===id)[2])}</span>`;
- const link=x=>`<button type="button" class="mc-link" data-do="${x.run?'missionRun':'prDetail'}" data-id="${esc(x.run||x.id)}">${icon(x.run?'activity':'pr')}<span>${esc(x.label)}</span>${icon('right')}</button>`;
+ const link=x=>`<button type="button" class="mc-link" data-do="${x.run?'missionRun':'missionGraph'}" data-id="${esc(x.run||x.id)}">${icon(x.run?'activity':'pr')}<span>${esc(x.label)}</span>${icon('right')}</button>`;
  function rail(state,s){
   return `<aside class="mc-rail" aria-label="Agents"><h2>Agents <span>${s.active.length} active</span></h2>${roles.map(([id,title,,hint])=>{
    const on=roleEnabled(state,id),count=id==='milo'?s.active.length:s.active.filter(x=>x.role===id).length;
@@ -32,7 +32,7 @@ export function createMission({getState,workflowOf,needsYou,runsForPR,projectOf,
    const total=rows.length+extra.length;
    if(!total&&!['you','working','queued','approval','ready','merged'].includes(key))return '';
    const show=expanded.has(key);
-   return `<section class="mc-group mc-${key}"><button class="mc-head" type="button" data-do="missionGroup" data-id="${key}" aria-expanded="${show}">${icon(show?'down':'right')}${groupNames[key]}<span>${total}</span></button>${show?`<div>${extra.map(x=>link({run:x.r.id,label:name(x.role)+' · '+x.name})).join('')}${rows.map(({pr,p,w})=>`<button type="button" class="mc-pr" data-do="prDetail" data-id="${esc(pr.id)}" title="${esc(w?.detail||pr.title)}">${icon(rowIcons[key])}<span><b>${esc(p.name)} #${esc(pr.number)}</b><small>${esc(pr.title)}</small></span><time>${esc(relative(key==='merged'?landedAt(pr):pr.updatedAt))}</time></button>`).join('')}${!total?`<p>${key==='you'?'All clear':key==='merged'?'None in the last 7 days':'None right now'}</p>`:''}</div>`:''}</section>`;
+   return `<section class="mc-group mc-${key}"><button class="mc-head" type="button" data-do="missionGroup" data-id="${key}" aria-expanded="${show}">${icon(show?'down':'right')}${groupNames[key]}<span>${total}</span></button>${show?`<div>${extra.map(x=>link({run:x.r.id,label:name(x.role)+' · '+x.name})).join('')}${rows.map(({pr,p,w})=>`<button type="button" class="mc-pr" aria-pressed="${selected===pr.id}" data-do="missionGraph" data-id="${esc(pr.id)}" title="Agent graph · ${esc(w?.detail||pr.title)}">${icon(rowIcons[key])}<span><b>${esc(p.name)} #${esc(pr.number)}</b><small>${esc(pr.title)}</small></span><time>${esc(relative(key==='merged'?landedAt(pr):pr.updatedAt))}</time></button>`).join('')}${!total?`<p>${key==='you'?'All clear':key==='merged'?'None in the last 7 days':'None right now'}</p>`:''}</div>`:''}</section>`;
   }).join('')}</aside>`;
  }
  function overview(state,s){
@@ -51,8 +51,57 @@ export function createMission({getState,workflowOf,needsYou,runsForPR,projectOf,
    ${recent.length?`<h3>Recent runs</h3>${recent.map(r=>`<button class="mc-event" type="button" data-do="missionRun" data-id="${esc(r.id)}">${icon(r.status==='completed'?'check':'activity')}<span>${esc(name(roleOf(r)))} · ${esc(runScopeName(r)||r.action)} · ${esc(r.status)}</span><time>${esc(relative(r.finishedAt||r.startedAt))}</time></button>`).join('')}`:''}
    </div>`;
  }
+ function graph(state,{pr,p,w}){
+  const g=missionGraph(state,pr,runsForPR(pr),{checkCommands,localKinds});
+  const {work,focus,testing,shepherd,ci,push,validations:v}=g;
+  const ms=g.elapsed,minutes=Math.floor(ms/6e4);
+  const elapsed=ms==null?'Unknown':minutes>=60?`${Math.floor(minutes/60)}h ${minutes%60}m`:minutes?minutes+'m':Math.floor(ms/1000)+'s';
+  const node=(glyph,label,text,tone='',run=null)=>{
+   const button=run?'button':'div';
+   return `<${button} class="mc-node mc-node-${tone||'idle'}" ${run?`type="button" data-do="missionRun" data-id="${esc(run.id)}" title="Open run"`:''}><i>${icon(glyph)}</i><span><b>${esc(label)}</b><small>${esc(text)}</small></span>${run?icon('right'):''}</${button}>`;
+  };
+  const status=r=>r?.status==='running'?r.goal?.waitingFor||r.phase||'Running':r?.status==='completed'?'Run ended':r?.status;
+  const tone=r=>r?.status==='running'?'active':r?.status==='failed'?'warn':'';
+  const workRole=work?roleOf(work):'repair';
+  const at=g.checkedAt&&'Checked '+relative(g.checkedAt);
+  const checks=v.total?[v.passed+' passed',v.failed&&v.failed+' failed',v.timedOut&&v.timedOut+' timed out',v.unknown&&v.unknown+' without result',v.repeats&&v.repeats+(v.repeats===1?' rerun':' reruns')].filter(Boolean).join(' · '):'No checks recorded';
+  const attempt=k=>{
+   const c=g.attempts[k];
+   return !c?'No attempt recorded':c.exit==null?'Attempted · no result':'Command exit '+c.exit;
+  };
+  const current=push&&push.sha===pr.headRefOid;
+  const commit=g.local?'Saved locally · '+g.local.slice(0,7):current?'Published · '+push.sha.slice(0,7):attempt('l-commit');
+  const published=push?`${push.sha.slice(0,7)} · ${current?'current head':'different from current head'}`:attempt('l-push');
+  const hosted=[pr.headRefOid?.slice(0,7),ci.label,ci.total&&`${ci.passed}/${ci.total} passed`,ci.failed&&ci.failed+' failed'].filter(Boolean).join(' · ');
+  const activity=focus?`${name(roleOf(focus))} · ${focus.status==='completed'?'Run ended':focus.status}`:'No recorded run';
+  return `<section class="mc-graph" id="mc-graph" tabindex="-1" aria-label="Agent graph">
+   <div class="mc-graph-nav"><button type="button" data-do="missionBack">${icon('back')}Chat</button><b>Agent graph</b><button type="button" data-do="prDetail" data-id="${esc(pr.id)}">PR details${icon('right')}</button></div>
+   <h2>${esc(p.name)} #${esc(pr.number)} <span>${esc(w?.label||'Merged')}</span></h2>
+   <p>${esc(pr.title)}</p>
+   <div class="mc-context"><strong>${esc(w?.owner&&w.owner!=='None'?w.owner+' · ':'')}</strong>${esc(w?w.detail||w.label:'Merged on GitHub.')}</div>
+   <div class="mc-graph-stats"><small>${esc(activity)}</small>
+    <span>Elapsed<b>${esc(elapsed)}</b></span><span>Tokens<b>${g.tokens==null?'Unknown':esc(g.tokens.toLocaleString())}</b></span><span>Last Milo push<b>${push?esc(relative(push.at)):'Unknown'}</b></span>
+   </div>
+   ${focus?.routingReason?'<p class="mc-route">'+esc(focus.routingReason)+'</p>':''}
+   ${(focus?.handoffs||[]).map(h=>'<p class="mc-route">'+esc(h.from+' → '+h.to+' · '+h.reason)+'</p>').join('')}
+   ${work?.checkpoint?.handoff&&work.status!=='completed'&&pr.state==='OPEN'?'<div class="mc-context"><strong>Checkpoint · '+esc(work.checkpoint.handoff.stage)+'</strong> '+esc(work.checkpoint.handoff.next)+'</div>':''}
+   <div class="mc-flow">
+    ${node('shield','Shepherd',shepherd?.status==='running'?status(shepherd):pr.snooze?'Snoozed':!roleEnabled(state,'shepherd')?'Paused':pr.watch?'Watch only':at||status(shepherd)||'No check recorded',tone(shepherd),shepherd)}
+    ${node(workRole==='build'?'rocket':'wrench',work?name(workRole):'Build / Repair',[status(work)||'No run recorded',work?.goal?.round&&'Round '+work.goal.round,g.rounds>1&&g.rounds+' rounds on this head'].filter(Boolean).join(' · '),g.rounds>1?'warn':tone(work),work)}
+    ${node('terminal','Local checks'+(g.commands?' · '+g.commands+(g.commands===1?' command':' commands'):''),checks,v.failed||v.timedOut?'warn':v.total&&!v.unknown?'good':'',work)}
+    ${node('commit','Commit',commit,g.local?'warn':current?'good':'',work)}
+    ${node('send','Git push',published,current?'good':'',push?.run)}
+    <div class="mc-fork">
+     ${node('github','GitHub CI',hosted,ci.failed?'warn':ci.pending?'active':ci.label==='Passed'?'good':'')}
+     ${node('camera','Before / after',status(testing)||'No run recorded',tone(testing),testing)}
+    </div>
+   </div>
+  </section>`;
+ }
  function page(){
   const state=getState(),s=snapshot(),messages=history(role);
+  const row=selected&&(s.open.find(x=>x.pr.id===selected)||s.groups.merged.find(x=>x.pr.id===selected));
+  if(row)return pageHeader('Agent graph','')+`<div class="mc-shell">${rail(state,s)}${graph(state,row)}${activity(s)}</div>`;
   const canAsk=!state.settings?.automation?.monitorOnly&&(state.settings?.agent||'codex')==='codex'&&state.capabilities?.mission;
   const last=state.monitor?.lastTickAt;
   const sub=state.settings?.automation?.monitorOnly?'Monitor Only':last?'Last Shepherd check '+relative(last):'Factory overview';
@@ -114,7 +163,13 @@ export function createMission({getState,workflowOf,needsYou,runsForPR,projectOf,
   finally{saving=false;proposal=null;refresh();}
  }
  return {page,draft:value=>{drafts[role]=value;},ask,actions:{
-  missionRole:t=>{role=t.dataset.id;refresh();},
+  missionGraph:t=>{
+   selected=t.dataset.id;render();
+   const graph=globalThis.document?.getElementById('mc-graph');
+   if(graph){graph.scrollTop=0;graph.focus();graph.scrollIntoView({block:'nearest'});}
+  },
+  missionBack:()=>{selected='';refresh();},
+  missionRole:t=>{selected='';role=t.dataset.id;refresh();},
   missionGroup:t=>{const k=t.dataset.id;if(expanded.has(k))expanded.delete(k);else expanded.add(k);render();},
   missionAsk:t=>ask(t.dataset.q),missionRun:t=>focusRun(t.dataset.id),missionConfirm:confirm,
   missionCancel:()=>{if(!saving){proposal=null;post(role,{text:'Cancelled. No changes made.'});refresh();}},

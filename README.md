@@ -20,6 +20,11 @@ Workers keep separate worktrees and reuse package caches under the project's
 checks the saved repository, branch and commit before resuming from a checkpoint.
 Required tests and publication checks still apply.
 
+For automatic recovery, choose **Settings → AI agent → Agent routing** to
+approve backup providers. Choose **Projects → Runs on → Standby** to authorize
+another machine to take over an offline project. Both options default to off.
+See [Agent routing and recovery](docs/recovery.md) for limits and setup.
+
 Track your PRs in the **web interface** or **Mac app**, or use **chat commands**
 with your coding agent. All three share the same skill library.
 
@@ -39,6 +44,11 @@ conversation or select Triage, Build, Repair, Shepherd, Testing or RSI. The
 activity panel opens PR details and run reports. You can close the page without
 interrupting scheduled work.
 
+- Select a PR under **Live activity** to see its **Agent graph**. Follow
+  Shepherd, build or repair, local checks, commits, pushes, GitHub CI and
+  before-and-after testing. Select a run to inspect the log. The graph uses
+  retained records and makes no model calls. A local commit and a confirmed
+  push are shown separately. Shared runs have no per-PR token count.
 - Ask “What happened overnight?”, “What needs me?” or “Recovery status” for a
   local report. These use the same PR and worker data as the dashboard.
 - Try “Triage Grove”, “Prioritize Grove and Snapshot”, “Pause new contributions
@@ -155,6 +165,11 @@ merged**, with search (press `/`). **Quiet 30+ days** finds stale PRs to close,
 and **Track a PR** adds one by URL. The details drawer shows checks, the next
 step and a readiness table under the same stations as Live.
 
+Choose **Snooze** in PR details for one, six or 24 hours, or until GitHub
+reports new activity such as a commit, review or check change. GitHub monitoring
+continues. Stop active or queued work first. Use **Wake now** to end Snooze
+early. Milo rechecks eligibility and keeps other pauses and ownership rules.
+
 ![Pull requests page](docs/screenshots/pull-requests.png)
 
 ### Activity
@@ -241,7 +256,17 @@ and expire automatically, while explicit project pauses remain in place.
 
 Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent. Milo
 supports Codex, Grok Build, Claude Code, Perplexity Computer and Devin.
-Sign in to `gh` and your agent first.
+Sign in to `gh` and your agent first. For a new installation, run
+
+```sh
+npx --yes github:deepujain/milo
+```
+
+This starts Milo from a reusable checkout in `~/.local/share/milo`.
+If you already have a checkout, keep running `npm start` there.
+See [installation and updates](docs/install.md) for details.
+
+To clone the source yourself, run
 
 ```sh
 git clone https://github.com/deepujain/milo.git milo
@@ -263,6 +288,13 @@ GitHub and starts triage when automation allows. The default cap is 10 open PRs
 or the repository's lower per-author limit. Branches share the repository's
 settings. Adding an existing project again preserves its settings.
 
+### Phone access
+
+[Pair a phone](docs/mobile.md) to see active agents and PRs, pause local
+agents, or enable repairs only. Merge alerts work while the mobile page can
+refresh. The optional gateway requires a dedicated private HTTPS address.
+Keep the main dashboard on localhost.
+
 ### Run Milo inside Devin
 
 Start `npm run devin` in a dedicated checkout on the Devin machine. This
@@ -278,9 +310,7 @@ CLI setup and GitHub access checks. Work pauses when the VM sleeps.
 - Repairs run in isolated worktrees, so your local changes are safe.
 - **Settings → Agents → Worker pool** controls concurrent work. Runs waiting on hosted CI release their workers.
 - Each Repair or Build runs its own checks, including pre-push checks. Managed commands run at low priority with disk and time limits. Nested tools share the outer command’s time limit.
-- **Independent verification** runs before a Goal marks a risky PR ready. Milo selects sensitive files, changes of 20 files or 500 lines, incomplete file lists, requested changes and repeated repairs. A separate read-only agent checks the diff against the issue, regression evidence, repository rules and any project rubric. Maintainer approval waits stay with the maintainer.
-- **Definition of done** shows the verdict and evidence. A miss can trigger one authorized repair and a second check. A stuck loop gets at most one diagnosis per commit without reopening the loop. Set `done.selective` to `false` in the project factory file to keep only its custom rubric. Set `done.tries` to change the attempt limit.
-- **Project memory and RSI** use short, predefined lessons from missed criteria and maintainer requests. RSI looks for the same problem on at least two PRs within 24 hours. Its optional round judge samples 10% of PRs during existing self-improvement runs, capped at five requests per rolling week. Pausing RSI still stops those runs.
+- **Project memory and RSI** use short, predefined lessons from maintainer requests. RSI looks for the same problem on at least two PRs within 24 hours. Its optional round judge is off by default. When enabled, it samples 10% of PRs during existing self-improvement runs, capped at five requests per rolling week. Pausing RSI still stops those runs.
 - Automatic before-and-after tests, explanations and evidence updates use spare workers after repairs and builds. Required project checks stay with the agent doing the work.
 - Milo keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.milo/testing-images.json`. The images remain public in Git history. Milo checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
 - With an external drive configured, new Active and Quiet projects start there. Use **Settings → Projects** to choose a disk and confirm a move. The repository and its branch worktrees move together once idle. Core projects stay internal.

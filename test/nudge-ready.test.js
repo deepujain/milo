@@ -150,7 +150,7 @@ test('an old draft-exit refusal never opens later PRs as ready to bypass promoti
 
 test('every run records whether you or Milo started it', ()=>{
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/run\.origin=data\.origin==='page'\?'page':'auto';/);
+  assert.match(server,/run\.origin=data\.origin==='page'\|\|waited\?\.origin==='page'\?'page':'auto';/);
   assert.match(server,/resumeCommand\(\{\.\.\.await body\(req\),origin:fromPage\(req\)\?'page':'auto'\}\)/,'only the browser is you; deduplicated Resume preserves the API origin');
   assert.equal((server.match(/startCommand\(\{origin:batch\.origin,/g)||[]).length,3,'batch runs follow who started the batch');
   assert.match(server,/note\.by=fromPage\(req\)\?'page':'agent';/);

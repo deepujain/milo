@@ -148,7 +148,7 @@ test('Shepherd posts no review follow-up comment unless review follow-ups are tu
  const src=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(src,/const reviewFollowUps=\(\)=>store\.state\.settings\?\.reviewFollowUps===true;/);
  const ask=src.slice(src.indexOf('async function monitorAskReview('),src.indexOf('async function monitorDiagnose('));
- assert.match(ask,/if\(pr\.watch\|\|manualGitHubMessages\(pr\.repo\)\|\|!reviewFollowUps\(\)\)return;/);
+ assert.match(ask,/if\(pr\.snooze\|\|pr\.watch\|\|manualGitHubMessages\(pr\.repo\)\|\|!reviewFollowUps\(\)\)return;/);
  const review=src.slice(src.indexOf('async function monitorReviewAction('),src.indexOf('async function monitorAskReview('));
  assert.match(review,/const manual=manualGitHubMessages\(pr\.repo\)\|\|!approval&&!reviewFollowUps\(\);/);
  assert.match(src,/reviewFollowUps\(\)&&reviewPing\(\{pr,entry:e,cls:askCls,now\}\)/);

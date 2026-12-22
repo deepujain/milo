@@ -1,0 +1,47 @@
+<!doctype html>
+<!--
+  SPDX-License-Identifier: Apache-2.0
+-->
+
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#17152a">
+ <title>Milo mobile</title>
+ <link rel="manifest" href="/manifest.webmanifest">
+ <link rel="icon" href="/icon.svg">
+ <link rel="stylesheet" href="/style.css">
+ <script type="module" src="/app.js"></script>
+</head>
+<body>
+ <main>
+  <header><img src="/icon.svg" width="32" height="32" alt=""><h1>Milo</h1><button id="disconnect" hidden>Sign out</button></header>
+  <p role="status" id="message">Connecting…</p>
+  <form hidden id="pair">
+   <label for="code">Enter the private code from your Mac</label>
+   <input id="code" type="password" required maxlength="24" autocomplete="off">
+   <button>Pair phone</button>
+  </form>
+  <section hidden id="dashboard">
+   <div id="numbers">
+    <div><strong id="agents"></strong>Agents busy</div>
+    <div><strong id="open"></strong>Open PRs</div>
+    <div><strong id="ready"></strong>Ready for review</div>
+   </div>
+   <h2>Local automation</h2>
+   <p id="mode"></p>
+   <div class="actions">
+    <button id="pause">Pause agents</button>
+    <button id="repairs">Repairs only</button>
+   </div>
+   <h2>Recent merges</h2>
+   <button id="notify" disabled>Enable merge alerts</button>
+   <p id="notice">Alerts work while this screen can refresh.</p>
+   <ul id="merged"></ul>
+   <h2>Open pull requests</h2>
+   <ul id="prs"></ul>
+  </section>
+ </main>
+</body>
+</html>

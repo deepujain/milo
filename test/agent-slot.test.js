@@ -9,7 +9,7 @@ import vm from 'node:vm';
 const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
 const src=server.slice(server.indexOf('/* Agent rounds share maxAgents slots.'),server.indexOf('/* The lines the change before this head'));
 const slotted=()=>{
- const context={roundPool:{busy:0,queue:[]},agentSlots:()=>1,quotaAssertRun(){},addProgress(){},store:{save(){}},broadcast(){},setTimeout,clearTimeout};
+ const context={allowRouting:false,roundPool:{busy:0,queue:[]},agentSlots:()=>1,quotaAssertRun(){},addProgress(){},store:{save(){}},broadcast(){},setTimeout,clearTimeout};
  vm.runInNewContext(src+'\nglobalThis.agentSlot=agentSlot;',context);
  return context;
 };

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {goalDecision} from '../lib/goal.js';
-import {classify,answerDirection,humanCommentsAfter,humanReviewsAfter} from '../lib/monitor.js';
+import {classify,answerDirection,humanCommentsAfter,humanReviewsAfter,nudgePlan,prKey} from '../lib/monitor.js';
 import {unansweredPeople,prWorkflowStatus} from '../public/pr-status.js';
 
 const head='223dc6774636258a2f85e3b0be1c7d717e67cfb3';
@@ -123,4 +123,51 @@ test('an automated PR reviewer gh reports without [bot] is not a person waiting 
  assert.deepEqual(unansweredPeople({...pr([]),reviews:[review]}),[]);
  assert.deepEqual(humanReviewsAfter({...pr([]),reviews:[review]},0),[]);
  assert.deepEqual(unansweredPeople({...pr([]),reviews:[{...review,author:{login:'albanD'}}]}).map(x=>x.login),['albanD']);
+});
+
+test('review scheduling and acknowledgements do not reopen approval or start a live turn',()=>{
+ const last={action:'goal',finishedAt:'2026-11-17T00:00:00Z',goal:{end:{kind:'blocked',owner:'maintainer',head}}};
+ for(const body of ['@author Thanks, aviad will review it tomorrow.','@reviewer will review your pr today. \nThank you!',
+   'Thanks for contributing! I will look into it shortly.','Looks good!','I’ll review this PR today.']){
+  const p={...pr([{...offer,body}]),parkedRuns:{head,approval:['build']}};
+  assert.deepEqual(unansweredPeople(p),[],body);
+  assert.equal(prKey(p),prKey({...p,comments:[]}));
+  for(const quiet of [true,false]){
+   const cls=classify({pr:p,runs:[last],quiet});
+   assert.equal(cls.approval,true,body);
+   assert.equal(nudgePlan({cls}).act,'skip');
+  }
+  const activity=[{kind:'comment',author:'member',body}];
+  assert.equal(goalDecision({pr:pr([]),entry:ready,activity,round:1}).stop,'rfr',body);
+ }
+});
+
+test('a reply-only question on a restricted project waits for the author even before the first Goal',()=>{
+ const last={action:'goal',finishedAt:'2026-11-17T00:00:00Z',goal:{end:{kind:'rfr',head}}};
+ for(const runs of [[],[last]]){
+  const cls=classify({pr:pr(),runs,quiet:true});
+  assert.equal(cls.personalReply,true);
+  assert.equal(nudgePlan({cls}).act,'skip');
+ }
+ const activity=[{kind:'comment',author:'member',body:offer.body}];
+ const decision=goalDecision({pr:pr(),entry:ready,activity,round:1,reviewRepliesAllowed:false});
+ assert.equal(decision.stop,'blocked');
+ assert.equal(decision.owner,'you');
+ assert.equal(goalDecision({pr:pr(),entry:ready,round:1,reviewRepliesAllowed:false}).owner,'you');
+});
+
+test('a mixed review, CI failure, conflict or change request still gets code work on a restricted project',()=>{
+ const last={action:'goal',finishedAt:'2026-11-17T00:00:00Z',goal:{end:{kind:'rfr',head}}};
+ const body='Thanks, Pat will review it tomorrow. Please add an upgrade note.';
+ for(const p of [pr([{...offer,body}]),{...pr(),mergeable:'CONFLICTING'},
+  {...pr(),statusCheckRollup:[{...green,conclusion:'FAILURE'}]},
+  {...pr(),reviews:[{author:{login:'member'},submittedAt:offer.createdAt,state:'CHANGES_REQUESTED',body:'Looks good!'}]}]){
+  const cls=classify({pr:p,runs:[last],quiet:true});
+  assert.equal(cls.state,'stalled',cls.reason);
+  assert.equal(cls.open,undefined);
+ }
+ for(const a of [{kind:'review',state:'COMMENTED',body},{kind:'review',state:'CHANGES_REQUESTED',body:'Thanks!'},
+   {kind:'comment',path:'src/widget',body:'What about this?'}]){
+  assert.ok(goalDecision({pr:pr([]),entry:ready,activity:[{...a,author:'member'}],round:1,reviewRepliesAllowed:false}).resume);
+ }
 });

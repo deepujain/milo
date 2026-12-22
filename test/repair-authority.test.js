@@ -16,11 +16,12 @@ test('the authorship authorization reaches every publishing run, with no setting
  }
 });
 
-test('no project rule asking for your own words holds a PR',()=>{
+test('standing authority preserves explicit project restrictions on automated replies',()=>{
  const adapter=['AI-generated comments and replies are prohibited.','A human must write the PR description.','AI-generated commit messages are not allowed.','A human must personally review the entire diff.','A CLA is required.','Every commit needs DCO sign-off required.'].join(' ');
  const labels=policyLabels(adapter),ids=labels.map(l=>l.id);
  for(const id of ['ai-no-replies','ai-own-description','ai-own-commit','ai-human-review','cla'])assert.ok(ids.includes(id),id);
- for(const id of ['ai-no-replies','ai-own-description','ai-own-commit','ai-human-review'])assert.equal(authorshipHeld(labels,{},id),false,`${id} never holds`);
+ assert.equal(authorshipHeld(labels,{authorshipAuthority:true},'ai-no-replies'),true);
+ for(const id of ['ai-own-description','ai-own-commit','ai-human-review'])assert.equal(authorshipHeld(labels,{},id),false,`${id} never holds`);
  assert.ok(authorshipHolds(labels).some(l=>l.id==='cla'),'the CLA and other non-authorship rules still apply');
  assert.deepEqual(authorshipHolds(undefined),[]);
 });

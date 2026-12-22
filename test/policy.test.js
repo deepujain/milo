@@ -20,9 +20,13 @@ test('the Airflow and Kubernetes comment exceptions lift with standing authorshi
   configureAuthorship(() => false);
 });
 
-test('every run prompt for a project whose policy forbids AI replies says so, until standing authority lifts it', () => {
+test('project reply restrictions survive standing authority while human claim text remains allowed', () => {
   let held = true;
-  configureAuthorship(() => false, repo => held && repo === 'pytorch/pytorch');
+  configureAuthorship(() => true, repo => held && repo === 'pytorch/pytorch');
+  assert.equal(manualGitHubMessages('pytorch/pytorch'),true);
+  assert.ok(githubCommentProblem('pytorch/pytorch','automated reply'));
+  assert.equal(githubCommentProblem('pytorch/pytorch','my own claim',{human:true}),'');
+  assert.equal(manualGitHubMessages('acme/widgets'),false);
   assert.match(githubMessageGuidance(['pytorch/pytorch']), /pytorch\/pytorch's policy keeps comments, replies and review responses with the contributor: do not post or rewrite/);
   assert.doesNotMatch(githubMessageGuidance(['acme/widgets']), /keeps comments, replies/);
   held = false;

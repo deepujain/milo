@@ -173,7 +173,7 @@ test('an Advisor run at its cap does not trigger an ordinary carry-on',async()=>
 });
 
 test('Advisor continuations cannot acquire implicit Goal publication or draft-exit authority',()=>{
- const start=server.indexOf(' const spec=hourly?');
+ const start=server.indexOf(' let spec=hourly?');
  const end=server.indexOf(' const rsiWorker=',start);
  assert.ok(start>=0&&end>start);
  const spec=new Function('data','commandSpec','store','registry','waited','advisorStrategy','advisorNudge','hourly',server.slice(start,end)+'\nreturn spec;');

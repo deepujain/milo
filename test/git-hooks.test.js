@@ -495,3 +495,18 @@ test('missing hook commands cannot contradict the GitHub commit and push on a ru
  assert.equal(stations({...pr,headRefOid:'changed'},'')[4],'on GitHub');
  assert.deepEqual(stations({},''),{});
 });
+
+test('saved publication obeys daily, same-head and elapsed-time limits even when the candidate changes',()=>{
+ const pr={repo:'o/r',number:7,headRefOid:'published'},now=Date.now();
+ const make=i=>({head:pr.headRefOid,at:new Date(now-i*60000).toISOString(),publicationStarted:'yes',
+  signature:'publish saved repair '+i,publication:{...pr,commit:String(i).repeat(40)}});
+ const decide=(rounds,options={},target=pr)=>savedPublicationDecision({goal:{round:rounds.length+1,rounds}},target,
+  {commit:'e'.repeat(40),path:'/tree',base:'different'},{canResume:true,cap:12,now,...options});
+ const turns=[4,3,2,1].map(make);
+ assert.equal(decide(turns).stop,'stuck');
+ assert.equal(decide([make(241)]).stop,'stuck');
+ assert.equal(decide([make(1)],{perDay:2,earlier:1}).stop,'budget');
+ assert.equal(decide([make(1)],{loopHold:{why:'loop breaker'}}).reason,'loop breaker');
+ assert.ok(decide(turns,{}, {...pr,headRefOid:'pushed'}).resume);
+ assert.ok(decide([{...make(241),interrupted:true}]).resume);
+});

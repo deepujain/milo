@@ -8,8 +8,8 @@ export const EXECUTION_VERSION=1;
 export const EXECUTION_STATES=['running','waiting','scheduled','external','paused','ready','done'];
 export function executionFacts(pr){
  const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','mergeStateStatus','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','parkedRuns','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
+ if(pr?.snooze)fields.push('snooze');
  if(pr?.signalPending)fields.push('signalPending');
- if(verificationPending(pr))fields.push('qualityGate');
  if(pr?.acceptance)fields.push('acceptance');
  const text=JSON.stringify(fields.map(k=>pr?.[k]??null));let a=2166136261,b=2246822519;
  for(let i=0;i<text.length;i++){a=Math.imul(a^text.charCodeAt(i),16777619);b=Math.imul(b^text.charCodeAt(i),3266489917);}
@@ -85,16 +85,29 @@ export function maintainerCIRequest(body,author){
  const named=/^((?:@[\w-]+[,:]? )+)(?:would|could|can) (?:one of you|you) (?:be able to )?(?:please )?(?:approve|authorize|enable|start|trigger|run) (?:the |this )?(?:ci(?: runs?| checks?| workflows?)?|workflow runs?|workflows?)(?: and take a look)?[?!.]*$/i.exec(request);
  return Boolean(named&&!named[1].toLowerCase().match(/@[\w-]+/g).includes('@'+author.toLowerCase()));
 }
-/* What people other than the author said on the PR, in a comment or a review's text, after the author's last comment or
-   review: each needs an answer before the PR is called ready, a question or an offer of help as much as a change request. */
-// An offer to review needs no code change. Keep this deliberately narrow:
-// questions, mixed comments and requests for changes still reach Repair.
-export const reviewOffer=text=>/^(?:@[\w-]+[,:]?\s+)?(?:i (?:can|will)(?: volunteer to)?|i['’]m happy to|happy to) review(?: (?:this|the pr|this pr))?[.!]?$/i.test(String(text||'').trim());
+// Only entire acknowledgements or review scheduling notes are informational.
+// Any question or additional request must remain visible to the repair agent.
+export function reviewOffer(body){
+ const text=String(body||'').trim().replace(/\s+/g,' ');
+ if(!text||text.length>250||text.includes('?'))return false;
+ const note=text.replace(/^@[\w-]+[,:]?\s+(?!will\b)/i,'').replace(/^(?:thanks|thank you)(?: for (?:contributing|the (?:pr|patch|update|fix)))?[,!.]*\s+/i,'');
+ if(/^(?:(?:thanks|thank you)(?: for (?:contributing|the (?:pr|patch|update|fix)))?|looks good(?: to me)?|lgtm)[!.]*$/i.test(note))return true;
+ return /^(?:i (?:can|will)(?: volunteer to)?|i['’]ll|i['’]m happy to|happy to|@?[\w-]+ will) (?:review(?: (?:this|it|(?:the|this|your) (?:pr|pull request)))?|(?:take a look at|look into) (?:it|this))(?: (?:today|tonight|tomorrow|soon|shortly|later(?: today)?|this (?:morning|afternoon|evening)|next week))?[.!]*(?: (?:thanks|thank you)[!.]*)?$/i.test(note);
+}
+export const discussionOnly=c=>c.state!=='CHANGES_REQUESTED'&&!c.path&&reviewOffer(c.body);
+// Only suppress clear requests for a personal response. Ambiguous new
+// technical feedback still goes to Shepherd for assessment.
+export function replyOnly(c){
+ if(c.path||c.state==='CHANGES_REQUESTED')return false;
+ const text=String(c.body||'').trim().replace(/\s+/g,' ');
+ if(/\b(?:add|fix|remove|change|update|rename|replace|revert|rebase|resolve|address|implement|include|move|correct|adjust|cover|drop|split|refactor|avoid|missing|broken|fails?|failing|bug|regression|incorrect|typo|wrong|crash(?:es)?|breaks?)\b/i.test(text))return false;
+ return /^(?:@[\w-]+[,:]? )?(?:(?:can|could|would) you (?:please )?(?:explain|clarify|confirm|answer|reply|respond|share)|do you (?:need|want)|(?:what|where|when|who|why|how) (?:did|does|do|is|are|can)|please (?:explain|clarify|confirm|reply|respond))\b/i.test(text);
+}
 export function unansweredPeople(pr){
  const me=String(pr?.author?.login||'').toLowerCase(),at=x=>Date.parse(x?.createdAt||x?.submittedAt||0)||0,who=x=>String(x?.author?.login||'');
  const said=[...(pr?.comments||[]).filter(c=>!c.isMinimized),...(pr?.reviews||[]).filter(r=>String(r.body||'').trim()&&r.state!=='APPROVED')];
  const last=Math.max(0,...said.filter(x=>who(x).toLowerCase()===me).map(at));
- return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last&&!maintainerCIRequest(x.body,me)&&!(x.createdAt&&!x.submittedAt&&reviewOffer(x.body))).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
+ return said.filter(x=>who(x)&&!BOT.test(who(x))&&who(x).toLowerCase()!==me&&at(x)>last&&!maintainerCIRequest(x.body,me)&&!discussionOnly(x)).sort((a,b)=>at(a)-at(b)).map(x=>({login:who(x),at:new Date(at(x)).toISOString(),url:x.url||'',text:String(x.body||'').replace(/\s+/g,' ').trim().slice(0,300)}));
 }
 // Bots that fail until the owning teams approve report the review, not the code; the review row reads that.
 export const APPROVAL_BOT=/^(?:codeowners?[-_ ]approvals?|multi[-_ ]approval[-_ ]bot(?:[-_ ]summary)?|check[-_ ]approvals?|approval[-_ ]check)$/i;
@@ -381,8 +394,6 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  if(ci.expiredApproval&&maintainerApprovalRequired(pr)?.kind==='ci-expired')
   return {owner:'Maintainer',label:'Restart CI',detail:expiredDetail,action:null};
- if(verificationPending(pr)&&!ci.failed&&!ci.pending&&!hasConflict(pr)&&!maintainerApprovalRequired(pr))
-  return {owner:'Milo',label:'Independent verification',detail:pr.qualityGate.reason,action:'repair'};
  const agent0=useAgent&&currentAgentNext(pr);
  // A verdict to wait while GitHub reports a conflict missed it; only a local resolution, a repair retry, or a close
  // (a superseded PR conflicts with the change that replaced it) still applies.
@@ -465,12 +476,7 @@ export function unpublishedRepair(pr){
 }
 // A handoff from branch protection alone is insufficient. CI and the
 // approval gate can change independently on the same published commit.
-export function verificationPending(pr){
- const gate=pr?.qualityGate;
- return Boolean(gate&&gate.head===pr.headRefOid&&gate.base===pr.baseRefOid);
-}
 export function handoffClear(pr,ci=prSignals(pr).ci){
- if(verificationPending(pr))return false;
  return pr.state==='OPEN'&&!!pr.headRefOid&&!pr.isDraft&&!pr.error&&!pr.checksIncomplete&&
   !(pr.readiness?.state==='handoff'&&pr.readiness.key&&!currentReadiness(pr))&&
   !(pr.evidence?.head===pr.headRefOid&&pr.evidence?.ciError)&&
@@ -527,6 +533,7 @@ export function prWorkflowStatus(pr,{run=null,entry=null,paused=false}={}){
   return make(first?'building':'repairing',run.phase||'Working on this PR.');
  }
  if(execution?.state==='running'&&!live)return make(execution.label==='Testing'?'testing':execution.label==='Repairing'?'repairing':/Starting|Preparing|checking/i.test(execution.reason||execution.label)?'queued':execution.label==='Building'?'building':'repairing',execution.reason);
+ if(pr.snooze)return {...make('paused',execution?.reason||'GitHub monitoring continues.'),label:'Snoozed'};
  if(paused||execution?.state==='paused')return make('paused',execution?.reason||entry?.reason||'Work is deliberately paused.');
  if(approval)return make('approval',approval.detail,approval.owner);
  if(execution?.blocker==='repair-loop')return make('paused',execution.reason);
@@ -626,7 +633,7 @@ export const PR_GROUPS=[['you','Needs you'],['motion','In motion'],['watching','
    Goal for a fix that is yours, or else the comment Milo suggests asking a maintainer or reviewer to act. Null when
    nothing applies, the PR is watched, or an agent is already on it. */
 export function bulkStep(pr,next=nextAction(pr)){
- if(pr?.state!=='OPEN'||pr.watch||next?.running)return null;
+ if(pr?.state!=='OPEN'||pr.watch||pr.snooze||next?.running)return null;
  const ask=maintainerAsk(pr);
  if(ask?.close)return {kind:'close',ask};
  if(next?.action==='repair'&&(next.owner==='You'||next.fromRun))return {kind:'fix'};

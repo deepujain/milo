@@ -478,8 +478,8 @@ test('a PR repair gets its worktree from Milo, outside an agent sandbox that may
 test('a project paused on the Shepherd page is skipped by every Shepherd read until it is resumed',()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(server,/if\(data\.pause\)\{[\s\S]*?if\(data\.paused===false\)s\.delete\(q\.id\);else s\.add\(q\.id\);m\.pausedProjects=\[\.\.\.s\];/);
- assert.match(server,/function projectAutomationHeld\(project\)\{return Boolean\(projectAutomationHold\(store\.state,project,selectedAgent\(store\.state\.settings\)\)\);\}/);
- assert.match(server,/held=pr=>projectAutomationHeld\(prProject\(pr\)\|\|\{repo:pr\.repo\}\);\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
+ assert.match(server,/function projectAutomationHeld\(project\)\{return Boolean\(dispatchHold\(store\.state,project\)\);\}/);
+ assert.match(server,/held=pr=>pr\.snooze\|\|projectAutomationHeld\(prProject\(pr\)\|\|\{repo:pr\.repo\}\)\|\|\s*Boolean\(health[^;]+;\n    for\(const pr of store\.state\.prs\.filter\(p=>mine\(p\)&&!held\(p\)&&/);
  assert.match(app,/projectSelect\('nudge-project'\)\+shepherdPause\(\)/,'the pause sits beside the project picker');
  assert.match(app,/pause\?await api\('\/api\/monitor',\{pause:id,paused:true\}\):await api\('\/api\/projects\/group',\{projectIds:\[id\],act:'start'\}\)/);
  assert.match(app,/await load\(\);\s*const q=state.projects.find\(p=>p.id===id\);\s*if\(!q\|\|result\?\.skipped\?\.length\|\|\(pause\?!shepherdPaused\(q\):!repairsOn\(q\)\)\)throw new Error/,'verify the saved pause or repair-only state after reloading');
