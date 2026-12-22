@@ -9,6 +9,7 @@ export const EXECUTION_STATES=['running','waiting','scheduled','external','pause
 export function executionFacts(pr){
  const fields=['state','watch','author','headRefOid','baseRefOid','baseRefName','observedAt','mergeable','mergeStateStatus','isDraft','reviewDecision','error','checksIncomplete','statusCheckRollup','reviews','comments','reviewRequests','labels','readiness','evidence','parkedRuns','dependsOn','agentNext','repairPush','executionHold','ciShape','parent','draftExitAuto'];
  if(pr?.signalPending)fields.push('signalPending');
+ if(verificationPending(pr))fields.push('qualityGate');
  if(pr?.acceptance)fields.push('acceptance');
  const text=JSON.stringify(fields.map(k=>pr?.[k]??null));let a=2166136261,b=2246822519;
  for(let i=0;i<text.length;i++){a=Math.imul(a^text.charCodeAt(i),16777619);b=Math.imul(b^text.charCodeAt(i),3266489917);}
@@ -380,6 +381,8 @@ export function nextAction(pr,{agent:useAgent=true,execution=true}={}){
  // The agent's step is keyed to mergeable state too, so it already accounts for a conflict (for example one resolved locally, not pushed).
  if(ci.expiredApproval&&maintainerApprovalRequired(pr)?.kind==='ci-expired')
   return {owner:'Maintainer',label:'Restart CI',detail:expiredDetail,action:null};
+ if(verificationPending(pr)&&!ci.failed&&!ci.pending&&!hasConflict(pr)&&!maintainerApprovalRequired(pr))
+  return {owner:'Milo',label:'Independent verification',detail:pr.qualityGate.reason,action:'repair'};
  const agent0=useAgent&&currentAgentNext(pr);
  // A verdict to wait while GitHub reports a conflict missed it; only a local resolution, a repair retry, or a close
  // (a superseded PR conflicts with the change that replaced it) still applies.
@@ -462,7 +465,12 @@ export function unpublishedRepair(pr){
 }
 // A handoff from branch protection alone is insufficient. CI and the
 // approval gate can change independently on the same published commit.
+export function verificationPending(pr){
+ const gate=pr?.qualityGate;
+ return Boolean(gate&&gate.head===pr.headRefOid&&gate.base===pr.baseRefOid);
+}
 export function handoffClear(pr,ci=prSignals(pr).ci){
+ if(verificationPending(pr))return false;
  return pr.state==='OPEN'&&!!pr.headRefOid&&!pr.isDraft&&!pr.error&&!pr.checksIncomplete&&
   !(pr.readiness?.state==='handoff'&&pr.readiness.key&&!currentReadiness(pr))&&
   !(pr.evidence?.head===pr.headRefOid&&pr.evidence?.ciError)&&

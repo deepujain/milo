@@ -355,7 +355,7 @@ p{margin:0}
 .capacity.empty{background:repeating-linear-gradient(90deg,var(--surface-3) 0 6px,transparent 6px 10px)}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .model-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:var(--surface-2,rgba(127,127,127,.12))}.model-mark svg{width:13px;height:13px}
-.mark-openai{color:var(--text,#e8e8e8)}.mark-anthropic{color:#d97757}.mark-gemini{color:#4f8df7}.mark-grok{color:var(--text,#e8e8e8)}.mark-perplexity{color:#20b8cd}
+.mark-openai{color:var(--text,#e8e8e8)}.mark-anthropic{color:#d97757}.mark-gemini{color:#4f8df7}.mark-grok{color:var(--text,#e8e8e8)}.mark-perplexity{color:#20b8cd}.mark-devin{color:#699cff}
 .model-mark.is-working{background:color-mix(in srgb,currentColor 18%,transparent)}
 @media (prefers-reduced-motion:no-preference){
  .model-mark.is-working svg{animation:mark-spin 3s linear infinite}

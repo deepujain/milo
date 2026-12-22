@@ -7,7 +7,7 @@ import {cacheEnv,compatibleInstall,safeModulePair,selectWorkspace} from './lib/w
 import {beginDispatch,ownsDispatch,pulse,checkpointTrees} from './lib/worker-checkpoint.js';
 import {localCommands} from './lib/heavy-slots.js';
 import {commandMailbox,COMMAND_MAILBOX_VERSION} from './lib/command-mailbox.js';
-import {landed,landedAt as landingTime,handoffClear,updateRepairCampaign} from './public/pr-status.js';
+import {landed,landedAt as landingTime,handoffClear,verificationPending,updateRepairCampaign} from './public/pr-status.js';
 import {restoredInternalCheckout,movingPath,storageVolumes,configureExternal,externalStatus,assertExternal,prepareExternalHome,moveProjectStorage,recoverStorageMove} from './lib/project-storage.js';
 import {orderProjects,projectPriority,projectDisk,coreRepository,PROJECT_ACTIVITY_DAYS} from './public/project-priority.js';
 import {readCodexQuota} from './lib/provider-quota.js';
@@ -23,7 +23,8 @@ import {updateRepairAuthority,repairAuthority,repairAuthorityPrompt,authorApprov
 import {authorshipHolds} from './public/authorship.js';
 import {recoverIndexLock,stageRepair,prepareAgentBases,agentPreparationPrompt,preparationRecovery,publicationBase,publicationTarget,publicationBranch,verifyPublishedRefs,SLOW_GIT_MS,gitTimeout,gitRunner,retryLookup} from './lib/agent-preparation.js';
 import {grokBuildRecommendations} from './public/model-catalog.js';
-import {CURSOR_STAGES,CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels} from './lib/agent-models.js';
+import {CURSOR_STAGES,CODEX_MODELS,CODEX_RECOMMENDED,codexExecutionModel,codexChoices,updateCodexModels,cursorChoice,updateCursorModels,CLAUDE_MODELS,CLAUDE_EFFORTS,CLAUDE_RECOMMENDED,claudeChoice,updateClaudeModels,GROK_RECOMMENDED,GROK_DEFAULT,PERPLEXITY_MODELS,PERPLEXITY_RECOMMENDED,perplexityChoice,updatePerplexityModels,DEVIN_MODELS,DEVIN_RECOMMENDED,devinChoice,updateDevinModels} from './lib/agent-models.js';
+import {devinConnection} from './lib/devin-bridge.js';
 import {perplexityConnection} from './lib/perplexity-bridge.js';
 import {agentHealth,accountHealth,providerFailure} from './public/agent-health.js';
 import {stateDir,driveDataDir,currentName} from './lib/state-dir.js';
@@ -88,8 +89,9 @@ import {checkSchedule,scheduleData,dueSchedules,recordFire,setPaused,SCHEDULE_KI
 import {addReviewers,noReviewRights,reviewSteps,reviewersFor,launchCandidates,markFired,inReview,inFlight,waitText,checkReviewers,launchTurns,planSignal} from './lib/review-rule.js';
 import {createKeyProxy,scrubber,KEYS_NOTE,keysUsed,SECRET_HOSTS} from './lib/secrets.js';
 import {pendingNotes,steerBlock,addNote,takeNotes,steerResume} from './lib/steer.js';
-import {memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
-import {doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
+import {MEMORY_PER_RUN,memoryFile,readMemory,updateMemory,memoryBlocks,addFacts,memoryPrompt,memoryDue,memoryTidyPrompt,applyMemoryTidy} from './lib/memory.js';
+import {prepareVerification,needsDiagnosis,verificationPlan,gradeKey,qualitySignals,qualityFacts} from './lib/quality.js';
+import {doneRubric,gradeEvidence,evidenceCurrent,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from './lib/done.js';
 import {PREFLIGHT_TRIES,bodyProblem,preflightKey,preflightMessage,preflightPlan,preflightPrompt,runPreflight,stationHints,titlePlan,titleProblem} from './lib/preflight.js';
 import {LOCAL_GATE,LOCAL_PASSES,LOCAL_REVIEW_MS,LOCAL_TESTS_MS,localReviewPrompt,parseLocalReview,localFindingsMessage,localTestsMessage,pushFailedMessage,testsFailed} from './lib/local-review.js';
 import {createLiveStatus,memo,githubSignIn} from './lib/github-live.js';
@@ -174,6 +176,16 @@ const store = createStore(dataDir,{onStorageChange(warning){
   else console.info('Milo saved its pending changes.');
   queueMicrotask(broadcast);
 }});
+// A dedicated instance gets its own cloud identity and a conservative
+// initial pool. Never convert an existing Mac or other provider on startup.
+if(process.env.MILO_DEVIN_INSTANCE==='1'){
+ if(store.state.settings.agent&&store.state.settings.agent!=='devin'||!store.state.settings.agent&&store.state.projects.length){
+  console.error('This checkout already has Milo settings. Choose Devin in Settings before starting it as a Devin instance.');process.exit(1);
+ }
+ process.env.MILO_PLACE||='cloud-devin';
+ store.state.settings.agent='devin';
+ store.state.settings.maxAgents??=1;
+}
 let localCodexAccess=await recentCodexAccess(store.state.runs);
 if(store.state.settings.workerPool)delete store.state.settings.workerPool.heavySlots;
 const monitorOnly=()=>store.state.settings.automation?.monitorOnly===true;
@@ -307,7 +319,7 @@ function updatePR(pr,patch,extra={},{history=false}={}){
   const latest=store.state.prs.find(p=>p.id===pr.id)||pr,next=mergePR(latest,patch),was=latest.state;
   const hadCredit=!!latest.acceptance;
   if(next!==latest){
-    for(const key of ['acceptance','landingCheckedAt','creditCheckedFor'])if(!(key in next)){delete latest[key];delete pr[key];}
+    for(const key of ['acceptance','landingCheckedAt','creditCheckedFor','qualityGate'])if(!(key in next)){delete latest[key];delete pr[key];}
     const signal=!history&&was==='OPEN'&&next.state==='OPEN'&&(latest.signalPending&&'evidence' in extra||prKey(latest)!==prKey({...next,...extra}));
     Object.assign(latest,next,extra,{summary:summarizePR(next)});
     if('evidence' in extra||latest.state!=='OPEN')delete latest.signalPending;
@@ -966,13 +978,15 @@ let grokCatalog;
 async function connections() {
   let codex = { connected: false };
   const github=await githubSignIn(()=>connectionMemo('user',async()=>JSON.parse(await gh(['api','user']))),knownGithub);
-  const [codexState, cursor, claudeState, perplexityState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec), perplexityConnection()]);
+  const [codexState, cursor, claudeState, perplexityState, devinState] = await Promise.all([codexConnection(exec), cursorConnection(exec), claudeConnection(exec), perplexityConnection(), devinConnection(process.env,Date.now(),exec)]);
   if(cursor.modelSource==='cli')grokCatalog=cursor.models;
+  const devin={...devinState,models:devinState.mode==='cli'?DEVIN_MODELS:DEVIN_MODELS.slice(0,1),recommended:DEVIN_RECOMMENDED};
+  if(/\[bot\]$/i.test(github.login||''))devin.githubWarning='GitHub is signed in as '+github.login+'. Confirm access to the shared private gist, the target fork and pull requests before enabling publication.';
   const perplexity = { ...perplexityState, models: PERPLEXITY_MODELS, recommended: PERPLEXITY_RECOMMENDED };
   const claude = { ...claudeState, efforts: CLAUDE_EFFORTS, models: CLAUDE_MODELS, recommended: CLAUDE_RECOMMENDED };
   codex = { ...codexState, model: (await codexConfiguredModel(true)) || '', efforts: CODEX_EFFORTS, models: CODEX_MODELS, recommended: CODEX_RECOMMENDED };
-  for (const [agent, c] of [['codex', codex], ['cursor', cursor], ['claude', claude], ['perplexity', perplexity]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.credentialAt || c.verifiedAt;
-  return { github, codex, cursor, claude, perplexity };
+  for (const [agent, c] of [['codex', codex], ['cursor', cursor], ['claude', claude], ['perplexity', perplexity], ['devin', devin]]) if (c?.connected && c.verified !== false && c.verifiedAt) signIns[agent] = c.credentialAt || c.verifiedAt;
+  return { github, codex, cursor, claude, perplexity, devin };
 }
 const signIns={};let signInCheckAt=0;
 const providerHealth=agent=>accountHealth(store.state,agent,Date.now(),{verifiedAt:signIns[agent]});
@@ -990,8 +1004,8 @@ const identities=new Map();
 async function agentIdentity(agent,runtime){
   const hit=identities.get(agent);if(hit&&Date.now()-hit.at<600000)return hit;
   const ask=args=>exec(runtime.binary,args,{env:runtime.env,timeout:10000}).then(r=>`${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g,''),()=>'');
-  const [v,status]=await Promise.all([ask(['--version']),ask(['cursor','perplexity'].includes(agent)?['status']:agent==='claude'?['auth','status']:['login','status'])]);
-  const signIn=agent==='claude'?(/"email":\s*"([^"]+)"/.exec(status)?.[1]||''):['cursor','perplexity'].includes(agent)?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
+  const [v,status]=await Promise.all([ask(['--version']),ask(['cursor','perplexity','devin'].includes(agent)?['status']:agent==='claude'?['auth','status']:['login','status'])]);
+  const signIn=agent==='claude'?(/"email":\s*"([^"]+)"/.exec(status)?.[1]||''):['cursor','perplexity','devin'].includes(agent)?/(?:logged|signed) in as\s+(\S+)/i.exec(status)?.[1]||/[\w.+-]+@[\w-]+\.[\w.-]+/.exec(status)?.[0]||'':/ChatGPT/i.test(status)?'ChatGPT account':/API key/i.test(status)?'API key':'';
   const id={at:Date.now(),version:v.trim().split('\n')[0].slice(0,60),signIn};identities.set(agent,id);return id;
 }
 async function noteAgent(run,worker,runtime,args,readOnly){
@@ -1068,6 +1082,7 @@ const projectAgent=projectId=>PROVIDER_AGENTS[store.state.settings.projectProvid
 function runAgent(chosen,stage='default',projectId=''){
  const agent=Object.hasOwn(agentLabels,chosen)?chosen:projectAgent(projectId);
  if(agent==='claude'){const c=claudeChoice(store.state.settings,stage);return {agent,label:agentLabels[agent],model:c.model,effort:c.effort};}
+ if(agent==='devin')return {agent,label:agentLabels.devin,model:devinChoice(store.state.settings,stage),effort:''};
  if(agent==='perplexity')return {agent,label:agentLabels[agent],model:perplexityChoice(store.state.settings,stage),effort:''};
  return {agent,label:agentLabels[agent],model:agent==='cursor'?cursorChoice(store.state.settings,stage)||(store.state.settings.model===''?'':GROK_RECOMMENDED[stage]||GROK_DEFAULT):codexChoices(store.state.settings,stage),effort:store.state.settings.codexEffort||CODEX_WRITE_EFFORT};
 }
@@ -1138,7 +1153,7 @@ async function setGrokDefault(model){
  Object.assign(store.state.settings,{model,cursorModels});
 }
 async function useProvider(provider,model){
- if(!Object.hasOwn(PROVIDER_AGENTS,provider))throw new Error('Choose OpenAI, Anthropic, Grok or Perplexity.');
+ if(!Object.hasOwn(PROVIDER_AGENTS,provider))throw new Error('Choose OpenAI, Anthropic, Grok, Perplexity or Devin.');
  const agent=PROVIDER_AGENTS[provider],s=store.state.settings;
  if(agent==='cursor'){
   const initial=grokCatalog&&!grokCatalog.some(m=>m.id===GROK_DEFAULT)?grokCatalog.find(m=>/^(cursor-)?grok-.*-high$/.test(m.id))?.id||'':GROK_DEFAULT;
@@ -1146,6 +1161,7 @@ async function useProvider(provider,model){
  }
  if(agent==='codex'){s.codexModels={...CODEX_RECOMMENDED};s.codexEffort=CODEX_WRITE_EFFORT;}
  if(agent==='claude')s.claudeModels={...CLAUDE_RECOMMENDED};
+ if(agent==='devin')s.devinModels={default:DEVIN_RECOMMENDED.default};
  if(agent==='perplexity')s.perplexityModels={...PERPLEXITY_RECOMMENDED};
  s.agent=agent;if(store.state.monitor)delete store.state.monitor.error;
 }
@@ -2694,7 +2710,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
      const writer=code!==0&&worker.agent==='codex'&&run.threadId&&activeThreadWriter(`${run.error||''}\n${run.diagnostics||''}`);
      if(writer)run.error=`Codex thread ${run.threadId} already has an active writer. Waiting for it to finish.`;
      const why=String(run.error||run.diagnostics||'');
-     if(code!==0&&!run.screenEnough&&run.status!=='stopped'&&!shuttingDown&&providerRefusal(`${run.error||''}\n${run.diagnostics||''}`)){
+     if(worker.agent!=='devin'&&code!==0&&!run.screenEnough&&run.status!=='stopped'&&!shuttingDown&&providerRefusal(`${run.error||''}\n${run.diagnostics||''}`)){
       refused.push({...worker});
       const next=await refusalFallback(new Set(refused.map(w=>w.agent)),spec,run);
       if(!next||run.status==='stopped'||shuttingDown){run.error=refusalError(refused);return code;}
@@ -3759,7 +3775,7 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
  try{
   const scope=store.state.projects.filter(p=>run.projectIds?.length?run.projectIds.includes(p.id):!p.branchOf&&(run.scope||[]).includes(p.repo));
   prompt+=queueSettingsText(scope);
-  const runtime=await agentRuntime(worker.agent,exec),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true,localOnly});
+  const runtime=await agentRuntime(worker.agent,exec,{},{localOnly}),cmd=agentCommand({agent:worker.agent,readOnly:true,cwd:dir,model:worker.model,effort:worker.effort,prompt,ephemeral:true,localOnly});
   run.agent=worker.agent;run.model=worker.model;
   appendRunLog(dataDir,run.id,'prompt',prompt);
   run.agentExecuting=true;store.save();broadcast();
@@ -3773,21 +3789,72 @@ async function readOnlyTurn({run,worker,dir,prompt,stopped,localOnly=false}){
 }
 /* Before a Goal stops as ready for review, a separate read-only agent grades the PR head against the project's
    definition of done. Returns the decision to use instead, or null when the project has none or this head passed. */
-async function gradeDone({run,pr,factory,worker,dir,stopped}){
- const rubric=doneRubric(factory);if(!rubric.length)return null;
+async function gradeDone({run,pr,factory,worker,dir,stopped,diagnostic}){
+ const plan=verificationPlan(pr,run,store.state.runs,factory,doneRubric(factory));
+ if(!plan)return null;
+ const {rubric,tries}=plan,head=pr.headRefOid,base=pr.baseRefOid,key=gradeKey(pr,rubric);
  const grades=run.goal.grades||=[];
- if(grades.some(g=>g.head===pr.headRefOid&&g.met))return null;
- const release=await agentSlot(run,stopped);if(!release)return null;
- run.goal.done={rubric,tries:factory.done.tries||DONE_TRIES,grading:true};
- run.phase='Grading against the definition of done';addProgress(run,'delivery',`Checking ${String(pr.headRefOid).slice(0,7)} against the definition of done (${rubric.length} criteria) with a separate read-only ${worker.label} turn.`);store.save();broadcast();
- let text;try{
-  const evidence=await gradeEvidence({gh,repo:pr.repo,number:pr.number,threads:()=>reviewThreads(gh,pr.repo,pr.number)}).catch(()=>null);
-  text=await readOnlyTurn({run,worker,dir,stopped,prompt:gradePrompt({url:pr.url,repo:pr.repo,number:pr.number,head:pr.headRefOid,base:pr.baseRefName||'main',rubric,evidence})});}finally{release();delete run.goal.done.grading;}
- if(stopped())return null;
- const grade=parseGrade(text,rubric),used=grades.filter(g=>!g.met).length,d=gradeDecision({grade,head:pr.headRefOid,used,tries:factory.done.tries||DONE_TRIES});
- grades.push({head:pr.headRefOid,at:new Date().toISOString(),met:Boolean(grade?.met),criteria:grade?.criteria||[],fix:grade?.fix||''});
- addProgress(run,'delivery',d.pass?d.note:d.stop?d.reason:d.message);store.save();broadcast();
- return d.pass?null:d;
+ const current=()=>store.state.prs.find(p=>p.id===pr.id)||pr;
+ const hold=why=>{
+  const latest=current();
+  if(diagnostic)return null;
+  if(run.goal.done)run.goal.done.error=why;
+  if(latest.headRefOid===head&&latest.baseRefOid===base)latest.qualityGate={head,base,reason:why};
+  return {stop:'unmet',reason:why};
+ };
+ if(grades.at(-1)?.met&&!grades.at(-1).diagnostic&&grades.at(-1).key===key)return null;
+ const used=grades.filter(g=>!g.met&&!g.diagnostic).length;
+ if(used>=tries)return hold('Independent verification reached its retry limit.');
+ hold('Checking the current change against its requirements.');
+ if(diagnostic)plan.reason='Repeated repair diagnosis';
+ run.goal.done={...plan,grading:true};
+ run.phase='Independent verification';
+ addProgress(run,'delivery',plan.reason+'. Checking '+head.slice(0,7)+' against '+rubric.length+' criteria with a separate read-only agent.');
+ store.save();broadcast();
+ try{
+  const evidence=await gradeEvidence({gh,repo:pr.repo,number:pr.number,threads:()=>reviewThreads(gh,pr.repo,pr.number),verify:true}).catch(()=>null);
+  if(stopped())return null;
+  if(!evidence||!evidence.diff?.trim()||evidence.incomplete||!evidence.threads)
+   return hold('Independent verification could not read the diff, review threads or requirements. Refresh GitHub evidence before retrying.');
+  if(evidence.head!==head||evidence.base!==base||gradeKey(current(),rubric)!==key)
+   return hold('The PR changed before verification. Refresh the current commit.');
+  const release=await agentSlot(run,stopped);
+  if(!release)return hold('Independent verification was interrupted.');
+  let text;
+  try{
+   const {preflight,tests,review,repro}=run.evidence?.[head]||{};
+   text=await readOnlyTurn({run,worker,dir,stopped,localOnly:true,prompt:gradePrompt({url:pr.url,repo:pr.repo,number:pr.number,head,base:pr.baseRefName||'main',rubric,evidence,diagnostic,regression:{preflight,tests,review,repro}})});
+  }finally{release();}
+  if(stopped())return null;
+  const fresh=await evidenceCurrent(gh,pr,evidence).catch(()=>false);
+  if(stopped())return null;
+  if(!fresh||gradeKey(current(),rubric)!==key)
+   return hold('GitHub evidence changed or could not be refreshed. Discarded the stale verdict.');
+  const grade=parseGrade(text,rubric,{strict:true});
+  const d=gradeDecision({grade,head,used,tries});
+  grades.push({head,key,...(diagnostic&&{diagnostic:true}),at:new Date().toISOString(),valid:Boolean(grade),met:Boolean(grade?.met),criteria:grade?.criteria||[],fix:grade?.fix||''});
+  run.verifiedFeedback=evidence.feedback;
+  if(diagnostic){
+   const summary=grade?.criteria.filter(c=>!c.met).map(c=>c.criterion).join(' ')||'No specific failing criterion identified.';
+   addProgress(run,'delivery','Independent diagnosis. '+summary);
+   return {summary};
+  }
+  if(d.pass){
+   const latest=current();
+   delete latest.qualityGate;
+   if(recordReadyHead(latest,head,false)){
+    logInfo('rfr',latest.repo+'#'+latest.number+' reached RFR ('+head.slice(0,7)+')');
+    setTimeout(()=>{void autoTest();},2000).unref();
+   }
+  }
+  else hold(d.reason||d.signature);
+  addProgress(run,'delivery',d.note||d.reason||d.message);
+  if(!d.stop&&!d.pass&&(!run.permissions?.publish||run.goal.round>=run.goal.max))
+   return hold('Independent verification found an issue. No further publishing round is authorized.');
+  return d.pass?null:d;
+ }finally{
+  delete run.goal.done.grading;store.save();broadcast();
+ }
 }
 // A final Goal verdict supersedes the agent's earlier waiting observation before the report is saved or archived.
 function finalizeGoalReport(run,pr){
@@ -3820,7 +3887,21 @@ async function memoryText(ids){
 async function rememberRun(run){
  if(run.remembered||!['completed','failed','stopped'].includes(run.status)||run.intent==='memory')return false;
  run.remembered=true;
- const facts=memoryBlocks(`${run.output||''}\n${run.agentReport||''}\n${run.report||''}`),p=memoryProject(runProjectId(run));
+ let facts=memoryBlocks(`${run.output||''}\n${run.agentReport||''}\n${run.report||''}`),p=memoryProject(runProjectId(run));
+ // Keep only fixed, non-executable lesson categories. One review or one
+ // failed criterion on the same commit is one observation across retries.
+ if(!run.readOnly&&!run.intent&&['launch','repair','goal'].includes(run.action)&&run.prIds?.length===1){
+  const pr=store.state.prs.find(x=>x.id===run.prIds[0]);
+  if(pr&&p?.repo===pr.repo){
+   const signals=qualitySignals(pr,run.goal?.grades,[...(pr.readinessFacts?.threads?.feedback||[]),...(run.verifiedFeedback||[])]);
+   if(signals.length){
+    const seen=new Set(store.state.runs.filter(r=>r!==run&&r.qualitySignals&&r.prIds?.includes(pr.id)).flatMap(r=>r.qualitySignals.map(s=>s.id)));
+    run.qualitySignals=signals.filter(s=>!seen.has(s.id));
+    const lessons=qualityFacts(run.qualitySignals,pr.number);
+    facts=[...new Map([...lessons,...facts].map(f=>[f.fact,f])).values()].slice(0,MEMORY_PER_RUN);
+   }
+  }
+ }
  if(!facts.length||!p||!await memoryOn(p))return true;
  let added=[];await updateMemory(memoryFile(dataDir,p.id),m=>{const r=addFacts(m,facts,{run:run.id,at:run.finishedAt||new Date().toISOString(),ids:()=>crypto.randomUUID().slice(0,8)});added=r.added;return r.memory;});
  run.memoryAdded=added.length;return true;
@@ -3970,6 +4051,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const me=await githubIdentity().catch(()=>'');
  const factory=(await loadFactory(root,prProject(pr)?.id||'')).config;
  run.goal=run.goalStage==='rounds'&&run.goal?{...run.goal,state:'working'}:{round:1,max:roundsMax(factory,GOAL_MAX_ROUNDS),state:'working',rounds:[]};run.goalStage='rounds';
+ run.goal.verification=factory.done||{};
  const releasedApproval=run.goal.approvalWait;
  if(run.goal.approvalWait?.released){delete run.goal.approvalWait;goalReads.delete(run.id);}
  {const rubric=doneRubric(factory);if(rubric.length)run.goal.done={rubric,tries:factory.done.tries||DONE_TRIES};else delete run.goal.done;}
@@ -3988,6 +4070,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   // while waiting, such as the dispatched E2E and its jobs, then reaches the page.
   pr=store.state.prs.find(p=>p.url===spec.prs[0].url)||pr;
   if(['MERGED','CLOSED'].includes(pr.state)){finishClosedGoal(run,pr);store.save();broadcast();return;}
+  prepareVerification(pr,run,store.state.runs,run.goal.verification);
   const activity=await goalActivity(pr,since,me);
   // Review gates start after CI and are not in the checks list, so their runs are read once no check is pending.
   const read=goalReads.get(run.id)||{};
@@ -4098,6 +4181,15 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    const refs=(pr.closingIssuesReferences||[]).map(i=>`#${i.number}`).join(', ');
    d={stop:'blocked',reason:refs?`${pr.repo} closes a ready PR unless ${refs} is assigned to its author, so the PR stays a draft until a maintainer assigns it.`:`${pr.repo} closes a ready PR that does not close an issue assigned to its author, so the PR stays a draft.`};
   }
+  if(d.promote&&maintainerApprovalRequired(pr))d={stop:'blocked',owner:'maintainer',reason:maintainerApprovalRequired(pr).detail};
+  if(d.promote||DONE_STOPS.includes(d.stop)){
+   if(run.goal.done&&!d.approvalWait&&!maintainerApprovalRequired(pr)&&await spent())return;
+  }
+  if(d.promote){
+   const grade=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});
+   if(stopped())return;
+   if(grade)d=grade;
+  }
   if(d.promote){
    try{await gh(['pr','ready',String(pr.number),'--repo',pr.repo]);delete pr.draftExitTried;updatePR(pr,await fetchPR(pr));}catch(e){pr.draftExitTried=draftExitFailure(pr,e);d={stop:'blocked',owner:pr.draftExitTried.permissionDenied?'maintainer':'milo',reason:pr.draftExitTried.reason};}
    if(d.promote&&pr.isDraft)d={stop:'blocked',reason:'GitHub still shows the PR as a draft after taking it out of draft.'};
@@ -4119,7 +4211,14 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
    run.resumeGoal=true;run.status='interrupted';addProgress(run,'checks',`${d.reason}. The polling window ended; its continuation is saved.`);store.save();broadcast();return;
   }
   delete run.goal.waitingFor;
-  if(DONE_STOPS.includes(d.stop)){const g=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});if(stopped())return;if(g)d=g;}
+  if(!d.approvalWait&&!maintainerApprovalRequired(pr)&&DONE_STOPS.includes(d.stop)){const g=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped});if(stopped())return;if(g)d=g;}
+  // Diagnose a stuck loop once per commit. Never override the loop breaker
+  // or turn this diagnostic into a promotion or another writing round.
+  if(d.stop==='stuck'&&!publication&&!prerequisite&&factory.done?.selective&&needsDiagnosis(pr,run,store.state.runs)&&!run.spendStop&&!await spendingLimit(run,'',{ahead:true})){
+   const result=await gradeDone({run,pr,factory,worker,dir:dirs[0]||cwd,stopped,diagnostic:d.reason});
+   if(stopped())return;
+   if(result?.summary)d.reason+=' Independent diagnosis. '+result.summary;
+  }
   if(d.stop){
    if(d.approvalWait)run.goal.approvalWait={...d.approvalWait,markReady:spec.markReady===true};
    run.goal.state='done';run.goal.end={kind:d.stop,reason:d.reason,owner:d.owner,deniedReruns:d.deniedReruns,head:publication?publicationHead:pr.headRefOid,base:publication?.base,...(authority&&{baseRepo:pr.repo,baseBranch:pr.baseRefName||'main'}),dependsOn:d.dependsOn,jobs:d.jobs,ci:d.ci,publication:publication?.commit,publicationCode:authority?'publication-authority':publication?.code,reviewGate:d.reviewGate};
@@ -4657,14 +4756,19 @@ server.on('request',async(req,res)=>{
       if(data.cursorModels!==undefined)store.state.settings.cursorModels=updateCursorModels(store.state.settings,data.cursorModels);
       if(data.reviewers!==undefined){const repo=String(data.reviewers?.repo||'').toLowerCase();if(!/^[\w.-]+\/[\w.-]+$/.test(repo))throw new Error('Name the repository as owner/name.');(store.state.settings.reviewers||={})[repo]=checkReviewers(data.reviewers.logins);}
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build or Perplexity.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build, Perplexity or Devin.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.claudeModels!==undefined)store.state.settings.claudeModels=updateClaudeModels(store.state.settings,data.claudeModels);
+      if(data.devinModels!==undefined){
+       const next=updateDevinModels(store.state.settings,data.devinModels);
+       if(!process.env.MILO_DEVIN_CLI&&Object.values(next).some(m=>m!=='default'))throw Error('A different Devin model requires the signed-in Devin CLI.');
+       store.state.settings.devinModels=next;
+      }
       if(data.perplexityModels!==undefined)store.state.settings.perplexityModels=updatePerplexityModels(store.state.settings,data.perplexityModels);
       if(data.provider!==undefined)await useProvider(data.provider,data.model);
       if(data.projectProvider!==undefined){
        const {project,provider}=data.projectProvider||{};
        if(!store.state.projects.some(p=>p.id===project))throw new Error('Choose a project.');
-       if(provider&&!PROVIDER_AGENTS[provider])throw new Error('Choose OpenAI, Anthropic, Grok or Perplexity.');
+       if(provider&&!PROVIDER_AGENTS[provider])throw new Error('Choose OpenAI, Anthropic, Grok, Perplexity or Devin.');
        const next={...(store.state.settings.projectProviders||{})};if(provider)next[project]=provider;else delete next[project];
        store.state.settings.projectProviders=next;
       }
@@ -5010,6 +5114,7 @@ server.on('request',async(req,res)=>{
       await body(req);
       if(store.state.runs.some(r=>r.status==='running'&&runPRIds(r).includes(pr.id)))return json(res,409,{error:'An agent is working on this PR. Wait for it to finish or stop it first.'});
       const before=await live(false);
+      if(verificationPending(before.pr))return json(res,409,{error:before.pr.qualityGate.reason,...before});
       if(!before.readiness.canMarkReady)return json(res,409,{error:`Not eligible to mark ready: ${before.readiness.summary.detail}`,...before});
       await gh(['pr','ready',String(pr.number),'-R',pr.repo]);
       const after=await live(false);
@@ -5146,7 +5251,7 @@ server.on('request',async(req,res)=>{
       const data=await body(req),profile=validProfile(data);
       if(profile.checkouts&&!await stat(profile.checkouts).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${profile.checkouts} does not exist. Create it first, or pick another.`);
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
-      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build or Perplexity.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
+      if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build, Perplexity or Devin.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}
       if(data.model!==undefined&&data.provider===undefined)await setGrokDefault(data.model);
       const saved={...store.state.profile,...profile};
       if(Array.isArray(data.projects)){
@@ -5675,6 +5780,10 @@ async function liveReadiness(pr,cached=true,{asked=[],only=null}={}){
   const changed=latest.isDraft!==view.isDraft||latest.headRefOid!==view.headRefOid||latest.readiness?.state!==r.summary.state||latest.readiness?.detail!==r.summary.detail||latest.readiness?.key!==key||JSON.stringify(latest.readiness?.rows)!==JSON.stringify(rows)||JSON.stringify(latest.readiness?.facets)!==JSON.stringify(r.summary.facets)||JSON.stringify(latest.readiness?.hooks??null)!==JSON.stringify(facts.hooks??null);
   const wasReady=latest.readiness?.state==='handoff'&&latest.readiness?.head===r.head&&handoffClear(latest);
   updatePR(latest,fresh,{evidence,readinessFacts:{...facts,base:fresh.baseRefName,baseHead:fresh.baseRefOid},readiness:{...r.summary,head:r.head,key,deferred:r.deferred,rows,hooks:facts.hooks??null,at:new Date().toISOString()}});
+  if(r.summary.state==='handoff'){
+   const active=store.state.runs.find(run=>run.status==='running'&&run.goal?.verification&&run.goal.state!=='done'&&run.prIds?.includes(latest.id));
+   if(active)prepareVerification(latest,active,store.state.runs,active.goal.verification);
+  }
   if(recordReadyHead(latest,r.head,wasReady))logInfo('rfr',`${latest.repo}#${latest.number} reached RFR (${r.head.slice(0,7)})`);
   store.save();if(changed)broadcast();
   // Reaching ready for review starts its before and after test now, not at the next five-minute pass.
@@ -6558,7 +6667,7 @@ async function promoteGreenDrafts() {
     if (tried?.head === pr.headRefOid && now - Date.parse(tried.at || 0) < DRAFT_RETRY_MS) continue;
     try {
       const before = await liveReadiness(pr, false), latest = store.state.prs.find(p => p.id === pr.id) || pr;
-      if (!before.pr.isDraft) continue;
+      if (!before.pr.isDraft||verificationPending(latest)) continue;
       if (!before.readiness.canMarkReady) { latest.draftExitTried = draftExitNote(tried, before.pr.headRefOid, before.readiness.summary.detail); store.save(); continue; }
       await gh(['pr', 'ready', String(pr.number), '-R', pr.repo]);
       const after = await liveReadiness(pr, false);

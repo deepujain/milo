@@ -1088,7 +1088,7 @@ function reviewsOn(p){
  const base=p?.branchOf?state.projects.find(x=>x.id===p.branchOf)||p:p;
  return !!base&&(base.reviewTab??REVIEWS_DEFAULT.test(base.repo||''));
 }
-// Cloud is a Perplexity Cloud sandbox and local is your own machine; each project's agents run at one of them.
+// Each project has one driver, with a separate place for each cloud instance.
 const isPlace=x=>/^(cloud|local)(-[a-z0-9]+)*$/.test(String(x||'')),placeText=x=>isPlace(x)?x.replace(/-/g,' '):'another machine',placeTitle=x=>isPlace(x)?placeText(x).replace(/^./,c=>c.toUpperCase()):x||'Another machine';
 const runsThere=p=>p&&state.runsOn?.[p.id]||'',herePlace=()=>state.drivers?.place||'';
 const costShown=()=>ui.showCost??/^cloud(-|$)/.test(herePlace());
@@ -1418,6 +1418,7 @@ const MODEL_MARKS={
  anthropic:['Claude models','<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></g>'],
  grok:['Grok models','<path d="M4 20L20 4M17 4H9a6 6 0 0 0-5 9M7 20h8a6 6 0 0 0 5-9" fill="none" stroke="currentColor" stroke-width="2"/>'],
  gemini:['Gemini models','<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10z" fill="currentColor"/>'],
+ devin:['Devin models','<path d="M5 4h6a8 8 0 1 1 0 16H5zM9 8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>'],
  perplexity:['Perplexity models','<path d="M12 2v20M5 6l7 6 7-6M5 18l7-6 7 6M5 6v12M19 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>']};
 // Which model family a project's runs use: its own override, or the provider chosen in Settings.
 // It moves while an agent is working in the project.
@@ -1439,7 +1440,7 @@ function projectCard(p){
  const health=projectViewHealth(p),borrowed=state.borrowedPaused?.[p.id]?.repairs;
  const role=p.maintainer||state.projects.find(m=>m.id===p.branchOf)?.maintainer;
  const place=state.assignments?.[p.id]?.driver||runsThere(p)||herePlace()||'local',cloud=/^cloud\b/.test(place);
- const where=['','sapphire',`Agents run on ${placeText(place)}${cloud?' (Perplexity)':/^local\b/.test(place)?' (your computer)':''}${place===herePlace()?', this machine':''}.`,cloud?'cloud':'laptop'];
+ const where=['','sapphire',`Agents run on ${placeText(place)}${place==='cloud'?' (Perplexity)':/^local\b/.test(place)?' (your computer)':''}${place===herePlace()?', this machine':''}.`,cloud?'cloud':'laptop'];
  const tags=[quotaBlock(state,[p],selectedAgent())&&['Budget paused','topaz','No new work or repairs until the monthly reset.','pause'],role&&['','amethyst',`Maintainer: you have ${role} access on GitHub as ${connections.github?.login||'you'}.`,'shield'],where,health?.kind==='stale'&&[health.label,'muted',health.detail],borrowed?['Borrowed for repairs','topaz','Shepherd will restore the pause after repairs. New PRs stay off.']:p.repairOnly&&['','sapphire','Repairs only','wrench'],!borrowed&&(place!==(herePlace()||'local')||p.contributionPaused||shepherdPaused(p))&&['','muted','Paused: no repairs or new work until Resume.','pause','is-paused'],p.queueTracked===false&&['Outside queue','muted'],p.provider==='gitlab'&&['GitLab · not tracked','muted'],p.error&&[state.syncStatus?.kind==='rate-limit'?'Saved data':'Sync failed','ruby'],p.syncing&&['Refreshing…','amethyst']].filter(Boolean);
  const used=slotPeers(p).length?slotsUsed(p):count,pct=limit&&used!=null?Math.min(100,Math.round(used/limit*100)):0;
  const picked=ui.batch.ids.has(p.id),pick=p.queueTracked!==false?`<label class="card-check" title="Select ${esc(p.name)} for an action"><input type="checkbox" data-change="batchProject" value="${esc(p.id)}" ${picked?'checked':''} aria-label="Select ${esc(p.name)}"></label>`:'';
@@ -1506,17 +1507,17 @@ function setupDialog(){
  let body='';
  if(!data)body=error?`<p class="error-text" role="alert">${esc(error)}</p>`:loadingBlock('Checking your tools…');
  else if(step===0){
-  const cx=conn?.codex,cu=conn?.cursor,cl=conn?.claude,anyAgent=cx?.connected||cu?.connected||cl?.connected;
+  const cx=conn?.codex,cu=conn?.cursor,cl=conn?.claude,anyAgent=cx?.connected||cu?.connected||cl?.connected||conn?.devin?.connected||conn?.perplexity?.connected;
   body=`<p class="hint">Milo runs on your machine with your own sign-ins. Nothing here is sent anywhere.</p><ul class="setup-list">
    ${setupRow(data.node.ok,`Node.js ${data.node.version}`,data.node.ok?'Version 22 or later.':'Milo needs Node.js 22 or later.','brew install node')}
    ${setupRow(data.git.installed,'Git',data.git.installed?data.git.version:'Not found.','xcode-select --install')}
    ${setupRow(data.gh.installed&&!!data.gh.login,'GitHub CLI',!data.gh.installed?'Not found.':data.gh.login?`Signed in as ${data.gh.login}.`:'Not signed in.',!data.gh.installed?'brew install gh && gh auth login':'gh auth login')}
-   ${setupRow(anyAgent,'Coding agent',[cx?.connected&&'Codex is ready',cl?.connected&&'Claude Code is ready',cu?.connected&&'Grok Build is ready'].filter(Boolean).join(' · ')||'No coding agent is signed in.','npm install -g @openai/codex && codex login')}
+   ${setupRow(anyAgent,'Coding agent',[cx?.connected&&'Codex is ready',cl?.connected&&'Claude Code is ready',cu?.connected&&'Grok Build is ready',conn?.devin?.connected&&'Devin is ready',conn?.perplexity?.connected&&'Perplexity is ready'].filter(Boolean).join(' · ')||'No coding agent is signed in.',a.agent==='devin'?(conn?.devin?.mode==='cli'?'devin auth status':'npm run devin:next'):'npm install -g @openai/codex && codex login')}
   </ul><p class="hint">Fix anything marked, then press Check again. You can continue and fix it later.</p>`;
  }else if(step===1){
   const card=(id,label,c)=>`<label class="setup-choice"><input type="radio" name="agent" value="${id}" ${a.agent===id?'checked':''}><span><strong>${label}</strong><small>${c?.connected?'Connected':esc(c?.message||'Not set up')}</small></span></label>`;
   body=`<p class="hint">The agent Milo starts for reviews, fixes and commands. You can switch any time in Settings.</p>
-   <div class="setup-choices">${card('codex','Codex',conn?.codex)}${card('claude','Claude Code',conn?.claude)}${card('cursor','Grok Build',conn?.cursor)}</div>
+   <div class="setup-choices">${card('codex','Codex',conn?.codex)}${card('claude','Claude Code',conn?.claude)}${card('cursor','Grok Build',conn?.cursor)}${card('perplexity','Perplexity',conn?.perplexity)}${card('devin','Devin',conn?.devin)}</div>
    <label class="field-label" for="setup-model">Grok Build model <small>optional · leave empty for Grok Build's default</small></label>
    <input class="field" id="setup-model" name="model" value="${esc(a.model||'')}" placeholder="for example claude-opus-5-5">`;
  }else if(step===2){
@@ -2518,23 +2519,25 @@ function statusPin(run,{compact=false}={}){
   <div class="metro-notes">${s.done?`<p class="metro-done"><b>Done</b>${esc(s.done)}</p>`:''}${s.blocked?`<p class="metro-block"><b>${word}</b>${esc(s.blocked)}</p>`:s.next?`<p class="metro-next"><b>Next</b>${esc(s.next)}</p>`:''}</div></div>`;
 }
 /* The definition of done as a meter: a ring with one segment per criterion, the criteria as chips, and the tries used.
-   The grader runs only when the agent says the PR is ready, so the marks change then, not every round. */
+   The final grade and an advisory diagnosis have distinct states. */
 function doneRing(states,size,label){
  const n=states.length,r=size/2-3,c=2*Math.PI*r,seg=c/n,gap=n>1?Math.min(5,seg/3):0,h=size/2;
  return `<svg class="dod-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${states.map((s,i)=>`<circle class="is-${s}" r="${r.toFixed(2)}" cx="${h}" cy="${h}" stroke-dasharray="${(seg-gap).toFixed(2)} ${(c-seg+gap).toFixed(2)}" stroke-dashoffset="${(-i*seg).toFixed(2)}"/>`).join('')}${label?`<text x="${h}" y="${h}">${label}</text>`:''}</svg>`;
 }
 function doneCard(run,{compact=false}={}){
- const d=run.goal?.done,grades=run.goal?.grades||[],last=grades.at(-1),rubric=d?.rubric||last?.criteria.map(c=>c.criterion)||[];
+ const d=run.goal?.done,grades=run.goal?.grades||[],last=grades.at(-1),diagnostic=last?.diagnostic,held=d?.error&&(!last||last.met||!last.valid),rubric=d?.rubric||last?.criteria.map(c=>c.criterion)||[];
  if(!rubric.length)return '';
- const checking=Boolean(d?.grading),states=rubric.map((_,i)=>{const c=last?.criteria[i];return checking?'checking':!c?'wait':c.met?'met':'miss';});
- const met=states.filter(s=>s==='met').length,n=rubric.length,misses=grades.filter(g=>!g.met).length,tries=d?.tries||3,all=!checking&&last?.met;
- const word=checking?'checking now':!last?'not checked yet':all?'met':`${met} of ${n} met`;
- if(compact)return `<span class="dod-mini${all?' is-done':''}" title="Definition of done: ${esc(word)}">${doneRing(states,16,'')}<small>${checking?'checking':last?`${met}/${n} done`:`${n} to check`}</small></span>`;
- const chip=(text,i)=>{const c=last?.criteria[i],s=states[i];return `<li class="is-${s}" title="${esc(c&&!checking?`${c.met?'Met':'Not met'}: ${c.evidence}`:s==='checking'?'Checking now':'Not checked yet')}">${s==='met'?'✓':s==='miss'?'✗':''}<span>${esc(text)}</span></li>`;};
+ const checking=Boolean(d?.grading),states=rubric.map((_,i)=>{const c=!held&&last?.criteria[i];return checking?'checking':!c?'wait':c.met?'met':'miss';});
+ const met=states.filter(s=>s==='met').length,n=rubric.length,misses=grades.filter(g=>!g.met&&!g.diagnostic).length,tries=d?.tries||3,all=!checking&&!held&&!diagnostic&&last?.met;
+ const word=checking?'checking now':held?'verification held':diagnostic?'diagnosis only':!last?'not checked yet':all?'met':`${met} of ${n} met`;
+ if(compact)return `<span class="dod-mini${all?' is-done':''}" title="Definition of done: ${esc(word)}">${doneRing(states,16,'')}<small>${checking?'checking':held?'held':diagnostic?'diagnosis':last?`${met}/${n} done`:`${n} to check`}</small></span>`;
+ const chip=(text,i)=>{const c=!held&&last?.criteria[i],s=states[i];return `<li class="is-${s}" title="${esc(c&&!checking?`${c.met?'Met':'Not met'}: ${c.evidence}`:s==='checking'?'Checking now':'Not checked yet')}">${s==='met'?'✓':s==='miss'?'✗':''}<span>${esc(text)}</span></li>`;};
  const dots=Array.from({length:tries},(_,i)=>`<i class="${i<misses?'is-used':''}"></i>`).join('');
  const when=checking?'A separate read-only agent is checking the PR':last?`Checked ${esc(String(last.head||'').slice(0,7))} ${esc(relative(last.at))}`:'Checked when the agent says the PR is ready';
  return `<section class="dod${all?' is-done':''}${checking?' is-checking':''}" aria-label="Definition of done: ${esc(word)}">${doneRing(states,44,checking?'…':last?`${met}/${n}`:`${n}`)}
   <div class="dod-body"><header><strong>Definition of done</strong><span>${esc(word)}</span><small>${when}</small><span class="dod-tries" title="${plural(misses,'miss','misses')} of ${tries} allowed">${dots}<small>${misses?`${misses} of ${tries} tries used`:`${tries} tries`}</small></span></header>
+  ${d?.reason?`<small>Independent verification · ${esc(d.reason)}</small>`:''}
+  ${held&&!checking?`<small>${esc(d.error)}</small>`:''}
   <ul class="dod-chips">${rubric.map(chip).join('')}</ul>${last&&!last.met&&last.fix&&!checking?`<p class="dod-next"><b>Next</b>${esc(last.fix)}</p>`:''}</div></section>`;
 }
 /* What proves the newest commit: Milo's preflight, test rerun and local review, then the agent's reproduction
@@ -8354,9 +8357,9 @@ if(window.webkit?.messageHandlers?.milo){
 /* ───────────────────────── Settings ───────────────────────── */
 
 async function loadConnections(){try{connections=await api('/api/connections');render();}catch{}}
-const AGENT_NAMES={codex:'Codex',claude:'Claude Code',cursor:'Grok Build',perplexity:'Perplexity'};
+const AGENT_NAMES={codex:'Codex',claude:'Claude Code',cursor:'Grok Build',perplexity:'Perplexity',devin:'Devin'};
 // Settings picks a provider; each runs its own agent. Grok Build can run several model families.
-const PROVIDERS=[['openai','OpenAI','codex'],['anthropic','Anthropic','claude'],['grok','Grok','cursor'],['perplexity','Perplexity','perplexity']];
+const PROVIDERS=[['openai','OpenAI','codex'],['anthropic','Anthropic','claude'],['grok','Grok','cursor'],['perplexity','Perplexity','perplexity'],['devin','Devin','devin']];
 const selectedAgent=()=>Object.hasOwn(AGENT_NAMES,state.settings?.agent)?state.settings.agent:'codex';
 const EFFORT_NAMES={low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'};
 function claudeLabel(id){
@@ -8374,6 +8377,7 @@ const STAGE_FOR={triage:'triage',research:'research',build:'builds',repair:'repa
 function agentSummary(agent=selectedAgent(),stage='repair'){
  const fr=STAGE_FOR[stage]?` for ${STAGE_FOR[stage]}`:'';
  if(agent==='claude')return `Claude Code · ${claudeLabel(claudeSelectedModel(stage))}${fr}`;
+ if(agent==='devin')return `Devin · ${devinLabel(devinSelectedModel(stage))}${fr}`;
  if(agent==='perplexity')return `Perplexity · ${perplexityLabel(perplexitySelectedModel(stage))}${fr}`;
  if(agent==='cursor'){const routes=['triage','build','repair'].includes(stage)&&factoryData('/api/factory')?.data?.config?.routing;
   if(routes===undefined)return `Grok Build${fr}`;
@@ -8385,6 +8389,7 @@ function runModelName(run){
  const id=run.model||'';
  if(run.agent==='codex')return connections.codex?.models?.find(m=>m.id===id)?.label||id;
  if(run.agent==='claude')return claudeLabel(run.effort?`${id}-${run.effort}`:id);
+ if(run.agent==='devin')return devinLabel(id);
  if(run.agent==='perplexity')return perplexityLabel(id);
  return id?modelLabel(id):run.agentModel||'';
 }
@@ -8421,6 +8426,7 @@ function agentSetupSteps(id,c){
  if(!c||c.connected)return '';
  const copyRow=cmd=>`<div class="command-row"><code>${esc(cmd)}</code><button class="icon-button small" data-do="copy" data-text="${esc(cmd)}" aria-label="Copy command">${icon('copy')}</button></div>`;
  if(id==='claude'){const cmd=c.state==='missing'?c.installCommand:c.loginCommand;return `<ol class="steps-list"><li>${c.state==='missing'?'Install Claude Code in Terminal':'Sign in to Claude Code with your work account in Terminal'}:${cmd?copyRow(cmd):''}</li><li>Choose <strong>Check again</strong>.</li></ol>`;}
+ if(id==='devin')return `<ol class="steps-list"><li>${c.mode==='cli'?'Sign into the Devin CLI on this machine.':'In the Devin session, run the worker from Milo’s checkout.'}${copyRow(c.mode==='cli'?'devin auth login':'npm run devin:next')}</li><li>Choose <strong>Check again</strong>.</li></ol>`;
  if(id==='perplexity')return `<ol class="steps-list"><li>Open the Milo task in Perplexity Computer and ask it to watch for Milo runs.</li><li>Choose <strong>Check again</strong>.</li></ol>`;
  if(id==='codex')return `<ol class="steps-list"><li>Open the Codex app and sign in with your ChatGPT account.</li>${c.loginCommand?`<li>Still disconnected? Run this in Terminal and finish the browser sign-in:${copyRow(c.loginCommand)}</li>`:'<li>Install or reopen the Codex app so Milo can find it.</li>'}<li>Choose <strong>Check again</strong>.</li></ol>`;
  const cmd=c.state==='missing'?c.installCommand:c.loginCommand,row=cmd?copyRow(cmd):'';
@@ -8455,7 +8461,7 @@ function confirmSetting(title,detail,button,save){
  dialog.showModal();
 }
 
-const confirmedInputs=new Set(['agentModel','codexEffort','codexStageModel','claudeStageModel','perplexityStageModel','cursorStageModel','stageModel','projectProvider',
+const confirmedInputs=new Set(['agentModel','codexEffort','codexStageModel','claudeStageModel','perplexityStageModel','devinStageModel','cursorStageModel','stageModel','projectProvider',
  'maxAgents','poolSchedule','poolDayAgents','poolNightAgents','poolReserveDay','poolReserveNight','poolLoopBreaker','poolBorrowPaused','repairFocus']);
 function confirmInput(t,save){
  const name=t.dataset.change,label=t.getAttribute('aria-label')||t.closest('.setting-row')?.querySelector('strong')?.textContent;
@@ -8491,10 +8497,11 @@ function agentRows(){
  const choice=([id,name,agent])=>`<button type="button" data-do="providerChoice" data-value="${id}" aria-pressed="${selectedAgent()===agent}" title="${esc(`${name} runs through ${AGENT_NAMES[agent]}`)}">${name}</button>`;
  const cx=connections.codex,efforts=cx?.efforts||['high','xhigh','max','ultra'],agent=selectedAgent();
  const head=[row('Provider','Switching provider applies its recommended models to every stage, including Testing. Running agents keep their models.',`<div class="segmented" role="group" aria-label="Provider Milo runs">${PROVIDERS.map(choice).join('')}</div>`),
-  agent==='claude'||agent==='perplexity'?'':cursor?row('Default model','Choose Grok, Gemini, Claude or another family to reset every stage to its recommended model. You can then customize individual stages.',modelPick())
+  agent==='claude'||agent==='perplexity'||agent==='devin'?'':cursor?row('Default model','Choose Grok, Gemini, Claude or another family to reset every stage to its recommended model. You can then customize individual stages.',modelPick())
    :row('Repair reasoning','How much effort Codex spends working through a repair.',themedPick({id:'codex-effort',change:'codexEffort',label:'Codex reasoning effort',value:state.settings?.codexEffort||'xhigh',options:efforts.map(e=>({value:e,label:e==='xhigh'?'xhigh (default)':e}))}))].join('');
  if(agent==='claude')return claudeAgentRows(head);
- if(agent==='perplexity')return perplexityAgentRows(head);
+ if(agent==='devin'&&connections.devin?.mode!=='cli')return head+row('Devin session','Uses the session’s current model. Keep the session awake and watching for jobs. Sleep pauses Milo.',badge(connections.devin?.connected?'Worker connected':'Waiting for worker',connections.devin?.connected?'green':'amber'));
+ if(agent==='perplexity'||agent==='devin')return computerAgentRows(head,agent);
  if(!cursor)return codexAgentRows(head);
  // Triage, Build and Repair keep their model in the shared factory file; the other stages keep theirs in Settings.
  const routed=['triage','build','repair'],chosen=stage=>routed.includes(stage)?routing[stage]?.cursorModel||'':state.settings?.cursorModels?.[stage]||'';
@@ -8534,12 +8541,15 @@ function claudeAgentRows(head){
 }
 const perplexityLabel=id=>connections.perplexity?.models?.find(m=>m.id===id)?.label||id||'';
 const perplexitySelectedModel=stage=>state.settings?.perplexityModels?.[stage]||state.settings?.perplexityModels?.default||connections.perplexity?.recommended?.[stage]||connections.perplexity?.recommended?.default||'';
-function perplexityAgentRows(head){
- const models=connections.perplexity?.models||[],recommended=connections.perplexity?.recommended||{};
- const pick=stage=>themedPick({id:`perplexity-model-${stage}`,change:'perplexityStageModel',label:`Perplexity ${stage} model`,value:perplexitySelectedModel(stage),options:models.map(m=>({value:m.id,label:m.label+(recommended[stage]===m.id?' (recommended)':'')}))});
+const devinLabel=id=>connections.devin?.models?.find(m=>m.id===id)?.label||(id==='default'?'Devin default':id||'Devin default');
+const devinSelectedModel=stage=>state.settings?.devinModels?.[stage]||state.settings?.devinModels?.default||'default';
+function computerAgentRows(head,agent){
+ const devin=agent==='devin';
+ const models=connections[agent]?.models||[],recommended=connections[agent]?.recommended||{};
+ const pick=stage=>themedPick({id:`${agent}-model-${stage}`,change:agent+'StageModel',label:`${AGENT_NAMES[agent]} ${stage} model`,value:devin?devinSelectedModel(stage):perplexitySelectedModel(stage),options:models.map(m=>({value:m.id,label:m.label+(recommended[stage]===m.id?' (recommended)':'')}))});
  const row=(title,help,control)=>`<div class="setting-row"><span><strong>${title}</strong><small>${help}</small></span>${control}</div>`;
  const stages=[['triage','Triage','Screens issues for ones worth a PR.'],['research','Research','Checks one issue before Build.'],['build','Build','Writes the change and its tests.'],['repair','Repair','Fixes comments, conflicts and CI, including agents Shepherd starts.'],['review','Review','Reviews code and checks evidence.'],['shepherd','Shepherd','Reads stalled PRs and directs repair agents.'],['learn','Learn and Memory','Improves guidance from completed work.'],['testing','Testing','Runs the product for before-and-after pictures and evidence.']];
- return head+row('Default model','Used by commands without a stage of their own. Runs move only while the Perplexity task is watching.',pick('default'))+`<div class="setting-group">${stages.map(([key,title,help])=>row(title,help,pick(key))).join('')}</div>`;
+ return head+row('Default model',devin?'Devin CLI uses your account’s available models in this instance. Sleep pauses Milo.':'Used by commands without a stage of their own. Runs move only while the Perplexity task is watching.',pick('default'))+`<div class="setting-group">${stages.map(([key,title,help])=>row(title,help,pick(key))).join('')}</div>`;
 }
 function codexAgentRows(head){
  const models=connections.codex?.models||[],recommended=connections.codex?.recommended||{};
@@ -8678,7 +8688,7 @@ function changeAutomation(input){
  });
 }
 function settingsPage(){
- const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,px=connections.perplexity,theme=document.documentElement.dataset.theme;
+ const gh=connections.github,cx=connections.codex,cu=connections.cursor,cl=connections.claude,px=connections.perplexity,dv=connections.devin,theme=document.documentElement.dataset.theme;
  const conn=(ic,name,ok,detail,label)=>`<div class="connection"${label==='Checking…'?' aria-busy="true"':''}><span class="connection-icon">${icon(ic)}</span><span><strong>${name}</strong><small>${esc(detail)}</small></span>${badge(label,label==='Checking…'?'muted':ok?'green':'amber')}</div>`;
  const row=(title,help,control='')=>`<div class="setting-row"><span><strong>${title}</strong>${help?`<small>${help}</small>`:''}</span>${control}</div>`;
  const tab=ui.settingsTab||'projects';
@@ -8694,13 +8704,14 @@ function settingsPage(){
   <section class="panel" id="settings-connections"><header class="panel-head"><h3>Connections</h3><button type="button" class="button ghost small" data-do="checkConnection">${icon('refresh')}Check again</button></header>
    <div class="settings-connections-grid">
     ${conn('github','GitHub',gh?.connected,!gh?'Checking sign-in…':gh.connected?gh.login:'Run gh auth login in your terminal',!gh?'Checking…':gh.connected?'Connected':'Not connected')}
-    ${[['codex','sparkles',cx],['claude','sparkles',cl],['cursor','terminal',cu],['perplexity','sparkles',px]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id!=='codex'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?(id==='perplexity'?'Worker needed':'Sign-in needed'):'Check needed')).join('')}
+    ${[['codex','sparkles',cx],['claude','sparkles',cl],['cursor','terminal',cu],['perplexity','sparkles',px],['devin','sparkles',dv]].map(([id,ic,c])=>conn(ic,AGENT_NAMES[id],c?.connected,!c?'Checking sign-in…':c.connected?(id!=='codex'?c.account||c.method:c.method)||'Signed in':c.message||'Not connected',!c?'Checking…':c.connected?'Connected':c.state==='missing'?'Not installed':c.state==='signed-out'?(id==='perplexity'?'Worker needed':'Sign-in needed'):'Check needed')).join('')}
    </div>
-   ${[['codex',cx],['claude',cl],['cursor',cu],['perplexity',px]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
+   ${[['codex',cx],['claude',cl],['cursor',cu],['perplexity',px],['devin',dv]].map(([id,c])=>agentSetupSteps(id,c)).join('')}
    <p class="hint pad settings-foot">${cx?.verifiedAt?`Checked ${relative(cx.verifiedAt)}. `:''}Checks sign-in only. No agents are started.</p>
   </section>
   <section class="panel" id="settings-agent"><header class="panel-head"><h3>AI agent</h3></header>
    ${agentRows()}
+   ${selectedAgent()==='devin'&&dv?.githubWarning?`<p class="hint">${esc(dv.githubWarning)}</p>`:''}
    ${projectProviderRows()}
    ${connections[selectedAgent()]&&!connections[selectedAgent()].connected?`<p class="error-text agent-warning">${AGENT_NAMES[selectedAgent()]} is not ready. Runs will fail until it is connected.</p>`:''}
    ${row('Agents at once','Up to 50. Others wait for a free slot.',`<input class="field narrow" type="number" min="1" max="50" step="1" data-change="maxAgents" value="${maxAgents()}" aria-label="Agents at once">`)}
@@ -9205,7 +9216,7 @@ const actions={
  dismissLiveDock:()=>{if(liveDockKey)liveDockDismissed.add(liveDockKey);document.querySelector('.live-dock')?.remove();},
  changeRunsOn:()=>{const p=project();if(!p)return;const a=state.assignments?.[p.id]||{};
   // Cloud, local and every named place that has checked in, such as a second cloud.
-  const places=[...new Set(['cloud','local',...Object.values(state.drivers?.machines||{}).map(m=>m.place),a.driver,a.tester].filter(isPlace))];
+  const places=[...new Set(['cloud','cloud-devin','local',...Object.values(state.drivers?.machines||{}).map(m=>m.place),a.driver,a.tester].filter(isPlace))];
   const pick=(id,label,v)=>`<div class="ps-row"><div><strong>${label}</strong></div><label class="select-pill small"><select id="${id}" aria-label="${label}">${places.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(placeTitle(x))}</option>`).join('')}<option value="" ${!v?'selected':''}>Unassigned</option></select>${icon('down','select-caret')}</label></div>`;
   openModal(`<div class="dialog-form"><header class="dialog-head"><span class="dialog-icon">${icon('eye')}</span><div><h2 id="dialog-title">Where does ${esc(p.name)} run?</h2><p>${state.settings?.automation?.monitorOnly?'Saving updates the shared assignment. Monitor Only stays on and no local agents start.':'Choose where agents work and where before and after tests run.'}</p></div></header><div class="project-settings">${pick('runs-on-driver','Agents run on',a.driver||runsThere(p)||herePlace())}${pick('runs-on-tester','Testing runs on',a.tester||'')}</div><footer class="dialog-actions"><button type="button" class="button ghost" data-do="closeModal">Cancel</button><button type="button" class="button primary" data-do="confirmRunsOn">Save assignment</button></footer></div>`,{label:'dialog-title'});},
  confirmRunsOn:async t=>{const p=project(),driver=document.getElementById('runs-on-driver')?.value||'',tester=document.getElementById('runs-on-tester')?.value||'';if(!p)return;
@@ -9743,6 +9754,7 @@ const changes={
  codexEffort:t=>saveAgent({codexEffort:t.value}),
  codexStageModel:t=>saveAgent({codexModels:{[t.id.replace('codex-model-','')]:t.value}}),
  claudeStageModel:t=>saveAgent({claudeModels:{[t.id.replace('claude-model-','')]:t.value}}),
+ devinStageModel:t=>saveAgent({devinModels:{[t.id.replace('devin-model-','')]:t.value}}),
  perplexityStageModel:t=>saveAgent({perplexityModels:{[t.id.replace('perplexity-model-','')]:t.value}}),
  projectProvider:async t=>{const project=t.id.replace('project-provider-',''),name=state.projects.find(p=>p.id===project)?.name||project,p=PROVIDERS.find(x=>x[0]===t.value);
   try{state.settings=await api('/api/settings',{projectProvider:{project,provider:t.value}});render();toast(p?`${name} now runs ${p[1]} through ${AGENT_NAMES[p[2]]}. New runs use it.`:`${name} follows the provider above again.`);}catch(e){toast(e.message,'error');}},

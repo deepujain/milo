@@ -3,8 +3,21 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
+import {agentRuntime,codexRuntime,cleanDiagnostic,cursorWriteBlocked,CURSOR_WRITE_BLOCKED,agentEvent,agentCommand,agentResumeCommand,configureCursor,agentInfo,agentAccess,agentLabels,githubAgentRuntime,NO_SLACK_MESSAGES} from '../lib/agent-runtime.js';
 import {readFileSync} from 'node:fs';
+test('local verification keeps the selected provider without obtaining a GitHub token',async()=>{
+ const previous=process.env.MILO_CURSOR_BIN,token=process.env.GH_TOKEN;
+ try{
+  process.env.MILO_CURSOR_BIN=process.execPath;
+  process.env.GH_TOKEN='test-only';
+  const runtime=await agentRuntime('cursor',async()=>assert.fail('unexpected credential lookup'),{},{localOnly:true});
+  assert.equal(runtime.binary,process.execPath);
+  assert.equal(runtime.env.GH_TOKEN,undefined);
+ }finally{
+  if(previous===undefined)delete process.env.MILO_CURSOR_BIN;else process.env.MILO_CURSOR_BIN=previous;
+  if(token===undefined)delete process.env.GH_TOKEN;else process.env.GH_TOKEN=token;
+ }
+});
 test('Cursor cannot report connected when model discovery rejects its cached login',async()=>{
  const {cursorConnection}=await import('../lib/agent-runtime.js');
  const result=await cursorConnection(async(_binary,args)=>{

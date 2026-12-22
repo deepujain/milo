@@ -33,7 +33,7 @@ test('provider selection stays available before or after a failed connection che
 test('each provider runs its own agent and puts every stage on its recommended model, Build and Repair at extra high',async()=>{
  const {CLAUDE_RECOMMENDED,GROK_RECOMMENDED,CODEX_RECOMMENDED,claudeChoice,claudeModel,updateClaudeModels}=await import('../lib/agent-models.js');
  const {PROVIDER_AGENTS}=await import('../lib/agent-runtime.js');
- assert.deepEqual(PROVIDER_AGENTS,{openai:'codex',anthropic:'claude',grok:'cursor',perplexity:'perplexity'});
+ assert.deepEqual(PROVIDER_AGENTS,{openai:'codex',anthropic:'claude',grok:'cursor',perplexity:'perplexity',devin:'devin'});
  for(const stage of ['build','repair']){
   assert.match(CLAUDE_RECOMMENDED[stage],/^claude-opus-5-5-xhigh$/);
   assert.match(GROK_RECOMMENDED[stage],/^cursor-grok-4\.6-xhigh$/);

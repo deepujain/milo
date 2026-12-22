@@ -8,6 +8,8 @@
   "scripts": {
     "start": "UV_THREADPOOL_SIZE=${UV_THREADPOOL_SIZE:-32} node server.js",
     "dev": "node scripts/dev.js",
+    "devin": "MILO_DEVIN_INSTANCE=1 node server.js",
+    "devin:next": "node scripts/devin-agent.mjs next",
     "stop": "node scripts/stop.js",
     "test": "node --test test/*.test.js",
     "rebrand": "node scripts/rebrand.js",

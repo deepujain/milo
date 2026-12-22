@@ -239,8 +239,9 @@ and expire automatically, while explicit project pauses remain in place.
 
 ## Get started
 
-Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent CLI: Codex
-(default) or Cursor (`cursor-agent`). Sign in to `gh` and your agent first.
+Requires Node.js 22+, Git, the GitHub CLI (`gh`) and a coding agent. Milo
+supports Codex, Grok Build, Claude Code, Perplexity Computer and Devin.
+Sign in to `gh` and your agent first.
 
 ```sh
 git clone https://github.com/deepujain/milo.git milo
@@ -262,6 +263,14 @@ GitHub and starts triage when automation allows. The default cap is 10 open PRs
 or the repository's lower per-author limit. Branches share the repository's
 settings. Adding an existing project again preserves its settings.
 
+### Run Milo inside Devin
+
+Start `npm run devin` in a dedicated checkout on the Devin machine. This
+selects Devin for a fresh instance, defaults to one worker and names the
+machine `cloud-devin`. Use **Settings → Agents** for project overrides.
+The [Devin setup guide](docs/devin.md) includes a session prompt, unattended
+CLI setup and GitHub access checks. Work pauses when the VM sleeps.
+
 ## How runs work
 
 - Every action opens a dialog that lists the PRs and permissions first; nothing starts from selection alone.
@@ -269,6 +278,9 @@ settings. Adding an existing project again preserves its settings.
 - Repairs run in isolated worktrees, so your local changes are safe.
 - **Settings → Agents → Worker pool** controls concurrent work. Runs waiting on hosted CI release their workers.
 - Each Repair or Build runs its own checks, including pre-push checks. Managed commands run at low priority with disk and time limits. Nested tools share the outer command’s time limit.
+- **Independent verification** runs before a Goal marks a risky PR ready. Milo selects sensitive files, changes of 20 files or 500 lines, incomplete file lists, requested changes and repeated repairs. A separate read-only agent checks the diff against the issue, regression evidence, repository rules and any project rubric. Maintainer approval waits stay with the maintainer.
+- **Definition of done** shows the verdict and evidence. A miss can trigger one authorized repair and a second check. A stuck loop gets at most one diagnosis per commit without reopening the loop. Set `done.selective` to `false` in the project factory file to keep only its custom rubric. Set `done.tries` to change the attempt limit.
+- **Project memory and RSI** use short, predefined lessons from missed criteria and maintainer requests. RSI looks for the same problem on at least two PRs within 24 hours. Its optional round judge samples 10% of PRs during existing self-improvement runs, capped at five requests per rolling week. Pausing RSI still stops those runs.
 - Automatic before-and-after tests, explanations and evidence updates use spare workers after repairs and builds. Required project checks stay with the agent doing the work.
 - Milo keeps before-and-after results in one PR comment. To enable automatic PNG uploads, create a separate `pr-evidence` branch in a public repository you own and put `{"repository":"YOUR-LOGIN/YOUR-REPO"}` in `.milo/testing-images.json`. The images remain public in Git history. Milo checks that both source repositories are public and verifies the hosted PNG before posting. Without this setting, use **Copy image** in Testing.
 - With an external drive configured, new Active and Quiet projects start there. Use **Settings → Projects** to choose a disk and confirm a move. The repository and its branch worktrees move together once idle. Core projects stay internal.

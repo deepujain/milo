@@ -35,6 +35,7 @@
   "maxAgents": 2,
   "remote": null
  },
+ "done": {"selective": true, "tries": 2},
  "scorers": {
   "rules": [
    "minor-bot-round",
@@ -46,7 +47,7 @@
    "cost-heavy"
   ],
   "judge": {
-   "enabled": false,
+   "enabled": true,
    "sample": 0.1,
    "maxRuns": 5,
    "effort": "high"

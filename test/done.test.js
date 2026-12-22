@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {checkDone,doneRubric,gradeEvidence,gradePrompt,parseGrade,gradeDecision,DONE_STOPS,DONE_TRIES} from '../lib/done.js';
+import {verificationPlan,gradeKey} from '../lib/quality.js';
 import {checkFactory} from '../lib/factory.js';
 
 const rubric=['Every required check passes on the head','Every review thread is answered','No test is skipped or deleted'];
@@ -75,25 +76,27 @@ function loadGradeDone(stubs){
  const names=Object.keys(stubs);
  return new Function(...names,src+'return gradeDone;')(...names.map(n=>stubs[n]));
 }
-function harness(replies){
+function harness(replies,over={}){
  const progress=[],prompts=[];let slots=0;
- const stubs={doneRubric,gradeEvidence:async()=>({head,title:'t',body:'',draft:false,reviewDecision:'',checks:[],threads:null,files:[],diff:''}),gh:async()=>'',reviewThreads:async()=>null,gradePrompt,parseGrade,gradeDecision,DONE_TRIES,
+ const stubs={recordReadyHead:()=>false,verificationPlan,gradeKey,doneRubric,evidenceCurrent:async()=>true,gradeEvidence:async({number})=>({head:over.currentHead?.()||head,title:'t',body:'',draft:false,reviewDecision:'',checks:[],threads:{unresolved:0},files:[],diff:'diff --git a/file b/file'}),gh:async()=>'',reviewThreads:async()=>null,gradePrompt,parseGrade,gradeDecision,DONE_TRIES,
   agentSlot:async()=>{slots++;return ()=>{slots--;};},
   readOnlyTurn:async({prompt})=>{prompts.push(prompt);return replies.shift();},
-  addProgress:(run,stage,text)=>progress.push(text),store:{save(){}},broadcast(){}};
+  addProgress:(run,stage,text)=>progress.push(text),store:{state:{runs:[],prs:[]},save(){}},broadcast(){},...over};
  return {gradeDone:loadGradeDone(stubs),progress,prompts,slots:()=>slots};
 }
 const pr={url:'https://github.com/o/r/pull/7',repo:'o/r',number:7,headRefOid:head,baseRefName:'main'};
 const worker={agent:'codex',label:'Codex'};
 
 test('the Goal loop grades a ready PR, sends a miss back as a round, and skips a head that already passed',async()=>{
- const failing=block({criteria:[{criterion:1,met:true},{criterion:2,met:false,evidence:'r1 open'},{criterion:3,met:true}]});
- const passing=block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true}))});
- const h=harness([failing,passing]),run={goal:{}},factory={done:{rubric,tries:2}},stopped=()=>false;
+ const failing=block({criteria:[{criterion:1,met:true,evidence:'CI green'},{criterion:2,met:false,evidence:'r1 open'},{criterion:3,met:true,evidence:'No skips'}]});
+ const passing=block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true,evidence:'unit checks pass'}))});
+ let current=head;
+ const h=harness([failing,passing],{currentHead:()=>current}),run={goal:{},permissions:{publish:true}},factory={done:{rubric,tries:2}},stopped=()=>false;
  const first=await h.gradeDone({run,pr,factory,worker,dir:'/w',stopped});
  assert.match(first.message,/r1 open/);assert.equal(run.goal.grades.length,1);assert.equal(run.goal.grades[0].met,false);
  assert.equal(h.slots(),0,'the agent slot is released');
- const fixed={...pr,headRefOid:'beef'.repeat(10)};
+ current='beef'.repeat(10);
+ const fixed={...pr,headRefOid:current};
  assert.equal(await h.gradeDone({run,pr:fixed,factory,worker,dir:'/w',stopped}),null,'a pass lets the Goal stop as it meant to');
  assert.equal(await h.gradeDone({run,pr:fixed,factory,worker,dir:'/w',stopped}),null);
  assert.equal(h.prompts.length,2,'a head that passed is not graded again');
@@ -102,13 +105,15 @@ test('the Goal loop grades a ready PR, sends a miss back as a round, and skips a
 });
 
 test('a second miss with two tries stops the Goal as not done',async()=>{
- const failing=block({criteria:[{criterion:1,met:false,evidence:'lint red'}]});
- const h=harness([failing,failing]),run={goal:{}},factory={done:{rubric,tries:2}},stopped=()=>false;
+ const failing=block({criteria:rubric.map((_,i)=>({criterion:i+1,met:false,evidence:'lint red'}))});
+ let current=head;
+ const h=harness([failing,failing],{currentHead:()=>current}),run={goal:{},permissions:{publish:true}},factory={done:{rubric,tries:2}},stopped=()=>false;
  assert.ok((await h.gradeDone({run,pr,factory,worker,dir:'/w',stopped})).message);
- const d=await h.gradeDone({run,pr:{...pr,headRefOid:'d'.repeat(40)},factory,worker,dir:'/w',stopped});
+ current='d'.repeat(40);
+ const d=await h.gradeDone({run,pr:{...pr,headRefOid:current},factory,worker,dir:'/w',stopped});
  assert.equal(d.stop,'unmet');assert.match(d.reason,/After 2 tries/);
- assert.match(server,/if\(DONE_STOPS\.includes\(d\.stop\)\)\{const g=await gradeDone\(/,'the grade runs before the stop is recorded');
- assert.ok(server.indexOf('if(DONE_STOPS.includes(d.stop))')<server.indexOf("run.goal.state='done';run.goal.end={kind:d.stop"));
+ assert.match(server,/!maintainerApprovalRequired\(pr\)&&DONE_STOPS\.includes\(d\.stop\)\)\{const g=await gradeDone\(/,'the grade runs before the stop is recorded');
+ assert.ok(server.indexOf('DONE_STOPS.includes(d.stop)')<server.indexOf("run.goal.state='done';run.goal.end={kind:d.stop"));
 });
 
 test('the Definition of done meter shows every criterion from the start and marks each by the latest grade',()=>{
@@ -137,5 +142,34 @@ test('the Definition of done meter shows every criterion from the start and mark
  assert.match(app,/\$\{statusPin\(run\)\}\$\{doneCard\(run\)\}/);assert.match(app,/\$\{statusPin\(run,\{compact:true\}\)\}\$\{doneCard\(run,\{compact:true\}\)\}/);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/if\(rubric\.length\)run\.goal\.done=\{rubric,tries:factory\.done\.tries\|\|DONE_TRIES\};else delete run\.goal\.done;/,'the rubric is on the Goal from its first round');
- assert.match(server,/run\.goal\.done=\{rubric,tries:factory\.done\.tries\|\|DONE_TRIES,grading:true\};[\s\S]{0,700}finally\{release\(\);delete run\.goal\.done\.grading;\}/);
+ assert.match(server,/run\.goal\.done=\{\.\.\.plan,grading:true\}/);
+ assert.match(server,/finally\{release\(\);\}[\s\S]*delete run\.goal\.done\.grading/);
+});
+
+test('stale evidence, missing sources and malformed verdicts never approve or authorize another repair',async()=>{
+ const pass=block({criteria:rubric.map((_,i)=>({criterion:i+1,met:true,evidence:'tests passed'}))});
+ const factory={done:{selective:true,tries:2}};
+ for(const over of [{evidenceCurrent:async()=>false},{gradeEvidence:async()=>null},{gradeEvidence:async()=>({head,base:'new',diff:'code',threads:{}})},{readOnlyTurn:async()=>block({criteria:[]})}]){
+  const h=harness([pass],over),run={goal:{},permissions:{publish:true}},p={...pr};
+  const result=await h.gradeDone({run,pr:p,worker,factory,stopped:()=>false});
+  assert.equal(result.stop,'unmet');assert.equal(p.qualityGate.head,head);
+  assert.ok(!run.goal.grades.some(g=>g.valid));assert.equal(h.slots(),0);
+ }
+ assert.ok(server.indexOf('const grade=await gradeDone(')<server.indexOf("try{await gh(['pr','ready'",server.indexOf('async function goalRounds')));
+});
+
+test('read-only diagnosis cannot approve or reopen a stuck repair, and a stop releases the worker',async()=>{
+ const failure=block({criteria:rubric.map((_,i)=>({criterion:i+1,met:false,evidence:'test missing'}))});
+ const factory={done:{selective:true,tries:2}},p={...pr},run={goal:{},permissions:{publish:true}};
+ const h=harness([failure]);
+ const result=await h.gradeDone({run,pr:p,worker,factory,stopped:()=>false,diagnostic:'same failure twice'});
+ assert.ok(result.summary);assert.ok(run.goal.grades[0].diagnostic);
+ assert.match(h.prompts[0],/same failure twice/);assert.equal(result.message,undefined);
+ const denied=await harness([failure]).gradeDone({run:{goal:{}},pr:p,worker,factory,stopped:()=>false});
+ assert.equal(denied.stop,'unmet');assert.match(denied.reason,/authorized/);
+ let stopped=false;
+ const interrupted=harness([],{readOnlyTurn:async opts=>{assert.equal(opts.localOnly,true);stopped=true;return failure;}});
+ const other={goal:{}};
+ await interrupted.gradeDone({run:other,pr:p,worker,factory,stopped:()=>stopped});
+ assert.equal(interrupted.slots(),0);assert.equal(other.goal.grades.length,0);assert.ok(!other.goal.done.grading);
 });
