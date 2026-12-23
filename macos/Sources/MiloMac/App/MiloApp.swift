@@ -13,7 +13,7 @@ struct MiloApp: App {
     init() {
         let value = ProcessInfo.processInfo.environment["MILO_MAC_PORT"].flatMap(Int.init)
         let port = value.flatMap { (1...65535).contains($0) ? $0 : nil } ?? WorkspaceBrowser.defaultPort
-        _browser = StateObject(wrappedValue: WorkspaceBrowser(port: port))
+        _browser = StateObject(wrappedValue: WorkspaceBrowser(port: port, engine: .shared))
     }
 
     var body: some Scene {
@@ -73,9 +73,13 @@ struct MiloApp: App {
         .commands {
             CommandMenu("Workspace") {
                 ForEach(Array(Self.pages.enumerated()), id: \.element.id) { index, page in
-                    Button(page.label) { browser.navigate(page.id) }
-                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    let action = Button(page.label) { browser.navigate(page.id) }
                         .disabled(browser.connection != .ready)
+                    if index < 9 {
+                        action.keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    } else {
+                        action
+                    }
                 }
                 Divider()
                 Button("Open in Browser", action: browser.openInBrowser)
@@ -101,14 +105,12 @@ struct MiloApp: App {
             switch browser.connection {
             case .ready: EmptyView()
             case .connecting:
-                ProgressView("Connecting to Milo…").controlSize(.small)
+                ProgressView("Opening Milo…").controlSize(.small)
             case .failed(let reason):
                 Text("Milo can’t connect").font(.title2.bold())
-                Text("Start the Milo server, then reconnect.")
-                    .foregroundStyle(.secondary)
                 Text(reason).font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Reconnect", action: browser.connect)
+                Button("Retry", action: browser.connect)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -122,8 +124,9 @@ struct MiloApp: App {
         (id: "projects", label: "Projects"), (id: "workspace", label: "Workspace"),
         (id: "prs", label: "Pull requests"), (id: "activity", label: "Activity"),
         (id: "nudge", label: "Shepherd"), (id: "factory", label: "Tokenomics"),
-        (id: "improve", label: "Self-improvement"), (id: "settings", label: "Settings"),
-        (id: "skills", label: "Skills")
+        (id: "improve", label: "RSI"), (id: "settings", label: "Settings"),
+        (id: "skills", label: "Skills"),
+        (id: "mission", label: "Mission Control"), (id: "resources", label: "Resources")
     ]
     private static let themes = [(id: "auto", label: "Auto"), (id: "light", label: "Light"), (id: "dark", label: "Dark")]
     private static let styles = [
@@ -140,5 +143,6 @@ private struct WebWorkspace: NSViewRepresentable {
 
 @MainActor
 private final class AppLifecycle: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) { LocalEngine.shared.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

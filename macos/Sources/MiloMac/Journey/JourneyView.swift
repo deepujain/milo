@@ -34,7 +34,7 @@ struct JourneyView: View {
         Group {
             if let snapshot = model.snapshot, snapshot.loaded { dashboard(snapshot) }
             else if let problem = model.problem {
-                ContentUnavailableView("Journey unavailable", systemImage: "point.3.connected.trianglepath.dotted", description: Text(problem))
+                ContentUnavailableView("Agent Graph unavailable", systemImage: "point.3.connected.trianglepath.dotted", description: Text(problem))
             } else {
                 ProgressView("Reading your PRs…")
             }
@@ -52,7 +52,7 @@ struct JourneyView: View {
                     if model.snapshot != update { model.snapshot = update }
                     model.report(update.connected ? nil : "Reconnecting to Milo. Showing the last received state.")
                 } else {
-                    model.report("This engine serves the full Workspace. Update it to use the native Journey.")
+                    model.report("This engine serves the full Workspace. Update it to use the native Agent Graph.")
                 }
             } catch is CancellationError {
                 return
@@ -87,7 +87,7 @@ struct JourneyView: View {
                     workList(data, palette)
                     distribution(data, palette)
                 } else {
-                    ContentUnavailableView("No journeys to show", systemImage: "point.3.connected.trianglepath.dotted",
+                    ContentUnavailableView("No active work to show", systemImage: "point.3.connected.trianglepath.dotted",
                                            description: Text("Open pull requests and active launches appear here."))
                         .frame(minHeight: 240)
                 }
@@ -117,7 +117,7 @@ struct JourneyView: View {
     private func header(_ data: JourneySnapshot, _ palette: JourneyPalette) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 7) {
-                Text("PR Journey").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                Text("Agent Graph").font(.system(.largeTitle, design: .rounded, weight: .bold))
                 if let entry = data.current {
                     Text(entry.title).font(.title3.weight(.medium)).lineLimit(2)
                     HStack(spacing: 7) {
@@ -144,14 +144,14 @@ struct JourneyView: View {
                 }
                 .labelsHidden()
                 .frame(maxWidth: 232)
-                .accessibilityLabel("Journey project")
+                .accessibilityLabel("Agent Graph project")
                 Button {
                     open(data, station: nil)
                 } label: {
                     Label("Open workflow", systemImage: "arrow.up.right.square")
                 }
                 .disabled(!model.available)
-                .help("Open the full Journey with actions, timelines, and replay")
+                .help("Open the full Agent Graph with actions, timelines, and replay")
             }
         }
     }
@@ -200,7 +200,7 @@ struct JourneyView: View {
     private func workList(_ data: JourneySnapshot, _ palette: JourneyPalette) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Journeys").font(.title3.bold())
+                Text("Pull requests and launches").font(.title3.bold())
                 Text(data.rows.count.formatted()).font(.callout.monospacedDigit()).foregroundStyle(palette.muted)
             }
             ScrollView(.horizontal) {

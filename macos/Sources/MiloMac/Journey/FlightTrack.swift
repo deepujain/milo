@@ -46,7 +46,7 @@ struct FlightTrack: View {
         .frame(height: height)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Journey stations")
+        .accessibilityLabel("Agent Graph stations")
     }
 
     private func position(_ index: Int, _ width: Double) -> Double {

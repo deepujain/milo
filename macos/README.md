@@ -1,36 +1,47 @@
 # Milo for macOS
 
-Milo for macOS uses the same local engine, account connections, project
-state and running work as the browser. Workspace has the same scope selector,
+Milo for macOS starts a bundled local engine or reuses an existing one.
+Choose **Workspace → Open in Browser** for the same projects and running work. Workspace has the same scope selector,
 tabs and GitHub allowance meter. It remembers the last selected project for
 the next session. Recently closed starts with one week of history. Open PRs
 remain visible in their selected scope at any age.
 
-Inside the Workspace **Journey** tab, **Native view** opens the live track and
+Inside the Workspace **Agent Graph** tab, **Native view** opens the live track and
 work by station in SwiftUI and Charts. **Open workflow** takes you to the
 selected PR's full timeline, replay, recording and actions.
 
 Core Graphics renders the page artwork for Normal, Aura, Crayon
 and Whiskers in light and dark. The Mac app caches each rendered variant and
-applies it across Workspace pages. The native Journey also uses the artwork
+applies it across Workspace pages. The native Agent Graph also uses the artwork
 and draws its track in SwiftUI Canvas with details for each style.
 The navigation rail expands over the page so revealing its labels keeps the
 current table or chart in place.
 
 ## Build and run
 
-Requires macOS 14 or newer, Swift 6, and the Milo server running on the same
-Mac. From the root of the Milo checkout:
+Building requires macOS 14 or newer, Swift 6 and a Git checkout.
+The first build downloads checksum-pinned Node.js and GitHub CLI releases for
+Intel and Apple silicon. From the root of the Milo checkout, run
 
 ```sh
 ./macos/build-app.sh
 open 'macos/dist/Milo.app'
 ```
 
-The bundle is ad hoc signed for local development. The app connects to
-`127.0.0.1:4317`. If the server uses a custom port, launch the executable with
-`MILO_MAC_PORT` set to that port. Start and manage the engine as you do
-for the browser. The Mac app can be closed without interrupting agent runs.
+The bundle is ad hoc signed for local development. Move it to Applications
+and open it. The engine and web UI are included. No checkout, separate Node.js
+installation or Terminal session is required to open Milo. Git, a GitHub
+account and the chosen agent are still needed for repository work.
+
+The app checks for Milo on `127.0.0.1:4317` before starting the bundled
+engine. A terminal-started engine retains its own state and keeps running
+when Milo quits. If the app started the engine, quitting stops it and can
+interrupt active work. The standalone engine keeps its own projects and
+settings under `~/Library/Application Support/Milo/engine`, with startup
+output in `~/Library/Application Support/Milo/engine.log`. App updates
+preserve runtime data, customized skills and factory settings. To use a
+custom port, launch the executable with `MILO_MAC_PORT` set to that port.
+Each custom port uses a separate standalone workspace.
 
 The app icon uses a still of the live hyperspace header. The desktop fixture
 can recapture that frame from WebKit:
@@ -98,7 +109,7 @@ click-handler time and time to the next WebKit animation-frame callback.
 
 The local bundle is a development build. Apple requires a sandboxed,
 self-contained Mac App Store bundle and reviews how it installs or runs code.
-The current engine is a separate Node process that runs Git, GitHub CLI and
+The bundled engine runs in a Node process that invokes Git, GitHub CLI and
 installed agent CLIs across user worktrees. Store distribution needs a release
 design for that boundary. Evaluate a sandbox-aware engine with explicit access
 to selected workspaces against a native client for a separately hosted engine.

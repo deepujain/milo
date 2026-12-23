@@ -25,6 +25,8 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
     @Published private(set) var artwork: ThemeArtwork?
     @Published var showingNativeJourney = false
 
+    private let engine: LocalEngine?
+    private var startup: Task<Void, Never>?
     private var history: [NSKeyValueObservation] = []
     private var downloads: [WKDownload: Download] = [:]
     private var pendingSaves: [Download] = []
@@ -37,10 +39,11 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
     private let clipboard: NSPasteboard
     private let chooseSaveURL: (String) async -> URL?
 
-    init(port: Int, persistent: Bool = true,
+    init(port: Int, engine: LocalEngine? = nil, persistent: Bool = true,
          openExternal: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
          clipboard: NSPasteboard = .general,
          chooseSaveURL: @escaping (String) async -> URL? = WorkspaceBrowser.savePanel) {
+        self.engine = engine
         self.openExternal = openExternal
         self.clipboard = clipboard
         self.chooseSaveURL = chooseSaveURL
@@ -72,6 +75,10 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
                 Task { @MainActor in self?.updateHistory() }
             }
         ]
+        engine?.onExit = { [weak self] in
+            guard let self, self.connection == .ready else { return }
+            self.connection = .failed("The local engine stopped. Retry to start it again.")
+        }
         connect()
     }
 
@@ -82,7 +89,16 @@ final class WorkspaceBrowser: NSObject, ObservableObject {
 
     func connect() {
         connection = .connecting
-        view.load(URLRequest(url: baseURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
+        startup?.cancel()
+        startup = Task {
+            do {
+                try await engine?.prepare(at: baseURL)
+                try Task.checkCancellation()
+                view.load(URLRequest(url: baseURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
+            } catch {
+                if !Task.isCancelled { connection = .failed(error.localizedDescription) }
+            }
+        }
     }
 
     func reload() {
@@ -347,7 +363,7 @@ private enum BrowserError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noConnection: "Milo is connecting to its local engine."
-        case .bridgeVersion: "This version of the Mac app needs a matching Journey interface from the local engine."
+        case .bridgeVersion: "This version of the Mac app needs a matching Agent Graph interface from the local engine."
         case .cursorUnavailable: "Cursor could not open this worktree. Check that Cursor is installed."
         case .downloadFailed(let code): "The export failed. The Milo engine returned HTTP \(code)."
         case .evidenceUnavailable: "Milo could not open the testing image."

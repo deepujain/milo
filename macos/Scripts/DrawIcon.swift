@@ -11,7 +11,6 @@ guard let source = CGImageSourceCreateWithURL(capture as CFURL, nil),
       let frame = CGImageSourceCreateImageAtIndex(source, 0, nil), frame.width == frame.height else {
     throw CocoaError(.fileReadCorruptFile)
 }
-let sizes = [16, 32, 128, 256, 512]
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 func rgb(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> CGColor {
     CGColor(srgbRed: r, green: g, blue: b, alpha: a)
@@ -44,10 +43,19 @@ func draw(size: Int) throws -> Data {
     return data
 }
 
-for size in sizes {
-    for scale in 1...2 {
-        let suffix = scale == 2 ? "@2x" : ""
-        let url = destination.appendingPathComponent("icon_\(size)x\(size)\(suffix).png")
-        try draw(size: size * scale).write(to: url)
-    }
+// Each ICNS entry is a four-byte type, a big-endian record length and PNG data.
+func record(_ type: String, _ bytes: Data) -> Data {
+    var length = UInt32(bytes.count + 8).bigEndian
+    var data = Data(type.utf8)
+    withUnsafeBytes(of: &length) { data.append(contentsOf: $0) }
+    data.append(bytes)
+    return data
 }
+
+let icons = [("icp4", 16), ("icp5", 32), ("ic07", 128), ("ic08", 256), ("ic09", 512),
+             ("ic11", 32), ("ic12", 64), ("ic13", 256), ("ic14", 512), ("ic10", 1024)]
+var contents = Data()
+for (type, pixels) in icons {
+    contents.append(record(type, try draw(size: pixels)))
+}
+try record("icns", contents).write(to: destination)

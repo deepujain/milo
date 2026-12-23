@@ -62,11 +62,15 @@ chat** clears the selected conversation. Milo records agent usage in Activity.
 
 ## Mac app
 
-The Mac app connects to the same local Milo engine and opens the full
-interface. Inside Workspace's **Agent Graph** tab, **Native view** opens a live
+Unzip Milo, move it to Applications and open it. The app starts the bundled
+local engine automatically, or connects to Milo if it is already running.
+Node.js and GitHub CLI are included. Use Git and sign in to GitHub and
+your preferred coding agent to work on repositories.
+
+The main window uses the same interface as the browser. Inside Workspace's **Agent Graph** tab, **Native view** opens a live
 track, station details and an open-work chart based on the same PR state.
 
-With the engine running, build and open the app from this checkout:
+To build the Mac app from source instead, run the following from this checkout.
 
 ```sh
 ./macos/build-app.sh

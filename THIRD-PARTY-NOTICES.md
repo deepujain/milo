@@ -37,3 +37,11 @@ See the [MIT license](library/skills/humanizer/LICENSE) and
 
 [Project names and logos](public/project-artwork-sources.json) identify the
 projects Milo tracks. Their owners retain the rights to their marks.
+
+## Mac runtime
+
+The Mac app includes [Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/)
+and [GitHub CLI 2.108.0](https://github.com/cli/cli/releases/tag/v2.108.0).
+The build combines the official Intel and Apple silicon binaries and signs
+the universal executables locally. The original licenses and notices are
+included in Contents/Resources as Node-LICENSE.txt and GitHub-CLI-LICENSE.txt.
