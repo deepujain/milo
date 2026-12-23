@@ -43,6 +43,16 @@ preserve runtime data, customized skills and factory settings. To use a
 custom port, launch the executable with `MILO_MAC_PORT` set to that port.
 Each custom port uses a separate standalone workspace.
 
+For a configured source installation, choose **Workspace → Use Existing Milo Setup…**
+and select the trusted Milo checkout containing `server.js` and `.milo/state.json`.
+On the next launch Milo uses its bundled Node.js to run that checkout directly.
+The project history and settings stay in place. **Use Bundled Setup** switches
+back on the next launch. The selection applies to the default port.
+
+Press **⌘⌥L** to toggle the server console. It follows the last 128 KiB of
+the app-launched server's standard output and errors. Turn off Follow to pause
+and select text. A separately launched server keeps its output in Terminal.
+
 The app icon uses a still of the live hyperspace header. The desktop fixture
 can recapture that frame from WebKit:
 

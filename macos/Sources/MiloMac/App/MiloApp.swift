@@ -82,6 +82,9 @@ struct MiloApp: App {
                     }
                 }
                 Divider()
+                Button("Use Existing Milo Setup…") { LocalEngine.shared.selectInstallation(bundled: false) }
+                Button("Use Bundled Setup") { LocalEngine.shared.selectInstallation(bundled: true) }
+                Divider()
                 Button("Open in Browser", action: browser.openInBrowser)
                     .disabled(browser.connection != .ready)
             }
@@ -99,9 +102,8 @@ struct MiloApp: App {
 
     private var connectionView: some View {
         VStack(spacing: 18) {
-            Image(systemName: "sparkle")
-                .font(.system(size: 48, weight: .semibold))
-                .foregroundStyle(.purple)
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable().interpolation(.high).frame(width: 88, height: 88)
             switch browser.connection {
             case .ready: EmptyView()
             case .connecting:
@@ -143,6 +145,20 @@ private struct WebWorkspace: NSViewRepresentable {
 
 @MainActor
 private final class AppLifecycle: NSObject, NSApplicationDelegate {
-    func applicationWillTerminate(_ notification: Notification) { LocalEngine.shared.stop() }
+    private var shortcut: Any?
+    private let console = ServerConsole()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        shortcut = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option],
+                  event.charactersIgnoringModifiers?.lowercased() == "l" else { return event }
+            if !event.isARepeat { self?.console.toggle() }
+            return nil
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let shortcut { NSEvent.removeMonitor(shortcut) }
+        LocalEngine.shared.stop()
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

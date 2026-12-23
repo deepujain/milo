@@ -5300,14 +5300,16 @@ server.on('request',async(req,res)=>{
       await refreshYou();
       const available=(await discoverProjects(join(root,'library')).catch(()=>[])).map(p=>({id:p.id,name:p.name,repo:p.repo}));
       const skip=new Set([...store.state.profile?.skip||[],...store.state.profile?.carriers||[]]),shown=new Set(store.state.projects.map(p=>p.id));
-      const folder=await stat(you.checkouts).then(s=>s.isDirectory(),()=>false);
+      const checkouts=store.state.setup?.needed&&!store.state.profile?.checkouts?join(homedir(),'milo'):you.checkouts;
+      const folder=await stat(checkouts).then(s=>s.isDirectory(),()=>false);
       return json(res,200,{needed:Boolean(store.state.setup?.needed),node:{version:process.version,ok:Number(process.versions.node.split('.')[0])>=22},git,gh:{...gh_,login:you.github},
-        profile:{name:you.name,email:you.email,github:you.github,checkouts:you.checkouts,checkoutsExists:folder,searchRoots:you.searchRoots.filter(r=>r!==you.checkouts),signingKey:you.signingKey,signingFormat:you.signingFormat},
+        profile:{name:you.name,email:you.email,github:you.github,checkouts,checkoutsExists:folder,createCheckouts:checkouts===join(homedir(),'milo'),searchRoots:you.searchRoots.filter(r=>r!==checkouts&&r!==you.checkouts),signingKey:you.signingKey,signingFormat:you.signingFormat},
         agent:selectedAgent(store.state.settings),model:store.state.settings.model||'',
         projects:available.map(p=>({...p,picked:store.state.setup?.needed?false:shown.has(p.id)&&!skip.has(p.id)}))});
     }
     if(url.pathname==='/api/setup' && req.method==='POST'){
       const data=await body(req),profile=validProfile(data);
+      if(profile.checkouts===join(homedir(),'milo'))await mkdir(profile.checkouts,{recursive:true,mode:0o700});
       if(profile.checkouts&&!await stat(profile.checkouts).then(s=>s.isDirectory(),()=>false))throw new Error(`The folder ${profile.checkouts} does not exist. Create it first, or pick another.`);
       if(data.codexModels!==undefined)store.state.settings.codexModels=updateCodexModels(store.state.settings,data.codexModels);
       if(data.agent!==undefined){if(!Object.hasOwn(agentLabels,data.agent))throw new Error('Choose Codex, Claude Code, Grok Build, Perplexity or Devin.');store.state.settings.agent=data.agent;if(store.state.monitor)delete store.state.monitor.error;if(data.agent==='codex'&&!store.state.settings.codexModels)store.state.settings.codexModels={...CODEX_RECOMMENDED};}

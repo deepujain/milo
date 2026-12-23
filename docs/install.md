@@ -16,6 +16,12 @@ starts its own engine with a separate workspace under
 to see the same workspace in your browser. Quitting the app stops its own
 engine and can interrupt active tasks. A terminal-started engine stays running.
 
+New installations suggest `~/milo` for checkouts and create it when you finish
+setup. To keep an existing installation, choose **Workspace → Use Existing
+Milo Setup…** and select your trusted Milo source folder. Reopen the app to
+run that checkout with the included Node.js and keep its settings and projects.
+Press **⌘⌥L** to view the output of a server started by the app.
+
 ## Browser and terminal
 
 Install Node.js 22 or newer, Git, the GitHub CLI and your coding agent.

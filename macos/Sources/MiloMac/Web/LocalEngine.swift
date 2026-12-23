@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import Foundation
 
 @MainActor
@@ -9,6 +10,48 @@ final class LocalEngine {
     private var child: Process?
     private let session = URLSession(configuration: .ephemeral, delegate: LoopbackOnly(), delegateQueue: nil)
     var onExit: (() -> Void)?
+    private(set) var logURL: URL?
+
+    private var support: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Milo", isDirectory: true)
+    }
+
+    private var selection: URL { support.appendingPathComponent("existing-installation.txt") }
+
+    private func validate(_ folder: URL) throws {
+        let files = FileManager.default
+        guard let package = try? Data(contentsOf: folder.appendingPathComponent("package.json")),
+              let metadata = try? JSONSerialization.jsonObject(with: package) as? [String: Any],
+              metadata["name"] as? String == "milo",
+              files.isReadableFile(atPath: folder.appendingPathComponent("server.js").path),
+              files.isReadableFile(atPath: folder.appendingPathComponent(".milo/state.json").path) else {
+            throw StartupError("Could not find a configured Milo installation at \(folder.path). Choose an existing installation or the bundled engine in the Workspace menu.")
+        }
+    }
+
+    func selectInstallation(bundled: Bool) {
+        do {
+            if bundled {
+                if FileManager.default.fileExists(atPath: selection.path) {
+                    try FileManager.default.removeItem(at: selection)
+                }
+            } else {
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = false
+                panel.canChooseDirectories = true
+                panel.allowsMultipleSelection = false
+                panel.message = "Select a trusted Milo checkout containing server.js and .milo. Milo will run its code and use its saved projects."
+                guard panel.runModal() == .OK, let folder = panel.url else { return }
+                try validate(folder)
+                try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+                try folder.path.write(to: selection, atomically: true, encoding: .utf8)
+            }
+            let alert = NSAlert()
+            alert.messageText = "Milo setup saved"
+            alert.informativeText = "Quit and reopen Milo when your work is finished. If a server is already running, Milo will use it first."
+            alert.runModal()
+        } catch { NSApp.presentError(error) }
+    }
 
     private enum Status { case ready, starting, offline }
 
@@ -61,12 +104,18 @@ final class LocalEngine {
               let start = Bundle.main.url(forResource: "start", withExtension: "mjs") else {
             throw StartupError("The local engine is missing. Reinstall Milo.")
         }
-        let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                    appropriateFor: nil, create: true)
-            .appendingPathComponent("Milo", isDirectory: true)
         let name = port == WorkspaceBrowser.defaultPort ? "engine" : "engine-\(port)"
-        let root = support.appendingPathComponent(name, isDirectory: true)
-        try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let existing = port == WorkspaceBrowser.defaultPort && files.fileExists(atPath: selection.path)
+        let root: URL
+        if existing {
+            let selected = try String(contentsOf: selection, encoding: .utf8).trimmingCharacters(in: .newlines)
+            guard selected.hasPrefix("/") else { throw StartupError("Choose a Milo installation in the Workspace menu.") }
+            root = URL(fileURLWithPath: selected, isDirectory: true)
+            try validate(root)
+        } else {
+            root = support.appendingPathComponent(name, isDirectory: true)
+            try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
         let log = support.appendingPathComponent("\(name).log")
         if !files.fileExists(atPath: log.path) {
             files.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
@@ -85,7 +134,7 @@ final class LocalEngine {
         }
         let process = Process()
         process.executableURL = node
-        process.arguments = [start.path]
+        process.arguments = existing ? [start.path, "--existing"] : [start.path]
         process.currentDirectoryURL = root
         process.environment = env
         process.standardInput = FileHandle.nullDevice
@@ -98,6 +147,7 @@ final class LocalEngine {
                 self.onExit?()
             }
         }
+        logURL = log
         try process.run()
         child = process
     }

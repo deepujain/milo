@@ -998,9 +998,9 @@ function brandMarkup(live){
  if(brandCache?.live!==live)brandCache={live,svg:brandMark(live)};
  return brandCache.svg;
 }
-function brandMark(live){const now=Date.now()/1000,pace=live?.5:1;
+function brandMark(live,id='milo'){const now=Date.now()/1000,pace=live?.5:1;
  const streaks=WARP_STREAKS.map(s=>{const d=s.dur*pace;return `<line class="milo-streak t${s.tone}" x1="16" y1="16" x2="16" y2="-4" style="transform:rotate(${s.a.toFixed(1)}deg);--len:${s.len.toFixed(1)};--w:${s.w.toFixed(2)};--d:${d.toFixed(2)}s;--ph:-${((now+s.seed*d)%d).toFixed(2)}s"/>`;}).join('');
- return `<svg class="brand-mark milo ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="milo-void" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--milo-glow)"/><stop offset=".12" stop-color="var(--milo-deep)" stop-opacity=".7"/><stop offset=".55" stop-color="var(--milo-void)" stop-opacity=".95"/><stop offset="1" stop-color="var(--milo-void)"/></radialGradient><clipPath id="milo-clip"><circle cx="16" cy="16" r="15"/></clipPath></defs><circle cx="16" cy="16" r="15" fill="url(#milo-void)"/><g clip-path="url(#milo-clip)">${streaks}</g><circle class="milo-core" cx="16" cy="16" r="1.6"/><circle class="milo-rim" cx="16" cy="16" r="15"/></svg>`;}
+ return `<svg class="brand-mark milo ${live?'is-live':''}" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="${id}-void" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--milo-glow)"/><stop offset=".12" stop-color="var(--milo-deep)" stop-opacity=".7"/><stop offset=".55" stop-color="var(--milo-void)" stop-opacity=".95"/><stop offset="1" stop-color="var(--milo-void)"/></radialGradient><clipPath id="${id}-clip"><circle cx="16" cy="16" r="15"/></clipPath></defs><circle cx="16" cy="16" r="15" fill="url(#${id}-void)"/><g clip-path="url(#${id}-clip)">${streaks}</g><circle class="milo-core" cx="16" cy="16" r="1.6"/><circle class="milo-rim" cx="16" cy="16" r="15"/></svg>`;}
 function pageBody(){
  switch(ui.page){
   case 'mission':return loaded?mission.page():loadingBlock('Loading the factory…');
@@ -1539,8 +1539,8 @@ function setupDialog(){
    <p class="hint">${icon('github')}GitHub: ${esc(data.gh.login||'not signed in')}. Forks and author filters use this login.</p>`;
  }else if(step===3){
   body=`<p class="hint">The folder that holds your clones. Milo looks here for an existing checkout of each project, and otherwise clones one into its own data folder.</p>
-   <label class="field-label" for="setup-checkouts">Checkout folder</label><input class="field" id="setup-checkouts" name="checkouts" value="${esc(a.checkouts||'')}" placeholder="/Users/you/code">
-   <p class="hint">${data.profile.checkoutsExists||a.checkouts!==data.profile.checkouts?'':`${icon('alert')}This folder does not exist yet. Create it, or enter another.`}</p>
+   <label class="field-label" for="setup-checkouts">Checkout folder</label><input class="field" id="setup-checkouts" name="checkouts" value="${esc(a.checkouts||'')}" placeholder="/Users/you/milo">
+   <p class="hint">${data.profile.checkoutsExists||a.checkouts!==data.profile.checkouts?'':data.profile.createCheckouts?'Milo will create this folder when you finish setup.':icon('alert')+'This folder does not exist yet. Create it, or enter another.'}</p>
    <label class="field-label" for="setup-search-roots">Also look in <small>optional · one full path per line</small></label>
    <textarea class="field" id="setup-search-roots" name="searchRoots" rows="3" placeholder="/Users/you/src">${esc(a.searchRoots||'')}</textarea>
    <p class="hint">Other folders with clones Milo should reuse. Folders that do not exist are skipped.</p>`;
@@ -1550,7 +1550,7 @@ function setupDialog(){
    ${data.projects.length?`<ul class="bulk-list setup-projects">${data.projects.map(p=>`<li><label><input type="checkbox" name="project" value="${esc(p.id)}" ${picked.has(p.id)?'checked':''}> <strong>${esc(p.name)}</strong> <small>${esc(p.repo)}</small></label></li>`).join('')}</ul>`:'<p class="hint">No ready-made projects. Use Discover or Add project after setup.</p>'}`;
  }
  const last=step===SETUP_STEPS.length-1;
- return `<form id="setup-form" class="dialog-form setup-form" onsubmit="return false"><header class="dialog-head"><span class="dialog-icon">${icon('sparkles')}</span><div><h2 id="dialog-title">Set up Milo</h2><p>Five quick steps so Milo works as you.</p></div></header>
+ return `<form id="setup-form" class="dialog-form setup-form" onsubmit="return false"><header class="dialog-head">${brandMark(true,'setup-milo')}<div><h2 id="dialog-title">Set up Milo</h2><p>Five quick steps so Milo works as you.</p></div></header>
   ${stepper}<section class="dialog-section">${body}</section>
   ${data&&error?`<p class="error-text" role="alert">${esc(error)}</p>`:''}
   <footer class="dialog-actions">${step===0?`<button type="button" class="button ghost" data-do="setupCheck">${icon('refresh')}Check again</button>`:`<button type="button" class="button ghost" data-do="setupBack">Back</button>`}
