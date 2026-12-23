@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {agentExecuting} from './shepherd-state.js';
-import {landed,landedAt,checkSummary,ownChecks} from './pr-status.js';
-import {savedRepairCommit} from './live-journey.js';
+import {landed,landedAt} from './pr-status.js';
 import {handoffReceipt,agentRounds,sameCheck,prRunActivity,isCommandEntry} from './run-progress.js';
 
 export const roles=[
@@ -173,10 +172,9 @@ export function briefing(state,snapshot,role){
   mergedWeek:groups.merged.slice(0,50).map(x=>[label(x),landedAt(x.pr)])};
 }
 
-// The graph reads the same PR-scoped logs and check definitions as Journey.
-// A local shell command is evidence of an attempt. Only a host receipt with
-// the right repo and PR can attribute a successful Git push to Milo.
-export function missionGraph(state,pr,runs,{checkCommands,localKinds},now=Date.now()){
+// Mission Control summarizes worker activity. The workspace station view
+// owns commit, push, check and approval status for the selected PR.
+export function missionActivity(pr,runs,{checkCommands,localKinds},now=Date.now()){
  const relevant=runs.filter(r=>!r.historyExpired&&['build','repair','testing','shepherd'].includes(roleOf(r)));
  const latest=list=>list.find(r=>r.status==='running')||list[0];
  const work=latest(relevant.filter(r=>['build','repair'].includes(roleOf(r))&&!r.readOnly));
@@ -195,28 +193,16 @@ export function missionGraph(state,pr,runs,{checkCommands,localKinds},now=Date.n
  }
  pushes.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  const push=pushes[0],head=pr.headRefOid;
- const saved=work?.goal?.savedPublication;
- const source=work?.goal?.rounds?.at(-1)?.head||work?.prHeads?.[pr.id];
- const local=saved?.head===head&&saved?.commit&&saved.commit!==head?saved.commit:
-  source&&source!==head?'':savedRepairCommit(work,pr);
  const rounds=agentRounds(work?.goal?.rounds||[]).filter(r=>head&&r.head===head).length;
  const commands=(work&&prRunActivity(work,pr)?.logs||[]).filter(l=>isCommandEntry(work,l)&&/^(?:\/bin\/\w+ -lc |\$ )/.test(l.text));
- const checks=new Map(),attempts={};
+ const checks=new Set();
  let repeats=0;
  for(const c of work?checkCommands(work,pr):[]){
-  const groups=localKinds(c.cmd);
-  for(const [id] of groups)if(id==='l-commit'||id==='l-push')attempts[id]=c;
-  if(!groups.some(([id])=>id!=='l-commit'&&id!=='l-push'))continue;
+  if(!localKinds(c.cmd).some(([id])=>id!=='l-commit'&&id!=='l-push'))continue;
   const key=sameCheck(c.cmd);
   if(checks.has(key))repeats++;
-  checks.set(key,c);
+  checks.add(key);
  }
- const results=[...checks.values()];
- const validations={total:results.length,repeats,passed:results.filter(c=>c.exit==='0').length,
-  failed:results.filter(c=>c.exit!=null&&!['0','124'].includes(c.exit)).length,
-  timedOut:results.filter(c=>c.exit==='124').length,unknown:results.filter(c=>c.exit==null).length};
- const ci=checkSummary(ownChecks(pr));
- const entry=state.monitor?.prs?.[pr.id];
- return {focus,work,testing,shepherd,checkedAt:entry?.checkedAt||entry?.seenAt,rounds,local,push,ci,commands:commands.length,validations,attempts,
+ return {focus,work,testing,shepherd,rounds,push,commands:commands.length,repeats,
   elapsed:duration>=0?duration:null,tokens:shared?null:focus?.spendMeter?.tokens??null};
 }

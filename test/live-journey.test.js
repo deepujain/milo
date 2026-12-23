@@ -181,8 +181,8 @@ test('the Live tab lists every open PR and the server polls them in one batched 
   const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
   assert.match(app,/liveEntries\(project,\{all:true\}\)/,'the compact Live journey includes idle open PRs');
   assert.match(app,/Idle for \$\{span\}\. /,'idle captions say how long the PR has been idle');
-  assert.match(app,/class="jl-compact-head"[^\n]*<strong>Journey<\/strong>/,'the Journey header leaves counts to the PR chips');
-  assert.match(app,/tabs\.push\(\['live','activity','Journey',shown\.length\|\|''\]\)/,'the PR Journey tab counts the PRs on the journey, like Pull requests');
+  assert.match(app,/class="jl-compact-head"[^\n]*<strong>Agent Graph<\/strong>/,'the Agent Graph header leaves counts to the PR chips');
+  assert.match(app,/tabs\.push\(\['live','activity','Agent Graph',shown\.length\|\|''\]\)/,'the Agent Graph tab counts the PRs on the journey, like Pull requests');
   assert.match(app,/\$\{live\} in motion`/,'its title says how many are in motion, not agents');
   assert.match(app,/Waiting for \$\{reviewers\.length\?`review from \$\{nameList\(reviewers\)\}`:'maintainer review'\}/);
   assert.match(app,/caption:failLine\(where,`\$\{what\}\$\{still\}`\)/,'a failing check reads as its station failing');

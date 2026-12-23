@@ -20,7 +20,8 @@ const {existsSync}=require('node:fs');
    author:{login:'example'},isDraft:true,statusCheckRollup:[{name:'Unit tests',conclusion:'FAILURE'}]};
   const run={id:'repair',kind:'command',action:'repair',prIds:[pr.id],scope:[project.repo],status:'completed',
    agent:'codex',startedAt:at(15),finishedAt:at(5),spendMeter:{tokens:1234},progress:[],output:''};
-  const state={projects:[project],prs:[pr],runs:[run],settings:{},monitor:{prs:{}},events:[],batches:[],celebrations:[],capabilities:{}};
+  const other={...pr,id:'other',number:41,url:'https://github.com/example/project/pull/41',title:'Refresh worker defaults',updatedAt:at(2)};
+  const state={projects:[project],prs:[other,pr],runs:[run],settings:{},monitor:{prs:{}},events:[],batches:[],celebrations:[],capabilities:{}};
   await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),path=url.pathname;
    if(url.hostname==='phone.test'){
@@ -45,11 +46,17 @@ const {existsSync}=require('node:fs');
   });
   try{
    await page.goto('http://milo.test/?page=mission');
-   await page.locator('[data-do=missionGraph][data-id=test]').click();
-   await page.locator('#mc-graph').waitFor();
-   assert.match(await page.locator('#mc-graph').innerText(),/1,234/);
+   await page.locator('[data-do=missionActivity][data-id=test]').click();
+   await page.locator('#mc-summary').waitFor();
+   assert.match(await page.locator('#mc-summary').innerText(),/1,234/);
+   await page.locator('#mc-summary [data-do=nudgeJourney]').click();
+   await page.locator('#journey-live .jl-station').first().waitFor();
+   assert.match(await page.locator('#tab-live').innerText(),/Agent Graph/);
+   assert.equal(await page.locator('#journey-live .jl-pick[aria-pressed=true]').getAttribute('data-id'),pr.id);
    if(process.env.GRAPH_SHOT)await page.screenshot({path:process.env.GRAPH_SHOT});
-   await page.locator('#mc-graph [data-do=prDetail]').click();
+   await page.goBack();
+   await page.locator('#mc-summary').waitFor();
+   await page.locator('#mc-summary [data-do=prDetail]').click();
    await page.locator('[data-do=snoozePR][data-mode="1h"]').click();
    await page.locator('[data-do=snoozePR][data-mode=wake]').click();
    await page.locator('[data-do=snoozePR][data-mode=activity]').waitFor();
@@ -60,7 +67,7 @@ const {existsSync}=require('node:fs');
    assert.equal(await page.locator('#agents').innerText(),'2');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.deepEqual(errors,[]);
-   console.log('Mission graph, snooze, wake and mobile rendering passed.');
+   console.log('Agent Graph, snooze, wake and mobile rendering passed.');
   }catch(e){console.error(errors,(await page.locator('body').innerText()).slice(0,500));throw e;}
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

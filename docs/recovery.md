@@ -27,8 +27,8 @@ runs are excluded. A compatible saved conversation takes preference.
 If a provider reports exhausted quota during a routed turn, Milo keeps the
 same run, tries each provider at most once and puts the exhausted provider
 on a 30-minute cooldown. Existing account holds may last longer. The next
-agent starts a fresh conversation on the same machine. Open the PR's
-**Agent graph** in Mission Control to inspect the choice and handoffs.
+agent starts a fresh conversation on the same machine. Select the PR in
+**Mission Control → Live activity** to inspect the choice and handoffs.
 
 Checkpoints for supervised work record the last stage, observed PR head,
 verified worktree, change count and recent check outcomes. Recovery guidance

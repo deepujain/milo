@@ -1664,13 +1664,13 @@ function workspaceTabs(prCount,p=null){
  const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow,triaging&&'triaging']]:[],p?['issues','book','Research','',launchNow]:['issues','rocket','Launch','',launchNow]];
  const liveNote=[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ');
  tabs.push(['prs','pr','Pull requests',prCount]);
- if(shown.length||ui.tab==='live')tabs.push(['live','activity','Journey',shown.length||'']);
+ if(shown.length||ui.tab==='live')tabs.push(['live','activity','Agent Graph',shown.length||'']);
  if(p?.provider==='github')tabs.push(['map','compass','Map','']);
  if(p&&reviewsOn(p))tabs.push(['review','eye','Review',reviewing?'':asked||'',reviewing&&'reviewing']);
  tabs.push(['receipt','receipt','Receipts',merged||'']);
  if(p){const o=settingsOwner(p);tabs.push(['settings','settings','Settings',o.contributionPaused?'paused':o.repairOnly?'repair only':'']);}
  const apart=p?(reviewsOn(p)?'review':'receipt'):'receipt';
- return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count,work])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="PR Journey, ${plural(shown.length,'PR')}: ${liveNote}"`:work?`title="An agent is ${work}" aria-label="${label}, ${work} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${key==='settings'?'':label}${work?'<i class="jl-live-dot tab-orb" aria-hidden="true"></i>':count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
+ return `<div class="tabs" role="tablist" aria-label="Workspace views">${tabs.map(([key,ic,label,count,work])=>`${key===apart?'<span class="tabs-divider" aria-hidden="true"></span>':''}<button type="button" role="tab" id="tab-${key}" class="${key==='live'?'live-ws-tab':key==='receipt'?'receipt-ws-tab':key==='issues'?`launch-ws-tab${launchNow?' is-running':''}`:''}" aria-controls="workspace-panel" aria-selected="false" tabindex="-1" data-do="tab" data-value="${key}" ${key==='live'&&liveNote?`title="${liveNote}" aria-label="Agent Graph, ${plural(shown.length,'PR')}: ${liveNote}"`:work?`title="An agent is ${work}" aria-label="${label}, ${work} in progress"`:key==='settings'?`title="Settings${count?`: ${count}`:''}" aria-label="Settings${count?`, ${count}`:''}"`:''}>${key==='live'&&live?'<i class="jl-live-dot" aria-hidden="true"></i>':icon(ic)}${key==='settings'?'':label}${work?'<i class="jl-live-dot tab-orb" aria-hidden="true"></i>':count!==''&&count!=null&&key!=='settings'?`<span class="count">${count}</span>`:''}${key==='receipt'&&merged?'<span class="sr-only"> landed in the last 7 days</span>':''}</button>`).join('')}</div>`;
 }
 /* Issues: open issues assigned to you or addressed by your PRs, with the PR that addresses each and where it stands now. A PR Milo already
    tracks shows the same status as the Pull requests tab; any other linked PR shows GitHub's review and CI state. */
@@ -2099,7 +2099,7 @@ function prListEmpty(p){
  if(ui.prFilter==='stalled')return emptyState('check','Nothing queued','Every open PR is being worked on or has a verified next owner.');
  if(ui.prFilter==='ready')return emptyState('check','No PRs ready for review','Ready PRs will appear here.');
  const building=liveTargets(p,true).filter(item=>item.url&&item.running).length;
- if(building)return emptyState('pr',`Building ${plural(building,'pull request')}`,'Follow progress in Journey. Open PRs will appear here automatically.','<button class="button ghost" data-do="tab" data-value="live">'+icon('activity')+'View Journey</button>');
+ if(building)return emptyState('pr',`Building ${plural(building,'pull request')}`,'Follow progress in Agent Graph. Open PRs will appear here automatically.','<button class="button ghost" data-do="tab" data-value="live">'+icon('activity')+'View Agent Graph</button>');
  return emptyState('pr',p.observedAt?'No open pull requests':'Not synced yet',p.observedAt?'GitHub reports no open PRs authored by you here. Find a new issue to work on.':'Refresh to read this project’s PRs from GitHub.',p.observedAt&&!p.repairOnly?'<button class="button ghost" data-do="tab" data-value="triage">'+icon('search')+'Find new issues</button>':'');
 }
 // Statuses that only restate CI; the CI badge beside them already says it.
@@ -4834,7 +4834,7 @@ function monitorWorkspace(){
  const row=e=>{const last=(e.nudges||[]).at(-1);
   const action=shepherdOff()?'':e.state==='paused'?`<button type="button" class="button primary small" data-do="shepherdResume" data-id="${esc(e.id)}" data-project="${esc(e.q?.id||'')}" title="Resume watching this project and check this PR now">${icon('play')}Resume watching</button>`:e.state!=='merged'&&!['building','repairing','testing'].includes(e.state)?`<button type="button" class="button ghost small" data-do="monitorCheck" data-id="${esc(e.id)}" title="Read this PR now and take the next action">${icon('refresh')}Check now</button>`:'';
   return `<tr><td class="mon-name">${esc(projectName(e.repo))}</td>
-   <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Journey"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
+   <td><button type="button" class="link-button mon-pr" data-do="nudgeJourney" data-id="${esc(e.id)}" title="Open this PR's Agent Graph"><b>#${e.number}</b> <span class="mon-title">${esc(String(e.title||'').slice(0,90))}</span></button></td>
    <td>${badge(e.workflow.label,e.workflow.tone)}</td>
    <td class="mon-why">${esc(e.reason||'')}${e.hold?`<br><small class="muted">${esc(e.hold)}${e.retryAt?` Eligible again: ${esc(when(e.retryAt))}.`:''}</small>`:''}</td>
    <td>${(e.nudges||[]).length?`${e.nudges.length}<br><small class="muted">${esc(when(last.at))}</small>${last.outcome?`<br><small class="${last.outcome.win?'mon-win':'muted'}">${esc(last.outcome.text)}</small>`:''}`:'–'}${e.pings?.length?`<br><small class="muted">Asked for review ${esc(when(e.pings.at(-1).at))}</small>`:''}</td>
@@ -7636,7 +7636,7 @@ function roundBox(pr){
 // The round box as a status chip, in the colors the timeline gives its kind.
 function roundChip(pr){
  const box=pr.state==='OPEN'&&!pr.issue&&!pr.watch?roundBox(pr):null;if(!box)return '';
- return `<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's live journey">${badge(boxLabel(box),{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')}</button>`;
+ return `<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Open this PR's Agent Graph">${badge(boxLabel(box),{run:'purple',fail:'red',pass:'green',wait:'amber'}[box.kind]||'muted')}</button>`;
 }
 const headWhy=hs=>[...HEAD_STATIONS.filter(k=>hs.stations[k]?.state==='failed').map(k=>`${HEAD_NAMES[k]} failed`),...hs.blockers.map(b=>b.text)].join('. ')||hs.verdict.text;
 // Who acts next, one value per group the PRs fall into.
@@ -7720,7 +7720,7 @@ function prColumns(pr,gid,order){
  const end2=box&&!live?Date.parse(run.finishedAt||run.updatedAt):Date.now(),took=box?end2-Date.parse(last.a):-1;
  const none='<span class="mc-none">–</span>',tc=testCell(pr);
  const no=box?`<button type="button" class="link-button round-chip" data-do="followLive" data-id="${esc(pr.id)}" title="Round ${esc(box.no)}: ${esc(box.text)}. Open this PR's journey">${live&&agentExecuting(run)?'<span class="jl-live-dot" aria-label="Running"></span>':''}<b>${box.outside?'Outside':`R${box.no}`}</b></button>`:none;
- const cells={round:no,station:at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Play this PR's journey from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none,
+ const cells={round:no,station:at?`<button type="button" class="link-button station-link" data-do="followJourney" data-id="${esc(pr.id)}" title="Replay this PR's Agent Graph from the start to ${esc(at[1])}">${icon(at[0])}<span>${esc(at[1])}</span></button>`:none,
   badge:status?badge(status[0].toUpperCase()+status.slice(1),workflow.tone):none,note:next?`<span class="round-dep" title="${esc(working?activeDetail:wait?.reason||why||'')}">${next}</span>`:'',tip:String((working?activeDetail:wait?.reason||why)||workflow.detail||''),
   time:box?esc(duration(last.a,live?null:run.finishedAt||run.updatedAt)):none,live,test:tc.html};
  return {keys:{pr:pr.number,round:box?Number(box.no)||0:-1,station:st,status:STATUS_RANK[workflow.key]??-1,time:took,test:tc.rank,next:order},owner:nextOwner,cells,html:`<div class="motion-cells">
@@ -7847,8 +7847,8 @@ function journeyLive({compact=false,project=null}={}){
    <div class="jl-dots">${frames.map((_,i)=>`<button data-do="jlJump" data-step="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
    <span class="jl-count"></span>`;
  const tl=isLive&&entry?jlTimeline(entry.pr,entry.run):'',agentTone=isLive&&entry?jl.agentTone.get(entry.pr.id):null;
- return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Live PR journey':'Animated PR journey'}">
- ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Journey</strong>${window.webkit?.messageHandlers?.miloJourney?`<button class="button ghost small jl-native-view" data-do="nativeJourney">${icon('compass')}Native view</button>`:''}</header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
+ return `<section class="jl jl-journey panel ${compact?'compact':''}" id="journey-live" data-key="guide" data-project="${esc(project?.id||'')}" aria-label="${isLive?'Agent Graph':'Animated PR journey'}">
+ ${compact?`<header class="jl-compact-head"><span class="jl-live-dot ${moving?'':'quiet'}"></span><strong>Agent Graph</strong>${window.webkit?.messageHandlers?.miloJourney?`<button class="button ghost small jl-native-view" data-do="nativeJourney">${icon('compass')}Native view</button>`:''}</header>`:`<header class="jl-intro"><small>The journey</small><h2>From issue to main.</h2><p>${live.length?'Your PRs in motion appear first, placed by their real stage. The levels after them are a simulation that shows how each mode moves a change toward main.':'Watch one change travel from an issue, through local changes and checks, CI, review and the merge queue, to main. When a review finds something, the PR goes back and tries again. This is a simulation, so nothing on GitHub changes.'}</p></header>`}
  ${tabs}
  <div class="jl-stage mode-${isLive?'live':jl.mode} ${isLive&&entry?.frame.idle?'idle':''} ${parNow?`in-par ${jlRoots.get('guide').par.busy.length?'forked':''}`:''} ${replayingNow?`replaying ${replayingNow.diffOn?'diff-on':''}`:''}" ${replayingNow?`data-tone="${replayingNow.tone}"`:''} style="--pos:${jlFrac(at)*100};--par-x:${parNow?jlRoots.get('guide').par.x:jlFrac(JS.images)*100}${agentTone?`;--agent-hue:${agentTone.hue};--agent-l:${52+agentTone.k*7}%`:''}"><span class="jl-glow" aria-hidden="true"><i></i></span>
   <div class="jl-top"><div class="jl-facts">${facts.join('')}</div>${isLive?jlReplayButton(entry):`<span class="jl-level">${m.kicker} · simulation</span>`}</div>

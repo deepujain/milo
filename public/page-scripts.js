@@ -28,11 +28,11 @@ export const PAGE_SCRIPTS={
   {target:'.ws-header',say:'The workspace brings the work for a project together. Choose a repository, or select several projects for a batch action.'},
   {target:'#main .tabs',say:'Start with Issues to see possible work. Triage checks whether an issue is available and fits the project rules.'},
   {target:'#main .tabs',say:'Launch investigates the issue and builds the change. Review is where you handle requests to review someone else’s work.'},
-  {target:'#main .tabs',say:'Open Pull requests to inspect checks and feedback. Journey shows how the change moved through each round.'},
+  {target:'#main .tabs',say:'Open Pull requests to inspect checks and feedback. Agent Graph shows how the change moved through each round.'},
   {target:'.ws-header',say:'Once a change lands, look in Receipts for a summary you can share.'}
  ]},
- journey:{title:'Milo Journey',steps:[
-  {target:'#journey-live .jl-picker',say:'Journey follows one pull request from its first steps to its latest result. Choose a number to switch changes.'},
+ journey:{title:'Milo Agent Graph',steps:[
+  {target:'#journey-live .jl-picker',say:'Agent Graph follows one pull request from its first steps to its latest result. Choose a number to switch changes.'},
   {target:'#journey-live .jl-stage',press:'#journey-live .jl-station[data-station="0"]',restore:false,say:'Follow the light through the stations. The path reflects the checks that apply to this project.'},
   {target:'#journey-live .jl-stage',say:'A push can start several checks at once. Parallel paths show which ones ran together.'},
   {target:'#journey-live .jl-stage',say:'When a check fails or a reviewer asks for changes, Repair can take another pass. Follow the next push to see what changed.'},
@@ -46,7 +46,7 @@ export const PAGE_SCRIPTS={
   {target:'.mon-head',say:'The header shows when Shepherd last checked. You can run a check now or pause monitoring.'},
   {target:'.mon-prs-bar',say:'Switch between watched, paused and merged work. Sort the table to focus on a project or a particular state.'},
   {target:'.mon-table',optional:true,say:'Read the reason next to the status. A failing test can start Repair. A workflow awaiting approval needs a maintainer first.'},
-  {target:'.mon-table',optional:true,say:'The restarts column shows when Shepherd last sent work back to an agent. Open the pull request number to follow the repair in Journey.'},
+  {target:'.mon-table',optional:true,say:'The restarts column shows when Shepherd last sent work back to an agent. Open the pull request number to follow the repair in Agent Graph.'},
   {heading:'Shepherd',say:'When the blocker clears, Shepherd checks again and decides whether another repair is needed.'}
  ]},
  prs:{title:'Milo Pull requests',steps:[
@@ -124,7 +124,7 @@ const OVERVIEW=[
  [null,{target:'.pr-flow',say:'Choose a time range to see what opened, what reached review and what needs a maintainer.'}],
  ['mission',{heading:'Mission Control',say:'Mission Control lets you ask about the factory and confirm a change before it takes effect.'}],
  ['workspace',{target:'.ws-header',say:'In Workspace, choose a repository. Triage finds candidate issues and Launch builds a change for a selected issue.'}],
- [null,{target:'#main .tabs',say:'Journey replays the checks and repairs behind a pull request, one round at a time.'}],
+ [null,{target:'#main .tabs',say:'Agent Graph replays the checks and repairs behind a pull request, one round at a time.'}],
  ['prs',{heading:'Pull requests',say:'Pull requests brings changes from different repositories together. Find a change and check who can take the next step.'}],
  ['activity',{heading:'Activity',say:'Activity shows live agents and seven days of history. Open a report to see what changed and what passed.'}],
  ['nudge',{heading:'Shepherd',say:'Shepherd checks for new failures and review comments. When a maintainer needs to approve a workflow, it waits for that decision.'}],

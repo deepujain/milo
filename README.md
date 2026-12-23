@@ -44,11 +44,9 @@ conversation or select Triage, Build, Repair, Shepherd, Testing or RSI. The
 activity panel opens PR details and run reports. You can close the page without
 interrupting scheduled work.
 
-- Select a PR under **Live activity** to see its **Agent graph**. Follow
-  Shepherd, build or repair, local checks, commits, pushes, GitHub CI and
-  before-and-after testing. Select a run to inspect the log. The graph uses
-  retained records and makes no model calls. A local commit and a confirmed
-  push are shown separately. Shared runs have no per-PR token count.
+- Select a PR under **Live activity** for elapsed time, tokens, last confirmed
+  Milo push and run logs. **Open Agent Graph** opens that PR in Workspace
+  with its stations, parallel checks and Agent Timeline.
 - Ask “What happened overnight?”, “What needs me?” or “Recovery status” for a
   local report. These use the same PR and worker data as the dashboard.
 - Try “Triage Grove”, “Prioritize Grove and Snapshot”, “Pause new contributions
@@ -65,7 +63,7 @@ chat** clears the selected conversation. Milo records agent usage in Activity.
 ## Mac app
 
 The Mac app connects to the same local Milo engine and opens the full
-interface. Inside Workspace's **Journey** tab, **Native view** opens a live
+interface. Inside Workspace's **Agent Graph** tab, **Native view** opens a live
 track, station details and an open-work chart based on the same PR state.
 
 With the engine running, build and open the app from this checkout:
@@ -109,16 +107,16 @@ Pick a project, or **All projects**, and work in its tabs.
 - **Research:** writes a brief for an issue, then **Launch** builds, tests and opens the PR.
 
   ![Workspace Research tab](docs/screenshots/workspace-research.png)
-- **Journey:** every open PR at its real stage, with the next step in the action bar.
+- **Agent Graph** shows every open PR at its real stage, with the next step in the action bar.
 
-  ![Workspace Journey tab](docs/screenshots/workspace-live.png)
+  ![Workspace Agent Graph tab](docs/screenshots/workspace-live.png)
 - **Pull requests:** your PRs by whose move it is; tick them to Repair, Loop, Autopilot, Chain and more.
 
   ![Workspace Pull requests tab](docs/screenshots/workspace-prs.png)
 - **Review:** reviews of other people's PRs (see [PR reviews](#pr-reviews)).
 - **Receipts:** prints your merged PRs (see [Receipts](#receipts)).
 
-#### Stations
+#### Agent Graph stations
 
 The station diagram shows where a PR stands: Issue, Repair, Commit, Push, then
 CI, Images and CodeRabbit (a push starts them together), PR Advisor, E2E,
@@ -243,7 +241,7 @@ and expire automatically, while explicit project pauses remain in place.
     in `.milo/narrator/` as `kokoro-v1.0.onnx` and `voices-v1.0.bin`.
     Install `kokoro-onnx` and `soundfile` in a Python virtual environment at
     `.milo/narrator/venv`. Set `MILO_VOICE_DIR` to use another folder.
-- **Journey replay** saves a separate 1440p, 60 fps video.
+- **Agent Graph replay** saves a separate 1440p, 60 fps video.
 - **The cat:** in the Game style, a cat plays on the Agent Timeline while the PR runs.
   - It hops between bars, climbs the upright lines like ropes, and visits the stations and PR chips.
   - Bars and chips bounce and wobble under it, then settle back. It never falls out or loses a life.

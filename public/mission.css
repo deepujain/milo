@@ -99,38 +99,23 @@
 }
 
 .mc-shell .mc-pr[aria-pressed=true]{background:var(--amethyst-soft);color:var(--amethyst-ink)}
-.mc-graph{overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere;padding:18px clamp(14px,2vw,34px);container-type:inline-size}
-.mc-graph:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.mc-graph-nav,.mc-graph-nav button{display:flex;align-items:center;gap:6px}
-.mc-graph-nav{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
-.mc-graph-nav button:not(.button){font-size:12px;padding:6px;color:var(--amethyst-ink);border-radius:8px}
-.mc-graph-nav button:hover{background:var(--amethyst-soft)}
-.mc-graph .icon{width:15px;height:15px;flex:none}
-.mc-shell .mc-graph h2{margin:0;font-size:18px;flex-wrap:wrap;gap:6px}
-.mc-graph h2 span{background:var(--sapphire-soft);color:var(--sapphire-ink);border-radius:12px;padding:4px 9px}
-.mc-graph p{color:var(--ink-2);margin:6px 0 12px;line-height:1.45}
+.mc-summary{overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere;padding:18px clamp(14px,2vw,34px)}
+.mc-summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mc-summary-nav,.mc-summary-nav button{display:flex;align-items:center;gap:6px}
+.mc-summary-nav{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.mc-summary-nav button:not(.button){font-size:12px;padding:6px;color:var(--amethyst-ink);border-radius:8px}
+.mc-summary-nav button:hover{background:var(--amethyst-soft)}
+.mc-summary .icon{width:15px;height:15px;flex:none}
+.mc-shell .mc-summary h2{margin:0;font-size:18px;flex-wrap:wrap;gap:6px}
+.mc-summary h2 span{background:var(--sapphire-soft);color:var(--sapphire-ink);border-radius:12px;padding:4px 9px}
+.mc-summary p{color:var(--ink-2);margin:6px 0 12px;line-height:1.45}
 .mc-context{border-left:3px solid var(--amethyst-ink);padding:9px 12px;line-height:1.45;background:var(--surface-2);font-size:13px}
-.mc-graph-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
-.mc-graph-stats small{grid-column:1/-1}
-.mc-graph-stats b{display:block;margin-top:2px;color:var(--ink);font-size:15px;font-weight:600}
-.mc-flow{display:grid;gap:12px}
-.mc-flow .mc-node{display:flex;align-items:center;gap:10px;position:relative;padding:9px 12px;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:12px;line-height:1.35}
-.mc-node b{font-weight:600}
-.mc-node small{display:block;margin-top:2px}
-.mc-node i{display:grid;place-items:center;background:var(--surface-3);color:var(--muted);height:30px;width:30px;flex:none;border-radius:10px}
-.mc-node.mc-node-active i{background:var(--amethyst-soft);color:var(--amethyst-ink)}
-.mc-node.mc-node-active{border-color:var(--amethyst-ink)}
-.mc-node.mc-node-warn i{background:var(--topaz-soft);color:var(--topaz-ink)}
-.mc-node.mc-node-good i{background:var(--emerald-soft);color:var(--emerald-ink)}
-.mc-node>.icon{margin-left:auto;color:var(--muted)}
-.mc-flow button.mc-node:hover{background:var(--surface-2);border-color:var(--line-strong)}
-.mc-flow>.mc-node:after,.mc-fork:before{content:"";position:absolute;left:50%;top:100%;height:13px;border-left:1px solid var(--line-strong)}
-.mc-fork{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:12px}
-.mc-fork:before{left:calc(25% - 3px);right:calc(25% - 3px);top:0;height:12px;border:1px solid var(--line-strong);border-bottom:none;border-radius:8px 8px 0 0}
-@container(max-width:400px){
- .mc-fork .mc-node{flex-direction:column;align-items:flex-start;padding:9px;gap:6px}
- .mc-fork .mc-node>.icon{position:absolute;right:8px;top:16px}
-}
+.mc-summary-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+.mc-summary-stats small{grid-column:1/-1}
+.mc-summary-stats b{display:block;margin-top:2px;color:var(--ink);font-size:15px;font-weight:600}
+.mc-summary>.button{margin-block:12px}
+.mc-summary h3{font-size:13px;margin:10px 6px 4px}
+.mc-summary .mc-repeat{color:var(--topaz-ink);font-weight:600}
 @media(max-width:760px){
- .mc-graph{max-height:75dvh;scroll-margin-top:80px}
+ .mc-summary{max-height:75dvh;scroll-margin-top:80px}
 }
