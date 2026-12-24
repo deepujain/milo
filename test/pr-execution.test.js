@@ -406,6 +406,17 @@ test('a verified read-only repair gets one timely retry without resetting loop o
  assert.equal(repairLoopHold({...args,runs:[other]}).loopBroken,true);
 });
 
+test('repeated malformed approval responses back off without losing the saved repair',async()=>{
+ const {publicationProgressKey,repairLoopHold}=await import('../lib/monitor.js');
+ const p=pr(),failed=i=>({...run(),id:String(i),agent:'codex',status:'completed',finishedAt:new Date(now-i*60000).toISOString(),
+  repairProgressKey:publicationProgressKey(p),goal:{end:{head,kind:'blocked',reason:'Invalid hook payload'}}});
+ const args={pr:{...p,baseRefOid:'advanced'},runs:[failed(1),failed(2)],loopLimit:3,now};
+ assert.match(repairLoopHold(args).why,/approval service/);
+ assert.equal(repairLoopHold({...args,runs:[failed(1)]}),undefined);
+ assert.equal(repairLoopHold({...args,now:now+30*60000}),undefined);
+ assert.equal(repairLoopHold({...args,pr:{...p,headRefOid:'changed'}}),undefined);
+});
+
 test('automatic publication counts real attempts across local rewrites, new bases and successive Goals',async()=>{
  const {publicationProgressKey,publicationLoopHold,repairLoopHold}=await import('../lib/monitor.js');
  const p=pr(),progressKey=publicationProgressKey(p);
@@ -418,6 +429,9 @@ test('automatic publication counts real attempts across local rewrites, new base
  assert.equal(repairLoopHold(args).loopBroken,true);
  assert.equal(executionRecord(args).blocker,'repair-loop');
  assert.equal(publicationLoopHold({...args,active:b}).loopBroken,true);
+ const rendered={...p,readiness:{rows:[{id:'findings',state:'passed',tally:0}]}};
+ assert.equal(publicationLoopHold({...args,pr:rendered}).loopBroken,true);
+ assert.equal(publicationLoopHold({...args,pr:{...rendered,readinessFacts:{threads:{unresolved:1}}}}),undefined);
  assert.equal(publicationLoopHold({...args,active:{...b,origin:'page'}}),undefined);
  assert.equal(publicationLoopHold({...args,loopLimit:0}),undefined);
  assert.equal(publicationLoopHold({...args,now:now+86400000}),undefined);

@@ -52,7 +52,7 @@ test('a Goal or Launch that ended on an error is carried on by Milo, a few times
 
 test('a green draft in a project that lets Milo leave draft is promoted by Milo after a live gate check', () => {
   const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
-  assert.match(server,/const autoDraftExit = \(pr, me\) => Boolean\(pr\.state === 'OPEN' && pr\.isDraft && !pr\.watch && prProject\(pr\)\?\.draftExitOptIn/,'only open drafts of opted-in projects, never watched ones');
+  assert.match(server,/const autoDraftExit = \(pr, me\) => Boolean\(pr\.state === 'OPEN' && pr\.isDraft && !pr\.watch && !pr\.snooze && prProject\(pr\)\?\.draftExitOptIn/,'only open drafts of opted-in projects, never watched or snoozed ones');
   assert.match(server,/if \(!before\.readiness\.canMarkReady\) \{ latest\.draftExitTried = /,'gates read live on GitHub decide, and a blocked draft is not retried every pass');
   assert.match(server,/await gh\(\['pr', 'ready', String\(pr\.number\), '-R', pr\.repo\]\);/);
   assert.match(server,/setInterval\(\(\) => \{ void promoteGreenDrafts\(\); \}, 120000\)/);
@@ -65,7 +65,7 @@ test('an E2E setup failure says what to do in one short sentence', () => {
 
 test('capacity recovery executes the saved-session retry and reconciles completed publication',async()=>{
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
- const body=server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
+ const body='const allowRouting=false;\n'+server.slice(server.indexOf('   const once=async(c,label)=>{'),server.indexOf('   const turn=async(c,label)=>{'));
  const {agentResumeCommand}=await import('../lib/agent-runtime.js');const {providerRefusal}=await import('../lib/provider-refusal.js');
  for(const agent of ['codex','cursor']){
   const run={threadId:'published-session',status:'running'},calls=[];

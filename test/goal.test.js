@@ -312,6 +312,9 @@ test('a rerun queued before a wait-review hand-back is waited for, and a green d
  const now=Date.parse('2026-10-23T10:56:00Z');
  const handed={outcome:'local',next:'wait-review',owner:'reviewer',reason:'Infrastructure image-pull failure retried once; unchanged head awaits the result.'};
  assert.match(goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,settling:true,markReady:true}).reason,/Waiting for the rerun to show on abc1234/);
+ const conflict=goalDecision({entry:handed,pr:pr([run('unit','SUCCESS')],{mergeable:'CONFLICTING'}),round:1,now,settling:true,publish:true});
+ assert.equal(conflict.resume,true);
+ assert.match(conflict.signature,/merge conflict/);
  assert.equal(goalDecision({entry:{...handed,outcome:'nothing-to-fix'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  assert.equal(goalDecision({entry:{...handed,outcome:'blocked'},pr:pr([run('unit','SUCCESS')],{isDraft:true}),round:5,now,markReady:true}).promote,true);
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');

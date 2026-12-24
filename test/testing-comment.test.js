@@ -70,7 +70,18 @@ test('lost creation response is recovered from GitHub without touching a differe
  assert.equal(f.list[0].body,'Unrelated ![image]('+pic+')');
 });
 
-test('rejects stale heads, pauses, concurrent edits and drafts',async()=>{
+test('a settled comparison can publish on a known draft without marking it ready',async()=>{
+ const f=fixture();
+ f.live.isDraft=f.pr.isDraft=true;
+ f.opts.runId='verified';
+ f.opts.imageForReport=async()=>pic;
+ await f.publish();await f.publish();
+ assert.equal(f.writes.length,1);
+ assert.ok(f.list[0].body.includes(pic));
+ assert.equal(f.pr.isDraft,true);
+});
+
+test('rejects stale heads, pauses, concurrent edits and unexpected drafts',async()=>{
  for(const change of [{headRefOid:'b'.repeat(40)},{state:'CLOSED'},{author:{login:'other'}},{isDraft:true}]){
   const f=fixture();Object.assign(f.live,change);await assert.rejects(f.publish());assert.equal(f.writes.length,0);
  }

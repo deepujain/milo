@@ -233,6 +233,11 @@ test('rotation runs with new PRs disabled, waits for work and hands off exactly 
   repairSlots:()=>1,spareForTesting:()=>true,launchesWaiting:()=>false,pickBorrowCandidate,orderProjects:p=>p,LANE_EVERY_MS:600000,EXECUTION_POLL_MS:60000,
   executionRecoveryTick:async()=>{starts++;}};
  const [tick,manual]=Function(...Object.keys(deps),body+';return [borrowPausedTick,manualBorrowOverride];')(...Object.values(deps));
+ state.storageMoves={'o/a':{phase:'verifying'},'o/b':{phase:'copying'}};
+ await tick();
+ assert.equal(starts,0,'do not borrow a project while storage blocks every repair');
+ state.storageMoves['o/a'].phase='cancelled';
+ state.storageMoves['o/b'].phase='completed';
  await tick();await tick();
  assert.deepEqual(m.pausedProjects,['b','cloud']);assert.equal(starts,1);
  state.borrowedPaused.a.at=new Date(Date.now()-BORROW_GRACE_MS-1).toISOString();

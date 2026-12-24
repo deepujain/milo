@@ -64,6 +64,25 @@ test('external moves preserve dirty worktrees, ignored files and existing paths,
  }finally{await rm(f.dir,{recursive:true,force:true});}
 });
 
+test('retired issue worktrees release the original checkout without losing staged files',async t=>{
+ const f=await fixture();t.after(()=>rm(f.dir,{recursive:true,force:true}));
+ const issue=join(f.home,'issue-123');
+ const git=args=>exec('git',['-C',f.checkout,...args]);
+ await git(['worktree','add','--quiet','--detach',issue,'HEAD']);
+ const move=await moveProjectStorage({...f.options,location:'external',yieldForReload:()=>true});
+ await git(['worktree','remove',issue]);
+ const unsafe=structuredClone(move);
+ unsafe.proof.find(r=>r.path==='issue-123').status=' M work';
+ await assert.rejects(recoverStorageMove(unsafe,{exec}));
+ assert.equal(unsafe.phase,'verifying');
+ await assert.rejects(recoverStorageMove({...move,source:f.destination},{exec}),/original checkout/);
+ await recoverStorageMove(move,{exec});
+ assert.equal(move.phase,'cancelled');
+ assert.equal(movingPath([move],f.home),false);
+ assert.equal(await readFile(join(move.stage,'issue-123/file'),'utf8'),'original\n');
+ assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
+});
+
 test('verification yields before switching and recovery handles a retired clean publication tree',async t=>{
  const f=await fixture();t.after(()=>rm(f.dir,{recursive:true,force:true}));
  const scratch=join(f.home,'pr-7-publish-abcdefabcdef');

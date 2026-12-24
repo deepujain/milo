@@ -66,7 +66,8 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_
  // Old manifests only have the display text. New entries distinguish working
  // directories, argument boundaries and commands with the same long prefix.
  const cmd=[basename(bin),...argv].join(' ').slice(0,300);
- if(bound&&manifest&&(await readEntries(manifest)).some(e=>commandTimeoutEntry(e)&&(e.key?e.key===key:e.cmd===cmd))){
+ const timeouts=bound&&manifest?(await readEntries(manifest)).filter(commandTimeoutEntry):[];
+ if(timeouts.some(e=>e.key?e.key===key:e.cmd===cmd)){
   release?.();say('This command already timed out. Use a different focused check or report the required evidence that is missing.');process.exit(124);
  }
  if(lost){say('Worker pool disconnected before validation started.');process.exit(75);}
@@ -75,6 +76,13 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_
  let closing=false;
  const deadline=Number(env.MILO_TURN_DEADLINE_MS);
  if(bound&&Number.isFinite(deadline)&&deadline>0){
+  // Different wrappers can repeatedly stall on the same missing dependency.
+  // Keep diagnostics and Git recovery available. Scope this to one agent turn.
+  const stalled=timeouts.filter(e=>e.deadline===deadline&&e.elapsedMs>=600000);
+  if(!checkout&&stalled.length>=2&&stalled.reduce((sum,e)=>sum+e.elapsedMs,0)>=1800000&&
+     parseInt(limit,10)*(String(limit).endsWith('s')?1:60)>300){
+   release?.();say('Multiple long checks timed out this turn. Inspect the logs with focused probes bounded to 300s or less. Save the signed candidate and report the failed prerequisite and missing checks now. Do not publish without required checks.');process.exit(75);
+  }
   const seconds=Math.floor((deadline-Date.now())/1000)-180;
   if(seconds<=0){
    release?.();say('The turn is ending. Save the current work and report completed checks and missing evidence now.');process.exit(75);
@@ -90,13 +98,14 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_
   delete childEnv.MILO_POOL_TICKET;
   delete childEnv.MILO_POOL_DIR;
  }
+ const commandStart=Date.now();
  child=spawn(file,list,{stdio:'inherit',env:childEnv});
  if(bound)record({kind:'heavy',pid:child.pid,cmd});
  for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{try{child.kill(s);}catch{}});
  child.on('error',e=>{release?.();say(`${basename(bin)} could not start: ${e.message}`);process.exit(127);});
  child.on('exit',(code,signal)=>{
   if(bound)record({kind:'heavyDone',pid:child.pid});
-  if(bound&&!lost&&!closing&&code===124)record({kind:'commandTimeout',key,cmd,minutes:Number.parseInt(limit,10)/(String(limit).endsWith('s')?60:1)});
+  if(bound&&!lost&&!closing&&code===124)record({kind:'commandTimeout',key,cmd,deadline,elapsedMs:Date.now()-commandStart,minutes:Number.parseInt(limit,10)/(String(limit).endsWith('s')?60:1)});
   release?.();
   if(lost){say('Worker pool disconnected during the command.');process.exit(75);}
   if(closing&&code===124)say('The turn is ending. This check is incomplete. Preserve local changes, inspect Git status and report the exact candidate and missing checks now.');

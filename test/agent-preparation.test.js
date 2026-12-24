@@ -135,7 +135,12 @@ test('host preparation refreshes every distinct saved object store, again on lat
   await prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],publicationBase:newer}],previousBases:next.bases,exec:hydrationExec});
   assert.equal(calls.length,beforeReuse);
   assert.equal(hydrateCalls.length,2,'no repeated hydration for an identical prepared store and head');
-  let active=0,peak=0;
+  let active=0,peak=0,reads=0;
+  await prepareAgentBases({...input,directories:[primary,alias,primary],exec:(binary,args,opts)=>{
+   if(args.includes('--git-common-dir'))reads++;
+   return hostExec(binary,args,opts);
+  }});
+  assert.equal(reads,1,'resolve duplicate checkout paths before probing Git');
   const slowHydration=async(binary,args,options)=>{if(!args.includes('diff'))return hostExec(binary,args,options);active++;peak=Math.max(peak,active);await new Promise(ok=>setTimeout(ok,50));try{return await hostExec(binary,args,options);}finally{active--;}};
   await Promise.all([7,8].map(number=>prepareAgentBases({...input,directories:[saved],prs:[{...input.prs[0],number}],exec:slowHydration})));
   assert.equal(peak,1,'repairs sharing a partial clone hydrate it one at a time');

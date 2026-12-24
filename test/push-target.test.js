@@ -46,7 +46,9 @@ test('Milo fetches each PR\'s base before the agent starts and pushes to the PR\
   const preparation=await readFile(new URL('../lib/agent-preparation.js',import.meta.url),'utf8');
   assert.match(server,/preparation=await prepareAgentBases\(/);
   assert.match(preparation,/'fetch','--quiet','--no-tags','--no-auto-maintenance','--no-recurse-submodules',remote,`\+refs\/heads\/\$\{pr\.baseRefName\}:\$\{base\}`\],SLOW_GIT_MS/);
-  assert.match(server,/prompt\+=fetchedPrompt\(fetched\);/);
+  assert.equal(server.match(/await refreshPreparation\(\)/g)?.length,1);
+  assert.match(server,/replace\(baseMarker,\(\)=>fetchedPrompt\(prepared.bases\)\)/);
+  assert.match(server,/if\(publication\).*replace\(baseMarker,''\)/);
   assert.match(preparation,/'diff','--no-ext-diff','--no-textconv','--no-renames','--output=\/dev\/null',from,prepared\.sha\]/,'a partial clone gets the contents a rebase needs before the agent starts');
   assert.match(server,/remote=pushTarget\(baseUrl,pr\.repo,headRepo,baseRemoteName\);if\(!remote\)\{reject\('push-target',[^;]+;continue;\}/);
   assert.match(server,/\['ls-remote',remote,/);

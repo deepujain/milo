@@ -29,6 +29,16 @@ test('automatic testing posts settled evidence once for the current head and res
  assert.deepEqual(posts,[proof.comment]);
  // The same head may already have a text-only comment from an earlier version.
  context.testingImageTarget=()=> 'me/tracker';
+ pr.isDraft=true;
+ run.finishedAt='2026-01-03';
+ proof.commentAt='2025-12-30';
+ await context.postTesting();
+ assert.equal(posts.length,1,'fresh pictures cannot make old text current');
+ proof.commentAt='2026-01-02';
+ context.dataDir='original';
+ context.prDataDir=()=> 'moved';
+ context.testingDir=root=>root;
+ context.readTesting=async dir=>dir==='original'?proof:{images:[],comment:''};
  context.publishTestingComment=async opts=>{
   assert.equal(typeof opts.imageForReport,'function');
   posts.push(opts.text);

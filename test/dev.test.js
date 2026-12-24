@@ -242,6 +242,16 @@ test('dev file filters ignore state, tests, dependencies and editor temp files',
  assert.equal(JSON.parse(reloadEvent(['app.js','styles.css']).split('data: ')[1]).css,false);
 });
 
+test('a refused native watcher falls back to detecting real source edits',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'milo-watch-')),files=[];
+ const w=watchPublic({dir,watchFn(){throw Object.assign(Error('watch'),{code:'EMFILE'});},onChange:f=>files.push(...f)});
+ try{
+  await sleep(100);
+  await writeFile(join(dir,'app.js'),'changed');
+  assert.ok(await until(()=>files.includes('app.js'),3000));
+ }finally{w.close();await rm(dir,{recursive:true,force:true});}
+});
+
 test('public watcher debounces changes and skips temp files',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'milo-dev-'));const batches=[];
  const w=watchPublic({dir,debounceMs:80,onChange:f=>batches.push(f)});

@@ -73,6 +73,12 @@ test('real bounded commands run alongside other commands and nested tools inheri
  release();
  await until(()=>pool.status().busy===0);
  await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===42);
+ const stalled=[15,30].map(minutes=>JSON.stringify({kind:'commandTimeout',minutes,elapsedMs:minutes*60000,deadline:Number(vars.MILO_TURN_DEADLINE_MS)}));
+ await writeFile(vars.MILO_MANIFEST,stalled.join('\n')+'\n');
+ await assert.rejects(exec(bound,['30','/bin/echo','long']),e=>e.code===75&&/Multiple long checks/.test(e.stderr));
+ assert.match((await exec(bound,['300s','/bin/echo','probe'])).stdout,/probe/);
+ vars.MILO_TURN_DEADLINE_MS=String(Number(vars.MILO_TURN_DEADLINE_MS)+1000);
+ assert.match((await exec(bound,['30','/bin/echo','new turn'])).stdout,/new turn/);
  vars.MILO_TURN_DEADLINE_MS=String(Date.now()+120000);
  await assert.rejects(exec(bound,['5s','/bin/sh','-c','exit 42']),e=>e.code===75&&/turn is ending/.test(e.stderr));
  await until(()=>pool.status().busy===0);

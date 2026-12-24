@@ -1780,9 +1780,10 @@ async function autoCleanup(){
  if(!s.autoCleanupAt){s.autoCleanupAt=new Date().toISOString();store.save();return;}
  if(Date.now()-Date.parse(s.autoCleanupAt)<864e5)return;
  s.autoCleanupAt=new Date().toISOString();store.save();
- const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy:(repo,path)=>runningIn(path),active:repo=>writeBusy(repo),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
- const safe=scan.offers.filter(o=>!o.keep&&!runningIn(o.path));if(!safe.length)return;
- const r=await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec,lookup:cleanupLookup(gh),busy:(repo,path)=>runningIn(path)||writeBusy(repo)});
+ const busy=(repo,path)=>runningIn(path)||cleaningProjects.has(repo.toLowerCase())||movingPath(store.state.storageMoves,path);
+ const scan=await findCleanup({checkouts:Object.values(s.workspaces||{}),folders:[worktreeBase(),dataDir],prs:store.state.prs,busy,active:repo=>writeBusy(repo),exec:(c,a,o)=>exec(c,a,{maxBuffer:64*1024*1024,...o})});
+ const safe=scan.offers.filter(o=>!o.keep&&!busy(o.repo,o.path));if(!safe.length)return;
+ const r=await removeWorktrees({remove:safe.map(o=>o.path),offers:safe,exec,lookup:cleanupLookup(gh),busy:(repo,path)=>busy(repo,path)||writeBusy(repo)});
  if(r.removed.length)event('cleanup',`Disk cleanup deleted ${r.removed.length} worktree${r.removed.length>1?'s':''} with nothing left to lose, freeing ${(r.freed/2**30).toFixed(1)} GB.${r.failed.length?` ${r.failed.length} could not be deleted.`:''}`);
 }
 setInterval(()=>{void autoCleanup().catch(()=>{});},3600000);
@@ -2015,7 +2016,8 @@ async function borrowPausedTick(){
  if(!on&&!Object.keys(borrowed).length)return;
  const mine=state.prs.filter(pr=>pr.state==='OPEN'&&!pr.watch&&!pr.issue&&(!you.github||pr.author?.login?.toLowerCase()===you.github.toLowerCase()));
  const open=p=>mine.filter(pr=>inProject(pr,p));
- const blocked=p=>Boolean(state.runsOn?.[p.id]||m.borrowExcluded?.includes(p.id)||dispatchHold(
+ const blocked=p=>Boolean(state.runsOn?.[p.id]||m.borrowExcluded?.includes(p.id)||
+  (state.storageMoves?.[p.repo.toLowerCase()]&&!['completed','cancelled'].includes(state.storageMoves[p.repo.toLowerCase()].phase))||dispatchHold(
   {...state,monitor:{...m,pausedProjects:[]}},p));
  for(const [id,record] of Object.entries(borrowed)){
   const p=state.projects.find(x=>x.id===id);
@@ -2543,7 +2545,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
  run.origin=data.origin==='page'||waited?.origin==='page'?'page':'auto';
  if(!waited&&['repair','goal'].includes(run.action)&&run.prIds?.length===1){
   const pr=store.state.prs.find(p=>p.id===run.prIds[0]);
-  if(pr?.headRefOid)run.repairKey=prKey(pr);
+  if(pr?.headRefOid){run.repairKey=prKey(pr);run.repairProgressKey=publicationProgressKey(pr);}
  }
  const priorWorker=waited||previous||timeoutRecovery||(selected&&store.state.runs.find(r=>r.checkpoint&&r.prIds?.includes(selected.id)&&r.prHeads?.[selected.id]===selected.headRefOid));
  const ticket=supervised?beginDispatch(run,priorWorker):null;
@@ -2622,7 +2624,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     const s=kind?startModel((await loadFactory(root,spec.scope[0]?.id||'')).config,{kind,trouble,runId:run.id}):{};
     if(s.model)worker.model=s.model;if(s.trial)run.trial={...s.trial,base:s.trial.arm==='base'?worker.model:''};
    }
-   run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase=`Starting ${worker.label}`;
+   run.agent=worker.agent;run.model=worker.model;run.effort=worker.effort;run.phase='Preparing workspace';
    if(worker.agent==='codex'&&!run.agentModel){const m=worker.model||await codexConfiguredModel(spec.readOnly,worker.effort);if(m)run.agentModel=m;}
    if(spec.reviewTask)void recordReviewAuthors(run);
    run.output+=`Starting ${worker.label} with your existing sign-in…\n`;store.save();broadcast();
@@ -2710,7 +2712,8 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    // Applying Self-improve fixes commits in Milo's own checkout, so its git metadata must be writable too.
    if(spec.selfApply)for(const flag of ['--absolute-git-dir','--git-common-dir'])try{gitDirs.push((await exec('git',['-C',root,'rev-parse','--path-format=absolute',flag],{timeout:10000})).stdout.trim());}catch{}
    // The agent's sandbox has no git network, so Milo fetches each PR's base into the checkouts of its repository.
-   const fetched=[],wanted=!spec.readOnly&&!scratch?spec.prs.map(x=>store.state.prs.find(p=>p.url===x.url)).filter(p=>p?.baseRefName&&p.state==='OPEN'):[];
+   const wanted=!spec.readOnly&&!scratch?spec.prs.map(x=>store.state.prs.find(p=>p.url===x.url)).filter(p=>p?.baseRefName&&p.state==='OPEN'):[];
+   if(wanted.length){run.phase='Checking saved worktrees';store.save();broadcast();}
    for(const [i,d] of dirs.entries()){
     try{const common=(await exec('git',['-C',d,'rev-parse','--path-format=absolute','--git-common-dir'],{timeout:60000})).stdout.trim();if(isAbsolute(common)){gitDirs.push(common);if(!spec.readOnly)await ignoreScratch(common);}}catch{}
     // Saved worktrees from earlier attempts on these PR branches must be editable, not just readable.
@@ -2726,15 +2729,17 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    for(const pr of wanted)for(const path of await prCheckouts({home:worktreeHome(worktreeBase(),pr.repo),repo:pr.repo,number:pr.number,exec}))if(!saved.includes(path)&&!dirs.includes(path)){
     saved.push(path);for(const flag of ['--absolute-git-dir','--git-common-dir'])try{gitDirs.push((await exec('git',['-C',path,'rev-parse','--path-format=absolute',flag],{timeout:60000})).stdout.trim());}catch{}
    }
-   const hydratedBases=new Set(),dependencyAttempts=new Set();let preparation={bases:[],paths:[]},preparedAt=0;
+   const hydratedBases=new Set(),dependencyAttempts=new Set();
    const refreshPreparation=async()=>{
-    if(Date.now()-preparedAt<1000)return preparation;
-    preparation=await prepareAgentBases({directories:[...dirs,...saved,...placed.map(p=>p.path)],prs:wanted.map(p=>store.state.prs.find(current=>current.id===p.id)||p),exec,hydrated:hydratedBases,previousBases:run.preparedBases??store.state.runs.find(r=>r!==run&&r.preparedBases?.length&&wanted.some(p=>r.prIds?.includes(p.id)))?.preparedBases});
+    if(wanted.length){run.phase='Fetching and verifying Git bases';store.save();broadcast();}
+    const preparation=await prepareAgentBases({directories:[...dirs,...saved,...placed.map(p=>p.path)],prs:wanted.map(p=>store.state.prs.find(current=>current.id===p.id)||p),exec,hydrated:hydratedBases,previousBases:run.preparedBases??store.state.runs.find(r=>r!==run&&r.preparedBases?.length&&wanted.some(p=>r.prIds?.includes(p.id)))?.preparedBases});
     for(const base of preparation.bases){const pr=wanted.find(p=>p.number===base.number&&p.repo===base.repo);try{base.own=ownFork(pr.repo,await headRepoOf(pr,{}),await githubIdentity());}catch{base.own=false;}}
-    preparedAt=Date.now();run.agentPreparationVersion=1;run.preparedBases=preparation.bases;store.save();return preparation;
+    run.agentPreparationVersion=1;run.preparedBases=preparation.bases;store.save();return preparation;
    };
-   fetched.push(...(await refreshPreparation()).bases);
-   prompt+=fetchedPrompt(fetched);
+   // Resolve once per executing turn. Polls need no fetch and publication
+   // must never inherit the local-only instructions for a sandboxed repair.
+   const baseMarker='[MILO_BASE_'+crypto.randomUUID()+']';
+   if(wanted.length)prompt+=baseMarker;
    const cursorHome=cursorWorkspace([...dirs,...saved,...homes,...outs],dirs.length===1?dirs[0]:root,homedir());
    const command=(prompt,w=worker)=>scratch?agentCommand({agent:w.agent,readOnly:false,cwd:scratch,model:w.model,effort:w.effort,prompt}):agentCommand({agent:w.agent,readOnly:spec.readOnly,fullAccess:spec.fullAccess,cwd:w.agent==='cursor'?cursorHome:root,dirs:[...dirs,...saved,...homes,...outs],gitDirs:[...new Set(gitDirs.filter(Boolean))],model:w.model,effort:w.effort,prompt,localOnly:automaticFix,readDir:['cursor','claude'].includes(w.agent)?readDir:''});
    const cmd=command(prompt);
@@ -2746,7 +2751,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    // A Goal that started without an agent round opens the conversation on its first step instead of resuming it.
    const fresh=(message,w,{publication=false}={})=>{
     let guidance=stall?prompt.replace(stall,''):prompt;
-    if(publication){guidance=guidance.replace(`\n${LOCAL_GATE}`,'').replace(fetchedPrompt(fetched),'');
+    if(publication){guidance=guidance.replace(`\n${LOCAL_GATE}`,'').replace(baseMarker,'');
       if(run.savedRepairRecovery?.startsWith('hook:'))guidance=guidance.replace('Milo pushes it with every hook outside the sandbox.', 'This publication turn must verify the project’s isolated hook setup before attempting any push.');}
     return command(`${guidance}\n\nMILO GOAL: ${message}`,w);
    };
@@ -2868,7 +2873,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
      stage:spec.testing?'testing':run.guidanceStage||'review',previous:spec.testing&&!run.threadId?undefined:run.stageManifest});
     const policyReads=[];
     c={...c,args:[...c.args]};
-    const currentPrompt=text=>text.replace(fetchedPrompt(fetched),fetchedPrompt(prepared.bases));
+    const currentPrompt=text=>text.replace(baseMarker,()=>fetchedPrompt(prepared.bases));
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
@@ -4113,7 +4118,8 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
  const releasedApproval=run.goal.approvalWait;
  if(run.goal.approvalWait?.released){delete run.goal.approvalWait;goalReads.delete(run.id);}
  const cap=run.goal.max||GOAL_MAX_ROUNDS;
- let since=new Date().toISOString(),waitedFrom=0;
+ let since=run.goal.lastTurnAt||run.goal.rounds.at(-1)?.ended||new Date().toISOString(),waitedFrom=0;
+ run.goal.lastTurnAt=since;
  const stopped=()=>run.status==='stopped'||shuttingDown;
  const nap=async ms=>{for(let t=0;t<ms&&!stopped()&&!pendingNotes(run).length;t+=5000)await new Promise(r=>setTimeout(r,5000));};
  // A Goal that reached a spending limit stops between rounds, or right after the turn that reached it.
@@ -4290,7 +4296,7 @@ async function goalRounds({run,spec,worker,once,fresh=null,refreshScoped,cwd,dir
   run.exitCode=code;
   if(code!==0&&run.spendStop&&await spent())return;
   if(code!==0)throw new Error(run.error||`${worker.label} exited with code ${code} in round ${run.goal.round}.`);
-  since=new Date().toISOString();run.goal.rounds.at(-1).ended=since;
+  since=new Date().toISOString();run.goal.lastTurnAt=since;run.goal.rounds.at(-1).ended=since;
   await refreshScoped();
   if(round.publication){
    const reported=run.prNext?.[pr.number];
@@ -4874,7 +4880,7 @@ server.on('request',async(req,res)=>{
       if(!cleanupScan)throw new Error('Scan for worktrees to clean up first.');
       const paths=data.safe===true?cleanupScan.offers.filter(o=>!o.keep&&!o.wait).map(o=>o.path):(data.paths||[]).map(String),offers=cleanupScan.offers.filter(o=>!runningIn(o.path)),idle=offers.filter(o=>['checkout','cache'].includes(o.kind)&&paths.includes(o.path));
       const repos=new Set(offers.filter(o=>paths.includes(o.path)).map(o=>o.repo.toLowerCase()));
-      if([...repos].some(r=>cleaningProjects.has(r)))throw new Error('This project is already being cleaned.');
+      if([...repos].some(r=>cleaningProjects.has(r))||paths.some(path=>movingPath(store.state.storageMoves,path)))throw new Error('This project is already being cleaned or moved.');
       for(const repo of repos)cleaningProjects.add(repo);
       let result;
       try{
@@ -6932,7 +6938,7 @@ async function postTesting(only=null){
   if(!head||pr.issue||pr.author?.login?.toLowerCase()!==me)continue;
   const receipt=pr.testingPosted?.head===head?pr.testingPosted:null;
   if(receipt&&!target)continue;
-  const allowed=()=>!shuttingDown&&enabled('repairs')&&pr.state==='OPEN'&&!pr.isDraft&&pr.headRefOid===head&&
+  const allowed=()=>!shuttingDown&&enabled('repairs')&&pr.state==='OPEN'&&(!pr.isDraft||!!target)&&pr.headRefOid===head&&
    !pr.snooze&&!!prProject(pr)&&(!pr.watch&&!projectAutomationHeld(prProject(pr))||testsHere(pr))&&
    !store.state.runs.some(r=>r.prIds?.includes(pr.id)&&['running','queued'].includes(r.status));
   if(!allowed())continue;
@@ -6941,10 +6947,17 @@ async function postTesting(only=null){
   if(receipt?.runId===tested.id&&receipt?.imageStatus)continue;
   try{
    if(!await testingCommentAllowed(pr,{report:true}))continue;
-   const dir=testingDir(prDataDir(pr),pr,store.state.projects);
-   const proof=await readTesting(dir);
+   // A checkout can move after a test. Check the original archive too.
+   const root=prDataDir(pr);
+   let dir=testingDir(root,pr,store.state.projects);
+   let proof=await readTesting(dir);
+   if(!proof.images.length&&!proof.comment&&root!==dataDir){
+    dir=testingDir(dataDir,pr,store.state.projects);
+    proof=await readTesting(dir);
+   }
    const text=testingComment(proof.comment);
-   if(!text||proof.images.length<2||!(Date.parse(proof.at)>=Date.parse(tested.startedAt))||
+   const written=Date.parse(proof.commentAt||proof.at);
+   if(!text||proof.images.length<2||!(written>=Date.parse(tested.startedAt)-1)||written>Date.parse(tested.finishedAt)+1||
       githubCommentProblem(pr.repo,text,{standaloneReport:true})||localReference(text)||!allowed())continue;
    const current=()=>allowed()&&testedHead(pr,store.state.runs)?.id===tested.id;
    const imageForReport=target?()=>uploadTestingImage({pr,head,me,target,gh,allowed:current,
@@ -7073,8 +7086,8 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       const last=cls.last||runs.filter(r=>['goal','launch'].includes(r.action)).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
       const advisorNudge=strategy?.evidence||last?.advisorNudge||last?.advisorStrategy;
       e.diagnosing=true;store.save();broadcast();
-      const facts=executionFacts(pr),signal=prKey(pr);
-      let d=deferredDirection(e,{pr,cls,context:lookContext,parent:last?.id}),weak='';
+      const facts=executionFacts({...pr,observedAt:undefined}),signal=prKey(pr);
+      let d=deferredDirection(e,{pr,cls,context:lookContext,parent:last?.id,repeat:!!plan.repeat}),weak='';
       delete e.pendingRepair;
       const diag={id:crypto.randomUUID(),kind:'nudge',action:'nudge',command:`Milo nudge ${pr.url}`,status:'running',agentExecuting:false,startedAt:new Date().toISOString(),prId:pr.id,prIds:[pr.id],scope:[pr.repo],agent:runAgent(undefined,'shepherd',prProject(pr)?.id).agent,phase:'Reading the checks, job logs and reviews',progress:[]};
       diag.origin=only&&!recovery?'page':'auto';
@@ -7095,10 +7108,13 @@ async function monitorTick({only=null,retry=false,recovery=false}={}){
       if(!enabled('shepherd')||!enabled('repairs')){closeDiag(['Shepherd stopped in global settings.'],'stopped');break;}
       if(diag.error){e.looks=e.looks.filter(l=>l!==look);e.error=diag.error;closeDiag([`**Diagnosis failed:** ${diag.error}`],'failed');monitorLog(m,`Could not diagnose #${pr.number}: ${diag.error}`,pr);const health=agentHealth([diag],diag.agent);if(health){m.error=health.message;break;}continue;}
       if(shuttingDown){e.looks=e.looks.filter(l=>l!==look);diag.status='interrupted';diag.error='Local service stopped.';diag.finishedAt=new Date().toISOString();store.save();break;}
-      if(pr.state!=='OPEN'||pr.watch||pr.signalPending||prKey(pr)!==signal||held(pr)){
+      const unavailable=pr.state!=='OPEN'||pr.watch||held(pr)||!enabled('shepherd')||!enabled('repairs');
+      if(unavailable||pr.signalPending||prKey(pr)!==signal){
        e.looks=e.looks.filter(l=>l!==look);
-       closeDiag(['GitHub or project eligibility changed. Rechecking before dispatch.'],'interrupted');
-       wakeExecutions();continue;
+       if(!unavailable&&pr.signalPending&&!weak&&d?.action==='goal'&&prKey(pr)===signal)
+        e.pendingRepair={action:'goal',direction:d.direction,why:d.why,facts,key:cls.key,parent:last?.id,context:lookContext,at:Date.now()};
+       closeDiag([unavailable?'Repair eligibility changed.':pr.signalPending?'Refreshing GitHub evidence before dispatch.':'GitHub evidence changed during diagnosis.'],'interrupted');
+       wakeExecutions({refresh:true});continue;
       }
       e.checkedAt=new Date().toISOString();
       if(advisorNudge&&last?.permissions?.publish!==true&&['review','close'].includes(d?.action))

@@ -136,8 +136,9 @@ test('tidied worktrees take the name a run gives them: pr-N for a PR, issue-N fo
 test('the daily cleanup holds only folders an agent works in, not every folder of a project with an agent running',()=>{
  const server=execFileSync('cat',[new URL('../server.js',import.meta.url).pathname],{encoding:'utf8'});
  const auto=/async function autoCleanup\(\)\{[\s\S]*?\n\}/.exec(server)[0];
- assert.match(auto,/busy:\(repo,path\)=>runningIn\(path\),active:repo=>writeBusy\(repo\)/);
- assert.match(auto,/const safe=scan\.offers\.filter\(o=>!o\.keep&&!runningIn\(o\.path\)\)/);
+ assert.match(auto,/runningIn\(path\).*movingPath\(store.state.storageMoves,path\)/);
+ assert.match(auto,/!o\.keep&&!busy\(o\.repo,o\.path\)/);
+ assert.match(auto,/busy\(repo,path\)\|\|writeBusy\(repo\)/);
  assert.match(server,/event\('cleanup',`Deleted \$\{result\.removed\.map/,'a delete from the page is logged');
 });
 

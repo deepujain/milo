@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {spawn} from 'node:child_process';
-import {watch,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {dirname,join,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {ignoredPath,busyCount,PORT_IN_USE_EXIT} from '../lib/dev.js';
+import {ignoredPath,busyCount,PORT_IN_USE_EXIT,watchSource} from '../lib/dev.js';
 
 const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
 // Node's default four file threads stall every request while a slow external drive holds them.
@@ -132,8 +132,7 @@ function main(){
     onPortConflict:()=>{for(const w of watchers)w.close();},
   });
   const onFile=base=>(_,file)=>{if(!file)return;const rel=relative(root,join(base,String(file))).split('\\').join('/');if(serverFile(rel,rel.startsWith('public/')?serverImports():[]))supervisor.change(rel);};
-  const watchers=[watch(root,onFile(root)),watch(join(root,'lib'),{recursive:true},onFile(join(root,'lib'))),watch(join(root,'public'),onFile(join(root,'public')))];
-  for(const w of watchers)w.on('error',e=>console.error('[dev] Watcher error:',e.message));
+  const watchers=[root,join(root,'lib'),join(root,'public')].map(dir=>watchSource(dir,dir===join(root,'lib'),onFile(dir)));
   log(`[dev] Watching server.js, lib/${serverPublic.length?` and ${plural(serverPublic.length,'public module')} server.js imports`:''}. Frontend changes reload the browser.`);
   supervisor.start();
   let exiting=false;

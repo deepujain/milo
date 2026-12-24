@@ -58,6 +58,11 @@ test('private or unknown source visibility never even reads local image bytes',a
  }
 });
 
+test('a known draft can host its own verified comparison',async()=>{
+ const f=fixture();f.opts.pr={...pr,isDraft:true};f.live.draft=true;
+ assert.match(await f.run(),/pr-evidence/);
+});
+
 test('wrong owner, changed source, unapproved destination and pauses block uploads',async()=>{
  for(const change of [f=>f.live.user.login='another',f=>f.live.head.sha='new',f=>f.live.draft=true,
   f=>f.opts.target='someone/reports',f=>f.tracker.default_branch='pr-evidence',

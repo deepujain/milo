@@ -13,6 +13,21 @@ const bad=n=>({__typename:'CheckRun',name:n,status:'COMPLETED',conclusion:'FAILU
 const pr=(o={})=>({id:'p',number:7,url:'https://github.com/o/r/pull/7',repo:'o/r',title:'t',state:'OPEN',headRefOid:'a'.repeat(40),baseRefName:'main',mergeable:'MERGEABLE',reviewDecision:'REVIEW_REQUIRED',statusCheckRollup:[ok('unit')],reviews:[],...o});
 const goal=(end,o={})=>({action:'goal',status:'completed',startedAt:'2026-11-14T10:00:00Z',finishedAt:'2026-11-14T11:00:00Z',goal:{end:{head:'a'.repeat(40),...end},rounds:[]},...o});
 
+test('a confirmed conflict can go straight to Repair once while stale evidence and retries need diagnosis',()=>{
+ const now=Date.now(),p=pr({mergeable:'CONFLICTING',observedAt:new Date(now).toISOString()});
+ const cls={state:'stalled',key:'conflict',reason:'The base moved.'};
+ const ctx={pr:p,cls,now};
+ const direct=deferredDirection({},ctx);
+ assert.equal(direct.action,'goal');
+ assert.match(direct.direction,/merge conflict/);
+ assert.equal(weakDirection(direct,{pr:p}),'');
+ for(const change of [{signalPending:true},{observedAt:'2020-01-01'},{mergeable:'MERGEABLE'},{watch:true},{snooze:{}},{state:'CLOSED'}])
+  assert.equal(deferredDirection({},{...ctx,pr:{...p,...change}}),undefined);
+ assert.equal(deferredDirection({nudges:[{key:cls.key}]},ctx),undefined);
+ assert.equal(deferredDirection({},{...ctx,repeat:true}),undefined);
+ assert.equal(deferredDirection({},{...ctx,cls:{...cls,publication:true}}),undefined);
+});
+
 test('a diagnosed restart retains the matching candidate after spending stops without treating it as push authority',()=>{
  const p=pr(),head=p.headRefOid,commit='b'.repeat(40);
  const publication={head,commit,repo:p.repo,number:p.number,path:'/external/repo/pr-7-staged'};
@@ -39,6 +54,8 @@ test('a worker race preserves only a current repair direction for the same probl
  const d={action:'goal',direction:'repair unit',why:'failure'};
  const entry={pendingRepair:{...d,at:50,key:'ci',context:'model',parent:'last',facts:executionFacts(p)}};
  assert.deepEqual(deferredDirection(entry,ctx),d);
+ assert.deepEqual(deferredDirection(entry,{...ctx,pr:{...p,observedAt:new Date().toISOString()}}),d);
+ assert.equal(deferredDirection(entry,{...ctx,pr:{...p,signalPending:true}}),undefined);
  for(const change of [{pr:pr({comments:[{body:'new request'}]})},{parent:'other'},{context:'changed'},
   {cls:{state:'waiting',key:'ci'}},{now:3600000}])assert.equal(deferredDirection(entry,{...ctx,...change}),undefined);
 });
