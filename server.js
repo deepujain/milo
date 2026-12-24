@@ -128,7 +128,7 @@ import { explainFailure } from './lib/failure-explain.js';
 import { shareImageURL } from './lib/share-image.js';
 import { reviewSkills } from './lib/review-skills.js';
 import { executeTopUp, freeSlots, topUpSkip } from './lib/top-up.js';
-import { askOf, askVerdict, askDue, ASK_SCAN_MS, ASK_READS_PER_TICK, ASK_DAYS } from './lib/issue-asks.js';
+import { askOf, askVerdict, askDue, automaticDrop, observeAssignment, assignmentDeadline, orderedAsks, ASK_SCAN_MS, ASK_READS_PER_TICK, ASK_DAYS } from './lib/issue-asks.js';
 import { issueParents, prEpic } from './lib/epics.js';
 import { reReviewOf, reReviewMessage, previousReviews } from './lib/re-review.js';
 import { skillCatalog, readSkill } from './lib/skills.js';
@@ -1301,7 +1301,8 @@ function workerCount(){
  let count=processes.size;
  for(const run of store.state.runs){
   if(run.rsiWorker&&processes.has(run.id))count--;
-  else if(run.status==='running'&&processes.get(run.id)===null&&!occupiesWorker(run))count--;
+  // Keep the checkout locked during cleanup without charging an idle worker.
+  else if(processes.get(run.id)===null&&!occupiesWorker(run))count--;
  }
  return count;
 }
@@ -1921,6 +1922,7 @@ const dockerImageIds=()=>tidyExec('docker',['images','-q','--no-trunc'],{timeout
 const cleanupSummary=c=>({line:c.line,icon:c.icon,bytes:c.bytes,freeBytes:c.freeBytes,removed:c.removed.length,left:c.left,closedAt:c.closedAt});
 async function closeRun(run){
  builds.cancel(run.id);
+ if(processes.get(run.id)===null&&run.status!=='running')schedulePoolRefill();
  const m=runManifests.get(run.id);runManifests.delete(run.id);m?.mailbox?.close();
  try{
   if(m?.homes.length){
@@ -1962,6 +1964,8 @@ function schedulePoolRefill(){
   if(workerCount()<maxAgents()&&store.state.runs.some(r=>pendingLaunch(r)))
    await carryOnLaunches().catch(e=>logError('launch',cleanDiagnostic(e.message)));
   if(shuttingDown||devDraining())return;
+  if(workerCount()<maxAgents()&&Object.values(store.state.monitor?.asks||{}).some(a=>a.waitingForWorker&&!a.started))
+   await issueAsksTick().catch(e=>logError('launch',cleanDiagnostic(e.message)));
   if((enabled('shepherd')||existingPRsOnly())&&enabled('repairs')&&!process.env.MILO_DATA_DIR&&workerCount()<repairSlots())
    void executionRecoveryTick({refill:true}).catch(e=>logError('goal',cleanDiagnostic(e.message)));
   void laneTick().catch(()=>{});drainPRQueue();void borrowPausedTick().catch(e=>logError('pool',cleanDiagnostic(e.message)));
@@ -2877,6 +2881,11 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     if(worker.agent==='cursor')c.args[c.args.length-1]=currentPrompt(c.args.at(-1));else c.input=currentPrompt(c.input);
     if(worker.agent==='cursor')c.args[c.args.length-1]+='\n'+guidance.prompt;else c.input+='\n'+guidance.prompt;
     appendRunLog(dataDir,run.id,'prompt',guidance.prompt);
+    if(!remote&&process.platform==='darwin'&&worker.agent==='codex'&&(spec.readOnly||!spec.fullAccess)){
+     const browserPolicy='\nIn the macOS worker sandbox, do not launch Chrome, Chromium or their headless shells directly or through browser tools. macOS denies startup. Use supported non-browser checks. Report unavailable browser checks and screenshots as incomplete and preserve required gates.\n';
+     c.input+=browserPolicy;
+     appendRunLog(dataDir,run.id,'prompt',browserPolicy);
+    }
     const commandPolicy=remote||spec.readOnly?'':`\nRun local builds and tests through ${RUN_BOUNDED} ${runtime.env.MILO_BOUND_MINUTES} <command> [args], including project wrappers like ./gradlew, python -m pytest and node --test. Run the shortest relevant regression first. Use the remaining turn time to finish required checks and record the exact signed candidate, completed checks and missing evidence. If the runner reports that the turn is ending, save progress and return the report immediately. Never treat an incomplete check as a pass. Reuse verified results for this exact candidate. Preserve mandatory gates. Do not bypass the worker pool.\n`;
     const runtimeContext=(remote||run.handoffs?.length?'':recovered)+commandPolicy+agentPreparationPrompt({...prepared,repo:spec.scope.length===1?spec.scope[0].repo:'',external:!spec.selfApply&&!spec.selfImprove&&spec.scope.length===1&&store.state.settings.projectStorage?.[spec.scope[0].repo.toLowerCase()]?.location==='external',temp:runtime.env.TMPDIR||''})+repairAuthorityPrompt(store.state.settings,spec)+authorshipAuthorityPrompt(store.state.settings,spec)+(run.preparedDependencies?.length?'\nHost dependency recovery receipts (source preparation only, not build/test proof): '+JSON.stringify(run.preparedDependencies)+'\n':'');
     if(worker.agent==='cursor')c.args[c.args.length-1]+=runtimeContext;else c.input+=runtimeContext;
@@ -7269,8 +7278,21 @@ async function issueAsksTick(){
   asksBusy=true;
   try{
     const m=monitorState(),asks=m.asks||(m.asks={}),now=Date.now(),me=await githubIdentity().catch(()=>'');if(!me)return;
-    const open=p=>p.provider==='github'&&!p.contributionPaused;
+    const open=p=>p.provider==='github'&&!p.branchOf&&!p.contributionPaused&&!p.repairOnly&&p.queueTracked!==false&&
+     !store.state.runsOn?.[p.id]&&!store.state.borrowedPaused?.[p.id]&&!projectAutomationHeld(p);
     const tracked=new Map(store.state.projects.filter(open).map(p=>[p.repo.toLowerCase(),p]));
+    if(!tracked.size)return;
+    const dropped=store.state.droppedIssues||={};
+    if(!m.assignedScanAt||now-Date.parse(m.assignedScanAt)>=5*60000){
+      try{
+       const pages=JSON.parse(await rawGh(['api','--paginate','--slurp','-X','GET','search/issues','-f',`q=assignee:${me} is:issue is:open`,'-f','per_page=100']));
+       for(const i of pages.flatMap(page=>page.items||[])){
+        const project=tracked.get(String(i.repository_url||'').split('/').slice(-2).join('/').toLowerCase());
+        if(project)observeAssignment({asks,dropped,issue:i,repo:project.repo,me});
+       }
+       m.assignedScanAt=new Date(now).toISOString();
+      }catch(error){console.error('Issue assignments:',cleanDiagnostic(error.message));}
+    }
     if(now-(Date.parse(m.asksScanAt||0)||0)>=ASK_SCAN_MS){
       m.asksScanAt=new Date(now).toISOString();
       const since=new Date(now-ASK_DAYS*864e5).toISOString().slice(0,10);
@@ -7287,14 +7309,21 @@ async function issueAsksTick(){
       }
     }
     let reads=0;
-    for(const a of Object.values(asks)){
+    const ready=[];
+    for(const a of orderedAsks(asks)){
       if(reads>=ASK_READS_PER_TICK||shuttingDown)break;
-      if(!askDue(a,now))continue;
+      if(!askDue(a,now)&&!(a.waitingForWorker&&!a.started&&a.state==='assigned'&&workerCount()<maxAgents()))continue;
       const project=tracked.get(String(a.repo).toLowerCase());if(!project)continue;
-      reads++;a.checkedAt=new Date(now).toISOString();
-      const mineFor=store.state.prs.filter(pr=>pr.repo===a.repo&&String(pr.author?.login||'').toLowerCase()===me.toLowerCase()&&pr.state!=='MERGED'&&linkedIssues(pr).some(x=>Number(x.number)===a.number));
-      let issue;try{issue=JSON.parse(await gh(['issue','view',String(a.number),'-R',a.repo,'--json','number,state,stateReason,assignees,comments,closedByPullRequestsReferences']));}catch{continue;}
+      if(dropped[a.url]&&!automaticDrop(a,dropped[a.url]))continue;
+      if(a.waitingForWorker&&workerCount()>=maxAgents()&&now-Date.parse(a.checkedAt)<5*60000)continue;
+      reads++;a.checkedAt=new Date(now).toISOString();delete a.waitingForWorker;
+      const mineFor=store.state.prs.filter(pr=>pr.repo.toLowerCase()===a.repo.toLowerCase()&&String(pr.author?.login||'').toLowerCase()===me.toLowerCase()&&linkedIssues(pr).some(x=>Number(x.number)===a.number));
+      let issue;try{issue=JSON.parse(await gh(['issue','view',String(a.number),'-R',a.repo,'--json','number,state,stateReason,assignees,labels,comments,closedByPullRequestsReferences']));}catch{continue;}
+      if(dropped[a.url]&&!automaticDrop(a,dropped[a.url]))continue;
       const v=askVerdict({issue,me,askedAt:a.askedAt,mine:mineFor.map(pr=>pr.number)});
+      if(v.state==='assigned'&&automaticDrop(a,dropped[a.url]))delete dropped[a.url];
+      if(v.state!=='assigned'&&a.discovered){a.state='none';a.reason=v.reason;continue;}
+      delete a.dropReason;
       Object.assign(a,{state:v.state,reason:v.reason});
       if(v.state==='dropped'){
         a.resolvedAt=new Date(now).toISOString();
@@ -7302,7 +7331,26 @@ async function issueAsksTick(){
         monitorLog(m,`Dropped #${a.number} in ${a.repo}: ${v.reason} Triage picks another.`);continue;
       }
       if(v.state!=='assigned')continue;
-      if(project.repairOnly){a.reason=`${v.reason} The project allows repairs only, so no PR build starts.`;continue;}
+      a.deadline=assignmentDeadline(issue.comments,me,issue.assignees);
+      if(!a.assignmentLoggedAt){
+       a.assignmentLoggedAt=a.checkedAt;
+       monitorLog(m,`Verified #${a.number} in ${a.repo} is assigned to ${me}.${a.deadline?' PR requested by '+a.deadline.slice(0,10)+'.':''}`);
+      }
+      const gate=issueBlocker(issue,me,{assignmentRequired:true});
+      if(gate){a.reason=gate;continue;}
+      ready.push({a,project,mineFor,v});
+    }
+    ready.sort((x,y)=>(x.a.deadline||'~').localeCompare(y.a.deadline||'~'));
+    for(const {a,project,mineFor,v} of ready){
+      if(shuttingDown||!enabled('contributions')||store.state.settings.priorityRepairOnly)break;
+      if(!open(project)||dropped[a.url]||a.started)continue;
+      const launches=store.state.runs.filter(r=>r.issueTask==='implement'&&r.issueUrls?.includes(a.url));
+      const existing=launches.find(r=>['running','queued'].includes(r.status)||r.openedPRs?.length||r.prIds?.length);
+      if(existing){a.started={at:existing.startedAt,run:existing.id};a.resolvedAt=a.started.at;continue;}
+      if(mineFor.some(p=>p.state==='MERGED')||a.discovered&&mineFor.length){
+       a.started={at:a.checkedAt,pr:mineFor[0].number};a.resolvedAt=a.started.at;continue;
+      }
+      if(launches.some(r=>r.status==='stopped'||r.savedWork&&!r.abandonedAt)){a.reason='Previous work is stopped or saved. Resume it explicitly.';continue;}
       const busy=pr=>store.state.runs.some(r=>['running','queued'].includes(r.status)&&(r.prIds||[]).includes(pr.id));
       const pr=mineFor.find(p=>p.state==='OPEN')||mineFor.find(p=>p.state==='CLOSED');
       try{
@@ -7314,6 +7362,9 @@ async function issueAsksTick(){
           monitorLog(m,`#${a.number} in ${a.repo} was assigned: ${reopen?'reopened':'continued'} PR #${pr.number} to ready for review.`,pr);
         }else{
           const skip=topUpSkip(project,store.state.prs);if(skip){a.reason=`${v.reason} The PR build waits: ${skip}.`;continue;}
+          const building=store.state.runs.filter(r=>r.issueTask==='implement'&&r.scope?.includes(project.repo)&&['running','queued'].includes(r.status)&&!r.prIds?.length&&!r.openedPRs?.length);
+          if(building.length>=freeSlots(project,store.state.prs)){a.reason='Assigned. Waiting for project PR capacity.';continue;}
+          if(workerCount()>=maxAgents()){a.waitingForWorker=true;a.reason='Assigned. Waiting for a free agent slot.';continue;}
           const run=await startCommand({command:'launch',target:project.id,issueTask:'implement',issueUrls:[a.url],publish:true,merge:false});
           a.started={at:new Date().toISOString(),run:run.id};
           monitorLog(m,`#${a.number} in ${a.repo} was assigned: launched its PR.`);
@@ -7323,8 +7374,8 @@ async function issueAsksTick(){
     }
   }finally{asksBusy=false;store.save();broadcast();}
 }
-setInterval(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.message));},MONITOR_EVERY_MS).unref();
-setTimeout(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.message));},120000).unref();
+setInterval(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.message));},60000).unref();
+setTimeout(()=>{void issueAsksTick().catch(err=>console.error('Issue asks:',err.message));},15000).unref();
 
 function shutdown() {
   if (shuttingDown) return;

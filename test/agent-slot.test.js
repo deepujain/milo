@@ -116,6 +116,10 @@ test('RSI runs alongside 13 occupied slots, preserving ordinary capacity and the
  assert.equal(c.roundPool.queue.length,1);
  processes.set(r.id,null);
  assert.equal(c.workerCount(),13,'preparation does not subtract twice');
+ processes.set(regular[0].id,null);
+ regular[0].status='completed';
+ assert.equal(c.workerCount(),12,'cleanup retains its checkout lock but releases its agent slot');
+ assert.ok(processes.has(regular[0].id));
  releases.pop()();(await pending)();for(const release of releases)release();
 });
 

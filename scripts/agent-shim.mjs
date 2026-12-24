@@ -12,7 +12,7 @@
    Without MILO_MANIFEST every command passes straight through. */
 import {createHash} from 'node:crypto';
 import {readEntries,commandTimeoutEntry} from '../lib/run-manifest.js';
-import {CHECKOUT} from '../lib/stray-copies.js';
+import {CHECKOUT,guardBrowserLaunch} from '../lib/stray-copies.js';
 import {SLOW_GIT_MS} from '../lib/agent-preparation.js';
 import {buildDefaults,registerCommand} from '../lib/heavy-slots.js';
 import {spawn,spawnSync} from 'node:child_process';
@@ -93,6 +93,7 @@ async function exec(bin,argv,{checkout=false,bounded=false,limit=env.MILO_BOUND_
  }
  const [file,list]=bound?[env.MILO_RUN_BOUNDED,[limit,bin,...argv]]:[bin,argv];
  const childEnv={...(bound&&buildDefaults),...env,MILO_SHIM_DEPTH:String(depth+1)};
+ if(bound)guardBrowserLaunch(childEnv);
  if(bound){
   childEnv.MILO_HEAVY_HELD='1';
   delete childEnv.MILO_POOL_TICKET;

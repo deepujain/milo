@@ -73,6 +73,7 @@ test('automatic selection skips held candidates and retries after expiry without
  assert.ok(issueBlocker({...issue,assignees:[{login:'other'}]},'me'));
  assert.ok(issueBlocker({...issue,labels:[{name:'needs:triage'}]},'me'));
  assert.equal(issueBlocker({...issue,assignees:[{login:'ME'}]},'me',{assignmentRequired:true}),'');
+ assert.equal(issueBlocker({...issue,assignees:[{login:'owner'},{login:'ME'}]},'me',{assignmentRequired:true}),'');
 });
 
 test('host checks are bounded, ignore optional tools and never run repository shell commands',async()=>{

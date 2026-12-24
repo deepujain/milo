@@ -148,6 +148,15 @@ test('idle repairs consider only paused local repair projects, regardless of the
  assert.equal(hasLaunchDemand(state,()=>false),false);
 });
 
+test('assigned builds waiting for a worker keep the reserved launch slot',()=>{
+ const project={id:'project',repo:'o/r'},ask={repo:project.repo,url:'issue',state:'assigned',waitingForWorker:true};
+ const state={projects:[project],settings:{},monitor:{asks:{issue:ask}}};
+ assert.equal(hasLaunchDemand(state,()=>false),true);
+ assert.equal(hasLaunchDemand(state,()=>true),false);
+ ask.started={run:'launched'};
+ assert.equal(hasLaunchDemand(state,()=>false),false);
+});
+
 test('idle demand follows PR evidence even when saved Shepherd entries are stale',()=>{
  const pr={state:'OPEN',headRefOid:'abc',author:{login:'me'},mergeable:'MERGEABLE'};
  assert.equal(repairDemand(pr),0);

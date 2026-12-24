@@ -27,6 +27,29 @@ async function repo(){
 }
 const age=async p=>{await utimes(p,old,old);};
 
+test('sandboxed Mac worker shells stop Playwright browser spawns before startup', {skip:process.platform!=='darwin'},async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'milo-chrome-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const profiles=await writeShellProfiles(join(dir,'zsh'));
+ const env={HOME:dir,ZDOTDIR:profiles,PATH:'/usr/bin:/bin',MILO_RUN:'fixture',CODEX_SANDBOX:'seatbelt',NODE_OPTIONS:'--no-warnings'};
+ const probe=`
+  const {spawn}=require('node:child_process');
+  const assert=require('node:assert/strict');
+  assert.equal(process.env.NODE_OPTIONS.split('mac-browser-guard.cjs').length,2);
+  assert.ok(process.env.NODE_OPTIONS.includes('--no-warnings'));
+  for(const file of ['Google Chrome','Google Chrome for Testing','chrome-headless-shell','Chromium','headless_shell']){
+   assert.throws(()=>spawn('/missing/'+file,[],{env:{}}),{code:'MILO_BROWSER_UNAVAILABLE'});
+  }
+  const child=spawn('/bin/echo',['ok']);
+  child.on('exit',code=>assert.equal(code,0));
+ `;
+ await run('zsh',['-lc','exec "$1" -e "$2"','probe',process.execPath,probe],{env});
+ for(const patch of [{CODEX_SANDBOX:''},{MILO_RUN:''}]){
+  const {stdout}=await run('zsh',['-lc','print -r -- "$NODE_OPTIONS"'],{env:{...env,...patch}});
+  assert.equal(stdout.trim(),'--no-warnings');
+ }
+});
+
 test('a login zsh puts the run shims ahead of path_helper and the user profile',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'zdot-')),shims=join(dir,'shims');t.after(()=>rm(dir,{recursive:true,force:true}));
  await mkdir(shims);await writeShellProfiles(join(dir,'zsh'));
