@@ -424,3 +424,17 @@ test('testing archive migration keeps the original pair and never overwrites a l
  assert.equal(await restoreTestingPair(src,dest,7),false);
  assert.equal(await readFile(join(dest,'comment.md'),'utf8'),'newer');
 });
+
+test('an interrupted card render cannot overwrite a complete comparison',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'milo-incomplete-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const next=join(root,'testing-next'),dir=join(root,'testing');
+ await mkdir(dir);await mkdir(next);
+ for(const side of ['before','after']){
+  await writeFile(join(dir,'7-'+side+'.png'),'original');
+  await writeFile(join(next,'7-'+side+'.png'),side==='before'?'fresh':'');
+ }
+ assert.equal((await readTesting(next)).images.length,1);
+ assert.equal(await settleTesting(next,dir),false);
+ assert.equal(await readFile(join(dir,'7-before.png'),'utf8'),'original');
+});
