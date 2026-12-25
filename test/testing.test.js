@@ -395,3 +395,32 @@ test('autoTest and leanTick skip devDraining and contributionPaused projects unl
  assert.match(source,/const testedForAnotherPlace=p=>Boolean\(p\)&&\(store\.state\.testsHere\|\|\[\]\)\.includes\(p\.id\)&&store\.state\.prs\.some\(pr=>pr\.state==='OPEN'&&pr\.watch\?\.runsOn&&pr\.repo\.toLowerCase\(\)===p\.repo\.toLowerCase\(\)\);/);
  assert.match(source,/const idleHere=p=>Boolean\(p\)&&\(\(store\.state\.monitor\?\.pausedProjects\|\|\[\]\)\.includes\(p\.id\)\|\|p\.contributionPaused\)&&!testedForAnotherPlace\(p\);/);
 });
+
+test('a browser-blocked terminal comparison retries only on an old worker',()=>{
+ const head='b'.repeat(40),pr={id:'pr',number:8,headRefOid:head,autoTest:{head,runId:'t'}};
+ const run={id:'t',intent:'testing',prIds:['pr'],head,status:'completed',prNext:{8:{outcome:'tooling',reason:'macOS worker prohibits browser screenshots for the evidence cards'}}};
+ assert.equal(retryAutoTest(pr,[run]),true);
+ assert.equal(testedHead(pr,[run]),null);
+ run.nativeTestingCards=true;
+ assert.equal(retryAutoTest(pr,[run]),false);
+ assert.equal(testedHead(pr,[run]),run);
+});
+
+test('testing archive migration keeps the original pair and never overwrites a local report',async t=>{
+ const {restoreTestingPair}=await import('../lib/testing.js');
+ const root=await mkdtemp(join(tmpdir(),'milo-archive-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const src=join(root,'external'),dest=join(root,'internal','testing');
+ await mkdir(src);
+ await writeFile(join(src,'7-before.png'),'before');
+ assert.equal(await restoreTestingPair(src,dest,7),false);
+ await writeFile(join(src,'7-after.png'),'after');
+ await writeFile(join(src,'comment.md'),'report');
+ await writeFile(join(src,'unrelated'),'private');
+ assert.equal(await restoreTestingPair(src,dest,7),true);
+ assert.deepEqual((await readdir(dest)).sort(),['7-after.png','7-before.png','comment.md']);
+ assert.equal(await readFile(join(src,'7-before.png'),'utf8'),'before');
+ await writeFile(join(dest,'comment.md'),'newer');
+ assert.equal(await restoreTestingPair(src,dest,7),false);
+ assert.equal(await readFile(join(dest,'comment.md'),'utf8'),'newer');
+});

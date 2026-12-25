@@ -331,3 +331,38 @@ test('reselecting a marked drive after a display rename reuses its existing proj
  assert.deepEqual(await configureExternal(volume,[{path:volume}]),{volume,root,id:'original'});
  await assert.rejects(lstat(join(volume,BRAND.name)),{code:'ENOENT'});
 });
+
+test('SSD recovery replaces an interrupted copy with independent Git checkouts and exact patches',async t=>{
+ const f=await fixture();t.after(()=>rm(f.dir,{recursive:true,force:true}));
+ const git=async(path,...args)=>(await exec('git',['-C',path,...args])).stdout;
+ await git(f.checkout,'remote','add','origin','https://github.com/owner/repo.git');
+ const issue=join(f.home,'issue-42-2');
+ await git(f.checkout,'worktree','add','-b','new-issue',issue);
+ await writeFile(join(issue,'binary'),Buffer.from([0,1,255]));
+ await git(issue,'add','binary');
+ await git(issue,'-c','user.name=Fixture','-c','user.email=fixture@example.test','-c','commit.gpgsign=false','commit','-qm','local');
+ const head=await git(issue,'rev-parse','HEAD');
+ await writeFile(join(issue,'binary'),Buffer.from([1,0,255,44]));await git(issue,'add','binary');
+ const index=await git(issue,'write-tree');
+ await writeFile(join(issue,'binary'),Buffer.from([1,0,3]));
+ await writeFile(join(issue,'extra'),'untracked');
+ await moveProjectStorage({...f.options,location:'external'});
+ let receipt;
+ await assert.rejects(moveProjectStorage({...f.options,location:'internal',checkpoint:async m=>{
+  receipt=structuredClone(m);throw Error('restart during copy');
+ }}),/restart during copy/);
+ await assert.rejects(recoverStorageMove(receipt,{exec,fastCheckout:true,checkpoint:async m=>{
+  if(m.checkoutError)throw Error(m.checkoutError);if(m.phase==='prepared')throw Error('restart before switch');
+ }}),/restart before switch/);
+ assert.equal(receipt.checkoutRecovery,true,receipt.checkoutError);
+ await recoverStorageMove(receipt,{exec,fastCheckout:true});
+ assert.equal(receipt.phase,'completed');
+ assert.equal(await git(issue,'rev-parse','HEAD'),head);
+ assert.equal(await git(issue,'write-tree'),index);
+ assert.deepEqual(await readFile(join(issue,'binary')),Buffer.from([1,0,3]));
+ assert.equal(await readFile(join(issue,'extra'),'utf8'),'untracked');
+ assert.equal(await readFile(join(f.tree,'file'),'utf8'),'uncommitted\n');
+ assert.equal(await readFile(join(f.destination,'pr-7/cache/saved'),'utf8'),'ignored build');
+ await assert.rejects(stat(join(f.tree,'cache','saved')),{code:'ENOENT'});
+ assert.ok((await git(issue,'rev-parse','--absolute-git-dir')).trim().startsWith(await realpath(f.home)));
+});

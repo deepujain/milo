@@ -63,3 +63,13 @@ test('a page screenshot shows at its CSS size, never stretched to the card, and 
  assert.match(p,/never mention pictures, screenshots, images or attachments, and never say anything will follow/);
  assert.equal(testingComment('> I ran it — twice.\n>\n> Before (base of this PR): failed.'),'I ran it, twice.\n\nBefore (base of this PR): failed.');
 });
+
+test('macOS renders a real terminal transcript to a joinable PNG without a browser',{skip:process.platform!=='darwin'},async()=>{
+ const {decodePng}=await import('../lib/png-join.js');
+ const file=join(mkdtempSync(join(tmpdir(),'milo-native-')),'sample.txt');
+ writeFileSync(file,transcript);
+ const image=execFileSync(process.execPath,[new URL('../scripts/testing-card.js',import.meta.url).pathname,'--png','--side','before','--title','BEFORE','--bad','does not exist',file]);
+ const decoded=decodePng(image);
+ assert.equal(decoded.width,2200);
+ assert.ok(decoded.height>200);
+});

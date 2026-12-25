@@ -170,3 +170,20 @@ test('manual validation resume finds the signed candidate only through the same 
   assert.equal(validationSource(latest,[latest,retry,{...start,...patch}]),null);
  assert.equal(validationSource(latest,[latest,{...retry,resumeRunId:'latest'}]),null);
 });
+
+test('interrupted validation follows an amended commit only on the original issue branch and checkout',async()=>{
+ const {validationSource}=await import('../lib/launch-handoff.js');
+ const url='https://github.com/o/r/issues/7';
+ const original={repo:'o/r',name:'issue-7',label:'issue #7',branch:'fix/seven',head:'1'.repeat(40)};
+ const start={id:'start',scope:['o/r'],issueTask:'implement',issueUrls:[url],issueShortlist:{issues:[{number:7,url}]},
+  checkpoint:{workspaces:[original]},validationCommit:original.head};
+ const amended={...original,head:'2'.repeat(40)};
+ const retry={id:'retry',scope:start.scope,issueTask:'implement',issueUrls:[url],resumeRunId:start.id,
+  validationRecovery:true,status:'interrupted',checkpoint:{workspaces:[amended]}};
+ assert.equal(validationSource(retry,[retry,start]).validationCommit,amended.head);
+ assert.equal(start.validationCommit,original.head);
+ for(const change of [{branch:'main'},{name:'issue-7-2'},{repo:'other/r'},{label:'issue #8'},{head:'bad'}]){
+  const changed={...retry,checkpoint:{workspaces:[{...amended,...change}]}};
+  assert.equal(validationSource(changed,[changed,start]),start);
+ }
+});

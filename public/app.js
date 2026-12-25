@@ -1690,12 +1690,21 @@ function assignedRowStatus(issue){
 function assignedRow(issue,all){
  const s=assignedRowStatus(issue),pr=s.pr,others=(issue.prs||[]).filter(x=>x!==pr);
  const prLink=pr?`<a class="assigned-pr" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer" title="${esc(pr.mentioned?`${pr.title}. This PR mentions the issue but does not link it with a closing keyword, so merging it will not close the issue.`:pr.title)}">${icon(pr.state==='MERGED'?'merge':'pr')}#${pr.number}${pr.author&&pr.author!==assigned.get(receiptScope())?.data?.login?` <span class="muted">by @${esc(pr.author)}</span>`:''}</a>`:'';
- return `<div class="pr-row assigned-row" role="listitem">
-  <div class="pr-main">
-   <a class="pr-title" href="${esc(issue.url)}" target="_blank" rel="noopener noreferrer">${esc(issue.title)}</a>
-   <div class="pr-meta"><span>#${issue.number}</span>${issue.assigned===false?'<span class="tag tone-muted" title="Not assigned to you. Your PR closes or mentions it.">From your PR</span>':''}${all?`<span>${esc(projectNameByRepo(issue.repo))}</span>`:''}${issue.labels.slice(0,3).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}<span>updated ${relative(issue.updatedAt)}</span>${others.length?`<span title="${esc(others.map(x=>`#${x.number} ${x.state.toLowerCase()}`).join(', '))}">+${plural(others.length,'other PR')}</span>`:''}</div>
-  </div>
-  <div class="pr-signals">${prLink}${badge(s.label,s.tone)}${s.tracked?`<button class="link-button" data-do="prDetail" data-id="${esc(s.tracked.id)}">Details</button>`:''}</div>
+ return `<tr>
+  <th scope="row"><a href="${esc(issue.url)}" target="_blank" rel="noopener noreferrer">#${issue.number}</a></th>
+  <td><a class="pr-title" href="${esc(issue.url)}" target="_blank" rel="noopener noreferrer">${esc(issue.title)}</a>
+   <div class="pr-meta">${issue.assigned===false?'<span class="tag tone-muted" title="Not assigned to you. Your PR closes or mentions it.">From your PR</span>':''}${all?`<span>${esc(projectNameByRepo(issue.repo))}</span>`:''}${issue.labels.slice(0,3).map(l=>`<span class="tag tone-muted">${esc(l)}</span>`).join('')}<span>updated ${relative(issue.updatedAt)}</span>${others.length?`<span title="${esc(others.map(x=>`#${x.number} ${x.state.toLowerCase()}`).join(', '))}">+${plural(others.length,'other PR')}</span>`:''}</div>
+  </td>
+  <td>${prLink||'<span class="muted">—</span>'}</td>
+  <td><div class="assigned-status">${badge(s.label,s.tone)}${s.tracked?`<button class="link-button" data-do="prDetail" data-id="${esc(s.tracked.id)}" aria-label="Details for PR #${pr.number}">Details</button>`:''}</div></td>
+ </tr>`;
+}
+function assignedTable(rows,all){
+ return `<div class="assigned-scroll" role="region" aria-label="Issues and pull requests" tabindex="0">
+  <table class="assigned-table" aria-label="Issues">
+   <thead><tr><th scope="col">Issue</th><th scope="col">Description</th><th scope="col">PR</th><th scope="col">PR status</th></tr></thead>
+   <tbody>${rows.map(i=>assignedRow(i,all)).join('')}</tbody>
+  </table>
  </div>`;
 }
 function assignedWorkspace(p=null){
@@ -1713,7 +1722,7 @@ function assignedWorkspace(p=null){
    <button class="button ghost small" data-do="assignedRefresh" ${cur.loading?'disabled':''}>${icon('refresh',cur.loading?'spin':'')}Refresh</button>
   </div>
   ${cur.error?`<p class="error-text pad">${esc(cur.error)}</p>`:''}
-  <div class="pr-list" role="list">${rows.map(i=>assignedRow(i,!p)).join('')||emptyState('inbox',items.length?'Nothing in this view':'No open issues for you',items.length?'Try another filter.':`GitHub shows no open issues assigned to you or addressed by your PRs${p?` in ${esc(p.name)}`:' in your projects'}.`)}</div>
+  ${rows.length?assignedTable(rows,!p):emptyState('inbox',items.length?'Nothing in this view':'No open issues for you',items.length?'Try another filter.':`GitHub shows no open issues assigned to you or addressed by your PRs${p?` in ${esc(p.name)}`:' in your projects'}.`)}
   ${more}
  </section>`;
 }
@@ -7680,9 +7689,10 @@ const postedMark=c=>{if(!c)return '';const half=!c.pictures;
  return `<a class="mc-posted${half?' half':''}" href="${esc(c.url)}" target="_blank" rel="noreferrer" title="${esc(say)}" aria-label="${esc(say)}">${icon(half?'alert':'check')}</a>`;};
 function testCell(pr){
  if(pr.issue)return {rank:-1,html:'<span class="mc-none">–</span>'};
- const local=Boolean(testingFor(pr)?.images?.length),report=publishedTesting(pr);
+ const result=testingFor(pr),local=Boolean(result?.images?.length),report=publishedTesting(pr);
+ const reason=result?.problem?.trim()||'No comparison image saved on this instance';
  const label=local?`<button type="button" class="button small mc-test done" data-do="openTesting" data-id="${esc(pr.id)}">${icon('camera')}View</button>`
-  :'<span class="mc-test" title="No comparison image saved on this instance">No Image</span>';
+  :`<span class="mc-test" title="${esc(reason)}">No Image</span>`;
  return {rank:(local?2:0)+(report?1:0),html:`<span class="mc-test-pair">${label}${postedMark(report)}</span>`};
 }
 /* One set of columns for every open PR. Only one round runs at a time, so it has one status: where its journey stands and

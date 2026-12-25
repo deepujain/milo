@@ -104,7 +104,7 @@ import {roundFindings} from './lib/round-findings.js';
 import {stuckSandboxShells,STUCK_SHELL_MS} from './lib/sandbox-shells.js';
 import {publishTestingComment} from './lib/testing-comment.js';
 import {reportPng,uploadTestingImage} from './lib/testing-image.js';
-import {retryAutoTest,testedHead,autoTestIdle,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
+import {restoreTestingPair,retryAutoTest,testedHead,autoTestIdle,readTesting,savedTestingComparison,savedTestingPlan,testingComment,testingDraft,explainPrompt,parseExplain,settleTesting,testingDir,testingNextDir,testingType,TESTING_IMAGE,combinedName,combinedTesting,testingPairs,brevName,brevReady,brevCatalog,brevFallbacks,brevCreateReason} from './lib/testing.js';
 import {LEAN_SLIMS,leanHandedOff,leanHolds,leanStep,localLeanMessage,localLeanPrompt,parseLean,recordLean} from './lib/lean.js';
 import {localReference} from './public/public-text.js';
 import {localInMotion,orderLive,parsePrOutcomes,parsePrNext,runNext,savedRepairCommit,preparedPrerequisite,publicationHookBlocker,LIVE_RUN_RECENT} from './public/live-journey.js';
@@ -1364,7 +1364,7 @@ let cleanupScan=null,cleanupScanning=null;
 const cleaningProjects=new Set();
 const STORAGE_MOVE_LIMIT=2;
 let storageMoving=0;
-const storageRecovery={exec:(...args)=>tidyExec(...args),checkpoint:storageCheckpoint,
+const storageRecovery={fastCheckout:true,exec:(...args)=>tidyExec(...args),checkpoint:storageCheckpoint,
  yieldForReload:()=>devReload.pending()&&!devReload.protectedRuns()};
 async function storageCheckpoint(move){
  (store.state.storageMoves||={})[move.repo]=move;
@@ -1375,6 +1375,13 @@ async function storageCheckpoint(move){
    delete placements[move.repo];
    const dirs=store.state.settings.workspaces,path=dirs?.[move.repo];
    if(path?.startsWith(move.source+'/'))dirs[move.repo]=move.home+path.slice(move.source.length);
+  }
+  if(move.phase==='verified'&&move.location==='internal'&&store.state.settings.externalStorage?.root){
+   const externalData=driveDataDir(store.state.settings.externalStorage.root);
+   for(const pr of store.state.prs.filter(p=>p.repo?.toLowerCase()===move.repo&&p.state==='OPEN')){
+    await restoreTestingPair(testingDir(externalData,pr,store.state.projects),testingDir(dataDir,pr,store.state.projects),pr.number)
+     .catch(e=>logError('testing',cleanDiagnostic(e.message)));
+   }
   }
   (store.state.settings.projectDisks||={})[move.repo]=move.location;
  }
@@ -1437,7 +1444,9 @@ async function moveStorage(project,location){
  }catch(e){const moves=store.state.storageMoves||={};
   if(!moves[repo]||['completed','queued'].includes(moves[repo].phase))moves[repo]={repo,home,location,phase:'cancelled',startedAt:new Date().toISOString()};
   const move=moves[repo];move.error=e.message;move.failedAt=new Date().toISOString();store.save();try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,storageRecovery);}catch{}}
- finally{storageMoving--;cleaningProjects.delete(repo);broadcast();setTimeout(()=>{void resumeGoals();},1000).unref();}})();
+ finally{storageMoving--;cleaningProjects.delete(repo);broadcast();
+ if(store.state.storageMoves?.[repo]?.phase==='completed')schedulePoolRefill();
+ setTimeout(()=>{void resumeGoals();},1000).unref();}})();
  void work;return {moving:true};
 }
 // Agents run from whichever disk holds a checkout, so Milo never moves a project on its own; only a user-started move copies files.
@@ -1462,7 +1471,7 @@ function recoverStorageTick(){
   storageMoving++;cleaningProjects.add(move.repo);
   void (async()=>{try{await assertExternal(store.state.settings.externalStorage);await recoverStorageMove(move,storageRecovery);}
   catch(e){move.error=e.message;move.failedAt=new Date().toISOString();store.save();}
-  finally{storageMoving--;cleaningProjects.delete(move.repo);broadcast();setTimeout(()=>{recoverStorageTick();void resumeGoals();},1000).unref();}})();
+  finally{storageMoving--;cleaningProjects.delete(move.repo);broadcast();if(move.phase==='completed')schedulePoolRefill();setTimeout(()=>{recoverStorageTick();void resumeGoals();},1000).unref();}})();
  }
 }
 for(const move of Object.values(store.state.storageMoves||{})){
@@ -2345,7 +2354,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
   // A manual resume needs the same verified checkout as automatic recovery.
   if(!validationPath&&validation&&!previous.savedWork&&!previous.openedPRs?.length&&!previous.prIds?.length){
    validationPath=await validationHead(validation,project,worktreeBase(),exec);
-   if(!validationPath)throw new Error('The saved validation commit could not be verified in an issue checkout. Check the project disk before resuming.');
+   if(!validationPath)throw new Error('The saved validation candidate could not be verified in an issue checkout. Check the project disk before resuming.');
   }
  }
  // While a head ranked Bloated has slim-down rounds left, every automatic Repair on it, a retry included, slims it with the Lean review as input.
@@ -2585,6 +2594,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
    const homes=dirs.length&&!spec.selfApply?spec.scope.map(p=>worktreeHome(worktreeBase(),p.repo)):[];
    for(const h of homes)await mkdir(h,{recursive:true});
    await openRunManifest(run,{scope:spec.scope.map(p=>p.repo),homes,prs:spec.prs.map(p=>store.state.prs.find(x=>x.url===p.url)||p).filter(p=>p.repo&&p.number)});
+   if(spec.testing)run.nativeTestingCards=true;
    tPr=spec.testing?store.state.prs.find(p=>p.url===spec.prs[0]?.url)||null:null;tDir=tPr?testingNextDir(prDataDir(tPr),tPr,store.state.projects):'';const outs=tDir?[tDir]:[];
    if(tDir){await rm(tDir,{recursive:true,force:true});await mkdir(tDir,{recursive:true});}
    const manifest=runManifests.get(run.id);
@@ -2673,7 +2683,7 @@ async function startCommandRun(data,batchId=null,{projectReport=true,validationP
     prompt+=resumeOpening;
    }
    if(validationPath){
-    const location='\nResume in '+JSON.stringify(validationPath)+'. Recheck HEAD against '+validation.validationCommit+' before working. Leave all other checkouts untouched.';
+    const location='\nResume in '+JSON.stringify(validationPath)+'. Recheck '+(validation.validationTree?'the staged tree against '+validation.validationTree:'HEAD against '+validation.validationCommit)+' before working. Leave all other checkouts untouched.';
     prompt+=location;resumeOpening+=location;
    }
    if(spec.command==='goal'&&spec.prs.length===1){prompt+=GOAL_FIRST;
@@ -6570,7 +6580,7 @@ async function resumeEligibleLaunches(){
   const commandTimeout=r=>r.status==='stopped'&&r.boundStop?.kind==='timeout'&&!r.goal&&!r.validationRecovery;
   // A launch cut off while preparing has no agent conversation yet, so it starts its issues again instead of resuming one.
   // Busy slots can hold a resume back for hours, so a cut-off launch stays eligible for LAUNCH_WINDOW, not one day.
-  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && (['failed', 'interrupted'].includes(r.status) && cut(r) || commandTimeout(r) || r.status==='blocked'&&r.validationCommit&&!r.validationRecovery) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.agent && r.permissions?.publish && r.issueUrls?.length && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < LAUNCH_WINDOW)) {
+  for (const r of store.state.runs.filter(r => r.issueTask === 'implement' && (['failed', 'interrupted'].includes(r.status) && cut(r) || commandTimeout(r) || r.status==='blocked'&&(r.validationCommit||r.validationTree)&&!r.validationRecovery) && !r.abandonedAt && !r.carriedOn && !r.resumeGoal && r.agent && r.permissions?.publish && r.issueUrls?.length && launchResumes(r) <= LAUNCH_RESUMES && now - Date.parse(r.finishedAt || r.lastActivityAt || r.startedAt || 0) < LAUNCH_WINDOW)) {
     const clearRetry=()=>{if(r.launchRetry){delete r.launchRetry;store.save();broadcast();}};
     // A later launch of the same issues, running or done, has taken them over.
     const superseded=()=>store.state.runs.some(x => x !== r && x.issueTask==='implement' && x.issueUrls?.some(u => r.issueUrls.includes(u)) && (['running', 'queued'].includes(x.status) || String(x.startedAt) > String(r.startedAt)));
@@ -6587,11 +6597,15 @@ async function resumeEligibleLaunches(){
       store.save();broadcast();
     };
     let validationPath;
-    if(r.validationCommit||commandTimeout(r)){
-      // A burst of timeouts should not restart the same expensive presubmit
-      // five times at once. Only automatic recovery is deferred, before admission.
-      const external=store.state.settings.projectStorage?.[project.repo.toLowerCase()]?.location==='external';
-      if(store.state.runs.some(x=>x.status==='running'&&x.issueTask==='implement'&&!x.goal&&
+    const storage=store.state.storageMoves?.[project.repo.toLowerCase()];
+    if(storage&&!['completed','cancelled'].includes(storage.phase)){
+      deferred('Waiting for project storage');continue;
+    }
+    const external=store.state.settings.projectStorage?.[project.repo.toLowerCase()]?.location==='external';
+    if(external||r.validationCommit||r.validationTree||commandTimeout(r)){
+      // Explicit priority lets independent issues use separate workers on internal storage.
+      const priority=['hot','active'].includes(store.state.settings.projectPriorities?.[project.id]);
+      if((external||!priority)&&store.state.runs.some(x=>x.status==='running'&&x.issueTask==='implement'&&!x.goal&&
          x.scope?.includes(project.repo)&&(external||x.validationRecovery))){
         deferred('Waiting for the current project build to finish before retrying validation');continue;
       }
@@ -6599,9 +6613,9 @@ async function resumeEligibleLaunches(){
         deferred('Waiting for an open PR slot');continue;
       }
       if(workerCount()>=maxAgents()){deferred('Waiting for a worker');continue;}
-      if(r.validationCommit)validationPath=await validationHead(r,project,worktreeBase(),exec);
-      if(r.validationCommit&&!validationPath){
-        deferred('Waiting to verify the saved commit in the issue checkout');continue;
+      if(r.validationCommit||r.validationTree)validationPath=await validationHead(r,project,worktreeBase(),exec);
+      if((r.validationCommit||r.validationTree)&&!validationPath){
+        deferred('Waiting to verify the saved candidate in the issue checkout');continue;
       }
     }
     if(githubSetupFailure(r)&&!await connected()){deferred('Waiting for GitHub access');continue;}

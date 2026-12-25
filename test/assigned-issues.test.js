@@ -107,3 +107,19 @@ test('assigned issues match Fixes references when both GitHub link fields are em
  for(const patch of [{repo:'different/project'},{author:{login:'someone'}},{state:'CLOSED'},{body:'<!-- Fixes #9 -->'}])
   assert.equal(withIssuePRs(items,[{...tracked,...patch}],'me'),items);
 });
+
+test('Issues table separates issue, description, PR and live status with and without a PR',async()=>{
+ const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const {items}=normalizeAssigned({search:{nodes:[issue(8,[pr(42)]),issue(9)]}},{login:'me'});
+ const deps={assignedStatus,state:{prs:[{id:'tracked',url:pr(42).url,state:'OPEN'}]},workflowOf:()=>({label:'Testing',tone:'purple'}),
+  esc:String,assigned:new Map(),receiptScope:()=>'',icon:()=>'',relative:()=>'',badge:label=>label,projectNameByRepo:()=> 'Example'};
+ const table=Function(...Object.keys(deps),source.slice(source.indexOf('function assignedRowStatus('),source.indexOf('function assignedWorkspace('))+'return assignedTable;')(...Object.values(deps));
+ const html=table(items,true);
+ assert.deepEqual([...html.matchAll(/<th scope="col">([^<]+)/g)].map(m=>m[1]),['Issue','Description','PR','PR status']);
+ const rows=html.split('<tbody>')[1].split('</tbody>')[0].match(/<tr>[\s\S]*?<\/tr>/g);
+ assert.equal(rows.length,2);
+ assert.match(rows[0],/scope="row"[\s\S]*#8[\s\S]*Issue 8[\s\S]*Example[\s\S]*#42[\s\S]*Testing[\s\S]*data-do="prDetail"/);
+ assert.match(rows[1],/#9[\s\S]*No PR yet/);
+ assert.doesNotMatch(rows[1],/prDetail/);
+ assert.doesNotMatch(table(items,false),/Example/);
+});

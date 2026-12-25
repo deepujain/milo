@@ -163,7 +163,12 @@ test('an unstarted launch waits for verified GitHub access, then resumes once wi
   startCommand:async data=>{if(full)throw Object.assign(Error('No capacity'),{busy:true});calls.push(data);return child;},broadcast(){},event(){},cleanDiagnostic:x=>x};
  const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
  await tick();assert.match(run.launchRetry.reason,/GitHub/);assert.equal(calls.length,0);
- connected=true;await tick();assert.equal(run.launchRetry.reason,'No capacity');
+ connected=true;
+ state.settings.projectStorage={'o/r':{location:'external'}};
+ state.runs.push({status:'running',scope:['o/r'],issueTask:'implement',issueUrls:['other']});
+ await tick();assert.match(run.launchRetry.reason,/current project build/);assert.equal(calls.length,0);
+ state.runs.pop();state.settings={};
+ await tick();assert.equal(run.launchRetry.reason,'No capacity');
  full=false;await tick();await tick();
  assert.deepEqual(calls,[{command:'launch',target:'o--r',resumeRunId:'before',resumeConversation:false}]);
  assert.equal(child.autoResumes,1);assert.equal(run.launchRetry,undefined);
@@ -201,6 +206,29 @@ test('a zero-exit launch with a saved validation timeout recovers once, after th
  const tick=new Function(...Object.keys(deps),block+'return carryOnLaunches;')(...Object.values(deps));
  await tick();assert.equal(run.launchRetry.reason,'Waiting for a worker');assert.equal(calls.length,0);
  assert.equal(await validationHead({...run,validationCommit:'2'.repeat(40)},state.projects[0],base,deps.exec),primary);
+ const blocked=reason=>{
+  const result={...launch,status:'blocked',issueShortlist:{issues:[{...issue,reason}]}};
+  recordLaunchBlock(result);return result;
+ };
+ assert.equal(blocked('Validation timed out. Signed candidate '+head+' preserved.').validationCommit,head);
+ assert.equal(blocked('make validate reached the 30-minute limit. Signed commit '+head+'. The maintainer requested publication before December 29.').validationCommit,head);
+ const reason='Required tests timed out. The patch is staged in tree '+head+'.';
+ assert.equal(blocked(reason+' Maintainer approval required.').validationTree,undefined);
+ const staged=blocked(reason);
+ assert.equal(staged.validationTree,head);assert.equal(staged.validationCommit,undefined);
+ let matches=false;
+ const checkIndex=async(cmd,args)=>{
+  if(args[2]==='cat-file')return {stdout:'tree'};
+  if(args[2]==='diff-index'){
+   assert.deepEqual(args.slice(3),['--cached','--quiet',head,'--']);
+   if(!matches||args[1]!==retry)throw Error('different index');
+   return {stdout:''};
+  }
+  return deps.exec(cmd,args);
+ };
+ assert.equal(await validationHead(staged,state.projects[0],base,checkIndex),false);
+ matches=true;
+ assert.equal(await validationHead(staged,state.projects[0],base,checkIndex),retry);
  capacity=1;
  state.settings.projectStorage={'o/r':{location:'external'}};
  state.runs.push({status:'running',scope:['o/r'],issueTask:'implement',issueUrls:[url+'1']});
@@ -208,7 +236,10 @@ test('a zero-exit launch with a saved validation timeout recovers once, after th
  state.settings.projectStorage={};
  state.runs.at(-1).validationRecovery=true;
  await tick();assert.match(run.launchRetry.reason,/current project build/);assert.equal(calls.length,0);
- state.runs.pop();
+ state.settings.projectPriorities={'o--r':'hot'};
+ state.storageMoves={'o/r':{phase:'queued'}};
+ await tick();assert.match(run.launchRetry.reason,/storage/);assert.equal(calls.length,0);
+ state.storageMoves['o/r'].phase='completed';
  await tick();assert.match(run.launchRetry.reason,/verify/);assert.equal(calls.length,0);
  actual=head;state.prs=[{repo:'o/r',state:'OPEN',links:[{url}]}];await tick();assert.equal(calls.length,0);
  state.prs=[];await Promise.all([tick(),tick()]);await tick();
