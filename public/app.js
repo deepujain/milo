@@ -1661,7 +1661,7 @@ function workspaceTabs(prCount,p=null){
  if(!p||p.provider==='github')loadAssigned(receiptScope(p));
  const mine=assigned.get(receiptScope(p))?.data;
  // The fifth field is what an agent is doing there now; it shows as a glowing orb, never as words on the tab.
- const tabs=[['assigned','inbox','Issues',mine?mine.total:''],...p?[['triage','search','Triage',triageNow,triaging&&'triaging']]:[],p?['issues','book','Research','',launchNow]:['issues','rocket','Launch','',launchNow]];
+ const tabs=[...p?[['triage','search','Triage',triageNow,triaging&&'triaging']]:[],['assigned','inbox','Issues',mine?mine.total:''],p?['issues','book','Research','',launchNow]:['issues','rocket','Launch','',launchNow]];
  const liveNote=[live&&`${live} in motion`,landed&&`${landed} landed`].filter(Boolean).join(' · ');
  tabs.push(['prs','pr','Pull requests',prCount]);
  if(shown.length||ui.tab==='live')tabs.push(['live','activity','Agent Graph',shown.length||'']);
