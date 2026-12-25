@@ -781,9 +781,9 @@ export function updateRepairCampaign(state,value){
 
 export const PR_STATES=['open','merged','unmerged'];
 export const PR_ATTENTION=['needs-you','quiet','stuck'];
-export const PR_SORT_KEYS=['pr','project','status','station','round','time','updated','test'];
+export const PR_SORT_KEYS=['pr','issue','project','status','station','round','time','updated','test'];
 // Text columns read A to Z first; numbers, times and money read biggest or newest first.
-export const sortDefaultDir=key=>['pr','project'].includes(key)?1:-1;
+export const sortDefaultDir=key=>['pr','issue','project'].includes(key)?1:-1;
 export const DEFAULT_PRS_SORT=Object.freeze({key:'updated',dir:-1});
 
 /* Filters and sort from the URL. Anything unknown falls back to the default, so an old or hand-edited link still opens

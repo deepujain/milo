@@ -2059,6 +2059,33 @@ function projectWorkspace(p){
  return {header,tabs,body};
 }
 
+// Join once per table. Body references often provide only a number, and
+// closed issues can still have a title in the original launch report.
+function workspaceIssues(items,runs){
+ const titles=new Map(),byPR=new Map();
+ for(const item of items){
+  titles.set(item.url.toLowerCase(),item.title);
+  for(const pr of item.prs||[]){
+   const key=pr.url.toLowerCase();
+   if(!byPR.has(key))byPR.set(key,[]);
+   byPR.get(key).push(item);
+  }
+ }
+ for(const run of runs)for(const i of run.issueShortlist?.issues||[]){
+  if(i.url&&i.title&&!titles.has(i.url.toLowerCase()))titles.set(i.url.toLowerCase(),i.title);
+ }
+ return pr=>{
+  const refs=linkedIssues(pr),items=refs.length?refs:byPR.get(pr.url?.toLowerCase())||[];
+  return items.map(i=>{
+   const repo=i.repository?.nameWithOwner||i.repo||pr.repo;
+   const url=i.url||`https://github.com/${repo}/issues/${i.number}`;
+   return {number:i.number,url,title:titles.get(url.toLowerCase())||i.title||''};
+  });
+ };
+}
+function prIssueCell(issues){
+ return issues.map(i=>`<a class="mc-issue-link" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${i.title?`<span class="pr-title">${esc(i.title)}</span>`:''}<span class="pr-meta">#${esc(i.number)}</span></a>`).join('');
+}
 function prWorkspace(p){
  const all=projectPRs(p),open=all.filter(pr=>pr.state==='OPEN').sort(byUpdated);
  const cutoff=Date.parse(closedSince()+'T00:00:00'),closed=all.filter(pr=>pr.state!=='OPEN'&&Date.parse(closedAt(pr))>=cutoff).sort((a,b)=>String(closedAt(b)).localeCompare(String(closedAt(a))));
@@ -2070,7 +2097,8 @@ function prWorkspace(p){
  const rows=({you:mineNow,repairing,paused,stalled,waiting,ready,closed})[ui.prFilter]??groups.flatMap(g=>g.rows.map(r=>r.pr));
  // Open PRs share one table; the group a PR falls in is its Next column and the default order.
  const place=new Map(groups.flatMap((g,gi)=>g.rows.map((r,ri)=>[r.pr.id,{gid:g.id,order:gi*1e4+ri}]))),table=rows.length>0;
- let items=rows.map((pr,i)=>{const at=place.get(pr.id)||{gid:'',order:1e9+i};return {pr,order:at.order,c:prTableCells(pr,{gid:at.gid,order:at.order,cols:WS_COLS})};});
+ const issuesFor=workspaceIssues(assigned.get(receiptScope(p))?.data?.items||[],state.runs);
+ let items=rows.map((pr,i)=>{const at=place.get(pr.id)||{gid:'',order:1e9+i};return {pr,order:at.order,c:prTableCells(pr,{gid:at.gid,order:at.order,cols:WS_COLS,issues:issuesFor(pr)})};});
  const sort=ui.prSort||{};
  if(sort.key)items=sortItems(items.sort((a,b)=>a.order-b.order),sort,(x,k)=>x.c.keys[k]);
  else{
@@ -2083,7 +2111,7 @@ function prWorkspace(p){
  }
  const selected=ui.selectedPRs.map(id=>all.find(pr=>pr.id===id)).filter(Boolean);
  const allChosen=rows.length&&rows.every(pr=>ui.selectedPRs.includes(pr.id)),someChosen=rows.some(pr=>ui.selectedPRs.includes(pr.id));
- return `<section class="panel pr-panel">
+ return `<section class="panel pr-panel workspace-pr-table">
   <div class="list-toolbar">
    <label class="check-all"><input type="checkbox" id="select-all-prs" data-change="selectAll" aria-label="Select all shown PRs" ${allChosen?'checked':''} ${rows.length?'':'disabled'} data-partial="${Boolean(someChosen&&!allChosen)}"></label>
    ${segmented('prFilter',[['open','Open',open.length],['you','Needs you',mineNow.length],['repairing','Repairing',repairing.length],...(paused.length||ui.prFilter==='paused'?[['paused','Repair paused',paused.length]]:[]),['stalled','Queued',stalled.length],['waiting','Maintainer Approval Required',waiting.length],['ready','Ready for review',ready.length],['closed','Recently closed',closedReady?closed.length:'']],ui.prFilter)}
@@ -7743,8 +7771,8 @@ function prColumns(pr,gid,order){
 /* The PR table's cells, the same on the Pull requests page and in a project's Workspace. Open PRs take their journey
    columns from prColumns; closed and merged PRs keep their rounds, cost and when they ended. keys are what each header
    sorts by; null sorts last either way. */
-const PR_COLS={pr:['Pull request'],project:['Project'],status:['Status'],station:['Station'],round:['Rounds','num'],time:['Duration','num'],updated:['Updated','num'],test:['Testing']};
-const PRS_COLS=['pr','project','status','station','round','time','updated','test'],WS_COLS=PRS_COLS.filter(k=>k!=='project');
+const PR_COLS={pr:['Pull request'],issue:['Issue'],project:['Project'],status:['Status'],station:['Station'],round:['Rounds','num'],time:['Duration','num'],updated:['Updated','num'],test:['Testing']};
+const PRS_COLS=['pr','project','status','station','round','time','updated','test'],WS_COLS=PRS_COLS.map(k=>k==='project'?'issue':k);
 function tableStatus(pr){
  if(pr.state==='OPEN'&&pr.snooze)return {key:'paused',label:'Snoozed',tone:'amber',rank:4.5,detail:snoozeSummary(pr)};
  const st=workflowOf(pr);
@@ -7757,14 +7785,15 @@ function tableStatus(pr){
  if(!['approval','ready'].includes(st.key)&&lean?.rank==='bloated'&&!lean.asked)return {key:'bloated',label:lean.slimRunId?'Slimming':'Bloated',tone:lean.slimRunId?'purple':'red',rank:4.5,detail:lean.reason||'Lean ranked this PR Bloated.'};
  return prStatus(pr);
 }
-function prTableCells(pr,{gid='',order=0,cols=WS_COLS}={}){
+function prTableCells(pr,{gid='',order=0,cols=WS_COLS,issues=[]}={}){
  const c=pr.state==='OPEN'?prColumns(pr,gid,order):null,st=workflowOf(pr),home=projectOf(pr),none='<span class="mc-none">–</span>';
  const known=v=>v==null||v<0?null:v;
  const when=pr.state==='OPEN'?pr.updatedAt||pr.observedAt:pr.mergedAt||pr.closedAt||pr.updatedAt,done=!c&&roundCount(prStarts(pr));
  const ps=tableStatus(pr),pastTest=c?null:testCell(pr);
- const keys={pr:pr.number,project:home?.name||pr.repo,status:ps.rank,station:c?known(c.keys.station):null,
+ const keys={pr:pr.number,issue:issues[0]?.number??null,project:home?.name||pr.repo,status:ps.rank,station:c?known(c.keys.station):null,
   round:c?known(c.keys.round):done||null,time:c?known(c.keys.time):null,updated:Date.parse(when)||null,test:known(c?c.keys.test:pastTest.rank),next:order};
  const cell={
+  issue:`<div class="mc mc-issue" data-k="Issue">${prIssueCell(issues)||none}</div>`,
   project:`<div class="mc mc-project" data-k="Project">${home?`${projectLogo(home,'sm')}<span>${esc(home.name)}</span>`:`<span>${esc(pr.repo)}</span>`}</div>`,
   status:`<div class="mc mc-status" data-k="Status" title="${esc(ps.detail)}">${badge(ps.label,ps.tone)}${ps.secondary?`<small class="round-dep">${esc(ps.secondary)}</small>`:''}</div>`,
   station:`<div class="mc mc-station" data-k="Station">${c?c.cells.station:none}</div>`,

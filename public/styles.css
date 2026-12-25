@@ -528,9 +528,44 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .round-cap{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .round-links{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .round-links .link-button{white-space:nowrap;flex:none}.round-links .ready-chip{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* The PR table: check, pull request, [project], status, station, rounds, cost, duration, updated, testing, details. */
-.pr-row.motion-row,.motion-head{grid-template-columns:28px minmax(240px,2.2fr) minmax(170px,1.3fr) minmax(110px,.9fr) minmax(56px,.45fr) minmax(76px,.55fr) minmax(76px,.55fr) minmax(100px,.7fr) 36px;column-gap:16px}
-.pr-row.motion-row.with-project,.motion-head.with-project{grid-template-columns:28px minmax(240px,2.2fr) minmax(110px,.9fr) minmax(170px,1.3fr) minmax(110px,.9fr) minmax(56px,.45fr) minmax(76px,.55fr) minmax(76px,.55fr) minmax(100px,.7fr) 36px}
+/* The PR table: check, pull request, issue or project, status, station, rounds, duration, updated, testing, details. */
+.workspace-pr-table{container:prtable / inline-size}
+.pr-row.motion-row,.motion-head{
+ --titles:minmax(0,1fr) minmax(0,1fr);
+ grid-template-columns:24px var(--titles) clamp(174px,13vw,215px) clamp(94px,7vw,122px) 60px 78px 76px 112px 28px;
+ column-gap:clamp(16px,1.3vw,28px)
+}
+.pr-row.motion-row.with-project,.motion-head.with-project{--titles:minmax(0,1fr) minmax(110px,.38fr)}
+@media(min-width:1101px){
+ @container prtable (max-width:1160px){
+  .workspace-pr-table .motion-head{display:none}
+  .workspace-pr-table .row-check{grid-column:1;grid-row:1}
+  .workspace-pr-table .pr-row.motion-row{grid-template-columns:24px minmax(166px,1fr) 100px 74px 90px 86px minmax(112px,1fr) 28px;gap:15px 22px}
+  .workspace-pr-table .pr-main{grid-column:2/5;grid-row:1}
+  .workspace-pr-table .motion-row>.icon-button{grid-column:8;grid-row:1}
+  .workspace-pr-table .motion-row .mc:not(.mc-issue){grid-row:2}
+  .workspace-pr-table .mc-status{grid-column:2}
+  .workspace-pr-table .mc-station{grid-column:3}
+  .workspace-pr-table .mc-no{grid-column:4}
+  .workspace-pr-table .mc-time{grid-column:5}
+  .workspace-pr-table .mc-updated{grid-column:6}
+  .workspace-pr-table .mc-test-col{grid-column:7}
+  .workspace-pr-table .motion-row .mc-issue{display:block;grid-column:5/8;grid-row:1}
+  .workspace-pr-table .mc:not(.mc-issue){display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+  .workspace-pr-table .mc::before,.workspace-pr-table .pr-main::before{content:attr(data-k);display:block;font-size:11px;font-weight:600;text-transform:uppercase;color:var(--muted);letter-spacing:.05em}
+  .workspace-pr-table .pr-main::before{content:'Pull request';margin-bottom:4px}
+  .workspace-pr-table .mc-issue::before{margin-bottom:4px}
+ }
+}
+.workspace-pr-table .motion-row .pr-main,.workspace-pr-table .motion-row .mc-issue{align-self:start}
+.workspace-pr-table .pr-title{display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere}
+.mc-issue-link{display:block}
+.mc-issue-link+.mc-issue-link{margin-top:10px}
+.mc-issue-link:hover{text-decoration:none}
+.mc-issue-link:hover .pr-title{color:var(--amethyst-ink)}
+@media(min-width:1101px){
+ .motion-head [data-k="test"],.motion-row .mc-test-col{padding-left:10px}
+}
 .pr-row[data-row-detail]{cursor:pointer}
 .mh-sort.num{justify-self:end}
 .mc.num{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-variant-numeric:tabular-nums}
@@ -564,7 +599,7 @@ input[type="radio"]{accent-color:var(--amethyst)}
 .station-link{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;color:inherit;text-align:left}.station-link:hover span{color:var(--amethyst-ink);text-decoration:underline}
 .mc-status .badge{white-space:normal;border-radius:12px;max-width:100%}
 .mc-none{color:var(--muted)}
-.motion-head{display:grid;column-gap:16px;align-items:end;padding:8px 16px 6px;border-bottom:1px solid var(--line)}
+.motion-head{display:grid;align-items:end;padding:8px 16px 6px;border-bottom:1px solid var(--line)}
 .mh-sort{all:unset;display:inline-flex;align-items:center;gap:3px;cursor:pointer;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
 .mh-sort:hover,.mh-sort.on{color:var(--ink)}.mh-sort:focus-visible{outline:2px solid var(--focus,var(--amethyst));outline-offset:2px;border-radius:3px}
 .mh-sort .icon{width:12px;height:12px}
@@ -1737,6 +1772,7 @@ body:has(.action-dock) #toast{bottom:96px}
  .hero{grid-template-columns:1fr}
  .motion-head{display:none}
  .pr-row.motion-row,.pr-row.motion-row.with-project{grid-template-columns:28px minmax(0,1fr) 36px;grid-template-areas:"check main more" "check cells more";gap:8px 12px}
+ .motion-row .mc-issue{flex-basis:100%}
  .motion-row .mc.num{align-items:flex-start;text-align:left}
  .motion-row .motion-cells{grid-area:cells;display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 18px}
  .motion-row .mc::before{content:attr(data-k);display:block;font-size:10.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}

@@ -104,9 +104,23 @@ test('the Pull requests page has one kind of filter control and both PR lists sh
  for(const id of ['prs-state','prs-attention','prs-project'])assert.match(page,new RegExp(`pick\\('${id}'`),`${id} uses the shared filter control`);
  assert.match(page,/data-do="clearPrFilter"/,'active filters clear from one line');
  assert.match(page,/prHead\(ui\.prsSort,'prsSort',PRS_COLS\)/);
- assert.match(app,/c:prTableCells\(pr,\{gid:at\.gid,order:at\.order,cols:WS_COLS\}\)/,'the Workspace list uses the same cells');
- assert.match(app,/const PRS_COLS=\['pr','project','status','station','round','time','updated','test'\],WS_COLS=PRS_COLS\.filter\(k=>k!=='project'\)/);
+ assert.match(app,/c:prTableCells\(pr,\{gid:at\.gid,order:at\.order,cols:WS_COLS,issues:issuesFor\(pr\)\}\)/,'the Workspace list uses the same cells');
+ assert.match(app,/const PRS_COLS=\['pr','project','status','station','round','time','updated','test'\],WS_COLS=PRS_COLS\.map\(k=>k==='project'\?'issue':k\)/);
  assert.doesNotMatch(app,/toggleNeedsYou|toggleQuiet|toggleStuck|allPrSort|function prsRow|function prsLine/,'the old filters and list rows are gone');
  const server=readFileSync(new URL('../server.js',import.meta.url),'utf8');
  assert.match(server,/for \(const r of store\.state\.runs\) if \(r\.spend\?\.tokens && !r\.spendMeter && await refreshSpendMeter\(r\)\) n\+\+;/,'every measured run gets a priced meter, not only last week\'s');
+});
+
+test('Workspace matches issue titles by repository and wraps each title above its number',async()=>{
+ const {linkedIssues}=await import('../public/pr-status.js');
+ const {workspaceIssues,prIssueCell}=Function('linkedIssues','esc',app.slice(app.indexOf('function workspaceIssues('),app.indexOf('function prWorkspace('))+'return {workspaceIssues,prIssueCell}')(linkedIssues,String);
+ const pr={repo:'o/r',number:41,url:'https://github.com/o/r/pull/41',body:'Fixes #8 and part of #9'};
+ const issue=n=>({number:n,url:'https://github.com/o/r/issues/'+n,title:'Title '+n});
+ const resolve=workspaceIssues([{...issue(8),prs:[pr]}],[{issueShortlist:{issues:[issue(9)]}}]);
+ assert.equal(prIssueCell(resolve({...pr,body:'',url:'other'})),'');
+ assert.equal(resolve({...pr,body:''})[0].number,8);
+ const html=prIssueCell(resolve(pr));
+ assert.match(html,/issues\/8".*pr-title">Title 8.*pr-meta">#8.*issues\/9".*Title 9.*#9/);
+ assert.equal(resolve({...pr,repo:'other/repo'})[0].title,'');
+ assert.deepEqual(readPrView(params('sort=issue')).sort,{key:'issue',dir:1});
 });
